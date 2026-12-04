@@ -421,6 +421,10 @@ button {
   font-size: 10.5px;
   color: var(--faint);
 }
+.stale.old {
+  color: var(--amber);
+  opacity: 0.8;
+}
 .muted {
   color: var(--muted);
   line-height: 1.5;

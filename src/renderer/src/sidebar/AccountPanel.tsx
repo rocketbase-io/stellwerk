@@ -60,7 +60,10 @@ export function AccountPanel({ account }: { account: AccountInfo }): React.JSX.E
       <Limit label="5h" limit={account.fiveHour} now={now} />
       <Limit label="Woche" limit={account.sevenDay} now={now} />
       {account.fetchedAt && (
-        <div className="stale" title="Claude aktualisiert die Limits, solange es läuft">
+        <div
+          className={`stale ${now - account.fetchedAt > 15 * 60_000 ? 'old' : ''}`}
+          title="Claude aktualisiert die Limits nur, während eine Session aktiv arbeitet."
+        >
           Stand {relativeTime(account.fetchedAt, now)}
         </div>
       )}
