@@ -1,0 +1,22 @@
+appId: dev.pitstop.terminal
+productName: pitstop
+directories:
+  output: dist
+  buildResources: resources
+files:
+  - out/**
+  - package.json
+asarUnpack:
+  - node_modules/node-pty/**
+npmRebuild: true
+mac:
+  category: public.app-category.developer-tools
+  identity: null
+  icon: resources/icon.png
+linux:
+  target: [AppImage, deb]
+  category: Development
+  icon: resources/icon.png
+win:
+  target: nsis
+  icon: resources/icon.png

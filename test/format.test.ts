@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import {
+  blockBar,
+  formatTokens,
+  levelClass,
+  resetLabel,
+  shortPath,
+  tabName,
+} from '../src/renderer/src/format'
+import type { TabState } from '../src/shared/types'
+
+const tab = (over: Partial<TabState>): TabState => ({
+  id: '1',
+  customName: null,
+  cwd: '/Users/x/workspace/projekt',
+  process: 'zsh',
+  tool: 'none',
+  git: null,
+  claude: null,
+  pendingResume: null,
+  unseen: null,
+  ...over,
+})
+
+const claude = {
+  sessionId: 's',
+  name: 'auto-name',
+  nameIsAuto: true,
+  title: 'KI-Titel',
+  status: 'idle',
+  waitingFor: null,
+  tokens: null,
+}
+
+describe('format', () => {
+  it('Tokens', () => {
+    expect(formatTokens(950)).toBe('950')
+    expect(formatTokens(9_340)).toBe('9.3k')
+    expect(formatTokens(93_400)).toBe('93k')
+    expect(formatTokens(1_234_000)).toBe('1.23M')
+  })
+  it('Balken und Stufen', () => {
+    expect(blockBar(50, 10)).toBe('█████░░░░░')
+    expect(blockBar(150, 4)).toBe('████')
+    expect([levelClass(70), levelClass(71), levelClass(91)]).toEqual(['ok', 'warn', 'crit'])
+  })
+  it('Reset-Text', () => {
+    const now = new Date(2026, 11, 4, 12, 0).getTime()
+    expect(resetLabel(now + 5 * 60_000, now)).toBe('Reset in 5 min')
+    expect(resetLabel(now + 134 * 60_000, now)).toBe('Reset in 2 h 14 min')
+    expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Di 01:00')
+  })
+  it('Pfade', () => {
+    expect(shortPath('/Users/x/workspace/rocketbase/rcktbs-content', '/Users/x')).toBe('~/w/r/rcktbs-content')
+    expect(shortPath('/Users/x/code', '/Users/x')).toBe('~/code')
+  })
+  it('Tab-Name: eigener > Claude-Name (manuell) > KI-Titel > Ordner', () => {
+    expect(tabName(tab({}), '/Users/x')).toBe('projekt')
+    expect(tabName(tab({ claude }), '/Users/x')).toBe('KI-Titel')
+    expect(tabName(tab({ claude: { ...claude, nameIsAuto: false } }), '/Users/x')).toBe('auto-name')
+    expect(tabName(tab({ claude, customName: 'Meins' }), '/Users/x')).toBe('Meins')
+  })
+})

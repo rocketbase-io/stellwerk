@@ -1,0 +1,151 @@
+import { Terminal, type ITheme } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import { WebglAddon } from '@xterm/addon-webgl'
+import { WebLinksAddon } from '@xterm/addon-web-links'
+
+// xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
+
+export const THEME: ITheme = {
+  background: '#0b0e0c',
+  foreground: '#cdd6c9',
+  cursor: '#7dff9b',
+  cursorAccent: '#0b0e0c',
+  selectionBackground: 'rgba(125, 255, 155, 0.22)',
+  black: '#1a1f1b',
+  red: '#ff6b5e',
+  green: '#7dff9b',
+  yellow: '#ffc35a',
+  blue: '#6cb6ff',
+  magenta: '#d58cff',
+  cyan: '#5fe0d0',
+  white: '#cdd6c9',
+  brightBlack: '#56625a',
+  brightRed: '#ff8f84',
+  brightGreen: '#a8ffbd',
+  brightYellow: '#ffd88a',
+  brightBlue: '#9ccdff',
+  brightMagenta: '#e6b3ff',
+  brightCyan: '#94f0e4',
+  brightWhite: '#f2f7ef',
+}
+
+export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
+const DEFAULT_FONT_SIZE = 13
+
+interface Entry {
+  term: Terminal
+  fit: FitAddon
+  host: HTMLDivElement
+  opened: boolean
+  cols: number
+  rows: number
+}
+
+const entries = new Map<string, Entry>()
+let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
+
+function create(id: string): Entry {
+  const term = new Terminal({
+    fontFamily: FONT_FAMILY,
+    fontSize,
+    lineHeight: 1.15,
+    cursorBlink: true,
+    cursorStyle: 'bar',
+    allowProposedApi: true,
+    macOptionIsMeta: false, // Option bleibt für @, € usw. auf deutscher Tastatur
+    macOptionClickForcesSelection: true,
+    scrollback: 10_000,
+    theme: THEME,
+  })
+  const fit = new FitAddon()
+  term.loadAddon(fit)
+  term.loadAddon(new WebLinksAddon((_e, uri) => window.pitstop.openExternal(uri)))
+  term.onData((data) => window.pitstop.ptyWrite(id, data))
+  term.attachCustomKeyEventHandler((e) => {
+    // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
+    if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if (e.type === 'keydown') window.pitstop.ptyWrite(id, '\x1b\r')
+      return false
+    }
+    return true
+  })
+  const host = document.createElement('div')
+  host.className = 'term-host'
+  const entry: Entry = { term, fit, host, opened: false, cols: 0, rows: 0 }
+  entries.set(id, entry)
+  return entry
+}
+
+export function getEntry(id: string): Entry {
+  return entries.get(id) ?? create(id)
+}
+
+export function writeTo(id: string, data: string): void {
+  getEntry(id).term.write(data)
+}
+
+/** Hängt das Terminal in den Container ein; öffnet es beim ersten Mal. */
+export function attach(id: string, container: HTMLElement): void {
+  const e = getEntry(id)
+  if (e.host.parentElement !== container) container.appendChild(e.host)
+  if (!e.opened) {
+    e.term.open(e.host)
+    e.opened = true
+    try {
+      const webgl = new WebglAddon()
+      webgl.onContextLoss(() => webgl.dispose())
+      e.term.loadAddon(webgl)
+    } catch {
+      // ohne WebGL weiter mit dem DOM-Renderer
+    }
+  }
+}
+
+export function fitTerm(id: string): void {
+  const e = entries.get(id)
+  if (!e || !e.opened || e.host.clientWidth === 0 || e.host.clientHeight === 0) return
+  try {
+    e.fit.fit()
+  } catch {
+    return
+  }
+  if (e.term.cols !== e.cols || e.term.rows !== e.rows) {
+    e.cols = e.term.cols
+    e.rows = e.term.rows
+    window.pitstop.ptyResize(id, e.cols, e.rows)
+  }
+}
+
+export function focusTerm(id: string): void {
+  entries.get(id)?.term.focus()
+}
+
+export function disposeTerm(id: string): void {
+  const e = entries.get(id)
+  if (!e) return
+  e.term.dispose()
+  e.host.remove()
+  entries.delete(id)
+}
+
+export function selection(id: string): string {
+  return entries.get(id)?.term.getSelection() ?? ''
+}
+
+export function selectAll(id: string): void {
+  entries.get(id)?.term.selectAll()
+}
+
+export function clearTerm(id: string): void {
+  entries.get(id)?.term.clear()
+}
+
+/** delta 0 = zurücksetzen. Gilt für alle Tabs. */
+export function changeFontSize(delta: number): void {
+  fontSize = delta === 0 ? DEFAULT_FONT_SIZE : Math.min(28, Math.max(9, fontSize + delta))
+  localStorage.setItem('pitstop.fontSize', String(fontSize))
+  for (const [id, e] of entries) {
+    e.term.options.fontSize = fontSize
+    fitTerm(id)
+  }
+}

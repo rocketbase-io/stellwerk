@@ -1,0 +1,26 @@
+# pitstop
+
+Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und Hintergrund: `PLAN.md`.
+
+## Befehle
+
+- `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
+- `pnpm build` – `.app` nach `dist/mac-arm64/` (Node läuft hier als x64 unter Rosetta → Ziel arm64 ist fest im Script)
+- Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
+  sonst „posix_spawnp failed“)
+
+## Aufbau
+
+- `src/main/` – Hauptprozess. `TabManager.ts` ist der Kern (Tabs, Persistenz, Poll alle 1,5 s für
+  Prozessbaum/cwd/git/Claude, Statuswechsel → Benachrichtigungen). `pty/` node-pty, `inspect/` ps/lsof/git,
+  `claude/` **einziger** Ort, der Claudes interne Dateien liest, `notify/` Toast-Fenster, `store.ts` JSON in userData.
+- `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
+- `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
+  (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+
+## Fallstricke
+
+- xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
+- Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
+- Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
+- Texte in der UI sind Deutsch.

@@ -1,0 +1,460 @@
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { PtyManager } from './pty/PtyManager'
+import { resumeCommand } from './pty/env'
+import { descendants, findTool, readProcTable } from './inspect/ProcessTree'
+import { readCwds } from './inspect/cwd'
+import { GitCache } from './inspect/git'
+import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
+import { TranscriptPool } from './claude/transcript'
+import type { Store } from './store'
+import { tabName } from '@shared/names'
+import type {
+  AppState,
+  ClaudeInfo,
+  CreateTabOptions,
+  GitInfo,
+  ResumeEntry,
+  TabState,
+  ToastKind,
+  ToolKind,
+} from '@shared/types'
+
+const HISTORY_MAX = 30
+const RESUME_TIMEOUT_MS = 60_000
+const POLL_MS = 1500
+/** So lange muss Claude gearbeitet haben, damit „fertig“ gemeldet wird. */
+const DONE_MIN_BUSY_MS = 3000
+
+interface RuntimeTab {
+  id: string
+  cwd: string
+  customName: string | null
+  sessionId: string | null
+  process: string
+  tool: ToolKind
+  git: GitInfo | null
+  claude: ClaudeInfo | null
+  pendingResume: string | null
+  pendingSince: number
+  /** Claude lief in diesem Tab seit App-Start mindestens einmal. */
+  claudeSeen: boolean
+  /** Letzter beobachteter Claude-Status (für Übergänge). */
+  lastStatus: string | null
+  busySince: number
+  unseen: ToastKind | null
+}
+
+export interface ClaudeEvent {
+  kind: ToastKind
+  tabId: string
+  name: string
+  cwd: string
+  branch: string | null
+  /** Bei „fertig“: Arbeitsdauer in ms. */
+  busyMs: number
+  waitingFor: string | null
+}
+
+export interface TabManagerEvents {
+  onState(state: AppState): void
+  onHistory(history: ResumeEntry[]): void
+  onPtyData(id: string, data: string): void
+  /** Claude ist fertig oder wartet auf den Nutzer. Rückgabe true = Nutzer sieht den Tab gerade. */
+  onClaudeEvent(e: ClaudeEvent): boolean
+}
+
+export class TabManager {
+  private tabs: RuntimeTab[] = []
+  private activeId: string | null = null
+  private quitting = false
+  private timer: NodeJS.Timeout | null = null
+  private ticking = false
+  private lastState = ''
+  private lastHistory = ''
+  private readonly pty: PtyManager
+  private readonly git = new GitCache()
+  private readonly transcripts = new TranscriptPool()
+
+  constructor(
+    private store: Store,
+    private events: TabManagerEvents,
+  ) {
+    this.pty = new PtyManager({
+      onData: (id, data) => this.events.onPtyData(id, data),
+      onExit: (id) => this.handleExit(id),
+    })
+  }
+
+  // ---------- Lebenszyklus ----------
+
+  restore(): void {
+    const saved = this.store.data.tabs
+    for (const t of saved) {
+      const tab = this.makeTab(t.id, this.validCwd(t.cwd), t.customName)
+      tab.sessionId = t.sessionId
+      this.tabs.push(tab)
+      this.spawn(tab, t.sessionId)
+    }
+    if (this.tabs.length === 0) this.create()
+    const active = this.store.data.activeTabId
+    this.activeId = this.tabs.some((t) => t.id === active) ? active : this.tabs[0].id
+    this.changed()
+    this.timer = setInterval(() => void this.tick(), POLL_MS)
+    void this.tick()
+  }
+
+  /** Beim Beenden: Zustand sichern, Sessions bleiben für den nächsten Start gemerkt. */
+  shutdown(): void {
+    this.quitting = true
+    if (this.timer) clearInterval(this.timer)
+    this.syncStore()
+    this.store.flush()
+    this.pty.killAll()
+  }
+
+  // ---------- Aktionen aus dem Renderer ----------
+
+  create(opts: CreateTabOptions = {}): string {
+    const active = this.tabs.find((t) => t.id === this.activeId)
+    const cwd = this.validCwd(opts.cwd ?? active?.cwd ?? homedir())
+    const tab = this.makeTab(randomUUID(), cwd, null)
+    const at = active ? this.tabs.indexOf(active) + 1 : this.tabs.length
+    this.tabs.splice(at, 0, tab)
+    if (opts.resumeSessionId) {
+      tab.sessionId = opts.resumeSessionId
+      this.store.update((d) => {
+        d.history = d.history.filter((h) => h.sessionId !== opts.resumeSessionId)
+      })
+    }
+    this.spawn(tab, opts.resumeSessionId ?? null)
+    this.activeId = tab.id
+    this.changed()
+    return tab.id
+  }
+
+  close(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab) return
+    this.pty.kill(id)
+    this.remove(tab)
+  }
+
+  rename(id: string, name: string | null): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab) return
+    const clean = name?.trim() || null
+    const sid = tab.claude?.sessionId ?? tab.pendingResume
+    if (sid) {
+      this.store.update((d) => {
+        if (clean) d.sessionNames[sid] = clean
+        else delete d.sessionNames[sid]
+      })
+    } else {
+      tab.customName = clean
+    }
+    this.changed()
+  }
+
+  setActive(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab || (this.activeId === id && !tab.unseen)) return
+    this.activeId = id
+    tab.unseen = null
+    this.changed()
+  }
+
+  /** Fenster hat den Fokus bekommen: der aktive Tab gilt als gesehen. */
+  markActiveSeen(): void {
+    const tab = this.tabs.find((t) => t.id === this.activeId)
+    if (tab?.unseen) {
+      tab.unseen = null
+      this.emit()
+    }
+  }
+
+  move(id: string, toIndex: number): void {
+    const from = this.tabs.findIndex((t) => t.id === id)
+    if (from < 0) return
+    const [tab] = this.tabs.splice(from, 1)
+    this.tabs.splice(Math.max(0, Math.min(toIndex, this.tabs.length)), 0, tab)
+    this.changed()
+  }
+
+  write(id: string, data: string): void {
+    this.pty.write(id, data)
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    this.pty.resize(id, cols, rows)
+  }
+
+  removeHistory(sessionId: string): void {
+    this.store.update((d) => {
+      d.history = d.history.filter((h) => h.sessionId !== sessionId)
+    })
+    this.emitHistory()
+  }
+
+  get activeTabId(): string | null {
+    return this.activeId
+  }
+
+  // ---------- Zustand ----------
+
+  state(): AppState {
+    const names = this.store.data.sessionNames
+    return {
+      activeTabId: this.activeId,
+      tabs: this.tabs.map((t): TabState => ({
+        id: t.id,
+        customName: this.sessionKey(t) ? (names[this.sessionKey(t)!] ?? null) : t.customName,
+        cwd: t.cwd,
+        process: t.process,
+        tool: t.tool,
+        git: t.git,
+        claude: t.claude,
+        pendingResume: t.pendingResume,
+        unseen: t.unseen,
+      })),
+    }
+  }
+
+  history(): ResumeEntry[] {
+    const open = new Set(this.tabs.flatMap((t) => [t.sessionId, t.claude?.sessionId]).filter(Boolean))
+    const names = this.store.data.sessionNames
+    return this.store.data.history
+      .filter((h) => !open.has(h.sessionId))
+      .map((h) => ({ ...h, name: names[h.sessionId] ?? h.name }))
+  }
+
+  // ---------- intern ----------
+
+  private sessionKey(t: RuntimeTab): string | null {
+    return t.claude?.sessionId ?? t.pendingResume
+  }
+
+  private makeTab(id: string, cwd: string, customName: string | null): RuntimeTab {
+    return {
+      id,
+      cwd,
+      customName,
+      sessionId: null,
+      process: '',
+      tool: 'none',
+      git: null,
+      claude: null,
+      pendingResume: null,
+      pendingSince: 0,
+      claudeSeen: false,
+      lastStatus: null,
+      busySince: 0,
+      unseen: null,
+    }
+  }
+
+  private spawn(tab: RuntimeTab, resumeId: string | null): void {
+    const name = resumeId ? (this.store.data.sessionNames[resumeId] ?? null) : null
+    if (resumeId) {
+      tab.pendingResume = resumeId
+      tab.pendingSince = Date.now()
+    }
+    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : undefined)
+  }
+
+  private validCwd(cwd: string): string {
+    return existsSync(cwd) ? cwd : homedir()
+  }
+
+  private handleExit(id: string): void {
+    if (this.quitting) return
+    const tab = this.tabs.find((t) => t.id === id)
+    if (tab) this.remove(tab)
+  }
+
+  private remove(tab: RuntimeTab): void {
+    const idx = this.tabs.indexOf(tab)
+    if (idx < 0) return
+    const sid = tab.claude?.sessionId ?? tab.sessionId
+    if (sid) this.addHistory(tab, sid)
+    this.tabs.splice(idx, 1)
+    if (this.activeId === tab.id) {
+      this.activeId = this.tabs[Math.min(idx, this.tabs.length - 1)]?.id ?? null
+    }
+    if (this.tabs.length === 0) {
+      this.create({ cwd: homedir() })
+      return
+    }
+    this.changed()
+  }
+
+  private addHistory(tab: RuntimeTab, sessionId: string): void {
+    const t = this.transcripts.peek(sessionId)
+    const claudeName = tab.claude && !tab.claude.nameIsAuto ? tab.claude.name : null
+    const entry: ResumeEntry = {
+      sessionId,
+      name: this.store.data.sessionNames[sessionId] ?? claudeName,
+      title: t?.customTitle ?? t?.title ?? tab.claude?.title ?? null,
+      cwd: t?.cwd ?? tab.cwd,
+      branch: tab.git?.branch ?? t?.branch ?? null,
+      closedAt: Date.now(),
+    }
+    this.store.update((d) => {
+      d.history = [entry, ...d.history.filter((h) => h.sessionId !== sessionId)].slice(0, HISTORY_MAX)
+    })
+  }
+
+  private syncStore(): void {
+    this.store.update((d) => {
+      d.tabs = this.tabs.map((t) => ({
+        id: t.id,
+        cwd: t.cwd,
+        customName: t.customName,
+        sessionId: t.claude?.sessionId ?? t.sessionId,
+      }))
+      d.activeTabId = this.activeId
+    })
+  }
+
+  private changed(): void {
+    this.syncStore()
+    this.emit()
+  }
+
+  private emit(): void {
+    const state = this.state()
+    const json = JSON.stringify(state)
+    if (json !== this.lastState) {
+      this.lastState = json
+      this.events.onState(state)
+    }
+    this.emitHistory()
+  }
+
+  private emitHistory(): void {
+    const history = this.history()
+    const json = JSON.stringify(history)
+    if (json !== this.lastHistory) {
+      this.lastHistory = json
+      this.events.onHistory(history)
+    }
+  }
+
+  /** Statuswechsel auswerten: busy → idle = fertig, → waiting/blocked = Nachfrage. */
+  private observeStatus(
+    tab: RuntimeTab,
+    status: string,
+    waitingFor: string | null,
+    since: number | null,
+  ): void {
+    const prev = tab.lastStatus
+    tab.lastStatus = status
+    if (status === 'busy' && prev !== 'busy') tab.busySince = since ?? Date.now()
+    if (process.env.PITSTOP_DEV_DIR && prev !== status)
+      console.log('[pitstop] status', tab.id.slice(0, 8), prev, '→', status)
+    if (prev === null || prev === status) return // erste Beobachtung oder unverändert
+
+    const asks = status === 'waiting' || status === 'blocked'
+    const wasAsking = prev === 'waiting' || prev === 'blocked'
+    if (wasAsking && !asks && tab.unseen === 'question') tab.unseen = null
+
+    let kind: ToastKind | null = null
+    if (asks && !wasAsking) kind = 'question'
+    else if (prev === 'busy' && status === 'idle' && Date.now() - tab.busySince >= DONE_MIN_BUSY_MS)
+      kind = 'done'
+    if (!kind) return
+
+    const seen = this.events.onClaudeEvent({
+      kind,
+      tabId: tab.id,
+      name: tabName({ ...this.state().tabs.find((t) => t.id === tab.id)!, claude: tab.claude }, homedir()),
+      cwd: tab.cwd,
+      branch: tab.git?.branch ?? null,
+      busyMs: Date.now() - tab.busySince,
+      waitingFor,
+    })
+    if (!seen) tab.unseen = kind
+  }
+
+  /** Erkennung: Prozessbaum, cwd, git und Claude-Session für alle Tabs. */
+  private async tick(): Promise<void> {
+    if (this.ticking || this.quitting) return
+    this.ticking = true
+    try {
+      const table = await readProcTable()
+      if (!table) return
+      const sessionPids = await listSessionPids()
+      const shellPids = this.tabs.map((t) => this.pty.pid(t.id)).filter((p): p is number => p !== null)
+      const cwds = await readCwds(shellPids)
+      let storeDirty = false
+
+      for (const tab of [...this.tabs]) {
+        const pid = this.pty.pid(tab.id)
+        if (pid === null) continue
+        tab.process = this.pty.processName(tab.id)
+        const cwd = cwds.get(pid)
+        if (cwd && cwd !== tab.cwd) {
+          tab.cwd = cwd
+          storeDirty = true
+        }
+
+        const found = findTool(table, pid)
+        let live: LiveSession | null = null
+        for (const p of descendants(table, pid)) {
+          if (!sessionPids.has(p.pid)) continue
+          live = await readSession(p.pid)
+          if (live) break
+        }
+        tab.tool = live ? 'claude' : found.tool
+
+        if (live) {
+          const t = await this.transcripts.get(live.sessionId)
+          tab.claude = {
+            sessionId: live.sessionId,
+            name: live.name,
+            nameIsAuto: live.nameIsAuto,
+            title: t.customTitle ?? t.title,
+            status: live.status,
+            waitingFor: live.waitingFor,
+            tokens: t.tokens,
+          }
+          this.observeStatus(tab, live.status, live.waitingFor, live.statusSince)
+          if (tab.sessionId !== live.sessionId) storeDirty = true
+          tab.sessionId = live.sessionId
+          tab.pendingResume = null
+          tab.claudeSeen = true
+        } else {
+          if (tab.claude && tab.claudeSeen && tab.sessionId) {
+            // Claude wurde im Tab beendet → unter „Wiederaufnehmen“ ablegen.
+            this.addHistory(tab, tab.sessionId)
+            tab.sessionId = null
+            tab.claudeSeen = false
+            storeDirty = true
+          }
+          tab.claude = null
+          tab.lastStatus = null
+          if (tab.pendingResume && Date.now() - tab.pendingSince > RESUME_TIMEOUT_MS) {
+            // Fortsetzen hat nicht geklappt – nicht bei jedem Start erneut versuchen.
+            this.addHistory(tab, tab.pendingResume)
+            tab.pendingResume = null
+            tab.sessionId = null
+            storeDirty = true
+          }
+        }
+
+        tab.git = await this.git.get(tab.cwd)
+      }
+
+      this.transcripts.retain(
+        new Set(this.tabs.map((t) => t.claude?.sessionId).filter((s): s is string => Boolean(s))),
+      )
+      if (storeDirty) this.syncStore()
+      this.emit()
+    } catch (e) {
+      console.error('[pitstop] tick', e)
+    } finally {
+      this.ticking = false
+    }
+  }
+}

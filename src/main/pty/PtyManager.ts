@@ -1,0 +1,109 @@
+import * as pty from 'node-pty'
+import { shellArgs, shellEnv, userShell } from './env'
+
+interface Entry {
+  proc: pty.IPty
+  buffer: string
+  flushTimer: NodeJS.Timeout | null
+}
+
+export interface PtyEvents {
+  onData(id: string, data: string): void
+  onExit(id: string, exitCode: number): void
+}
+
+/** Ein node-pty (Login-Shell) pro Tab. Ausgabe wird kurz gesammelt, um IPC zu sparen. */
+export class PtyManager {
+  private ptys = new Map<string, Entry>()
+
+  constructor(private events: PtyEvents) {}
+
+  spawn(id: string, cwd: string, initialCommand?: string): void {
+    const proc = pty.spawn(userShell(), shellArgs(), {
+      name: 'xterm-256color',
+      cols: 100,
+      rows: 30,
+      cwd,
+      env: shellEnv(),
+    })
+    const entry: Entry = { proc, buffer: '', flushTimer: null }
+    this.ptys.set(id, entry)
+
+    // Startbefehl erst schreiben, wenn die Shell fertig ist: Ausgabe 300 ms ruhig (spätestens nach 4 s).
+    let pendingCommand = initialCommand
+    let quiet: NodeJS.Timeout | null = null
+    let fallback: NodeJS.Timeout | null = null
+    const sendCommand = (): void => {
+      if (quiet) clearTimeout(quiet)
+      if (fallback) clearTimeout(fallback)
+      if (!pendingCommand) return
+      const cmd = pendingCommand
+      pendingCommand = undefined
+      proc.write(`${cmd}\r`)
+    }
+    if (pendingCommand) fallback = setTimeout(sendCommand, 4000)
+
+    proc.onData((data) => {
+      if (pendingCommand) {
+        if (quiet) clearTimeout(quiet)
+        quiet = setTimeout(sendCommand, 300)
+      }
+      entry.buffer += data
+      if (!entry.flushTimer) {
+        entry.flushTimer = setTimeout(() => {
+          entry.flushTimer = null
+          const out = entry.buffer
+          entry.buffer = ''
+          this.events.onData(id, out)
+        }, 4)
+      }
+    })
+    proc.onExit(({ exitCode }) => {
+      if (quiet) clearTimeout(quiet)
+      if (fallback) clearTimeout(fallback)
+      if (entry.flushTimer) clearTimeout(entry.flushTimer)
+      if (entry.buffer) this.events.onData(id, entry.buffer)
+      this.ptys.delete(id)
+      this.events.onExit(id, exitCode)
+    })
+  }
+
+  write(id: string, data: string): void {
+    this.ptys.get(id)?.proc.write(data)
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    if (cols < 2 || rows < 2) return
+    try {
+      this.ptys.get(id)?.proc.resize(Math.floor(cols), Math.floor(rows))
+    } catch {
+      // pty bereits beendet
+    }
+  }
+
+  pid(id: string): number | null {
+    return this.ptys.get(id)?.proc.pid ?? null
+  }
+
+  processName(id: string): string {
+    try {
+      return this.ptys.get(id)?.proc.process ?? ''
+    } catch {
+      return ''
+    }
+  }
+
+  kill(id: string): void {
+    const e = this.ptys.get(id)
+    if (!e) return
+    try {
+      e.proc.kill('SIGHUP')
+    } catch {
+      // schon weg
+    }
+  }
+
+  killAll(): void {
+    for (const id of this.ptys.keys()) this.kill(id)
+  }
+}
