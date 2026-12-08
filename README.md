@@ -112,11 +112,11 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 
 ### Download-Kanäle
 
-| Kanal              | Wann gebaut                            | Download                                                                                                                                |
-| ------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Latest**         | bei jedem Merge auf `main`             | [`pitstop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/latest/download/pitstop-macos-arm64.dmg)                         |
-| **develop-latest** | bei jedem Push auf `develop`           | [`pitstop-develop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/download/develop-latest/pitstop-develop-macos-arm64.dmg) |
-| **Versionen**      | `main` oder manuell mit Versionsnummer | [Releases](https://github.com/phiaal/pitstop/releases), z. B. `pitstop-0.1.0-macos-arm64.dmg`                                           |
+| Kanal              | Wann gebaut                                    | Download                                                                                                                                |
+| ------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Latest**         | per Hand vom Branch `main`                     | [`pitstop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/latest/download/pitstop-macos-arm64.dmg)                         |
+| **develop-latest** | per Hand, meist vom Branch `develop`           | [`pitstop-develop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/download/develop-latest/pitstop-develop-macos-arm64.dmg) |
+| **Versionen**      | jeder Latest-Build bleibt als Version erhalten | [Releases](https://github.com/phiaal/pitstop/releases), z. B. `pitstop-0.1.0-macos-arm64.dmg`                                           |
 
 ## Tastenkürzel
 
@@ -167,12 +167,14 @@ pnpm build:dmg    # → dist/pitstop-<version>-arm64.dmg
 <br>
 
 Der Workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) prüft (typecheck, lint, test),
-baut die DMG auf einem macOS-Runner und veröffentlicht sie als GitHub-Release:
+baut die DMG auf einem macOS-Runner und veröffentlicht sie als GitHub-Release.
 
-- **Push auf `develop`** → Vorabversion `develop-latest`, wird bei jedem Push ersetzt.
-- **Push/Merge auf `main`** → neue Version `vX.Y.Z`, als **Latest** markiert. Die Patch-Nummer zählt
-  automatisch hoch. Steht in `package.json` eine höhere Version, wird diese genommen.
-- **Manuell** → _Actions → Release → Run workflow_, Version eingeben (z. B. `1.0.0`).
+Gebaut wird nur per Hand: _Actions → Release → Run workflow_, Branch und Kanal wählen.
+
+- **`develop-latest`** (meist vom Branch `develop`) → Vorabversion `develop-latest`, wird bei jedem Lauf ersetzt.
+- **`latest`** (nur vom Branch `main`) → neue Version `vX.Y.Z`, als **Latest** markiert. Optional eine
+  Versionsnummer eingeben (z. B. `1.0.0`). Ohne Eingabe zählt die Patch-Nummer automatisch hoch. Steht in
+  `package.json` eine höhere Version, wird diese genommen.
 
 Jeder Lauf hängt die DMG zusätzlich als Build-Artefakt an (30 Tage).
 

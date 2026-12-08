@@ -27,7 +27,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 ## Releases
 
-`.github/workflows/release.yml`: Push auf `develop` → Release `develop-latest` (wird ersetzt), Push auf `main` →
-`vX.Y.Z` (Patch automatisch), manuell mit Versionsnummer. Feste Asset-Namen (`pitstop-macos-arm64.dmg`,
+`.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
+`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`pitstop-macos-arm64.dmg`,
 `pitstop-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
 (`identity: '-'`, ohne hardened runtime), nicht notarisiert.

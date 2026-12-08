@@ -1,8 +1,9 @@
-# Baut die macOS-DMG und veröffentlicht sie als GitHub-Release.
+# Baut die macOS-DMG und veröffentlicht sie als GitHub-Release – nur per Hand:
+# GitHub → Actions → Release → „Run workflow“, Branch und Kanal wählen.
 #
-#   push auf develop  → Vorabversion „develop-latest“ (wird bei jedem Push ersetzt)
-#   push auf main     → neue Version vX.Y.Z (Patch automatisch hochgezählt), als „Latest“ markiert
-#   manuell (Actions) → Version vX.Y.Z mit selbst gewählter Nummer, als „Latest“ markiert
+#   develop-latest → Vorabversion „develop-latest“ (wird bei jedem Lauf ersetzt), normalerweise vom Branch develop
+#   latest         → neue Version vX.Y.Z, als „Latest“ markiert, nur vom Branch main.
+#                    Ohne Versionsnummer wird der Patch automatisch hochgezählt.
 #
 # Feste Download-Links (siehe README):
 #   releases/latest/download/pitstop-macos-arm64.dmg
@@ -10,22 +11,27 @@
 name: Release
 
 on:
-  push:
-    branches: [develop, main]
-    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
     inputs:
-      version:
-        description: 'Version, z. B. 1.2.0'
+      channel:
+        description: 'Kanal'
         required: true
+        type: choice
+        default: develop-latest
+        options:
+          - develop-latest
+          - latest
+      version:
+        description: 'Nur bei latest: Version, z. B. 1.2.0 (leer = Patch automatisch hochzählen)'
+        required: false
         type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
+  group: release-${{ inputs.channel }}
+  cancel-in-progress: false
 
 jobs:
   mac:
@@ -50,28 +56,33 @@ jobs:
       - name: Version bestimmen
         id: v
         env:
+          INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           base=$(node -p "require('./package.json').version")
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
-            version="${INPUT_VERSION#v}"
-            if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-              echo "::error::Ungültige Version '$INPUT_VERSION' – erwartet z. B. 1.2.0"; exit 1
-            fi
-            channel=release
-          elif [ "$GITHUB_REF_NAME" = "main" ]; then
-            # Letzten Release-Tag nehmen und den Patch erhöhen; eine höhere Version in package.json gewinnt.
-            last=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-            if [ -z "$last" ]; then
-              version="$base"
-            else
-              bumped=$(echo "$last" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
-              version=$(printf '%s\n%s\n' "$bumped" "$base" | sort -V | tail -1)
-            fi
-            channel=release
-          else
+          if [ "$INPUT_CHANNEL" = "develop-latest" ]; then
             version="$base-dev.$GITHUB_RUN_NUMBER"
             channel=develop
+          else
+            if [ "$GITHUB_REF_NAME" != "main" ]; then
+              echo "::error::latest wird nur vom Branch main gebaut (gewählt: $GITHUB_REF_NAME)"; exit 1
+            fi
+            channel=release
+            if [ -n "$INPUT_VERSION" ]; then
+              version="${INPUT_VERSION#v}"
+              if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+                echo "::error::Ungültige Version '$INPUT_VERSION' – erwartet z. B. 1.2.0"; exit 1
+              fi
+            else
+              # Letzten Release-Tag nehmen und den Patch erhöhen; eine höhere Version in package.json gewinnt.
+              last=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+              if [ -z "$last" ]; then
+                version="$base"
+              else
+                bumped=$(echo "$last" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
+                version=$(printf '%s\n%s\n' "$bumped" "$base" | sort -V | tail -1)
+              fi
+            fi
           fi
           if [ "$channel" = "release" ] && git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
             echo "::error::Tag v$version existiert schon"; exit 1
@@ -123,8 +134,8 @@ jobs:
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "develop · latest" \
-            --notes "Automatischer Build vom Branch \`develop\` – Version \`${{ steps.v.outputs.version }}\`, Commit ${GITHUB_SHA::7}.
-          Wird bei jedem Push auf \`develop\` ersetzt. Kann instabil sein."
+            --notes "Build vom Branch \`$GITHUB_REF_NAME\` – Version \`${{ steps.v.outputs.version }}\`, Commit ${GITHUB_SHA::7}.
+          Wird bei jedem neuen develop-latest-Lauf ersetzt. Kann instabil sein."
 
       - name: Release vX.Y.Z
         if: steps.v.outputs.channel == 'release'
