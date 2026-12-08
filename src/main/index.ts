@@ -321,6 +321,14 @@ app.whenReady().then(async () => {
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
+    fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
+    winstate: () =>
+      console.log('[pitstop] winstate', {
+        fullscreen: win?.isFullScreen(),
+        visible: win?.isVisible(),
+        focused: win?.isFocused(),
+        dockVisible: app.dock?.isVisible(),
+      }),
   })
 })
 
@@ -331,3 +339,11 @@ app.on('before-quit', () => {
 })
 
 app.on('window-all-closed', () => app.quit())
+
+// Klick aufs Dock-Icon holt das Hauptfenster immer zurück.
+app.on('activate', () => {
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+})
