@@ -22,8 +22,9 @@ function Limit({
 }): React.JSX.Element {
   const expired = limit?.resetsAt !== null && limit?.resetsAt !== undefined && limit.resetsAt <= now
   const pct = limit?.utilization ?? null
-  // Nach dem Reset ist der Cache überholt: 0 % anzeigen, bis Claude neu abruft.
-  const shown = expired ? 0 : pct
+  // Nach dem Reset ist der Cache überholt. Den echten Wert kennen wir nicht (Claude ruft ihn nur
+  // gelegentlich neu ab) – also „–“ statt einer erfundenen 0 %.
+  const shown = expired ? null : pct
   return (
     <div className="limit">
       <div className="limit-row">
@@ -33,7 +34,14 @@ function Limit({
         </span>
         <span className="limit-pct">{shown === null ? '–' : `${Math.round(shown)} %`}</span>
       </div>
-      {limit?.resetsAt && <div className="limit-reset">{resetLabel(limit.resetsAt, now)}</div>}
+      {limit?.resetsAt && (
+        <div
+          className="limit-reset"
+          title={expired ? 'In Claude `/usage` aufrufen, dann wird der Wert neu abgerufen.' : undefined}
+        >
+          {expired ? 'zurückgesetzt – aktueller Wert unbekannt' : resetLabel(limit.resetsAt, now)}
+        </div>
+      )}
     </div>
   )
 }
