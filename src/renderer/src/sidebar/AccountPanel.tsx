@@ -62,7 +62,7 @@ export function AccountPanel({ account }: { account: AccountInfo }): React.JSX.E
       {account.fetchedAt && (
         <div
           className={`stale ${now - account.fetchedAt > 15 * 60_000 ? 'old' : ''}`}
-          title="Claude aktualisiert die Limits nur, während eine Session aktiv arbeitet."
+          title="Wert aus Claudes Cache – Claude ruft ihn nur gelegentlich neu ab (z. B. beim Start oder nahe am Limit)."
         >
           Stand {relativeTime(account.fetchedAt, now)}
         </div>

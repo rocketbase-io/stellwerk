@@ -57,7 +57,7 @@ mit Claude-Updates ändern – alles Lesen steckt daher in `src/main/claude/` un
 | Session eines Prozesses, Status, Name | `~/.claude/sessions/<pid>.json`                             |
 | Tokens, Titel                         | `~/.claude/projects/*/<sessionId>.jsonl`                    |
 
-Die Limits sind Claudes Cache – „Stand vor x min“ zeigt, wie aktuell sie sind.
+Die Limits sind Claudes Cache, den Claude nur gelegentlich auffrischt (auch wenn Sessions laufen) – „Stand vor x min“ zeigt, wie aktuell sie sind.
 
 ### Dev-Hooks
 
