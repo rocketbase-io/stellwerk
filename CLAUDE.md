@@ -24,3 +24,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
 - Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
 - Texte in der UI sind Deutsch.
+
+## Releases
+
+`.github/workflows/release.yml`: Push auf `develop` → Release `develop-latest` (wird ersetzt), Push auf `main` →
+`vX.Y.Z` (Patch automatisch), manuell mit Versionsnummer. Feste Asset-Namen (`pitstop-macos-arm64.dmg`,
+`pitstop-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
+(`identity: '-'`, ohne hardened runtime), nicht notarisiert.

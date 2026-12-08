@@ -11,8 +11,15 @@ asarUnpack:
 npmRebuild: true
 mac:
   category: public.app-category.developer-tools
-  identity: null
+  # Ad-hoc signiert (ohne Apple-Zertifikat): nötig, damit Apple Silicon die App überhaupt startet.
+  identity: '-'
+  hardenedRuntime: false
   icon: resources/icon.png
+  target:
+    - target: dmg
+      arch: arm64
+dmg:
+  artifactName: pitstop-${version}-${arch}.${ext}
 linux:
   target: [AppImage, deb]
   category: Development

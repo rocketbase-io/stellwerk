@@ -1,0 +1,136 @@
+# Baut die macOS-DMG und veröffentlicht sie als GitHub-Release.
+#
+#   push auf develop  → Vorabversion „develop-latest“ (wird bei jedem Push ersetzt)
+#   push auf main     → neue Version vX.Y.Z (Patch automatisch hochgezählt), als „Latest“ markiert
+#   manuell (Actions) → Version vX.Y.Z mit selbst gewählter Nummer, als „Latest“ markiert
+#
+# Feste Download-Links (siehe README):
+#   releases/latest/download/pitstop-macos-arm64.dmg
+#   releases/download/develop-latest/pitstop-develop-macos-arm64.dmg
+name: Release
+
+on:
+  push:
+    branches: [develop, main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version, z. B. 1.2.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/develop' }}
+
+jobs:
+  mac:
+    name: macOS (arm64)
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # Tags für die Versionsnummer
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Version bestimmen
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          base=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="${INPUT_VERSION#v}"
+            if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+              echo "::error::Ungültige Version '$INPUT_VERSION' – erwartet z. B. 1.2.0"; exit 1
+            fi
+            channel=release
+          elif [ "$GITHUB_REF_NAME" = "main" ]; then
+            # Letzten Release-Tag nehmen und den Patch erhöhen; eine höhere Version in package.json gewinnt.
+            last=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            if [ -z "$last" ]; then
+              version="$base"
+            else
+              bumped=$(echo "$last" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
+              version=$(printf '%s\n%s\n' "$bumped" "$base" | sort -V | tail -1)
+            fi
+            channel=release
+          else
+            version="$base-dev.$GITHUB_RUN_NUMBER"
+            channel=develop
+          fi
+          if [ "$channel" = "release" ] && git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::Tag v$version existiert schon"; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "### pitstop $version ($channel)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile
+
+      - name: Prüfen
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+
+      - name: DMG bauen
+        run: |
+          pnpm exec electron-vite build
+          pnpm exec electron-builder --mac --arm64 --publish never \
+            -c.extraMetadata.version=${{ steps.v.outputs.version }}
+
+      - name: Dateien benennen
+        id: files
+        run: |
+          v=${{ steps.v.outputs.version }}
+          mkdir -p upload
+          if [ "${{ steps.v.outputs.channel }}" = "develop" ]; then
+            cp "dist/pitstop-$v-arm64.dmg" upload/pitstop-develop-macos-arm64.dmg
+          else
+            cp "dist/pitstop-$v-arm64.dmg" upload/pitstop-macos-arm64.dmg
+            cp "dist/pitstop-$v-arm64.dmg" "upload/pitstop-$v-macos-arm64.dmg"
+          fi
+          (cd upload && shasum -a 256 *.dmg > SHA256SUMS.txt)
+          ls -la upload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pitstop-${{ steps.v.outputs.version }}-macos-arm64
+          path: upload/*.dmg
+          retention-days: 30
+
+      - name: Release develop-latest
+        if: steps.v.outputs.channel == 'develop'
+        run: |
+          gh release delete develop-latest --yes --cleanup-tag || true
+          gh release create develop-latest upload/* \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "develop · latest" \
+            --notes "Automatischer Build vom Branch \`develop\` – Version \`${{ steps.v.outputs.version }}\`, Commit ${GITHUB_SHA::7}.
+          Wird bei jedem Push auf \`develop\` ersetzt. Kann instabil sein."
+
+      - name: Release vX.Y.Z
+        if: steps.v.outputs.channel == 'release'
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" upload/* \
+            --target "$GITHUB_SHA" \
+            --title "pitstop ${{ steps.v.outputs.version }}" \
+            --generate-notes \
+            --latest
