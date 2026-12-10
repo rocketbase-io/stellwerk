@@ -25,6 +25,8 @@ export interface StoreData {
   sidebarWidth: number
   /** Benachrichtigungen (Fertig/Nachfrage) anzeigen. */
   notifications: boolean
+  /** Limits über eine eigene Claude-Statusline live mitlesen. */
+  liveLimits: boolean
   /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für pitstop). */
   sessionNames: Record<string, string>
   history: ResumeEntry[]
@@ -37,6 +39,7 @@ export const DEFAULT_STORE: StoreData = {
   window: null,
   sidebarWidth: 260,
   notifications: true,
+  liveLimits: true,
   sessionNames: {},
   history: [],
 }
@@ -91,6 +94,7 @@ export function normalizeStore(raw: unknown): StoreData {
         : null,
     sidebarWidth: typeof raw.sidebarWidth === 'number' ? Math.min(520, Math.max(180, raw.sidebarWidth)) : 260,
     notifications: raw.notifications !== false,
+    liveLimits: raw.liveLimits !== false,
     sessionNames,
     history,
   }

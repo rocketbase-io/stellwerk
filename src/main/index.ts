@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { Store } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
+import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
@@ -67,6 +68,19 @@ const tabs = new TabManager(store, {
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
 
+/** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
+async function applyLiveLimits(on: boolean): Promise<void> {
+  const dir = app.getPath('userData')
+  try {
+    if (on) await installStatusLine(dir)
+    else await uninstallStatusLine(dir)
+    account.liveFile = on ? liveLimitsFile(dir) : null
+  } catch (e) {
+    console.error('[pitstop] Statusline einrichten fehlgeschlagen', e)
+  }
+  await account.check()
+}
+
 const isMac = process.platform === 'darwin'
 /** Kürzel: macOS `Cmd+X`, Windows/Linux `Ctrl+Shift+X` – Ctrl+C/Ctrl+W gehören dort der Shell. */
 const key = (k: string): string => (isMac ? `Cmd+${k}` : `Ctrl+Shift+${k}`)
@@ -119,6 +133,17 @@ function buildMenu(): void {
             store.update((d) => {
               d.notifications = item.checked
             }),
+        },
+        {
+          label: 'Limits live mitlesen (Claude-Statusline)',
+          type: 'checkbox',
+          checked: store.data.liveLimits,
+          click: (item) => {
+            store.update((d) => {
+              d.liveLimits = item.checked
+            })
+            void applyLiveLimits(item.checked)
+          },
         },
         {
           label: 'Benachrichtigung testen',
@@ -315,7 +340,9 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   registerIpc()
   buildMenu()
+  if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
   await account.start()
+  void applyLiveLimits(store.data.liveLimits)
   tabs.restore()
   createWindow()
   installDevHooks(() => win, tabs, {

@@ -23,6 +23,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
 - Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
+- Limits live: `claude/statusline.ts` trägt beim Start ein Skript als `statusLine` in Claudes `settings.json` ein
+  (fremde Statusline wird verkettet und beim Abschalten wiederhergestellt); neuere Daten schlagen `.claude.json`.
 - Texte in der UI sind Deutsch.
 
 ## Releases

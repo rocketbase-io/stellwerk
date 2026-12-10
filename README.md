@@ -141,12 +141,16 @@ und verträgt fehlende Felder.
 | Was                                   | Quelle                                                      |
 | ------------------------------------- | ----------------------------------------------------------- |
 | Konto, Plan, Limits                   | `~/.claude.json` (`oauthAccount`, `cachedUsageUtilization`) |
+| Limits live                           | eigene Statusline (`rate_limits`, siehe unten)              |
 | Session eines Prozesses, Status, Name | `~/.claude/sessions/<pid>.json`                             |
 | Tokens, Titel                         | `~/.claude/projects/*/<sessionId>.jsonl`                    |
 
 > [!NOTE]
-> Die Limits stammen aus Claudes Cache, den Claude nur gelegentlich auffrischt, auch während Sessions
-> laufen. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
+> Claudes Cache in `~/.claude.json` wird nur gelegentlich aufgefrischt. Deshalb trägt pitstop beim Start
+> ein kleines Skript als `statusLine` in `~/.claude/settings.json` ein. Claude ruft es nach jeder Antwort
+> mit den aktuellen Limits auf, so sind die Balken nach jeder Antwort aktuell. Eine vorhandene Statusline
+> bleibt erhalten und wird weiter aufgerufen. Abschalten (stellt den alten Eintrag wieder her):
+> Menü **Shell → Limits live mitlesen**. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
 
 ## Entwicklung
 
