@@ -6,87 +6,74 @@ import { dotState, tabName } from './format'
 const STATUS: Record<string, string> = {
   busy: 'arbeitet',
   idle: 'bereit',
-  waiting: 'wartet',
-  blocked: 'wartet',
+  waiting: 'wartet auf dich',
+  blocked: 'wartet auf dich',
 }
 
-function statusLabel(t: TabState): string {
-  if (t.claude) return STATUS[t.claude.status] ?? t.claude.status
-  return t.tool !== 'none' ? t.tool : 'Shell'
-}
-
-/** Kopfzeile über dem Terminal: andere Tabs der Gruppe und was ihre Claude-Sessions miteinander absprechen. */
+/**
+ * Kopfzeile über dem Terminal: die anderen Claude-Sessions derselben Gruppe (verbunden = sie
+ * wissen voneinander und können sich abstimmen) und ihre Nachrichten untereinander.
+ */
 export function GroupBar({ app, home }: { app: AppState; home: string }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? app.groups.find((g) => g.id === active.groupId) : null
   if (!active || !group) return null
   const members = app.tabs.filter((t) => t.groupId === group.id)
-  const others = members.filter((t) => t.id !== active.id)
-  if (others.length === 0) return null
-
+  const peers = members.filter((t) => t.id !== active.id && t.claude)
   const messages = groupMessages(members)
+  if (peers.length === 0 && messages.length === 0) return null
+
   const agreements = messages.filter((m) => m.agreement)
-  const last = messages.at(-1)
 
   return (
     <div className={`group-bar ${open ? 'open' : ''}`}>
       <div className="group-bar-row">
-        <span className="group-bar-name" title={group.cwd}>
-          {group.name}
+        <span
+          className="group-bar-label"
+          title={`Claude-Sessions in der Gruppe „${group.name}“ wissen voneinander und können sich abstimmen.`}
+        >
+          <span className="label-text">Verbundene Sessions</span>
+          <span className="label-count">{peers.length}</span>
         </span>
+
         <div className="group-peers">
-          {others.map((t) => {
-            const sameDir = Boolean(active.claude && t.claude && t.cwd === active.cwd)
-            return (
-              <button
-                key={t.id}
-                className="peer-chip"
-                title={`${t.cwd}${t.git?.branch ? `  ⎇ ${t.git.branch}` : ''}`}
-                onClick={() => window.pitstop.setActiveTab(t.id)}
-              >
-                <span className={`dot dot-${dotState(t)}`} />
-                <span className="peer-name">{tabName(t, home)}</span>
-                <span className="peer-status">{statusLabel(t)}</span>
-                {t.git?.branch && <span className="branch">⎇ {t.git.branch}</span>}
-                {sameDir && (
-                  <span className="same-dir" title="Arbeitet im selben Ordner wie dieser Tab">
-                    gleicher Ordner
-                  </span>
-                )}
-              </button>
-            )
-          })}
+          {peers.length === 0 && <span className="peers-none">keine weitere aktiv</span>}
+          {peers.map((t) => (
+            <PeerChip key={t.id} t={t} active={active} home={home} />
+          ))}
         </div>
+
         {messages.length > 0 && (
           <button
-            className="group-msgs-toggle"
+            className={`group-msgs-toggle ${open ? 'open' : ''}`}
             onClick={() => setOpen(!open)}
-            title="Absprachen und Nachrichten"
+            title={open ? 'Nachrichten ausblenden' : 'Nachrichten und Absprachen der Sessions anzeigen'}
           >
-            {agreements.length > 0 && <span className="agree-count">✓ {agreements.length}</span>}
-            <span>✉ {messages.length}</span>
-            {!open && last && (
-              <span className="last-msg">
-                {last.from}: {firstLine(last.text)}
+            <span>Nachrichten</span>
+            <span className="label-count">{messages.length}</span>
+            {agreements.length > 0 && (
+              <span className="agree-count" title="Davon Absprachen">
+                ✓ {agreements.length}
               </span>
             )}
             <span className="chev">{open ? '▴' : '▾'}</span>
           </button>
         )}
       </div>
+
       {open && (
         <div className="group-msgs">
           {agreements.length > 0 && (
             <section>
-              <h4>Vereinbart</h4>
+              <h4>Absprachen</h4>
               {agreements.map((m, i) => (
                 <MessageRow key={`a${i}`} m={m} />
               ))}
             </section>
           )}
           <section>
-            <h4>Nachrichten</h4>
+            <h4>Verlauf · neueste zuerst</h4>
             {messages
               .slice(-30)
               .reverse()
@@ -100,15 +87,52 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
   )
 }
 
+function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: string }): React.JSX.Element {
+  const status = t.claude ? (STATUS[t.claude.status] ?? t.claude.status) : ''
+  const branch = t.git?.branch ?? null
+  const sameDir = t.cwd === active.cwd
+  // Branch nur zeigen, wenn er sich vom eigenen unterscheidet – sonst ist er keine Information.
+  const otherBranch = branch && branch !== active.git?.branch ? branch : null
+  const tip = [
+    `${tabName(t, home)} – ${status}`,
+    `${t.cwd}${branch ? `  ⎇ ${branch}` : ''}`,
+    sameDir ? 'Achtung: arbeitet im selben Ordner wie du – Änderungen können sich überschneiden.' : null,
+    'Klicken, um zu diesem Tab zu wechseln.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  return (
+    <button
+      className={`peer-chip ${sameDir ? 'conflict' : ''}`}
+      title={tip}
+      onClick={() => window.pitstop.setActiveTab(t.id)}
+    >
+      <span className={`dot dot-${dotState(t)}`} />
+      <span className="peer-name">{tabName(t, home)}</span>
+      <span className="peer-status">{status}</span>
+      {otherBranch && <span className="branch">⎇ {otherBranch}</span>}
+      {sameDir && <span className="conflict-mark">⚠ gleicher Ordner</span>}
+    </button>
+  )
+}
+
 const firstLine = (text: string): string => text.split('\n')[0]
 
 function MessageRow({ m }: { m: GroupMessage }): React.JSX.Element {
   const [full, setFull] = useState(false)
+  const multi = m.text.includes('\n') || m.text.length > 120
   return (
-    <div className={`msg ${m.agreement ? 'agreement' : ''}`} onClick={() => setFull(!full)}>
+    <div
+      className={`msg ${m.agreement ? 'agreement' : ''} ${multi ? 'expandable' : ''}`}
+      onClick={() => multi && setFull(!full)}
+      title={multi && !full ? 'Klicken für die ganze Nachricht' : undefined}
+    >
       <span className="msg-time">{hhmm(m.at)}</span>
       <span className="msg-route">
-        {m.from} → {m.to}
+        <span className="msg-from">{m.from}</span>
+        <span className="msg-arrow">→</span>
+        <span className="msg-to">{m.to}</span>
       </span>
       <span className={`msg-text ${full ? 'full' : ''}`}>{full ? m.text : firstLine(m.text)}</span>
     </div>

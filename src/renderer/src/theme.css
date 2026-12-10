@@ -532,33 +532,56 @@ button {
 .group-bar-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 34px;
-  padding: 4px 10px;
+  gap: 12px;
+  height: 36px;
+  padding: 0 10px 0 14px;
 }
-.group-bar-name {
+.group-bar-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
   color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 11px;
+}
+.label-count {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--bg-active);
+  color: var(--text);
   font-size: 10px;
+  line-height: 16px;
+  text-align: center;
 }
 .group-peers {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
+}
+.group-peers::-webkit-scrollbar {
+  display: none;
+}
+.peers-none {
+  color: var(--faint);
+  font-size: 11px;
 }
 .peer-chip,
 .group-msgs-toggle {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-shrink: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 5px;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -567,11 +590,16 @@ button {
   -webkit-app-region: no-drag;
 }
 .peer-chip:hover,
-.group-msgs-toggle:hover {
+.group-msgs-toggle:hover,
+.group-msgs-toggle.open {
   background: var(--bg-hover);
+  border-color: var(--line);
+}
+.peer-chip.conflict {
+  border-color: rgba(255, 195, 90, 0.35);
 }
 .peer-name {
-  max-width: 180px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -579,61 +607,74 @@ button {
 .peer-status {
   color: var(--muted);
 }
-.same-dir {
+.conflict-mark {
   color: var(--amber);
 }
 .group-msgs-toggle {
-  margin-left: auto;
-  flex-shrink: 1;
-  min-width: 0;
   color: var(--muted);
+}
+.group-msgs-toggle:hover,
+.group-msgs-toggle.open {
+  color: var(--text);
 }
 .agree-count {
   color: var(--green);
 }
-.last-msg {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-  opacity: 0.8;
+.chev {
+  color: var(--faint);
+  font-size: 9px;
 }
 .group-msgs {
   max-height: 40vh;
   overflow-y: auto;
-  padding: 2px 10px 8px;
+  padding: 4px 14px 10px;
   border-top: 1px solid var(--line);
   -webkit-app-region: no-drag;
   user-select: text;
 }
 .group-msgs h4 {
-  margin: 8px 0 4px;
+  margin: 10px 0 4px;
   color: var(--muted);
   font-size: 10px;
   font-weight: normal;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
 }
 .msg {
-  display: flex;
-  gap: 8px;
-  padding: 2px 0;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 30%) 1fr;
+  gap: 10px;
+  padding: 3px 6px;
+  margin: 0 -6px;
+  border-radius: 4px;
   font-size: 11px;
   line-height: 1.5;
+}
+.msg.expandable {
   cursor: pointer;
 }
+.msg.expandable:hover {
+  background: var(--bg-hover);
+}
 .msg-time {
-  flex-shrink: 0;
   color: var(--faint);
 }
 .msg-route {
-  flex-shrink: 0;
-  max-width: 40%;
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.msg-from,
+.msg-to {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--blue);
+}
+.msg-arrow {
+  flex-shrink: 0;
+  color: var(--faint);
 }
 .msg-text {
   min-width: 0;
@@ -644,7 +685,8 @@ button {
 .msg-text.full {
   white-space: pre-wrap;
 }
-.msg.agreement .msg-route {
+.msg.agreement .msg-from,
+.msg.agreement .msg-to {
   color: var(--green);
 }
 .term-pane {
