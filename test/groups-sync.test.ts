@@ -138,6 +138,15 @@ describe('buildGroupContext', () => {
     expect(ctx).not.toContain('„C“')
     expect(ctx).not.toContain('selben Ordner')
   })
+  it('lässt ein Thema weg, das nur den Namen wiederholt, und kürzt lange Absprachen', () => {
+    const s = state()
+    s.tabs[1].claude!.title = 'B'
+    s.tabs[0].claude!.messages = [{ ...agreement, text: `Absprache: ${'x'.repeat(400)}` }]
+    const ctx = buildGroupContext(s, 'a')!
+    expect(ctx).toContain('„B“: Ordner: /p/wt')
+    expect(ctx).toMatch(/x…\n/)
+    expect(ctx).not.toContain('x'.repeat(200))
+  })
   it('warnt bei gleichem Ordner', () => {
     const s = state()
     s.tabs[1].cwd = '/p'
