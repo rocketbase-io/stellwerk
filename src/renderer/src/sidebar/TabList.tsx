@@ -25,11 +25,13 @@ export function TabList(p: Props): React.JSX.Element {
   const ungrouped = indexed.filter((x) => x.tab.groupId === null)
   const [dropUngrouped, setDropUngrouped] = useState(false)
 
+  const groupCwd = new Map(groups.map((g) => [g.id, g.cwd]))
   const renderTab = ({ tab, index }: { tab: TabState; index: number }): React.JSX.Element => (
     <TabItem
       key={tab.id}
       tab={tab}
       index={index}
+      groupCwd={tab.groupId ? groupCwd.get(tab.groupId) : null}
       active={tab.id === activeId}
       home={p.home}
       renaming={p.renamingId === tab.id}
@@ -105,7 +107,10 @@ function GroupSection(p: GroupProps): React.JSX.Element {
   const [dragOver, setDragOver] = useState(false)
   // Eingeklappt: nur den aktiven Tab weiter zeigen, damit man sieht, wo man ist.
   const shown = group.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
-  const asks = p.tabs.some((x) => x.tab.claude?.status === 'waiting' || x.tab.claude?.status === 'blocked')
+  const asks = p.tabs.filter(
+    (x) => x.tab.claude?.status === 'waiting' || x.tab.claude?.status === 'blocked',
+  ).length
+  const busy = p.tabs.filter((x) => x.tab.claude?.status === 'busy').length
 
   return (
     <section className="group">
@@ -139,8 +144,19 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         ) : (
           <span className="group-name">{group.name}</span>
         )}
-        {group.collapsed && asks && <span className="asks">?</span>}
-        <span className="count">{p.tabs.length}</span>
+        {busy > 0 && (
+          <span className="group-stat busy" title={`${busy} arbeitet`}>
+            ● {busy}
+          </span>
+        )}
+        {asks > 0 && (
+          <span className="group-stat asks" title={`${asks} wartet auf dich`}>
+            ? {asks}
+          </span>
+        )}
+        <span className="count" title={`${p.tabs.length} Tabs`}>
+          {p.tabs.length}
+        </span>
         <button
           className="group-add"
           title="Neues Terminal in dieser Gruppe"

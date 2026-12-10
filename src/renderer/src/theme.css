@@ -52,6 +52,8 @@ button {
 
 .app {
   display: grid;
+  /* Feste Zeilenhöhe: sonst wächst die Sidebar mit vielen Tabs über das Fenster hinaus statt zu scrollen. */
+  grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
 
@@ -62,6 +64,7 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: 0;
   background: var(--bg-side);
   border-right: 1px solid var(--line);
 }
@@ -109,7 +112,9 @@ button {
 
 .sidebar-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   overflow-x: hidden;
   padding-bottom: 8px;
 }
@@ -152,8 +157,8 @@ button {
 .tab,
 .resume-item {
   position: relative;
-  padding: 6px 8px 6px 10px;
-  margin-bottom: 2px;
+  padding: 4px 8px 4px 10px;
+  margin-bottom: 1px;
   border-radius: 5px;
   border-left: 2px solid transparent;
   cursor: default;
@@ -230,18 +235,29 @@ button {
 
 .tab-meta {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  margin: 3px 0 0 26px;
+  align-items: baseline;
+  gap: 8px;
+  margin: 1px 0 0 26px;
   font-size: 10.5px;
+  line-height: 15px;
   color: var(--muted);
   min-width: 0;
+  overflow: hidden;
 }
 .tab-meta > span {
+  flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+}
+/* Pfad und Branch dürfen gekürzt werden, Status und Tokens nicht. */
+.tab-meta > .path,
+.tab-meta > .branch {
+  flex-shrink: 1;
+  min-width: 24px;
+}
+.tab-meta > .tokens {
+  margin-left: auto;
 }
 .branch {
   color: #8fb79a;
@@ -342,6 +358,18 @@ button {
 
 .group {
   margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.tab-list.ungrouped.empty + .group {
+  border-top: none;
+}
+.group-stat {
+  font-size: 10px;
+  letter-spacing: normal;
+}
+.group-stat.busy {
+  color: var(--green);
 }
 .group-header {
   display: flex;
