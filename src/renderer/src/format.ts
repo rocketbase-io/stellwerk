@@ -52,6 +52,17 @@ export function resetLabel(at: number, now = Date.now()): string {
   return `Reset ${WEEKDAYS[d.getDay()]} ${hh}:${mm}`
 }
 
+/** Kurz für enge Spalten: `38 min`, `2 h 10`, `Mo 00:59`. */
+export function resetShort(at: number, now = Date.now()): string {
+  const diff = at - now
+  if (diff <= 0) return 'jetzt'
+  const min = Math.ceil(diff / 60_000)
+  if (min < 60) return `${min} min`
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
+  const d = new Date(at)
+  return `${WEEKDAYS[d.getDay()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
 export function planLabel(a: AccountInfo): string | null {
   const map: Record<string, string> = {
     claude_max: 'Max',

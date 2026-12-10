@@ -4,6 +4,7 @@ import {
   formatTokens,
   levelClass,
   resetLabel,
+  resetShort,
   shortPath,
   tabName,
 } from '../src/renderer/src/format'
@@ -51,6 +52,10 @@ describe('format', () => {
     expect(resetLabel(now + 5 * 60_000, now)).toBe('Reset in 5 min')
     expect(resetLabel(now + 134 * 60_000, now)).toBe('Reset in 2 h 14 min')
     expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Di 01:00')
+    expect(resetShort(now + 5 * 60_000, now)).toBe('5 min')
+    expect(resetShort(now + 125 * 60_000, now)).toBe('2 h 05')
+    expect(resetShort(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Di 01:00')
+    expect(resetShort(now - 1, now)).toBe('jetzt')
   })
   it('Pfade', () => {
     expect(shortPath('/Users/x/workspace/rocketbase/rcktbs-content', '/Users/x')).toBe('~/w/r/rcktbs-content')
