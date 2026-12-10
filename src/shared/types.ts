@@ -31,8 +31,18 @@ export interface ClaudeInfo {
   tokens: TokenStats | null
 }
 
+/** Gruppe von Tabs, gedacht als Projekt: neue Terminals der Gruppe starten im Projektordner. */
+export interface TabGroup {
+  id: string
+  name: string
+  /** Projektordner. */
+  cwd: string
+  collapsed: boolean
+}
+
 export interface TabState {
   id: string
+  groupId: string | null
   /** Vom Nutzer vergebener Name (für den Tab bzw. die Claude-Session). */
   customName: string | null
   cwd: string
@@ -59,7 +69,9 @@ export interface Toast {
 }
 
 export interface AppState {
+  /** Tabs in Anzeigereihenfolge: erst ohne Gruppe, dann gruppenweise in Reihenfolge von `groups`. */
   tabs: TabState[]
+  groups: TabGroup[]
   activeTabId: string | null
 }
 
@@ -109,6 +121,8 @@ export type MenuCommand =
   | { type: 'select-next' }
   | { type: 'select-prev' }
   | { type: 'rename-active' }
+  | { type: 'rename-tab'; id: string }
+  | { type: 'rename-group'; id: string }
   | { type: 'copy' }
   | { type: 'select-all' }
   | { type: 'clear' }
@@ -117,6 +131,8 @@ export type MenuCommand =
 export interface CreateTabOptions {
   cwd?: string
   resumeSessionId?: string
+  /** Zielgruppe; null = ohne Gruppe, weggelassen = Gruppe des aktiven Tabs. */
+  groupId?: string | null
 }
 
 export interface PitstopApi {
@@ -134,7 +150,15 @@ export interface PitstopApi {
   closeTab(id: string): void
   renameTab(id: string, name: string | null): void
   setActiveTab(id: string): void
-  moveTab(id: string, toIndex: number): void
+  /** Verschiebt den Tab an Position `toIndex` (Anzeigereihenfolge) in die Gruppe `groupId`. */
+  moveTab(id: string, toIndex: number, groupId: string | null): void
+  /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
+  createGroup(): void
+  renameGroup(id: string, name: string): void
+  toggleGroup(id: string): void
+  /** Native Kontextmenüs. */
+  showTabMenu(id: string): void
+  showGroupMenu(id: string): void
   setSidebarWidth(width: number): void
   removeHistory(sessionId: string): void
   openExternal(url: string): void
@@ -160,6 +184,11 @@ export const IPC = {
   renameTab: 'tab:rename',
   setActiveTab: 'tab:active',
   moveTab: 'tab:move',
+  createGroup: 'group:create',
+  renameGroup: 'group:rename',
+  toggleGroup: 'group:toggle',
+  tabMenu: 'menu:tab',
+  groupMenu: 'menu:group',
   setSidebarWidth: 'ui:sidebar-width',
   removeHistory: 'history:remove',
   openExternal: 'shell:open-external',

@@ -12,6 +12,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -22,7 +23,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       window.pitstop.onAppState(setApp),
       window.pitstop.onAccount(setAccount),
       window.pitstop.onHistory(setHistory),
-      window.pitstop.onMenu((cmd) => handleMenu(cmd, appRef.current, setRenamingId)),
+      window.pitstop.onMenu((cmd) => handleMenu(cmd, appRef.current, setRenamingId, setRenamingGroupId)),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -60,18 +61,33 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       <aside className="sidebar">
         <header className="sidebar-header">
           <span className="brand">pitstop</span>
-          <button className="new-tab" title="Neuer Tab" onClick={() => void window.pitstop.createTab()}>
-            +
-          </button>
+          <div className="header-actions">
+            <button
+              className="new-tab"
+              title="Neue Gruppe (Projekt)"
+              onClick={() => window.pitstop.createGroup()}
+            >
+              ⊞
+            </button>
+            <button className="new-tab" title="Neuer Tab" onClick={() => void window.pitstop.createTab()}>
+              +
+            </button>
+          </div>
         </header>
         <div className="sidebar-scroll">
           <TabList
             tabs={app.tabs}
+            groups={app.groups}
             activeId={app.activeTabId}
             home={initial.home}
             renamingId={renamingId}
             onRename={(id) => {
               setRenamingId(id)
+              if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
+            }}
+            renamingGroupId={renamingGroupId}
+            onRenameGroup={(id) => {
+              setRenamingGroupId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
           />
@@ -93,7 +109,12 @@ function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaE
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
 }
 
-function handleMenu(cmd: MenuCommand, app: AppState, setRenamingId: (id: string | null) => void): void {
+function handleMenu(
+  cmd: MenuCommand,
+  app: AppState,
+  setRenamingId: (id: string | null) => void,
+  setRenamingGroupId: (id: string | null) => void,
+): void {
   const active = app.activeTabId
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
@@ -112,6 +133,12 @@ function handleMenu(cmd: MenuCommand, app: AppState, setRenamingId: (id: string 
       return
     case 'rename-active':
       if (active) setRenamingId(active)
+      return
+    case 'rename-tab':
+      setRenamingId(cmd.id)
+      return
+    case 'rename-group':
+      setRenamingGroupId(cmd.id)
       return
     case 'copy': {
       if (isTextInput(document.activeElement)) {

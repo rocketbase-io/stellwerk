@@ -1,11 +1,13 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { ResumeEntry } from '@shared/types'
+import type { ResumeEntry, TabGroup } from '@shared/types'
 
 export interface StoredTab {
   id: string
   cwd: string
   customName: string | null
+  /** Gruppe (Projekt), in der der Tab steht; null = ohne Gruppe. */
+  groupId: string | null
   /** Zuletzt im Tab erkannte Claude-Session; wird beim Start fortgesetzt. */
   sessionId: string | null
 }
@@ -20,6 +22,8 @@ export interface WindowBounds {
 export interface StoreData {
   version: 1
   tabs: StoredTab[]
+  /** Gruppen in Anzeigereihenfolge; leere Gruppen bleiben bestehen, bis der Nutzer sie löscht. */
+  groups: TabGroup[]
   activeTabId: string | null
   window: WindowBounds | null
   sidebarWidth: number
@@ -35,6 +39,7 @@ export interface StoreData {
 export const DEFAULT_STORE: StoreData = {
   version: 1,
   tabs: [],
+  groups: [],
   activeTabId: null,
   window: null,
   sidebarWidth: 260,
@@ -50,11 +55,23 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 /** Prüft gespeicherte Daten und ersetzt Unbrauchbares durch Standardwerte. */
 export function normalizeStore(raw: unknown): StoreData {
   if (!isObj(raw)) return structuredClone(DEFAULT_STORE)
+  const groups: TabGroup[] = []
+  if (Array.isArray(raw.groups)) {
+    for (const g of raw.groups.filter(isObj)) {
+      const id = s(g.id)
+      const name = s(g.name)
+      const cwd = s(g.cwd)
+      if (id && name && cwd && !groups.some((x) => x.id === id))
+        groups.push({ id, name, cwd, collapsed: g.collapsed === true })
+    }
+  }
   const tabs: StoredTab[] = Array.isArray(raw.tabs)
     ? raw.tabs.filter(isObj).flatMap((t) => {
         const id = s(t.id)
         const cwd = s(t.cwd)
-        return id && cwd ? [{ id, cwd, customName: s(t.customName), sessionId: s(t.sessionId) }] : []
+        return id && cwd
+          ? [{ id, cwd, customName: s(t.customName), groupId: s(t.groupId), sessionId: s(t.sessionId) }]
+          : []
       })
     : []
   const history: ResumeEntry[] = Array.isArray(raw.history)
@@ -79,9 +96,10 @@ export function normalizeStore(raw: unknown): StoreData {
   if (isObj(raw.sessionNames)) {
     for (const [k, v] of Object.entries(raw.sessionNames)) if (s(v)) sessionNames[k] = v as string
   }
-  return {
+  const data: StoreData = {
     version: 1,
     tabs,
+    groups,
     activeTabId: s(raw.activeTabId),
     window:
       w && typeof w.width === 'number' && typeof w.height === 'number'
@@ -98,6 +116,24 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionNames,
     history,
   }
+  pruneStore(data)
+  return data
+}
+
+/**
+ * Entfernt verwaiste Verweise, damit sich keine Altdaten ansammeln:
+ * Tabs, deren Gruppe es nicht mehr gibt, landen ohne Gruppe; Session-Namen bleiben nur,
+ * solange ein offener Tab oder ein Eintrag unter „Wiederaufnehmen“ die Session nennt.
+ * Muss nach jeder Änderung an Tabs, Gruppen oder Verlauf laufen.
+ */
+export function pruneStore(d: StoreData): void {
+  const groupIds = new Set(d.groups.map((g) => g.id))
+  for (const t of d.tabs) if (t.groupId && !groupIds.has(t.groupId)) t.groupId = null
+  const used = new Set<string>()
+  for (const t of d.tabs) if (t.sessionId) used.add(t.sessionId)
+  for (const h of d.history) used.add(h.sessionId)
+  for (const k of Object.keys(d.sessionNames)) if (!used.has(k)) delete d.sessionNames[k]
+  if (d.activeTabId && !d.tabs.some((t) => t.id === d.activeTabId)) d.activeTabId = d.tabs[0]?.id ?? null
 }
 
 /** JSON-Datei mit verzögertem, atomarem Schreiben. */

@@ -326,6 +326,81 @@ button {
   color: var(--amber);
 }
 
+.header-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.tab-list.ungrouped.empty {
+  min-height: 4px;
+}
+.tab-list.drop-target {
+  box-shadow: inset 0 -2px 0 var(--green-dim);
+}
+
+/* ---------- Gruppen ---------- */
+
+.group {
+  margin-top: 6px;
+}
+.group-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 0 6px 2px;
+  padding: 0 6px 0 8px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: default;
+}
+.group-header:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.group-header.drop-target {
+  box-shadow: inset 0 0 0 1px var(--green-dim);
+}
+.group-caret {
+  width: 10px;
+  color: var(--faint);
+}
+.group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-header .rename {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.group-add {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+}
+.group-add:hover {
+  color: var(--green);
+  background: rgba(125, 255, 155, 0.08);
+}
+.group-tabs {
+  margin-left: 10px;
+  border-left: 1px solid var(--line);
+}
+.group-empty {
+  margin: 0 0 4px 34px;
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
 /* ---------- Abschnitte ---------- */
 
 .section-title {

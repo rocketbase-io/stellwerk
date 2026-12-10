@@ -31,6 +31,10 @@ export function TabItem(p: Props): React.JSX.Element {
       onMouseDown={(e) => e.button === 0 && p.onSelect()}
       onAuxClick={(e) => e.button === 1 && p.onClose()}
       onDoubleClick={p.onRenameStart}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        window.pitstop.showTabMenu(tab.id)
+      }}
       draggable={!p.renaming}
       onDragStart={p.onDragStart}
       onDragOver={(e) => {
@@ -39,6 +43,7 @@ export function TabItem(p: Props): React.JSX.Element {
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
+        e.stopPropagation()
         setDragOver(false)
         p.onDrop(e)
       }}
@@ -95,7 +100,7 @@ export function TabItem(p: Props): React.JSX.Element {
   )
 }
 
-function RenameInput({
+export function RenameInput({
   initial,
   onDone,
 }: {

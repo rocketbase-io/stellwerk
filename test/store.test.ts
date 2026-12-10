@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_STORE, normalizeStore } from '../src/main/store'
+import { DEFAULT_STORE, normalizeStore, pruneStore } from '../src/main/store'
 import { resumeCommand, shQuote } from '../src/main/pty/env'
 
 describe('normalizeStore', () => {
@@ -23,8 +23,8 @@ describe('normalizeStore', () => {
       window: { width: 800, height: 600, x: 10 },
     })
     expect(s.tabs).toEqual([
-      { id: 'a', cwd: '/p', customName: null, sessionId: 's' },
-      { id: 'c', cwd: '/q', customName: 'X', sessionId: null },
+      { id: 'a', cwd: '/p', customName: null, groupId: null, sessionId: 's' },
+      { id: 'c', cwd: '/q', customName: 'X', groupId: null, sessionId: null },
     ])
     expect(s.sidebarWidth).toBe(520)
     expect(s.sessionNames).toEqual({ s: 'Name' })
@@ -32,6 +32,57 @@ describe('normalizeStore', () => {
       { sessionId: 's2', cwd: '/r', name: null, title: null, branch: null, closedAt: 5 },
     ])
     expect(s.window).toEqual({ width: 800, height: 600, x: 10, y: undefined })
+  })
+})
+
+describe('Gruppen und Aufräumen', () => {
+  it('übernimmt Gruppen und verwirft kaputte oder doppelte', () => {
+    const s = normalizeStore({
+      groups: [
+        { id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true },
+        { id: 'g1', name: 'Doppelt', cwd: '/x' },
+        { id: 'g2', name: 'Ohne Ordner' },
+        'kaputt',
+      ],
+    })
+    expect(s.groups).toEqual([{ id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true }])
+  })
+
+  it('löst Verweise auf gelöschte Gruppen beim Laden', () => {
+    const s = normalizeStore({
+      groups: [{ id: 'g1', name: 'P', cwd: '/p' }],
+      tabs: [
+        { id: 'a', cwd: '/p', groupId: 'g1' },
+        { id: 'b', cwd: '/p', groupId: 'weg' },
+      ],
+    })
+    expect(s.tabs.map((t) => t.groupId)).toEqual(['g1', null])
+  })
+
+  it('entfernt Session-Namen ohne offenen Tab oder Verlaufseintrag', () => {
+    const s = normalizeStore({
+      tabs: [{ id: 'a', cwd: '/p', sessionId: 'offen' }],
+      history: [{ sessionId: 'verlauf', cwd: '/p' }],
+      sessionNames: { offen: 'A', verlauf: 'B', alt: 'C' },
+      activeTabId: 'gibts-nicht',
+    })
+    expect(s.sessionNames).toEqual({ offen: 'A', verlauf: 'B' })
+    expect(s.activeTabId).toBe('a')
+  })
+
+  it('räumt nach dem Löschen einer Gruppe und von Tabs auf', () => {
+    const d = normalizeStore({
+      groups: [{ id: 'g1', name: 'P', cwd: '/p' }],
+      tabs: [{ id: 'a', cwd: '/p', groupId: 'g1', sessionId: 's1' }],
+      sessionNames: { s1: 'Name' },
+    })
+    d.groups = []
+    pruneStore(d)
+    expect(d.tabs[0].groupId).toBeNull()
+    d.tabs = []
+    pruneStore(d)
+    expect(d.sessionNames).toEqual({})
+    expect(d.activeTabId).toBeNull()
   })
 })
 

@@ -1,4 +1,13 @@
-import { app, BrowserWindow, ipcMain, Menu, shell, screen, type MenuItemConstructorOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  shell,
+  screen,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from './store'
@@ -106,6 +115,107 @@ function showTestNotifications(): void {
   )
 }
 
+/** Ordner wählen (für Projektgruppen). */
+async function pickFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
+  const opts: Electron.OpenDialogOptions = {
+    title,
+    defaultPath,
+    buttonLabel: 'Auswählen',
+    properties: ['openDirectory', 'createDirectory'],
+  }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  return r.canceled ? null : (r.filePaths[0] ?? null)
+}
+
+async function createGroupInteractive(): Promise<void> {
+  const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
+  const cwd = await pickFolder('Projektordner für die neue Gruppe', active?.cwd ?? homedir())
+  if (cwd) tabs.createGroup(cwd)
+}
+
+async function closeGroupInteractive(id: string): Promise<void> {
+  const info = tabs.groupInfo(id)
+  if (!info) return
+  if (info.tabCount > 0) {
+    const opts: Electron.MessageBoxOptions = {
+      type: 'warning',
+      message: `Gruppe „${info.group.name}“ löschen?`,
+      detail:
+        info.tabCount === 1
+          ? 'Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.'
+          : `Alle ${info.tabCount} Terminals der Gruppe werden geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.`,
+      buttons: ['Löschen', 'Abbrechen'],
+      defaultId: 0,
+      cancelId: 1,
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    if (r.response !== 0) return
+  }
+  tabs.closeGroup(id)
+}
+
+function showGroupMenu(id: string): void {
+  const info = tabs.groupInfo(id)
+  if (!info) return
+  const groups = tabs.groupList()
+  const idx = groups.findIndex((g) => g.id === id)
+  Menu.buildFromTemplate([
+    { label: 'Neues Terminal in der Gruppe', click: () => tabs.create({ groupId: id }) },
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-group', id }) },
+    {
+      label: 'Projektordner ändern…',
+      click: async () => {
+        const cwd = await pickFolder('Projektordner der Gruppe', info.group.cwd)
+        if (cwd) tabs.setGroupCwd(id, cwd)
+      },
+    },
+    { type: 'separator' },
+    { label: 'Nach oben', enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
+    { label: 'Nach unten', enabled: idx < groups.length - 1, click: () => tabs.moveGroup(id, 1) },
+    { type: 'separator' },
+    {
+      label: 'Gruppe auflösen (Terminals behalten)',
+      enabled: info.tabCount > 0,
+      click: () => tabs.dissolveGroup(id),
+    },
+    {
+      label: info.tabCount > 0 ? 'Gruppe löschen und Terminals schließen…' : 'Gruppe löschen',
+      click: () => void closeGroupInteractive(id),
+    },
+  ]).popup({ window: win ?? undefined })
+}
+
+function showTabMenu(id: string): void {
+  const current = tabs.tabGroupId(id)
+  if (current === undefined) return
+  const groups = tabs.groupList()
+  Menu.buildFromTemplate([
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-tab', id }) },
+    {
+      label: 'In Gruppe verschieben',
+      submenu: [
+        ...groups.map((g): MenuItemConstructorOptions => ({
+          label: g.name,
+          type: 'radio',
+          checked: g.id === current,
+          click: () => tabs.setTabGroup(id, g.id),
+        })),
+        ...(groups.length ? [{ type: 'separator' } as const] : []),
+        {
+          label: 'Ohne Gruppe',
+          type: 'radio',
+          checked: current === null,
+          click: () => tabs.setTabGroup(id, null),
+        },
+        { type: 'separator' },
+        { label: 'Neue Gruppe aus diesem Tab', click: () => tabs.groupFromTab(id) },
+      ],
+    },
+    { type: 'separator' },
+    { label: 'Tab schließen', click: () => tabs.close(id) },
+  ]).popup({ window: win ?? undefined })
+}
+
 function buildMenu(): void {
   const isDev = !app.isPackaged
   const template: MenuItemConstructorOptions[] = [
@@ -114,6 +224,11 @@ function buildMenu(): void {
       label: 'Shell',
       submenu: [
         { label: 'Neuer Tab', accelerator: key('T'), click: () => tabs.create() },
+        {
+          label: 'Neue Gruppe…',
+          accelerator: isMac ? 'Cmd+Shift+T' : 'Ctrl+Shift+G',
+          click: () => void createGroupInteractive(),
+        },
         {
           label: 'Tab schließen',
           accelerator: key('W'),
@@ -255,7 +370,12 @@ function registerIpc(): void {
   ipcMain.on(IPC.toastClick, (_e, id: string) => notifier.click(id))
   ipcMain.on(IPC.toastDismiss, (_e, id: string) => notifier.remove(id))
   ipcMain.on(IPC.toastReady, () => notifier.markReady())
-  ipcMain.on(IPC.moveTab, (_e, id: string, to: number) => tabs.move(id, to))
+  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null) => tabs.move(id, to, groupId))
+  ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
+  ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
+  ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
+  ipcMain.on(IPC.tabMenu, (_e, id: string) => showTabMenu(id))
+  ipcMain.on(IPC.groupMenu, (_e, id: string) => showGroupMenu(id))
   ipcMain.on(IPC.removeHistory, (_e, sid: string) => tabs.removeHistory(sid))
   ipcMain.on(IPC.setSidebarWidth, (_e, w: number) =>
     store.update((d) => {
