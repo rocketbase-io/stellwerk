@@ -29,6 +29,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `userData/group-context/<tab>.txt`, `claude/hooks.ts` trägt einen SessionStart/UserPromptSubmit-Hook ein, der sie
   ausgibt (bei Prompts nur nach Änderung). Kein Live-Status im Text, sonst kostet jeder Prompt Tokens.
   Nachrichten zwischen Sessions liest `transcript.ts` (`SendMessage` bzw. `<cross-session-message>`).
+- Konflikte (`conflicts.ts`): `transcript.ts` sammelt je Session die Pfade aus Edit/MultiEdit/Write/NotebookEdit
+  mit Zeitpunkt; Konflikt = zwei Sessions einer Gruppe haben dieselbe Datei nach ihrem letzten Commit geändert und
+  sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
+  (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
 - Texte in der UI sind Deutsch.
 

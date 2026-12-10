@@ -21,6 +21,7 @@ const tab = (over: Partial<TabState>): TabState => ({
   claude: null,
   pendingResume: null,
   unseen: null,
+  conflicts: [],
   ...over,
 })
 

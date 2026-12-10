@@ -5,7 +5,8 @@ import { PtyManager } from './pty/PtyManager'
 import { resumeCommand } from './pty/env'
 import { descendants, findTool, readProcTable } from './inspect/ProcessTree'
 import { readCwds } from './inspect/cwd'
-import { GitCache } from './inspect/git'
+import { DirtyCache, GitCache, lastCommitAt } from './inspect/git'
+import { findConflicts } from './conflicts'
 import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
 import { TranscriptPool } from './claude/transcript'
 import { pruneStore, type Store } from './store'
@@ -14,6 +15,7 @@ import type {
   AppState,
   ClaudeInfo,
   CreateTabOptions,
+  FileConflict,
   GitInfo,
   ResumeEntry,
   TabGroup,
@@ -46,6 +48,7 @@ interface RuntimeTab {
   lastStatus: string | null
   busySince: number
   unseen: ToastKind | null
+  conflicts: FileConflict[]
 }
 
 export interface ClaudeEvent {
@@ -79,6 +82,9 @@ export class TabManager {
   private lastHistory = ''
   private readonly pty: PtyManager
   private readonly git = new GitCache()
+  private readonly dirty = new DirtyCache()
+  /** Letzter Commit je Datei (nur für Konfliktkandidaten), kurz gemerkt. */
+  private readonly commitAt = new Map<string, { at: number; value: number }>()
   private readonly transcripts = new TranscriptPool()
 
   constructor(
@@ -342,6 +348,7 @@ export class TabManager {
         claude: t.claude,
         pendingResume: t.pendingResume,
         unseen: t.unseen,
+        conflicts: t.conflicts,
       })),
     }
   }
@@ -393,6 +400,7 @@ export class TabManager {
       lastStatus: null,
       busySince: 0,
       unseen: null,
+      conflicts: [],
     }
   }
 
@@ -592,6 +600,7 @@ export class TabManager {
         tab.git = await this.git.get(tab.cwd)
       }
 
+      await this.updateConflicts()
       this.transcripts.retain(
         new Set(this.tabs.map((t) => t.claude?.sessionId).filter((s): s is string => Boolean(s))),
       )
@@ -602,5 +611,47 @@ export class TabManager {
     } finally {
       this.ticking = false
     }
+  }
+
+  /** Offene Dateien, die mehrere Claude-Sessions einer Gruppe geändert haben (siehe `conflicts.ts`). */
+  private async updateConflicts(): Promise<void> {
+    const sessions = this.tabs.flatMap((t) => {
+      const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
+      if (!t.groupId || !t.claude || !edited?.size) return []
+      return [
+        { tabId: t.id, groupId: t.groupId, name: t.claude.name ?? t.claude.title ?? 'unbenannt', edited },
+      ]
+    })
+    // Nur Gruppen mit mindestens zwei Sessions, die etwas geändert haben – sonst kein git-Aufruf.
+    const perGroup = new Map<string, number>()
+    for (const s of sessions) perGroup.set(s.groupId, (perGroup.get(s.groupId) ?? 0) + 1)
+    const relevant = sessions.filter((s) => (perGroup.get(s.groupId) ?? 0) >= 2)
+
+    const dirtyFiles = new Set<string>()
+    const roots: string[] = []
+    for (const cwd of new Set(relevant.map((s) => this.tabs.find((t) => t.id === s.tabId)!.cwd))) {
+      const d = await this.dirty.get(cwd)
+      if (!d) continue
+      roots.push(d.root)
+      for (const f of d.files) dirtyFiles.add(f)
+    }
+    const rootOf = (file: string): string | undefined =>
+      roots.filter((r) => file.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0]
+    const found =
+      relevant.length >= 2
+        ? await findConflicts(
+            relevant,
+            (f) => dirtyFiles.has(f),
+            async (f) => {
+              const hit = this.commitAt.get(f)
+              if (hit && Date.now() - hit.at < 10_000) return hit.value
+              const root = rootOf(f)
+              const value = root ? await lastCommitAt(root, f) : 0
+              this.commitAt.set(f, { at: Date.now(), value })
+              return value
+            },
+          )
+        : new Map()
+    for (const t of this.tabs) t.conflicts = found.get(t.id) ?? []
   }
 }

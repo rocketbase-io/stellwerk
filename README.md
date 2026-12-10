@@ -155,7 +155,8 @@ und verträgt fehlende Felder.
 > [!NOTE]
 > **Sessions einer Gruppe stimmen sich ab.** pitstop trägt außerdem einen Hook (`SessionStart`, `UserPromptSubmit`)
 > in `~/.claude/settings.json` ein. Er gibt jeder Claude-Session in einer Tab-Gruppe mit, welche anderen Sessions
-> dort arbeiten (Name, Thema, Ordner, Branch), warnt bei gleichem Ordner und listet Absprachen. Nachrichten, die
+> dort arbeiten (Name, Thema, Ordner, Branch). Abstimmen sollen sie sich nur bei echtem Konflikt: pitstop erkennt,
+> wenn zwei Sessions dieselbe noch nicht committete Datei geändert haben, und nennt dann Datei und Session. Nachrichten, die
 > die Sessions einander schicken, zeigt die Kopfzeile über dem Terminal; Nachrichten mit „Absprache:“ am Anfang
 > erscheinen dort unter „Vereinbart“. Abschalten: Menü **Shell → Sessions einer Gruppe abstimmen**.
 

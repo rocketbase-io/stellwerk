@@ -3,19 +3,24 @@ import { join } from 'node:path'
 import { groupMessages, hhmm, sessionName } from '@shared/peers'
 import type { AppState } from '@shared/types'
 
-// Kontext für Claude-Sessions einer Tab-Gruppe: wer arbeitet noch im Projekt, wo, und was wurde vereinbart.
-// pitstop schreibt je Tab eine Datei; der Hook (`claude/hooks.ts`) gibt sie Claude als Kontext mit.
+// Kontext für Claude-Sessions einer Tab-Gruppe: wer arbeitet noch im Projekt und – nur wenn es sie gibt –
+// welche offenen Dateien sich mit anderen Sessions überschneiden (`conflicts.ts`).
+// pitstop schreibt je Tab eine Datei; der Hook (`claude/hooks.ts`) gibt sie Claude als Kontext mit,
+// bei Prompts nur, wenn sich der Text geändert hat. Deshalb ist der Text ohne Konflikt kurz und stabil.
 
-const MAX_AGREEMENTS = 6
-/** Absprachen nur anreißen: der ganze Block geht bei jeder neuen Absprache erneut an Claude. */
+/** Bei Konflikt: so viele letzte Absprachen mitgeben (ohne Konflikt keine – sie kosten bei jedem Versand Tokens). */
+const MAX_AGREEMENTS = 3
 const MAX_AGREEMENT_TEXT = 160
 const shorten = (t: string): string =>
   t.length > MAX_AGREEMENT_TEXT ? `${t.slice(0, MAX_AGREEMENT_TEXT)}…` : t
 
+/** Pfad relativ zum Ordner des Tabs, wenn er darin liegt. */
+const rel = (file: string, cwd: string): string =>
+  file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file
+
 /**
  * Kontexttext für einen Tab oder null (keine Gruppe, keine anderen Sessions).
- * Enthält bewusst keinen Live-Status: der Text soll sich selten ändern, sonst kostet er bei jedem Prompt Tokens.
- * Den Status liefert Claude selbst (ListAgents).
+ * Enthält bewusst keinen Live-Status – den liefert Claude selbst (ListAgents).
  */
 export function buildGroupContext(state: AppState, tabId: string): string | null {
   const tab = state.tabs.find((t) => t.id === tabId)
@@ -26,42 +31,40 @@ export function buildGroupContext(state: AppState, tabId: string): string | null
   const peers = members.filter((t) => t.id !== tabId)
   if (peers.length === 0) return null
 
-  const lines = [
-    `[pitstop] Du arbeitest in der Projektgruppe „${group.name}“ (${group.cwd}). Weitere Claude-Sessions in dieser Gruppe:`,
-  ]
-  let shared = false
+  const lines = [`[pitstop] Projektgruppe „${group.name}“ (${group.cwd}). Weitere Claude-Sessions hier:`]
   for (const p of peers) {
-    const same = p.cwd === tab.cwd
-    if (same) shared = true
     const parts = [
-      // Der automatische Titel ist oft gleich dem Namen – dann nichts doppelt sagen.
       p.claude?.title && p.claude.title !== sessionName(p) && `Thema: ${p.claude.title}`,
-      `Ordner: ${p.cwd}${same ? ' (derselbe wie deiner)' : ''}`,
-      p.git?.branch &&
-        `Branch: ${p.git.branch}${p.git.branch === tab.git?.branch && !same ? ' (derselbe wie deiner)' : ''}`,
+      `Ordner: ${p.cwd}`,
+      p.git?.branch && `Branch: ${p.git.branch}`,
       p.git?.worktree && `Worktree: ${p.git.worktree}`,
     ].filter(Boolean)
     const name = sessionName(p)
     lines.push(`- ${name ? `„${name}“` : '(noch ohne Namen)'}: ${parts.join(' · ')}`)
   }
   lines.push(
-    'Ihren aktuellen Status zeigt ListAgents; abstimmen per SendMessage an den Namen. ' +
-      'Vor Änderungen an Dateien, an denen eine andere Session arbeitet, kurz absprechen. ' +
-      'Getroffene Vereinbarungen als Nachricht senden, die mit „Absprache:“ beginnt – pitstop zeigt sie allen in der Gruppe.',
+    'Beim Committen nur eigene Dateien hinzufügen (kein `git add -A` / `git commit -a`). ' +
+      'pitstop meldet sich hier, wenn eine andere Session dieselbe offene Datei ändert – bis dahin keine Abstimmung nötig. ' +
+      'Nachrichten an andere Sessions nur bei echtem Konflikt oder bei Entscheidungen, die sie betreffen (z. B. geänderte Schnittstelle); ' +
+      'keine Ankündigungen, Bestätigungen oder „fertig/frei/übernehme“-Meldungen. Solche Entscheidungen mit „Absprache:“ beginnen.',
   )
-  if (shared) {
-    lines.push(
-      'Achtung: Mindestens eine Session arbeitet im selben Ordner. Nur eigene Dateien committen (kein `git add -A`/`git commit -a`), ' +
-        'vor dem Committen `git status` prüfen; für größere Arbeiten besser einen eigenen Worktree nutzen.',
-    )
-  }
-  const agreements = groupMessages(members)
-    .filter((m) => m.agreement)
-    .slice(-MAX_AGREEMENTS)
-  if (agreements.length > 0) {
-    lines.push('Bisherige Absprachen in der Gruppe:')
-    for (const a of agreements)
-      lines.push(`- ${hhmm(a.at)} ${a.from} → ${a.to}: ${shorten(a.text.replace(/\s+/g, ' '))}`)
+
+  if (tab.conflicts.length > 0) {
+    lines.push('⚠ Konflikt – noch nicht committete Dateien, die auch andere Sessions geändert haben:')
+    for (const c of tab.conflicts) {
+      const who = c.peers.map((n) => `„${n}“`).join(', ')
+      lines.push(`- \`${rel(c.file, tab.cwd)}\` – auch geändert von ${who}`)
+    }
+    lines.push('Vor dem Weiterarbeiten an diesen Dateien mit der anderen Session per SendMessage abstimmen.')
+    const agreements = groupMessages(members)
+      .filter((m) => m.agreement)
+      .slice(-MAX_AGREEMENTS)
+    if (agreements.length > 0) {
+      lines.push('Letzte Absprachen:')
+      for (const a of agreements) {
+        lines.push(`- ${hhmm(a.at)} ${a.from} → ${a.to}: ${shorten(a.text.replace(/\s+/g, ' '))}`)
+      }
+    }
   }
   return `${lines.join('\n')}\n`
 }

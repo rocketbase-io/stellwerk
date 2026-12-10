@@ -1,4 +1,12 @@
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+  existsSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -13,6 +21,8 @@ import {
   CONTEXT_DIR_NAME,
 } from '../src/main/claude/hooks'
 import { groupMessages } from '../src/shared/peers'
+import { findConflicts, type ConflictInput } from '../src/main/conflicts'
+import { lastCommitAt, parsePorcelainZ, readDirty } from '../src/main/inspect/git'
 import type { AppState, ClaudeInfo, PeerMessage, TabState } from '../src/shared/types'
 
 const ts = '2026-12-10T22:22:41.229Z'
@@ -96,6 +106,7 @@ const tab = (id: string, over: Partial<TabState>): TabState => ({
   claude: null,
   pendingResume: null,
   unseen: null,
+  conflicts: [],
   ...over,
 })
 
@@ -130,27 +141,40 @@ describe('groupMessages', () => {
 })
 
 describe('buildGroupContext', () => {
-  it('nennt die anderen Sessions der Gruppe und die Absprachen', () => {
+  it('ohne Konflikt: nur die anderen Sessions und die Commit-Regel, keine Absprachen', () => {
     const ctx = buildGroupContext(state(), 'a')!
     expect(ctx).toContain('„pitstop“')
     expect(ctx).toContain('„B“: Thema: Tab-Gruppen · Ordner: /p/wt · Branch: feature · Worktree: wt')
-    expect(ctx).toContain('A → B: Absprache: A macht X')
+    expect(ctx).toContain('kein `git add -A`')
+    expect(ctx).toContain('keine Ankündigungen, Bestätigungen')
+    expect(ctx).not.toContain('Konflikt –')
+    expect(ctx).not.toContain('A macht X')
     expect(ctx).not.toContain('„C“')
+  })
+  it('gleicher Ordner allein ist kein Alarm mehr', () => {
+    const s = state()
+    s.tabs[1].cwd = '/p'
+    const ctx = buildGroupContext(s, 'a')!
     expect(ctx).not.toContain('selben Ordner')
+    expect(ctx).not.toContain('⚠')
+  })
+  it('mit Konflikt: konkrete Dateien, Namen und die letzten Absprachen', () => {
+    const s = state()
+    s.tabs[0].conflicts = [{ file: '/p/src/main/TabManager.ts', peerTabIds: ['b'], peers: ['B'] }]
+    const ctx = buildGroupContext(s, 'a')!
+    expect(ctx).toContain('- `src/main/TabManager.ts` – auch geändert von „B“')
+    expect(ctx).toContain('per SendMessage abstimmen')
+    expect(ctx).toContain('A → B: Absprache: A macht X')
   })
   it('lässt ein Thema weg, das nur den Namen wiederholt, und kürzt lange Absprachen', () => {
     const s = state()
     s.tabs[1].claude!.title = 'B'
     s.tabs[0].claude!.messages = [{ ...agreement, text: `Absprache: ${'x'.repeat(400)}` }]
+    s.tabs[0].conflicts = [{ file: '/p/x.ts', peerTabIds: ['b'], peers: ['B'] }]
     const ctx = buildGroupContext(s, 'a')!
     expect(ctx).toContain('„B“: Ordner: /p/wt')
     expect(ctx).toMatch(/x…\n/)
     expect(ctx).not.toContain('x'.repeat(200))
-  })
-  it('warnt bei gleichem Ordner', () => {
-    const s = state()
-    s.tabs[1].cwd = '/p'
-    expect(buildGroupContext(s, 'a')).toContain('selben Ordner')
   })
   it('null ohne Gruppe, ohne Claude oder ohne andere Sessions', () => {
     expect(buildGroupContext(state(), 'c')).toBeNull()
@@ -158,6 +182,85 @@ describe('buildGroupContext', () => {
     const s = state()
     s.tabs = s.tabs.filter((t) => t.id !== 'b')
     expect(buildGroupContext(s, 'a')).toBeNull()
+  })
+})
+
+describe('Konflikterkennung', () => {
+  const session = (tabId: string, edited: Record<string, number>, groupId = 'g'): ConflictInput => ({
+    tabId,
+    groupId,
+    name: tabId.toUpperCase(),
+    edited: new Map(Object.entries(edited)),
+  })
+
+  it('Transcript sammelt geänderte Dateien (auch aus Subagents), mit letztem Zeitpunkt', () => {
+    const t = new TranscriptState()
+    const edit = (name: string, input: object, at: string, side = false): string =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: at,
+        isSidechain: side,
+        message: { id: `${name}${at}`, content: [{ type: 'tool_use', name, input }] },
+      })
+    t.feedLine(edit('Edit', { file_path: '/r/a.ts' }, '2026-12-10T10:00:00Z'))
+    t.feedLine(edit('Write', { file_path: '/r/b.ts' }, '2026-12-10T10:01:00Z', true))
+    t.feedLine(edit('NotebookEdit', { notebook_path: '/r/n.ipynb' }, '2026-12-10T10:02:00Z'))
+    t.feedLine(edit('Edit', { file_path: '/r/a.ts' }, '2026-12-10T10:03:00Z'))
+    t.feedLine(edit('Read', { file_path: '/r/c.ts' }, '2026-12-10T10:04:00Z'))
+    t.feedLine(edit('Edit', { file_path: 'relativ.ts' }, '2026-12-10T10:05:00Z'))
+    expect([...t.edited.keys()].sort()).toEqual(['/r/a.ts', '/r/b.ts', '/r/n.ipynb'])
+    expect(t.edited.get('/r/a.ts')).toBe(Date.parse('2026-12-10T10:03:00Z'))
+  })
+
+  it('Konflikt nur bei offener Datei, die zwei Sessions derselben Gruppe nach dem letzten Commit geändert haben', async () => {
+    const sessions = [
+      session('a', { '/r/x.ts': 200, '/r/clean.ts': 200, '/r/old.ts': 50 }),
+      session('b', { '/r/x.ts': 300, '/r/clean.ts': 300, '/r/old.ts': 400 }),
+      session('c', { '/r/x.ts': 300 }, 'andere-gruppe'),
+    ]
+    const dirty = new Set(['/r/x.ts', '/r/old.ts'])
+    const commits: Record<string, number> = { '/r/x.ts': 100, '/r/old.ts': 100 }
+    const found = await findConflicts(
+      sessions,
+      (f) => dirty.has(f),
+      async (f) => commits[f] ?? 0,
+    )
+    // x.ts: beide nach dem Commit → Konflikt. clean.ts: nicht offen. old.ts: A hat vor dem Commit geändert.
+    expect(found.get('a')).toEqual([{ file: '/r/x.ts', peerTabIds: ['b'], peers: ['B'] }])
+    expect(found.get('b')).toEqual([{ file: '/r/x.ts', peerTabIds: ['a'], peers: ['A'] }])
+    expect(found.has('c')).toBe(false)
+  })
+
+  it('parsePorcelainZ: geänderte, neue und umbenannte Dateien', () => {
+    const out = [' M src/a.ts', '?? neu.ts', 'R  neu-name.ts', 'alt-name.ts', 'D  weg.ts', ''].join('\0')
+    expect([...parsePorcelainZ('/r', out)].sort()).toEqual([
+      '/r/alt-name.ts',
+      '/r/neu-name.ts',
+      '/r/neu.ts',
+      '/r/src/a.ts',
+      '/r/weg.ts',
+    ])
+  })
+
+  it('mit echtem git: offen nach Änderung, erledigt nach Commit', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-git-')))
+    const git = (...args: string[]): string =>
+      execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]).toString()
+    try {
+      git('init', '-q')
+      writeFileSync(join(repo, 'a.ts'), '1')
+      git('add', 'a.ts')
+      git('commit', '-q', '-m', 'eins')
+      const file = join(repo, 'a.ts')
+      expect((await readDirty(repo))!.files.has(file)).toBe(false)
+      writeFileSync(file, '2')
+      expect((await readDirty(repo))!.files.has(file)).toBe(true)
+      expect(await lastCommitAt(repo, file)).toBeGreaterThan(0)
+      git('commit', '-q', '-am', 'zwei')
+      expect((await readDirty(repo))!.files.has(file)).toBe(false)
+    } finally {
+      rmSync(repo, { recursive: true, force: true })
+    }
   })
 })
 

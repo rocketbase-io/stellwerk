@@ -90,13 +90,18 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
 function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: string }): React.JSX.Element {
   const status = t.claude ? (STATUS[t.claude.status] ?? t.claude.status) : ''
   const branch = t.git?.branch ?? null
-  const sameDir = t.cwd === active.cwd
+  // Echter Konflikt: offene Dateien, die diese und die aktive Session beide geändert haben.
+  const shared = active.conflicts
+    .filter((c) => c.peerTabIds.includes(t.id))
+    .map((c) => relPath(c.file, active.cwd))
   // Branch nur zeigen, wenn er sich vom eigenen unterscheidet – sonst ist er keine Information.
   const otherBranch = branch && branch !== active.git?.branch ? branch : null
   const tip = [
     `${tabName(t, home)} – ${status}`,
     `${t.cwd}${branch ? `  ⎇ ${branch}` : ''}`,
-    sameDir ? 'Achtung: arbeitet im selben Ordner wie du – Änderungen können sich überschneiden.' : null,
+    shared.length > 0
+      ? `⚠ Ihr habt beide geändert (noch nicht committet):\n${shared.map((f) => `  ${f}`).join('\n')}`
+      : null,
     'Klicken, um zu diesem Tab zu wechseln.',
   ]
     .filter(Boolean)
@@ -104,7 +109,7 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
 
   return (
     <button
-      className={`peer-chip ${sameDir ? 'conflict' : ''}`}
+      className={`peer-chip ${shared.length > 0 ? 'conflict' : ''}`}
       title={tip}
       onClick={() => window.pitstop.setActiveTab(t.id)}
     >
@@ -112,10 +117,17 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
       <span className="peer-name">{tabName(t, home)}</span>
       <span className="peer-status">{status}</span>
       {otherBranch && <span className="branch">⎇ {otherBranch}</span>}
-      {sameDir && <span className="conflict-mark">⚠ gleicher Ordner</span>}
+      {shared.length > 0 && (
+        <span className="conflict-mark">
+          ⚠ {shared.length === 1 ? shared[0].split('/').pop() : `${shared.length} Dateien`}
+        </span>
+      )}
     </button>
   )
 }
+
+const relPath = (file: string, cwd: string): string =>
+  file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file
 
 const firstLine = (text: string): string => text.split('\n')[0]
 

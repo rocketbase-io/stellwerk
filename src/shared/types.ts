@@ -69,6 +69,18 @@ export interface TabState {
   pendingResume: string | null
   /** Ereignis im Hintergrund, das der Nutzer noch nicht gesehen hat. */
   unseen: ToastKind | null
+  /** Dateien, die auch andere Claude-Sessions der Gruppe geändert haben und die noch offen sind. */
+  conflicts: FileConflict[]
+}
+
+/** Noch nicht committete Datei, die mehrere Sessions einer Gruppe geändert haben. */
+export interface FileConflict {
+  /** Absoluter Pfad. */
+  file: string
+  /** Tabs der anderen Sessions. */
+  peerTabIds: string[]
+  /** Deren Namen (zum Anschreiben per SendMessage). */
+  peers: string[]
 }
 
 export type ToastKind = 'done' | 'question'

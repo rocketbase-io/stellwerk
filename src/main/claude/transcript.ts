@@ -15,6 +15,7 @@ interface Usage {
 const sum = (u: Usage): number => u.input + u.cacheCreate + u.cacheRead + u.output
 
 const MAX_MESSAGES = 30
+const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const MAX_TEXT = 600
 const CROSS_RE = /<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/g
 
@@ -40,6 +41,8 @@ export class TranscriptState {
   customTitle: string | null = null
   cwd: string | null = null
   branch: string | null = null
+  /** Von dieser Session (inkl. Subagents) geänderte Dateien → Zeitpunkt der letzten Änderung (ms). */
+  readonly edited = new Map<string, number>()
   private msgs: PeerMessage[] = []
   private msgKeys = new Set<string>()
 
@@ -97,7 +100,18 @@ export class TranscriptState {
       case 'assistant':
         this.feedAssistant(d)
         this.feedOutgoing(d, at)
+        this.feedEdits(d, at)
         return
+    }
+  }
+
+  private feedEdits(d: Record<string, unknown>, at: number): void {
+    const msg = d.message
+    if (!isObj(msg) || !Array.isArray(msg.content)) return
+    for (const c of msg.content) {
+      if (!isObj(c) || c.type !== 'tool_use' || !EDIT_TOOLS.has(String(c.name)) || !isObj(c.input)) continue
+      const file = str(c.input.file_path) ?? str(c.input.notebook_path)
+      if (file?.startsWith('/')) this.edited.set(file, Math.max(at, this.edited.get(file) ?? 0))
     }
   }
 
