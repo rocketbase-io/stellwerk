@@ -14,12 +14,16 @@ import { Store } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
+import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
+import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
-import { IPC, type CreateTabOptions, type InitialState, type MenuCommand } from '@shared/types'
+import { IPC, type AppState, type CreateTabOptions, type InitialState, type MenuCommand } from '@shared/types'
 
 app.setName('pitstop')
+// Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
+if (process.env.PITSTOP_USER_DATA) app.setPath('userData', process.env.PITSTOP_USER_DATA)
 
 let win: BrowserWindow | null = null
 const store = new Store(join(app.getPath('userData'), 'state.json'))
@@ -50,6 +54,7 @@ const tabs = new TabManager(store, {
     }
     app.setBadgeCount(waiting)
     send(IPC.appState, s)
+    updateGroupContext(s)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -78,6 +83,27 @@ const tabs = new TabManager(store, {
 const account = new AccountWatcher((a) => send(IPC.account, a))
 
 /** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
+const groupContext = new GroupContextWriter(join(app.getPath('userData'), CONTEXT_DIR_NAME))
+let groupContextChain = Promise.resolve()
+/** Kontextdateien für den Gruppen-Hook nacheinander schreiben (nie zwei Läufe gleichzeitig). */
+function updateGroupContext(s: AppState | null): void {
+  const state = store.data.groupSync ? s : null
+  groupContextChain = groupContextChain
+    .then(() => groupContext.update(state))
+    .catch((e) => console.error('[pitstop] Gruppen-Kontext', e))
+}
+
+/** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
+async function applyGroupSync(on: boolean): Promise<void> {
+  try {
+    if (on) await installGroupHook(app.getPath('userData'))
+    else await uninstallGroupHook()
+  } catch (e) {
+    console.error('[pitstop] Gruppen-Hook einrichten fehlgeschlagen', e)
+  }
+  updateGroupContext(tabs.state())
+}
+
 async function applyLiveLimits(on: boolean): Promise<void> {
   const dir = app.getPath('userData')
   try {
@@ -258,6 +284,17 @@ function buildMenu(): void {
               d.liveLimits = item.checked
             })
             void applyLiveLimits(item.checked)
+          },
+        },
+        {
+          label: 'Sessions einer Gruppe abstimmen (Claude-Hook)',
+          type: 'checkbox',
+          checked: store.data.groupSync,
+          click: (item) => {
+            store.update((d) => {
+              d.groupSync = item.checked
+            })
+            void applyGroupSync(item.checked)
           },
         },
         {
@@ -463,6 +500,7 @@ app.whenReady().then(async () => {
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
   await account.start()
   void applyLiveLimits(store.data.liveLimits)
+  void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
   installDevHooks(() => win, tabs, {

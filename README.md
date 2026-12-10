@@ -152,6 +152,13 @@ und verträgt fehlende Felder.
 > bleibt erhalten und wird weiter aufgerufen. Abschalten (stellt den alten Eintrag wieder her):
 > Menü **Shell → Limits live mitlesen**. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
 
+> [!NOTE]
+> **Sessions einer Gruppe stimmen sich ab.** pitstop trägt außerdem einen Hook (`SessionStart`, `UserPromptSubmit`)
+> in `~/.claude/settings.json` ein. Er gibt jeder Claude-Session in einer Tab-Gruppe mit, welche anderen Sessions
+> dort arbeiten (Name, Thema, Ordner, Branch), warnt bei gleichem Ordner und listet Absprachen. Nachrichten, die
+> die Sessions einander schicken, zeigt die Kopfzeile über dem Terminal; Nachrichten mit „Absprache:“ am Anfang
+> erscheinen dort unter „Vereinbart“. Abschalten: Menü **Shell → Sessions einer Gruppe abstimmen**.
+
 ## Entwicklung
 
 ```sh
@@ -194,6 +201,9 @@ Mit `PITSTOP_DEV_DIR=<ordner>` gestartet, reagiert die App auf Signale:
 - `SIGUSR2` speichert Screenshots aller Fenster.
 - `SIGUSR1` liest `<ordner>/input.txt` und schreibt den Inhalt in den aktiven Tab.
   `js:…` führt JavaScript im Renderer aus, `cmd:notify` zeigt Test-Benachrichtigungen, `quit:` beendet.
+
+`PITSTOP_USER_DATA=<ordner>` startet mit eigenen App-Daten (Tabs, Gruppen, Einstellungen), zusammen mit
+`CLAUDE_CONFIG_DIR=<ordner>` bleibt auch Claudes `settings.json` unangetastet.
 
 Siehe `src/main/devHooks.ts`.
 

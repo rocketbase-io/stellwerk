@@ -4,6 +4,7 @@ import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
+import { GroupBar } from './GroupBar'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
@@ -96,10 +97,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
       </aside>
-      <main className="terminals">
-        {app.tabs.map((t) => (
-          <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId} />
-        ))}
+      <main className="content">
+        <GroupBar app={app} home={initial.home} />
+        <div className="terminals">
+          {app.tabs.map((t) => (
+            <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId} />
+          ))}
+        </div>
       </main>
     </div>
   )

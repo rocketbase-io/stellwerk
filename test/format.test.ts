@@ -31,6 +31,7 @@ const claude = {
   status: 'idle',
   waitingFor: null,
   tokens: null,
+  messages: [],
 }
 
 describe('format', () => {

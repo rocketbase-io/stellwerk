@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { projectsDir } from './paths'
 import { isObj, num, parseJson, str } from './util'
-import type { TokenStats } from '@shared/types'
+import type { PeerMessage, TokenStats } from '@shared/types'
 
 interface Usage {
   input: number
@@ -13,6 +13,18 @@ interface Usage {
 }
 
 const sum = (u: Usage): number => u.input + u.cacheCreate + u.cacheRead + u.output
+
+const MAX_MESSAGES = 30
+const MAX_TEXT = 600
+const CROSS_RE = /<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/g
+
+const isAgreement = (text: string): boolean => /^\s*absprache\s*:/i.test(text)
+const clip = (text: string): string => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text)
+
+function attr(attrs: string, name: string): string | null {
+  const m = new RegExp(`\\b${name}="([^"]*)"`).exec(attrs)
+  return m ? m[1] : null
+}
 
 /**
  * Wertet Transcript-Zeilen (`<sessionId>.jsonl`) aus.
@@ -28,12 +40,49 @@ export class TranscriptState {
   customTitle: string | null = null
   cwd: string | null = null
   branch: string | null = null
+  private msgs: PeerMessage[] = []
+  private msgKeys = new Set<string>()
+
+  get messages(): PeerMessage[] {
+    return this.msgs
+  }
+
+  private addMessage(m: Omit<PeerMessage, 'agreement'>): void {
+    const text = m.text.trim()
+    if (!m.peer || !text) return
+    // Eingehende Nachrichten stehen doppelt im Transcript (Warteschlange und Nutzer-Nachricht).
+    const key = `${m.direction}|${m.peer}|${text.slice(0, 200)}`
+    if (this.msgKeys.has(key)) return
+    this.msgKeys.add(key)
+    this.msgs.push({ ...m, text: clip(text), agreement: isAgreement(text) })
+    if (this.msgs.length > MAX_MESSAGES) this.msgs = this.msgs.slice(-MAX_MESSAGES)
+  }
+
+  private feedIncoming(content: unknown, at: number): void {
+    const texts =
+      typeof content === 'string'
+        ? [content]
+        : Array.isArray(content)
+          ? content.flatMap((c) => (isObj(c) && typeof c.text === 'string' ? [c.text] : []))
+          : []
+    for (const t of texts) {
+      if (!t.includes('<cross-session-message')) continue
+      for (const m of t.matchAll(CROSS_RE)) {
+        const peer = attr(m[1], 'from-name')
+        if (peer) this.addMessage({ at, direction: 'in', peer, text: m[2] })
+      }
+    }
+  }
 
   feedLine(line: string): void {
     if (!line.trim()) return
     const d = parseJson(line)
     if (!isObj(d)) return
+    const at = Date.parse(str(d.timestamp) ?? '') || 0
     switch (d.type) {
+      case 'queue-operation':
+        this.feedIncoming(d.content, at)
+        return
       case 'ai-title':
         this.title = str(d.aiTitle) ?? this.title
         return
@@ -43,10 +92,25 @@ export class TranscriptState {
       case 'user':
         this.cwd = str(d.cwd) ?? this.cwd
         this.branch = str(d.gitBranch) ?? this.branch
+        if (isObj(d.message)) this.feedIncoming(d.message.content, at)
         return
       case 'assistant':
         this.feedAssistant(d)
+        this.feedOutgoing(d, at)
         return
+    }
+  }
+
+  private feedOutgoing(d: Record<string, unknown>, at: number): void {
+    const msg = d.message
+    if (d.isSidechain === true || !isObj(msg) || !Array.isArray(msg.content)) return
+    for (const c of msg.content) {
+      if (!isObj(c) || c.type !== 'tool_use' || c.name !== 'SendMessage' || !isObj(c.input)) continue
+      const peer = str(c.input.to)
+      const text = str(c.input.message)
+      // Nur Nachrichten an andere Sessions, nicht an eigene Subagents.
+      if (!peer || peer === 'main' || /^a[0-9a-f]{12,}$/.test(peer)) continue
+      if (text) this.addMessage({ at, direction: 'out', peer: peer.replace(/\s*\[[0-9a-f]+\]$/, ''), text })
     }
   }
 

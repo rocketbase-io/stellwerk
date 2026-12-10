@@ -24,7 +24,8 @@ export class PtyManager {
       cols: 100,
       rows: 30,
       cwd,
-      env: shellEnv(),
+      // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
+      env: { ...shellEnv(), PITSTOP_TAB_ID: id },
     })
     const entry: Entry = { proc, buffer: '', flushTimer: null }
     this.ptys.set(id, entry)

@@ -12,7 +12,7 @@ export function userShell(): string {
 }
 
 // Variablen, die nicht in die Shells der Tabs gehören (Electron/Dev-Server, verschachteltes Claude).
-const DROP = /^(ELECTRON_|VITE_|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CMUX_|NODE_ENV$)/
+const DROP = /^(ELECTRON_|VITE_|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CMUX_|NODE_ENV$|PITSTOP_TAB_ID$)/
 
 export function shellEnv(): Record<string, string> {
   const env: Record<string, string> = {}

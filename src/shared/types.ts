@@ -29,6 +29,20 @@ export interface ClaudeInfo {
   /** Bei `waiting`: worauf Claude wartet, z. B. `permission prompt`. */
   waitingFor: string | null
   tokens: TokenStats | null
+  /** Nachrichten mit anderen Claude-Sessions (neueste zuletzt, begrenzt). */
+  messages: PeerMessage[]
+}
+
+/** Nachricht zwischen zwei Claude-Sessions (aus dem Transcript). */
+export interface PeerMessage {
+  at: number
+  /** `out`: diese Session hat gesendet, `in`: empfangen. */
+  direction: 'out' | 'in'
+  /** Name der anderen Session. */
+  peer: string
+  text: string
+  /** Beginnt mit „Absprache:“ – vereinbarte Entscheidung. */
+  agreement: boolean
 }
 
 /** Gruppe von Tabs, gedacht als Projekt: neue Terminals der Gruppe starten im Projektordner. */

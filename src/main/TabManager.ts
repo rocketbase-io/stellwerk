@@ -563,6 +563,7 @@ export class TabManager {
             status: live.status,
             waitingFor: live.waitingFor,
             tokens: t.tokens,
+            messages: t.messages,
           }
           this.observeStatus(tab, live.status, live.waitingFor, live.statusSince)
           if (tab.sessionId !== live.sessionId) storeDirty = true

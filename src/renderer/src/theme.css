@@ -507,10 +507,145 @@ button {
 
 /* ---------- Terminal ---------- */
 
+.content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
 .terminals {
   position: relative;
+  flex: 1;
   min-width: 0;
+  min-height: 0;
   background: var(--bg);
+}
+
+/* ---------- Gruppen-Kopfzeile ---------- */
+
+.group-bar {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-side);
+  -webkit-app-region: drag;
+}
+.group-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 10px;
+}
+.group-bar-name {
+  flex-shrink: 0;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
+}
+.group-peers {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.peer-chip,
+.group-msgs-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.peer-chip:hover,
+.group-msgs-toggle:hover {
+  background: var(--bg-hover);
+}
+.peer-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.peer-status {
+  color: var(--muted);
+}
+.same-dir {
+  color: var(--amber);
+}
+.group-msgs-toggle {
+  margin-left: auto;
+  flex-shrink: 1;
+  min-width: 0;
+  color: var(--muted);
+}
+.agree-count {
+  color: var(--green);
+}
+.last-msg {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  opacity: 0.8;
+}
+.group-msgs {
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 2px 10px 8px;
+  border-top: 1px solid var(--line);
+  -webkit-app-region: no-drag;
+  user-select: text;
+}
+.group-msgs h4 {
+  margin: 8px 0 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.msg {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 11px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.msg-time {
+  flex-shrink: 0;
+  color: var(--faint);
+}
+.msg-route {
+  flex-shrink: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--blue);
+}
+.msg-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-text.full {
+  white-space: pre-wrap;
+}
+.msg.agreement .msg-route {
+  color: var(--green);
 }
 .term-pane {
   position: absolute;
