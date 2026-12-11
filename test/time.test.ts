@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ActivityParser, findTickets, type SessionActivity, type Turn } from '../src/main/claude/activity'
 import { autoText, buildBlocks, pickTopic } from '../src/main/time/blocks'
-import { buildSummaryPrompt, parseSummary, Summarizer } from '../src/main/time/summarize'
+import { buildSummaryPrompt, normalizeSegments, parseSummary, Summarizer } from '../src/main/time/summarize'
 import { unionMs, weekStart, isoWeek } from '../src/shared/time'
 
 const T0 = Date.parse('2026-12-07T09:00:00.000Z')
@@ -190,6 +190,46 @@ describe('Thema und Texte', () => {
     expect(autoText(first, s, []).title).toBe('Backend startet nicht')
     expect(autoText(first, s, []).description).toContain('[eingefügt] warum?')
     expect(autoText(later, s, []).title).toBe('wie ist der Zugang, der angelegt wurde?')
+  })
+
+  it('Aufteilung durch Claude: nur lange Blöcke, Abschnitte mindestens 20 Min., höchstens 4', () => {
+    const min = (m: number): number => T0 + m * 60_000
+    const input = {
+      project: 'p',
+      projectDescription: '',
+      kind: 'build' as const,
+      minutes: 120,
+      topic: null,
+      prompts: ['a', 'b', 'c', 'd'],
+      planTitles: [],
+      commits: [],
+      files: [],
+      turnIds: ['t1', 't2', 't3', 't4'],
+      turnStarts: [min(0), min(10), min(40), min(110)],
+      end: min(120),
+    }
+    expect(buildSummaryPrompt(input)).toContain('"segments"')
+    expect(
+      buildSummaryPrompt({ ...input, end: min(30), turnStarts: [min(0), min(5), min(10), min(20)] }),
+    ).not.toContain('"segments"')
+    const reply = JSON.stringify({
+      result: JSON.stringify({
+        segments: [
+          { from: 1, title: 'A', description: 'a' },
+          { from: 2, title: 'zu früh', description: '' },
+          { from: 3, title: 'C', description: 'c' },
+          { from: 4, title: 'zu kurz am Ende', description: '' },
+        ],
+      }),
+    })
+    const s = parseSummary(reply)!
+    expect(s.title).toBe('A')
+    expect(normalizeSegments(s, input)).toEqual([
+      { turn: 't1', title: 'A', description: 'a' },
+      { turn: 't3', title: 'C', description: 'c' },
+    ])
+    // Ein Abschnitt → keine Aufteilung
+    expect(normalizeSegments(parseSummary('{"segments":[{"from":1,"title":"A"}]}')!, input)).toBeNull()
   })
 
   it('Zusammenfassung: Prompt und Antwort', () => {
