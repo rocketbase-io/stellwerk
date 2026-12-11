@@ -1,15 +1,53 @@
-import { app, BrowserWindow, ipcMain, Menu, shell, screen, type MenuItemConstructorOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  shell,
+  screen,
+  type MenuItemConstructorOptions,
+} from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Store } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
+import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
+import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
+import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
-import { IPC, type CreateTabOptions, type InitialState, type MenuCommand } from '@shared/types'
+import {
+  IPC,
+  type AppState,
+  type CreateTabOptions,
+  type InitialState,
+  type ManualEntryInput,
+  type MenuCommand,
+  type SearchOptions,
+  type TimeBlockEdit,
+  type TimeQuery,
+} from '@shared/types'
+import { resolveInside } from './files/guard'
+import { readTextFile, writeTextFile } from './files/fs'
+import { listFiles } from './files/list'
+import { readProjectScripts, scriptCommand } from './files/scripts'
+import { searchFiles } from './files/search'
+import { ProjectWatcher } from './files/watch'
+import { readHeadFile, readStatusMarks } from './inspect/git'
+import { shQuote } from './pty/env'
+import { TimeTracker } from './time/TimeTracker'
 
 app.setName('pitstop')
+// Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
+if (process.env.PITSTOP_USER_DATA) app.setPath('userData', process.env.PITSTOP_USER_DATA)
+// Nur für Tests: verdeckte Fenster weiter zeichnen, sonst liefern Screenshots der Dev-Hooks alte Bilder.
+if (process.env.PITSTOP_DEV_DIR) {
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+}
 
 let win: BrowserWindow | null = null
 const store = new Store(join(app.getPath('userData'), 'state.json'))
@@ -40,6 +78,8 @@ const tabs = new TabManager(store, {
     }
     app.setBadgeCount(waiting)
     send(IPC.appState, s)
+    updateGroupContext(s)
+    timeTracker.observe(s)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -67,6 +107,120 @@ const tabs = new TabManager(store, {
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
 
+const timeTracker = new TimeTracker(
+  store,
+  join(app.getPath('userData'), 'time'),
+  () => tabs.groupList(),
+  () => send(IPC.timeChanged),
+)
+
+// ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
+
+const watcher = new ProjectWatcher((e) => send(IPC.filesChanged, e))
+/** Ungespeicherte Dateien im Editor (meldet der Renderer) – fürs Nachfragen beim Schließen. */
+let unsavedCount = 0
+let closeConfirmed = false
+
+/** Ungespeicherte Editor-Dateien: nachfragen. true = weitermachen (schließen/beenden). */
+function confirmDiscardUnsaved(): boolean {
+  if (unsavedCount === 0 || closeConfirmed || !win || win.isDestroyed()) return true
+  const r = dialog.showMessageBoxSync(win, {
+    type: 'warning',
+    message:
+      unsavedCount === 1
+        ? 'Eine Datei im Editor ist nicht gespeichert.'
+        : `${unsavedCount} Dateien im Editor sind nicht gespeichert.`,
+    detail: 'Die Änderungen gehen verloren.',
+    buttons: ['Abbrechen', 'Verwerfen'],
+    defaultId: 0,
+    cancelId: 0,
+  })
+  if (r === 0) return false
+  closeConfirmed = true
+  return true
+}
+
+function groupRoot(groupId: string): string {
+  const info = tabs.groupInfo(groupId)
+  if (!info) throw new Error('Gruppe gibt es nicht mehr')
+  return info.group.cwd
+}
+
+function registerFileIpc(): void {
+  ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
+  ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
+    readTextFile(resolveInside(groupRoot(g), rel)),
+  )
+  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string) =>
+    writeTextFile(resolveInside(groupRoot(g), rel), String(content)),
+  )
+  ipcMain.on(IPC.filesWatch, (_e, g: string) => {
+    const info = tabs.groupInfo(g)
+    if (info) watcher.watch(g, info.group.cwd)
+  })
+  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => watcher.unwatch(g))
+  ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
+  ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
+  ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return readHeadFile(root, rel)
+  })
+  ipcMain.handle(IPC.projectScripts, (_e, g: string) => readProjectScripts(groupRoot(g)))
+  ipcMain.handle(IPC.runScript, async (_e, g: string, name: string) => {
+    const root = groupRoot(g)
+    const scripts = await readProjectScripts(root)
+    if (!scripts?.scripts.some((s) => s.name === name)) return null
+    return tabs.create({
+      groupId: g,
+      cwd: root,
+      command: scriptCommand(scripts.manager, name, shQuote),
+      name: `${scripts.manager} ${name}`,
+      activate: false,
+    })
+  })
+  ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
+    shell.showItemInFolder(resolveInside(groupRoot(g), rel))
+  })
+  ipcMain.on(IPC.setUnsaved, (_e, n: number) => {
+    unsavedCount = Math.max(0, Math.floor(Number(n) || 0))
+  })
+}
+
+/** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
+const groupContext = new GroupContextWriter(join(app.getPath('userData'), CONTEXT_DIR_NAME))
+let groupContextChain = Promise.resolve()
+/** Kontextdateien für den Gruppen-Hook nacheinander schreiben (nie zwei Läufe gleichzeitig). */
+function updateGroupContext(s: AppState | null): void {
+  const state = store.data.groupSync ? s : null
+  groupContextChain = groupContextChain
+    .then(() => groupContext.update(state))
+    .catch((e) => console.error('[pitstop] Gruppen-Kontext', e))
+}
+
+/** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
+async function applyGroupSync(on: boolean): Promise<void> {
+  try {
+    if (on) await installGroupHook(app.getPath('userData'))
+    else await uninstallGroupHook()
+  } catch (e) {
+    console.error('[pitstop] Gruppen-Hook einrichten fehlgeschlagen', e)
+  }
+  updateGroupContext(tabs.state())
+}
+
+async function applyLiveLimits(on: boolean): Promise<void> {
+  const dir = app.getPath('userData')
+  try {
+    if (on) await installStatusLine(dir)
+    else await uninstallStatusLine(dir)
+    account.liveFile = on ? liveLimitsFile(dir) : null
+  } catch (e) {
+    console.error('[pitstop] Statusline einrichten fehlgeschlagen', e)
+  }
+  await account.check()
+}
+
 const isMac = process.platform === 'darwin'
 /** Kürzel: macOS `Cmd+X`, Windows/Linux `Ctrl+Shift+X` – Ctrl+C/Ctrl+W gehören dort der Shell. */
 const key = (k: string): string => (isMac ? `Cmd+${k}` : `Ctrl+Shift+${k}`)
@@ -92,6 +246,109 @@ function showTestNotifications(): void {
   )
 }
 
+/** Ordner wählen (für Projektgruppen). */
+async function pickFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
+  const opts: Electron.OpenDialogOptions = {
+    title,
+    defaultPath,
+    buttonLabel: 'Auswählen',
+    properties: ['openDirectory', 'createDirectory'],
+  }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  return r.canceled ? null : (r.filePaths[0] ?? null)
+}
+
+async function createGroupInteractive(): Promise<void> {
+  const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
+  const cwd = await pickFolder('Projektordner für die neue Gruppe', active?.cwd ?? homedir())
+  if (cwd) tabs.createGroup(cwd)
+}
+
+async function closeGroupInteractive(id: string): Promise<void> {
+  const info = tabs.groupInfo(id)
+  if (!info) return
+  if (info.tabCount > 0) {
+    const opts: Electron.MessageBoxOptions = {
+      type: 'warning',
+      message: `Gruppe „${info.group.name}“ löschen?`,
+      detail:
+        info.tabCount === 1
+          ? 'Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.'
+          : `Alle ${info.tabCount} Terminals der Gruppe werden geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.`,
+      buttons: ['Löschen', 'Abbrechen'],
+      defaultId: 0,
+      cancelId: 1,
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    if (r.response !== 0) return
+  }
+  tabs.closeGroup(id)
+}
+
+function showGroupMenu(id: string): void {
+  const info = tabs.groupInfo(id)
+  if (!info) return
+  const groups = tabs.groupList()
+  const idx = groups.findIndex((g) => g.id === id)
+  Menu.buildFromTemplate([
+    { label: 'Neues Terminal in der Gruppe', click: () => tabs.create({ groupId: id }) },
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-group', id }) },
+    {
+      label: 'Projektordner ändern…',
+      click: async () => {
+        const cwd = await pickFolder('Projektordner der Gruppe', info.group.cwd)
+        if (cwd) tabs.setGroupCwd(id, cwd)
+      },
+    },
+    { type: 'separator' },
+    { label: 'Zeiten & Einstellungen', click: menuCmd({ type: 'open-project', id }) },
+    { type: 'separator' },
+    { label: 'Nach oben', enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
+    { label: 'Nach unten', enabled: idx < groups.length - 1, click: () => tabs.moveGroup(id, 1) },
+    { type: 'separator' },
+    {
+      label: 'Gruppe auflösen (Terminals behalten)',
+      enabled: info.tabCount > 0,
+      click: () => tabs.dissolveGroup(id),
+    },
+    {
+      label: info.tabCount > 0 ? 'Gruppe löschen und Terminals schließen…' : 'Gruppe löschen',
+      click: () => void closeGroupInteractive(id),
+    },
+  ]).popup({ window: win ?? undefined })
+}
+
+function showTabMenu(id: string): void {
+  const current = tabs.tabGroupId(id)
+  if (current === undefined) return
+  const groups = tabs.groupList()
+  Menu.buildFromTemplate([
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-tab', id }) },
+    {
+      label: 'In Gruppe verschieben',
+      submenu: [
+        ...groups.map((g): MenuItemConstructorOptions => ({
+          label: g.name,
+          type: 'radio',
+          checked: g.id === current,
+          click: () => tabs.setTabGroup(id, g.id),
+        })),
+        ...(groups.length ? [{ type: 'separator' } as const] : []),
+        {
+          label: 'Ohne Gruppe',
+          type: 'radio',
+          checked: current === null,
+          click: () => tabs.setTabGroup(id, null),
+        },
+        { type: 'separator' },
+        { label: 'Neue Gruppe aus diesem Tab', click: () => tabs.groupFromTab(id) },
+      ],
+    },
+    { type: 'separator' },
+    { label: 'Tab schließen', click: () => tabs.close(id) },
+  ]).popup({ window: win ?? undefined })
+}
+
 function buildMenu(): void {
   const isDev = !app.isPackaged
   const template: MenuItemConstructorOptions[] = [
@@ -101,9 +358,15 @@ function buildMenu(): void {
       submenu: [
         { label: 'Neuer Tab', accelerator: key('T'), click: () => tabs.create() },
         {
+          label: 'Neue Gruppe…',
+          accelerator: isMac ? 'Cmd+Shift+T' : 'Ctrl+Shift+G',
+          click: () => void createGroupInteractive(),
+        },
+        {
           label: 'Tab schließen',
           accelerator: key('W'),
-          click: () => tabs.activeTabId && tabs.close(tabs.activeTabId),
+          // Der Renderer entscheidet: in der Editor-Sicht schließt das die Datei, sonst das Terminal.
+          click: menuCmd({ type: 'close' }),
         },
         {
           label: 'Tab umbenennen',
@@ -121,6 +384,39 @@ function buildMenu(): void {
             }),
         },
         {
+          label: 'Limits live mitlesen (Claude-Statusline)',
+          type: 'checkbox',
+          checked: store.data.liveLimits,
+          click: (item) => {
+            store.update((d) => {
+              d.liveLimits = item.checked
+            })
+            void applyLiveLimits(item.checked)
+          },
+        },
+        {
+          label: 'Sessions einer Gruppe abstimmen (Claude-Hook)',
+          type: 'checkbox',
+          checked: store.data.groupSync,
+          click: (item) => {
+            store.update((d) => {
+              d.groupSync = item.checked
+            })
+            void applyGroupSync(item.checked)
+          },
+        },
+        {
+          label: 'Zeitblöcke von Claude zusammenfassen',
+          type: 'checkbox',
+          checked: store.data.timeSummaries,
+          click: (item) => {
+            store.update((d) => {
+              d.timeSummaries = item.checked
+            })
+            timeTracker.setSummaries(item.checked)
+          },
+        },
+        {
           label: 'Benachrichtigung testen',
           click: showTestNotifications,
         },
@@ -134,6 +430,41 @@ function buildMenu(): void {
         { label: 'Alles auswählen', accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
         { type: 'separator' },
         { label: 'Terminal leeren', accelerator: key('K'), click: menuCmd({ type: 'clear' }) },
+      ],
+    },
+    {
+      label: 'Editor',
+      submenu: [
+        {
+          label: 'Terminal / Editor umschalten',
+          accelerator: key('E'),
+          click: menuCmd({ type: 'toggle-view' }),
+        },
+        { type: 'separator' },
+        { label: 'Datei öffnen…', accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
+        {
+          label: 'Im Projekt suchen',
+          accelerator: isMac ? 'Cmd+Shift+F' : 'Ctrl+Shift+F',
+          click: menuCmd({ type: 'search' }),
+        },
+        { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
+        { type: 'separator' },
+        { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
+      ],
+    },
+    {
+      label: 'Zeiten',
+      submenu: [
+        {
+          label: 'Projekt: Zeiten & Einstellungen',
+          accelerator: isMac ? 'Cmd+Shift+E' : 'Ctrl+Alt+E',
+          click: menuCmd({ type: 'open-project', id: null }),
+        },
+        {
+          label: 'Zeiterfassung (alle Projekte)',
+          accelerator: isMac ? 'Cmd+Shift+U' : 'Ctrl+Alt+U',
+          click: menuCmd({ type: 'open-times' }),
+        },
       ],
     },
     {
@@ -209,6 +540,7 @@ function buildMenu(): void {
 }
 
 function registerIpc(): void {
+  registerFileIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,
@@ -230,7 +562,20 @@ function registerIpc(): void {
   ipcMain.on(IPC.toastClick, (_e, id: string) => notifier.click(id))
   ipcMain.on(IPC.toastDismiss, (_e, id: string) => notifier.remove(id))
   ipcMain.on(IPC.toastReady, () => notifier.markReady())
-  ipcMain.on(IPC.moveTab, (_e, id: string, to: number) => tabs.move(id, to))
+  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null) => tabs.move(id, to, groupId))
+  ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
+  ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
+  ipcMain.on(IPC.updateGroup, (_e, id: string, patch: { name?: string; description?: string }) =>
+    tabs.updateGroup(id, patch),
+  )
+  ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
+  ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))
+  ipcMain.handle(IPC.timeBlocks, (_e, q: TimeQuery) => timeTracker.blocks(q))
+  ipcMain.handle(IPC.timeEdit, (_e, id: string, edit: TimeBlockEdit) => timeTracker.edit(id, edit))
+  ipcMain.handle(IPC.timeAddManual, (_e, entry: ManualEntryInput) => timeTracker.addManual(entry))
+  ipcMain.handle(IPC.timeRemoveManual, (_e, id: string) => timeTracker.removeManual(id))
+  ipcMain.on(IPC.tabMenu, (_e, id: string) => showTabMenu(id))
+  ipcMain.on(IPC.groupMenu, (_e, id: string) => showGroupMenu(id))
   ipcMain.on(IPC.removeHistory, (_e, sid: string) => tabs.removeHistory(sid))
   ipcMain.on(IPC.setSidebarWidth, (_e, w: number) =>
     store.update((d) => {
@@ -302,6 +647,9 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 
+  win.on('close', (e) => {
+    if (!confirmDiscardUnsaved()) e.preventDefault()
+  })
   win.on('focus', () => {
     tabs.markActiveSeen()
     if (tabs.activeTabId) notifier.clearTab(tabs.activeTabId)
@@ -315,19 +663,46 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   registerIpc()
   buildMenu()
+  if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
   await account.start()
+  await timeTracker.start()
+  void applyLiveLimits(store.data.liveLimits)
+  void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
+    fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
+    winstate: () =>
+      console.log('[pitstop] winstate', {
+        fullscreen: win?.isFullScreen(),
+        visible: win?.isVisible(),
+        focused: win?.isFocused(),
+        dockVisible: app.dock?.isVisible(),
+      }),
   })
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // Vor dem Herunterfahren fragen – danach wären die Terminals schon beendet.
+  if (!confirmDiscardUnsaved()) {
+    e.preventDefault()
+    return
+  }
+  watcher.closeAll()
   account.stop()
+  timeTracker.stop()
   tabs.shutdown()
   notifier.destroy()
 })
 
 app.on('window-all-closed', () => app.quit())
+
+// Klick aufs Dock-Icon holt das Hauptfenster immer zurück.
+app.on('activate', () => {
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+})

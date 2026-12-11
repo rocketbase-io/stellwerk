@@ -4,6 +4,7 @@ import {
   formatTokens,
   levelClass,
   resetLabel,
+  resetShort,
   shortPath,
   tabName,
 } from '../src/renderer/src/format'
@@ -11,6 +12,7 @@ import type { TabState } from '../src/shared/types'
 
 const tab = (over: Partial<TabState>): TabState => ({
   id: '1',
+  groupId: null,
   customName: null,
   cwd: '/Users/x/workspace/projekt',
   process: 'zsh',
@@ -19,6 +21,7 @@ const tab = (over: Partial<TabState>): TabState => ({
   claude: null,
   pendingResume: null,
   unseen: null,
+  conflicts: [],
   ...over,
 })
 
@@ -30,6 +33,7 @@ const claude = {
   status: 'idle',
   waitingFor: null,
   tokens: null,
+  messages: [],
 }
 
 describe('format', () => {
@@ -49,6 +53,10 @@ describe('format', () => {
     expect(resetLabel(now + 5 * 60_000, now)).toBe('Reset in 5 min')
     expect(resetLabel(now + 134 * 60_000, now)).toBe('Reset in 2 h 14 min')
     expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Di 01:00')
+    expect(resetShort(now + 5 * 60_000, now)).toBe('5 min')
+    expect(resetShort(now + 125 * 60_000, now)).toBe('2 h 05')
+    expect(resetShort(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Di 01:00')
+    expect(resetShort(now - 1, now)).toBe('jetzt')
   })
   it('Pfade', () => {
     expect(shortPath('/Users/x/workspace/rocketbase/rcktbs-content', '/Users/x')).toBe('~/w/r/rcktbs-content')

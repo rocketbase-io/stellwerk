@@ -1,0 +1,133 @@
+/* ---------- Wiederaufnehmen: unten angedockte Schublade ---------- */
+
+.resume-drawer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+
+/* Auf- und Zuklappen über grid-template-rows, damit die Höhe ohne feste Werte animiert. */
+.resume-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.18s ease;
+}
+.resume-drawer.open .resume-panel {
+  grid-template-rows: 1fr;
+}
+.resume-panel-inner {
+  min-height: 0;
+  max-height: min(45vh, 360px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+.resume-drawer.open .resume-panel-inner {
+  opacity: 1;
+}
+
+.resume-search {
+  flex-shrink: 0;
+  margin: 8px 10px 4px;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  outline: none;
+}
+.resume-search::placeholder {
+  color: var(--faint);
+}
+.resume-search:focus {
+  border-color: var(--green-dim);
+}
+
+.resume-list {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 4px 6px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.resume-list::-webkit-scrollbar {
+  width: 6px;
+}
+.resume-list::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 3px;
+}
+
+/* Verlauf ist zweitrangig: gedämpfter als die laufenden Tabs, erst beim Hover voll. */
+.resume-list .resume-item .tab-name {
+  color: var(--muted);
+}
+.resume-list .resume-item .tool-icon {
+  opacity: 0.55;
+}
+.resume-list .resume-item:hover .tab-name {
+  color: var(--text);
+}
+.resume-list .resume-item:hover .tool-icon {
+  opacity: 1;
+}
+.resume-when {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--faint);
+}
+/* Beim Hover macht die Zeitangabe dem Entfernen-Knopf Platz. */
+.resume-item:hover .resume-when {
+  display: none;
+}
+
+.resume-empty {
+  padding: 6px 12px 8px 36px;
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
+.resume-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 28px;
+  padding: 0 14px 0 16px;
+  font-size: 11px;
+  color: var(--faint);
+  text-align: left;
+  transition: color 0.12s ease;
+}
+.resume-toggle:hover,
+.resume-drawer.open .resume-toggle {
+  color: var(--muted);
+}
+.resume-toggle:focus-visible {
+  outline: 1px solid var(--green-dim);
+  outline-offset: -1px;
+}
+.resume-glyph {
+  width: 12px;
+  text-align: center;
+}
+.resume-label {
+  flex: 1;
+}
+.resume-chevron {
+  font-size: 9px;
+  transition: transform 0.18s ease;
+}
+.resume-drawer.open .resume-chevron {
+  transform: rotate(180deg);
+}
+.resume-drawer.open .resume-toggle {
+  border-top: 1px solid var(--line);
+}

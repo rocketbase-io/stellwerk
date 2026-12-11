@@ -114,7 +114,9 @@ export class Notifier {
       },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+    // skipTransformProcessType: sonst schaltet Electron die ganze App kurz auf „Hintergrund-App“ um –
+    // das versteckt Fenster und Dock und wirft das Hauptfenster aus dem Vollbild (App danach unbedienbar).
+    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
     if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/toast.html`)
     else void win.loadFile(join(__dirname, '../renderer/toast.html'))
     win.on('closed', () => {

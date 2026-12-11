@@ -5,17 +5,20 @@ import { PtyManager } from './pty/PtyManager'
 import { resumeCommand } from './pty/env'
 import { descendants, findTool, readProcTable } from './inspect/ProcessTree'
 import { readCwds } from './inspect/cwd'
-import { GitCache } from './inspect/git'
+import { DirtyCache, GitCache, lastCommitAt } from './inspect/git'
+import { findConflicts } from './conflicts'
 import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
 import { TranscriptPool } from './claude/transcript'
-import type { Store } from './store'
-import { tabName } from '@shared/names'
+import { pruneStore, type Store } from './store'
+import { folderName, tabName } from '@shared/names'
 import type {
   AppState,
   ClaudeInfo,
   CreateTabOptions,
+  FileConflict,
   GitInfo,
   ResumeEntry,
+  TabGroup,
   TabState,
   ToastKind,
   ToolKind,
@@ -29,6 +32,7 @@ const DONE_MIN_BUSY_MS = 3000
 
 interface RuntimeTab {
   id: string
+  groupId: string | null
   cwd: string
   customName: string | null
   sessionId: string | null
@@ -44,6 +48,7 @@ interface RuntimeTab {
   lastStatus: string | null
   busySince: number
   unseen: ToastKind | null
+  conflicts: FileConflict[]
 }
 
 export interface ClaudeEvent {
@@ -66,7 +71,9 @@ export interface TabManagerEvents {
 }
 
 export class TabManager {
+  /** Immer in Anzeigereihenfolge, siehe `order()`. */
   private tabs: RuntimeTab[] = []
+  private groups: TabGroup[] = []
   private activeId: string | null = null
   private quitting = false
   private timer: NodeJS.Timeout | null = null
@@ -75,6 +82,9 @@ export class TabManager {
   private lastHistory = ''
   private readonly pty: PtyManager
   private readonly git = new GitCache()
+  private readonly dirty = new DirtyCache()
+  /** Letzter Commit je Datei (nur für Konfliktkandidaten), kurz gemerkt. */
+  private readonly commitAt = new Map<string, { at: number; value: number }>()
   private readonly transcripts = new TranscriptPool()
 
   constructor(
@@ -90,13 +100,16 @@ export class TabManager {
   // ---------- Lebenszyklus ----------
 
   restore(): void {
+    this.groups = this.store.data.groups.map((g) => ({ ...g }))
     const saved = this.store.data.tabs
     for (const t of saved) {
       const tab = this.makeTab(t.id, this.validCwd(t.cwd), t.customName)
+      tab.groupId = t.groupId
       tab.sessionId = t.sessionId
       this.tabs.push(tab)
       this.spawn(tab, t.sessionId)
     }
+    this.order()
     if (this.tabs.length === 0) this.create()
     const active = this.store.data.activeTabId
     this.activeId = this.tabs.some((t) => t.id === active) ? active : this.tabs[0].id
@@ -118,18 +131,24 @@ export class TabManager {
 
   create(opts: CreateTabOptions = {}): string {
     const active = this.tabs.find((t) => t.id === this.activeId)
-    const cwd = this.validCwd(opts.cwd ?? active?.cwd ?? homedir())
-    const tab = this.makeTab(randomUUID(), cwd, null)
-    const at = active ? this.tabs.indexOf(active) + 1 : this.tabs.length
+    const inherit = opts.groupId === undefined
+    const group = this.group(inherit ? (active?.groupId ?? null) : opts.groupId!)
+    // In eine bestimmte Gruppe: Projektordner, ans Ende der Gruppe. Sonst wie bisher neben den aktiven Tab.
+    const base = inherit ? active?.cwd : group?.cwd
+    const cwd = this.validCwd(opts.cwd ?? base ?? homedir())
+    const tab = this.makeTab(randomUUID(), cwd, opts.name?.trim() || null)
+    tab.groupId = group?.id ?? null
+    const at = inherit && active ? this.tabs.indexOf(active) + 1 : this.tabs.length
     this.tabs.splice(at, 0, tab)
+    this.order()
     if (opts.resumeSessionId) {
       tab.sessionId = opts.resumeSessionId
       this.store.update((d) => {
         d.history = d.history.filter((h) => h.sessionId !== opts.resumeSessionId)
       })
     }
-    this.spawn(tab, opts.resumeSessionId ?? null)
-    this.activeId = tab.id
+    this.spawn(tab, opts.resumeSessionId ?? null, opts.command)
+    if (opts.activate !== false || !this.activeId) this.activeId = tab.id
     this.changed()
     return tab.id
   }
@@ -174,12 +193,144 @@ export class TabManager {
     }
   }
 
-  move(id: string, toIndex: number): void {
+  move(id: string, toIndex: number, groupId: string | null): void {
     const from = this.tabs.findIndex((t) => t.id === id)
     if (from < 0) return
     const [tab] = this.tabs.splice(from, 1)
+    tab.groupId = this.group(groupId)?.id ?? null
     this.tabs.splice(Math.max(0, Math.min(toIndex, this.tabs.length)), 0, tab)
+    this.order()
     this.changed()
+  }
+
+  // ---------- Gruppen ----------
+
+  /** Legt eine Gruppe für den Projektordner an und startet darin ein Terminal. */
+  createGroup(cwd: string, name?: string): string {
+    const group: TabGroup = {
+      id: randomUUID(),
+      name: name?.trim() || folderName(cwd, homedir()),
+      cwd,
+      collapsed: false,
+      description: '',
+    }
+    this.groups.push(group)
+    this.create({ groupId: group.id })
+    return group.id
+  }
+
+  /** Neue Gruppe aus einem bestehenden Tab (dessen Ordner wird Projektordner). */
+  groupFromTab(tabId: string): void {
+    const tab = this.tabs.find((t) => t.id === tabId)
+    if (!tab) return
+    const group: TabGroup = {
+      id: randomUUID(),
+      name: folderName(tab.cwd, homedir()),
+      cwd: tab.cwd,
+      collapsed: false,
+      description: '',
+    }
+    this.groups.push(group)
+    tab.groupId = group.id
+    this.order()
+    this.changed()
+  }
+
+  /** Tab ans Ende einer Gruppe (oder der Tabs ohne Gruppe) verschieben. */
+  setTabGroup(tabId: string, groupId: string | null): void {
+    const tab = this.tabs.find((t) => t.id === tabId)
+    if (!tab) return
+    this.tabs.splice(this.tabs.indexOf(tab), 1)
+    tab.groupId = this.group(groupId)?.id ?? null
+    this.tabs.push(tab)
+    this.order()
+    this.changed()
+  }
+
+  renameGroup(id: string, name: string): void {
+    const g = this.group(id)
+    const clean = name.trim()
+    if (!g || !clean || g.name === clean) return
+    g.name = clean
+    this.changed()
+  }
+
+  updateGroup(id: string, patch: { name?: string; description?: string }): void {
+    const g = this.group(id)
+    if (!g) return
+    const name = patch.name?.trim()
+    if (name) g.name = name
+    if (typeof patch.description === 'string') g.description = patch.description.slice(0, 2000)
+    this.changed()
+  }
+
+  setGroupCwd(id: string, cwd: string): void {
+    const g = this.group(id)
+    if (!g) return
+    g.cwd = cwd
+    this.changed()
+  }
+
+  toggleGroup(id: string): void {
+    const g = this.group(id)
+    if (!g) return
+    g.collapsed = !g.collapsed
+    this.changed()
+  }
+
+  moveGroup(id: string, delta: number): void {
+    const from = this.groups.findIndex((g) => g.id === id)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= this.groups.length) return
+    const [g] = this.groups.splice(from, 1)
+    this.groups.splice(to, 0, g)
+    this.order()
+    this.changed()
+  }
+
+  /** Per Drag & Drop: Gruppe vor die Gruppe an Position `toIndex` setzen (`toIndex` = Anzahl → ans Ende). */
+  moveGroupTo(id: string, toIndex: number): void {
+    const from = this.groups.findIndex((g) => g.id === id)
+    if (from < 0) return
+    const to = Math.max(0, Math.min(this.groups.length - 1, toIndex > from ? toIndex - 1 : toIndex))
+    if (to === from) return
+    const [g] = this.groups.splice(from, 1)
+    this.groups.splice(to, 0, g)
+    this.order()
+    this.changed()
+  }
+
+  /** Gruppe auflösen: Terminals laufen weiter, nur ohne Gruppe. */
+  dissolveGroup(id: string): void {
+    if (!this.group(id)) return
+    for (const t of this.tabs) if (t.groupId === id) t.groupId = null
+    this.groups = this.groups.filter((g) => g.id !== id)
+    this.order()
+    this.changed()
+  }
+
+  /** Gruppe löschen und alle ihre Terminals schließen (Claude-Sessions landen unter „Wiederaufnehmen“). */
+  closeGroup(id: string): void {
+    if (!this.group(id)) return
+    const members = this.tabs.filter((t) => t.groupId === id)
+    this.groups = this.groups.filter((g) => g.id !== id)
+    for (const t of members) t.groupId = null
+    for (const t of members) this.close(t.id)
+    this.order()
+    this.changed()
+  }
+
+  groupInfo(id: string): { group: TabGroup; tabCount: number } | null {
+    const group = this.group(id)
+    return group ? { group, tabCount: this.tabs.filter((t) => t.groupId === id).length } : null
+  }
+
+  groupList(): TabGroup[] {
+    return this.groups
+  }
+
+  tabGroupId(tabId: string): string | null | undefined {
+    return this.tabs.find((t) => t.id === tabId)?.groupId
   }
 
   write(id: string, data: string): void {
@@ -194,6 +345,7 @@ export class TabManager {
     this.store.update((d) => {
       d.history = d.history.filter((h) => h.sessionId !== sessionId)
     })
+    this.syncStore() // räumt den Namen der Session mit ab
     this.emitHistory()
   }
 
@@ -207,8 +359,10 @@ export class TabManager {
     const names = this.store.data.sessionNames
     return {
       activeTabId: this.activeId,
+      groups: this.groups.map((g) => ({ ...g })),
       tabs: this.tabs.map((t): TabState => ({
         id: t.id,
+        groupId: t.groupId,
         customName: this.sessionKey(t) ? (names[this.sessionKey(t)!] ?? null) : t.customName,
         cwd: t.cwd,
         process: t.process,
@@ -217,6 +371,7 @@ export class TabManager {
         claude: t.claude,
         pendingResume: t.pendingResume,
         unseen: t.unseen,
+        conflicts: t.conflicts,
       })),
     }
   }
@@ -231,6 +386,22 @@ export class TabManager {
 
   // ---------- intern ----------
 
+  private group(id: string | null): TabGroup | undefined {
+    return id ? this.groups.find((g) => g.id === id) : undefined
+  }
+
+  /**
+   * Hält `tabs` in Anzeigereihenfolge (ohne Gruppe zuerst, dann nach Gruppen), damit Indizes
+   * für Kürzel und Verschieben im Renderer und hier dasselbe meinen. Stabil: innerhalb einer
+   * Gruppe bleibt die Reihenfolge erhalten. Verweise auf gelöschte Gruppen werden entfernt.
+   */
+  private order(): void {
+    const rank = new Map(this.groups.map((g, i) => [g.id, i]))
+    for (const t of this.tabs) if (t.groupId && !rank.has(t.groupId)) t.groupId = null
+    const r = (t: RuntimeTab): number => (t.groupId ? rank.get(t.groupId)! : -1)
+    this.tabs.sort((a, b) => r(a) - r(b))
+  }
+
   private sessionKey(t: RuntimeTab): string | null {
     return t.claude?.sessionId ?? t.pendingResume
   }
@@ -238,6 +409,7 @@ export class TabManager {
   private makeTab(id: string, cwd: string, customName: string | null): RuntimeTab {
     return {
       id,
+      groupId: null,
       cwd,
       customName,
       sessionId: null,
@@ -251,16 +423,17 @@ export class TabManager {
       lastStatus: null,
       busySince: 0,
       unseen: null,
+      conflicts: [],
     }
   }
 
-  private spawn(tab: RuntimeTab, resumeId: string | null): void {
+  private spawn(tab: RuntimeTab, resumeId: string | null, command?: string): void {
     const name = resumeId ? (this.store.data.sessionNames[resumeId] ?? null) : null
     if (resumeId) {
       tab.pendingResume = resumeId
       tab.pendingSince = Date.now()
     }
-    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : undefined)
+    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : command)
   }
 
   private validCwd(cwd: string): string {
@@ -311,9 +484,12 @@ export class TabManager {
         id: t.id,
         cwd: t.cwd,
         customName: t.customName,
+        groupId: t.groupId,
         sessionId: t.claude?.sessionId ?? t.sessionId,
       }))
+      d.groups = this.groups.map((g) => ({ ...g }))
       d.activeTabId = this.activeId
+      pruneStore(d)
     })
   }
 
@@ -418,6 +594,7 @@ export class TabManager {
             status: live.status,
             waitingFor: live.waitingFor,
             tokens: t.tokens,
+            messages: t.messages,
           }
           this.observeStatus(tab, live.status, live.waitingFor, live.statusSince)
           if (tab.sessionId !== live.sessionId) storeDirty = true
@@ -446,6 +623,7 @@ export class TabManager {
         tab.git = await this.git.get(tab.cwd)
       }
 
+      await this.updateConflicts()
       this.transcripts.retain(
         new Set(this.tabs.map((t) => t.claude?.sessionId).filter((s): s is string => Boolean(s))),
       )
@@ -456,5 +634,47 @@ export class TabManager {
     } finally {
       this.ticking = false
     }
+  }
+
+  /** Offene Dateien, die mehrere Claude-Sessions einer Gruppe geändert haben (siehe `conflicts.ts`). */
+  private async updateConflicts(): Promise<void> {
+    const sessions = this.tabs.flatMap((t) => {
+      const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
+      if (!t.groupId || !t.claude || !edited?.size) return []
+      return [
+        { tabId: t.id, groupId: t.groupId, name: t.claude.name ?? t.claude.title ?? 'unbenannt', edited },
+      ]
+    })
+    // Nur Gruppen mit mindestens zwei Sessions, die etwas geändert haben – sonst kein git-Aufruf.
+    const perGroup = new Map<string, number>()
+    for (const s of sessions) perGroup.set(s.groupId, (perGroup.get(s.groupId) ?? 0) + 1)
+    const relevant = sessions.filter((s) => (perGroup.get(s.groupId) ?? 0) >= 2)
+
+    const dirtyFiles = new Set<string>()
+    const roots: string[] = []
+    for (const cwd of new Set(relevant.map((s) => this.tabs.find((t) => t.id === s.tabId)!.cwd))) {
+      const d = await this.dirty.get(cwd)
+      if (!d) continue
+      roots.push(d.root)
+      for (const f of d.files) dirtyFiles.add(f)
+    }
+    const rootOf = (file: string): string | undefined =>
+      roots.filter((r) => file.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0]
+    const found =
+      relevant.length >= 2
+        ? await findConflicts(
+            relevant,
+            (f) => dirtyFiles.has(f),
+            async (f) => {
+              const hit = this.commitAt.get(f)
+              if (hit && Date.now() - hit.at < 10_000) return hit.value
+              const root = rootOf(f)
+              const value = root ? await lastCommitAt(root, f) : 0
+              this.commitAt.set(f, { at: Date.now(), value })
+              return value
+            },
+          )
+        : new Map()
+    for (const t of this.tabs) t.conflicts = found.get(t.id) ?? []
   }
 }

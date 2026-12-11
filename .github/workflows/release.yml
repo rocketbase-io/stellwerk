@@ -25,6 +25,15 @@ on:
         description: 'Nur bei latest: Version, z. B. 1.2.0 (leer = Patch automatisch hochzählen)'
         required: false
         type: string
+      runner:
+        description: 'Build-Maschine (die DMG ist immer für Apple Silicon; Intel-Runner gibt es bei GitHub bis Herbst 2027)'
+        required: true
+        type: choice
+        default: macos-15-intel
+        options:
+          - macos-15-intel
+          - macos-15
+          - macos-latest
 
 permissions:
   contents: write
@@ -36,7 +45,7 @@ concurrency:
 jobs:
   mac:
     name: macOS (arm64)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:

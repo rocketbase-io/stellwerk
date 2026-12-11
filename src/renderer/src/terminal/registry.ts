@@ -43,6 +43,15 @@ interface Entry {
 
 const entries = new Map<string, Entry>()
 let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
+const fontListeners = new Set<(size: number) => void>()
+
+/** Aktuelle Schriftgröße (gilt auch für den Editor). */
+export const getFontSize = (): number => fontSize
+
+export function onFontSize(cb: (size: number) => void): () => void {
+  fontListeners.add(cb)
+  return () => fontListeners.delete(cb)
+}
 
 function create(id: string): Entry {
   const term = new Terminal({
@@ -101,6 +110,13 @@ export function attach(id: string, container: HTMLElement): void {
   }
 }
 
+/** Wie `attach`, entfernt aber andere Terminals aus dem Container (Panel zeigt immer nur eines). */
+export function attachOnly(id: string, container: HTMLElement): void {
+  const host = getEntry(id).host
+  for (const child of Array.from(container.children)) if (child !== host) child.remove()
+  attach(id, container)
+}
+
 export function fitTerm(id: string): void {
   const e = entries.get(id)
   if (!e || !e.opened || e.host.clientWidth === 0 || e.host.clientHeight === 0) return
@@ -128,6 +144,23 @@ export function disposeTerm(id: string): void {
   entries.delete(id)
 }
 
+// Wie iTerm: Sonderzeichen mit Backslash escapen. Claude Code erkennt eingefügte Bildpfade und hängt sie an.
+function shellEscape(path: string): string {
+  return path.replace(/[\s!"#$&'()*;<>?[\\\]^`{|}~]/g, '\\$&')
+}
+
+/** Fügt die Pfade hereingezogener Dateien wie einen Paste ein (bracketed paste, falls das Programm es will). */
+export function pasteFiles(id: string, files: FileList): boolean {
+  const paths = Array.from(files)
+    .map((f) => window.pitstop.pathForFile(f))
+    .filter(Boolean)
+  const e = entries.get(id)
+  if (!e || !paths.length) return false
+  e.term.paste(paths.map(shellEscape).join(' ') + ' ')
+  e.term.focus()
+  return true
+}
+
 export function selection(id: string): string {
   return entries.get(id)?.term.getSelection() ?? ''
 }
@@ -148,4 +181,5 @@ export function changeFontSize(delta: number): void {
     e.term.options.fontSize = fontSize
     fitTerm(id)
   }
+  for (const cb of fontListeners) cb(fontSize)
 }

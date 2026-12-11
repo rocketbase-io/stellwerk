@@ -15,6 +15,13 @@ mac:
   identity: '-'
   hardenedRuntime: false
   icon: resources/icon.png
+  # Nur arm64-Binaries von node-pty mitnehmen: Intel-Code im Bundle lässt macOS vor Rosetta warnen
+  # („wird ab macOS 28 nicht mehr unterstützt“). Geladen wird build/Release bzw. prebuilds/darwin-arm64.
+  files:
+    - '!node_modules/node-pty/bin/**'
+    - '!node_modules/node-pty/prebuilds/darwin-x64/**'
+    - '!node_modules/node-pty/prebuilds/win32-*/**'
+    - '!node_modules/node-pty/prebuilds/linux-*/**'
   target:
     - target: dmg
       arch: arm64

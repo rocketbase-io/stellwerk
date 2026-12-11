@@ -17,12 +17,43 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
 - `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
   (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+- Projekt-Sicht je Gruppe (Umschalter „Projekt“): Zeiten (Wochenkalender), Report, Einstellungen (Name,
+  Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
+- Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
+  Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
+  Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
+  `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
+  (versteckt, nicht zerstört).
 
 ## Fallstricke
 
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
 - Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
+- Limits live: `claude/statusline.ts` trägt beim Start ein Skript als `statusLine` in Claudes `settings.json` ein
+  (fremde Statusline wird verkettet und beim Abschalten wiederhergestellt); neuere Daten schlagen `.claude.json`.
+- Gruppen-Abstimmung: jede Tab-Shell hat `PITSTOP_TAB_ID`; `groupContext.ts` schreibt je Tab
+  `userData/group-context/<tab>.txt`, `claude/hooks.ts` trägt einen SessionStart/UserPromptSubmit-Hook ein, der sie
+  ausgibt (bei Prompts nur nach Änderung). Kein Live-Status im Text, sonst kostet jeder Prompt Tokens.
+  Nachrichten zwischen Sessions liest `transcript.ts` (`SendMessage` bzw. `<cross-session-message>`).
+- Konflikte (`conflicts.ts`): `transcript.ts` sammelt je Session die Pfade aus Edit/MultiEdit/Write/NotebookEdit
+  mit Zeitpunkt; Konflikt = zwei Sessions einer Gruppe haben dieselbe Datei nach ihrem letzten Commit geändert und
+  sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
+  (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
+- Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
+- Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
+  Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
+  `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
+  sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
+  Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+- Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
+  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in pitstop-Tabs zählt, nicht
+  aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
+  Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
+  der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
+  Overrides + eigene Einträge in `userData/time/time.json`. Der Kalender bündelt parallele Sessions eines
+  Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
+  CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
 - Texte in der UI sind Deutsch.
 
 ## Releases

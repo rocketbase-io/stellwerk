@@ -8,6 +8,8 @@ interface Props {
   index: number
   active: boolean
   home: string
+  /** Projektordner der Gruppe (Pfad wird dann nur bei Abweichung gezeigt). */
+  groupCwd?: string | null
   renaming: boolean
   onSelect(): void
   onClose(): void
@@ -21,16 +23,82 @@ export function TabItem(p: Props): React.JSX.Element {
   const { tab, home } = p
   const name = tabName(tab, home)
   const [dragOver, setDragOver] = useState(false)
+  const ref = useRef<HTMLLIElement>(null)
+  // Aktiven Tab ins Bild holen (z. B. nach ⌘1–9), wenn die Liste gescrollt ist.
+  useEffect(() => {
+    if (p.active) ref.current?.scrollIntoView({ block: 'nearest' })
+  }, [p.active])
 
   const tokens = tab.claude?.tokens
   const showProcess = tab.tool === 'none' && !isShell(tab.process)
+  // Pfad nur, wenn er etwas sagt: nicht doppelt zum Namen und nicht gleich dem Projektordner der Gruppe.
+  const short = shortPath(tab.cwd, home)
+  const path = short !== name && tab.cwd !== p.groupCwd ? short : null
+  const asks = tab.claude?.status === 'waiting' || tab.claude?.status === 'blocked'
+
+  // Eine Zeile unter dem Namen: Status zuerst (das Wichtigste), dann Branch, dann Tokens.
+  const meta: React.JSX.Element[] = []
+  if (asks) {
+    meta.push(
+      <span key="asks" className="asks">
+        {tab.claude?.waitingFor === 'permission prompt' ? '? Freigabe' : '? wartet'}
+      </span>,
+    )
+  } else if (tab.unseen === 'done' && tab.claude?.status === 'idle') {
+    meta.push(
+      <span key="done" className="done-badge">
+        ✓ fertig
+      </span>,
+    )
+  }
+  if (tab.pendingResume && !tab.claude) {
+    meta.push(
+      <span key="pending" className="pending">
+        setzt fort…
+      </span>,
+    )
+  }
+  if (showProcess) {
+    meta.push(
+      <span key="proc" className="proc">
+        {tab.process}
+      </span>,
+    )
+  }
+  if (tab.git?.branch) {
+    meta.push(
+      <span
+        key="branch"
+        className="branch"
+        title={tab.git.worktree ? `Worktree ${tab.git.worktree}` : undefined}
+      >
+        {tab.git.worktree ? '⑂' : '⎇'} {tab.git.branch}
+      </span>,
+    )
+  }
+  if (tokens) {
+    meta.push(
+      <span
+        key="tokens"
+        className="tokens"
+        title={`Kontext ${tokens.context.toLocaleString('de-DE')} · Output ${tokens.output.toLocaleString('de-DE')} · gesamt ${tokens.total.toLocaleString('de-DE')} Tokens`}
+      >
+        {formatTokens(tokens.context)}
+      </span>,
+    )
+  }
 
   return (
     <li
+      ref={ref}
       className={`tab ${p.active ? 'active' : ''} ${dragOver ? 'drag-over' : ''}`}
       onMouseDown={(e) => e.button === 0 && p.onSelect()}
       onAuxClick={(e) => e.button === 1 && p.onClose()}
       onDoubleClick={p.onRenameStart}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        window.pitstop.showTabMenu(tab.id)
+      }}
       draggable={!p.renaming}
       onDragStart={p.onDragStart}
       onDragOver={(e) => {
@@ -39,6 +107,7 @@ export function TabItem(p: Props): React.JSX.Element {
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
+        e.stopPropagation()
         setDragOver(false)
         p.onDrop(e)
       }}
@@ -62,40 +131,17 @@ export function TabItem(p: Props): React.JSX.Element {
           ×
         </button>
       </div>
-      {(shortPath(tab.cwd, home) !== name || showProcess) && (
+      {(path || meta.length > 0) && (
         <div className="tab-meta">
-          {shortPath(tab.cwd, home) !== name && <span className="path">{shortPath(tab.cwd, home)}</span>}
-          {showProcess && <span className="proc">{tab.process}</span>}
-        </div>
-      )}
-      {(tab.git || tokens || tab.pendingResume || tab.claude) && (
-        <div className="tab-meta">
-          {tab.git?.branch && <span className="branch">⎇ {tab.git.branch}</span>}
-          {tab.git?.worktree && <span className="worktree">⑂ {tab.git.worktree}</span>}
-          {tab.pendingResume && !tab.claude && <span className="pending">setzt fort…</span>}
-          {(tab.claude?.status === 'waiting' || tab.claude?.status === 'blocked') && (
-            <span className="asks">
-              {tab.claude.waitingFor === 'permission prompt' ? '? Freigabe' : '? wartet'}
-            </span>
-          )}
-          {tab.unseen === 'done' && tab.claude?.status === 'idle' && (
-            <span className="done-badge">✓ fertig</span>
-          )}
-          {tokens && (
-            <span
-              className="tokens"
-              title={`Kontext ${tokens.context.toLocaleString('de-DE')} · Output ${tokens.output.toLocaleString('de-DE')} · gesamt ${tokens.total.toLocaleString('de-DE')} Tokens`}
-            >
-              {formatTokens(tokens.context)} ctx · {formatTokens(tokens.output)} out
-            </span>
-          )}
+          {path && <span className="path">{path}</span>}
+          {meta}
         </div>
       )}
     </li>
   )
 }
 
-function RenameInput({
+export function RenameInput({
   initial,
   onDone,
 }: {

@@ -1,10 +1,50 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
+import { ContentHeader, type View } from './ContentHeader'
+import { EditorView } from './editor/EditorView'
+import { AllTimesView, ProjectView } from './project/ProjectView'
+import { TimeEntry } from './time/TimeEntry'
+import { editorCommand } from './editor/commands'
+import { closeGroup } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
+
+const VIEWS_KEY = 'pitstop.views'
+
+/** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
+interface EditorOpen {
+  tab: string
+  view: 'editor' | 'project'
+}
+
+function loadViews(): Record<string, EditorOpen> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '{}') as Record<string, unknown>
+    const out: Record<string, EditorOpen> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      const o = v as Partial<EditorOpen> | null
+      if (typeof o?.tab === 'string')
+        out[k] = { tab: o.tab, view: o.view === 'project' ? 'project' : 'editor' }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+interface MenuCtx {
+  app: AppState
+  view: View
+  groupId: string | null
+  setView(v: View): void
+  openProject(groupId: string | null): void
+  openTimes(): void
+  setRenamingId(id: string | null): void
+  setRenamingGroupId(id: string | null): void
+}
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [app, setApp] = useState<AppState>(initial.app)
@@ -12,17 +52,110 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+  const [views, setViews] = useState<Record<string, EditorOpen>>(loadViews)
+  // Editor-Sichten bleiben nach dem ersten Öffnen eingehängt (nur versteckt) – wie Terminals.
+  const [mounted, setMounted] = useState<string[]>(() =>
+    Object.entries(loadViews())
+      .filter(([, v]) => v.view === 'editor')
+      .map(([k]) => k),
+  )
+  /** Tab, bei dem die Gesamt-Zeiterfassung geöffnet wurde (Tab-Wechsel verlässt sie). */
+  const [timesTab, setTimesTab] = useState<string | null>(null)
+  /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
+  const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
   }, [app])
+
+  const activeTab = app.tabs.find((t) => t.id === app.activeTabId)
+  const activeGroupId =
+    activeTab?.groupId && app.groups.some((g) => g.id === activeTab.groupId) ? activeTab.groupId : null
+  // Editor gilt nur, solange derselbe Tab aktiv ist: ein Tab-Wechsel (Sidebar, Kürzel, Benachrichtigung)
+  // heißt, dieses Terminal sehen zu wollen.
+  const groupView =
+    activeGroupId && views[activeGroupId]?.tab === app.activeTabId ? views[activeGroupId] : null
+  const projectGroup =
+    projectOpen && projectOpen.tab === app.activeTabId
+      ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
+      : null
+  const view: View =
+    timesTab !== null && timesTab === app.activeTabId
+      ? 'times'
+      : projectGroup
+        ? 'project'
+        : groupView?.view === 'editor'
+          ? 'editor'
+          : 'terminal'
+
+  const openProject = useCallback(
+    (groupId: string | null) => {
+      const gid = groupId ?? activeGroupId
+      if (!gid) return
+      setTimesTab(null)
+      setProjectOpen({ groupId: gid, tab: app.activeTabId })
+    },
+    [activeGroupId, app.activeTabId],
+  )
+  const openTimes = useCallback(() => {
+    setProjectOpen(null)
+    setTimesTab(app.activeTabId)
+  }, [app.activeTabId])
+
+  const setView = useCallback(
+    (v: View) => {
+      const tab = app.activeTabId
+      if (v === 'times') {
+        openTimes()
+        return
+      }
+      if (v === 'project') {
+        openProject(null)
+        return
+      }
+      setTimesTab(null)
+      setProjectOpen(null)
+      if (!activeGroupId) return
+      setViews((cur) => {
+        const next = { ...cur }
+        if (v === 'editor' && tab) next[activeGroupId] = { tab, view: v }
+        else delete next[activeGroupId]
+        localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
+        return next
+      })
+      if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
+    },
+    [activeGroupId, app.activeTabId, openProject, openTimes],
+  )
+
+  const groupIds = app.groups.map((g) => g.id).join(',')
+  // Gelöschte Gruppen: Editor-Zustand freigeben.
+  useEffect(() => {
+    const ids = new Set(groupIds.split(','))
+    for (const g of mounted) if (!ids.has(g)) closeGroup(g)
+  }, [groupIds, mounted])
+
+  const menuCtx = useRef<MenuCtx | null>(null)
+  useEffect(() => {
+    menuCtx.current = {
+      app,
+      view,
+      groupId: activeGroupId,
+      setView,
+      openProject,
+      openTimes,
+      setRenamingId,
+      setRenamingGroupId,
+    }
+  }, [app, view, activeGroupId, setView, openProject, openTimes])
 
   useEffect(() => {
     const offs = [
       window.pitstop.onAppState(setApp),
       window.pitstop.onAccount(setAccount),
       window.pitstop.onHistory(setHistory),
-      window.pitstop.onMenu((cmd) => handleMenu(cmd, appRef.current, setRenamingId)),
+      window.pitstop.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -60,13 +193,32 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       <aside className="sidebar">
         <header className="sidebar-header">
           <span className="brand">pitstop</span>
-          <button className="new-tab" title="Neuer Tab" onClick={() => void window.pitstop.createTab()}>
-            +
-          </button>
+          <div className="header-actions">
+            <button
+              className="new-tab"
+              title="Neue Gruppe: Projektordner wählen"
+              onClick={() => window.pitstop.createGroup()}
+            >
+              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
+                <path d="M8 7.25v4M6 9.25h4" />
+              </svg>
+            </button>
+            <button
+              className="new-tab"
+              title="Freies Terminal (ohne Gruppe, steht oben)"
+              onClick={() => void window.pitstop.createTab({ groupId: null })}
+            >
+              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.5v9M3.5 8h9" />
+              </svg>
+            </button>
+          </div>
         </header>
         <div className="sidebar-scroll">
           <TabList
             tabs={app.tabs}
+            groups={app.groups}
             activeId={app.activeTabId}
             home={initial.home}
             renamingId={renamingId}
@@ -74,16 +226,55 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
+            renamingGroupId={renamingGroupId}
+            onRenameGroup={(id) => {
+              setRenamingGroupId(id)
+              if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
+            }}
+            onOpenProject={openProject}
           />
-          <ResumeList history={history} home={initial.home} />
         </div>
+        <TimeEntry
+          active={view === 'times'}
+          onOpen={() => setView(view === 'times' ? 'terminal' : 'times')}
+        />
+        <ResumeList history={history} home={initial.home} />
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
       </aside>
-      <main className="terminals">
-        {app.tabs.map((t) => (
-          <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId} />
-        ))}
+      <main className="content">
+        <ContentHeader
+          app={app}
+          home={initial.home}
+          view={view}
+          onView={setView}
+          projectGroup={projectGroup}
+        />
+        <div className="stage">
+          <div className={`terminals ${view === 'terminal' ? '' : 'away'}`}>
+            {app.tabs.map((t) => (
+              <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
+            ))}
+          </div>
+          {mounted.map((gid) => {
+            const group = app.groups.find((g) => g.id === gid)
+            if (!group) return null
+            return (
+              <EditorView
+                key={gid}
+                group={group}
+                tabs={app.tabs}
+                activeTabId={activeGroupId === gid ? app.activeTabId : null}
+                visible={view === 'editor' && activeGroupId === gid}
+                home={initial.home}
+              />
+            )
+          })}
+          {view === 'project' && projectGroup && (
+            <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
+          )}
+          {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
+        </div>
       </main>
     </div>
   )
@@ -93,13 +284,16 @@ function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaE
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
 }
 
-function handleMenu(cmd: MenuCommand, app: AppState, setRenamingId: (id: string | null) => void): void {
+function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
+  const { app, view, groupId } = ctx
+  const inEditor = view === 'editor' && groupId !== null
   const active = app.activeTabId
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
     if (t) window.pitstop.setActiveTab(t.id)
   }
+  const inMonaco = (): boolean => !!document.activeElement?.closest('.monaco-editor')
   switch (cmd.type) {
     case 'select-index':
       select(cmd.index === -1 ? app.tabs.length - 1 : cmd.index < app.tabs.length ? cmd.index : idx)
@@ -111,7 +305,13 @@ function handleMenu(cmd: MenuCommand, app: AppState, setRenamingId: (id: string 
       select(idx - 1)
       return
     case 'rename-active':
-      if (active) setRenamingId(active)
+      if (active) ctx.setRenamingId(active)
+      return
+    case 'rename-tab':
+      ctx.setRenamingId(cmd.id)
+      return
+    case 'rename-group':
+      ctx.setRenamingGroupId(cmd.id)
       return
     case 'copy': {
       if (isTextInput(document.activeElement)) {
@@ -123,14 +323,42 @@ function handleMenu(cmd: MenuCommand, app: AppState, setRenamingId: (id: string 
       return
     }
     case 'select-all':
-      if (isTextInput(document.activeElement)) document.activeElement.select()
+      if (inMonaco() && groupId) editorCommand(groupId, 'select-all')
+      else if (isTextInput(document.activeElement)) document.activeElement.select()
       else if (active) selectAll(active)
       return
     case 'clear':
-      if (active) clearTerm(active)
+      if (!inEditor && active) clearTerm(active)
       return
     case 'font-size':
       changeFontSize(cmd.delta)
+      return
+    case 'close':
+      if (view === 'project' || view === 'times') ctx.setView('terminal')
+      else if (inEditor) editorCommand(groupId, 'close')
+      else if (active) window.pitstop.closeTab(active)
+      return
+    case 'toggle-view':
+      if (groupId) ctx.setView(view === 'editor' ? 'terminal' : 'editor')
+      return
+    case 'save':
+      if (inEditor) editorCommand(groupId, 'save')
+      return
+    case 'quick-open':
+    case 'search':
+      if (!groupId) return
+      if (!inEditor) ctx.setView('editor')
+      editorCommand(groupId, cmd.type)
+      return
+    case 'open-project':
+      ctx.openProject(cmd.id)
+      return
+    case 'open-times':
+      if (view === 'times') ctx.setView('terminal')
+      else ctx.openTimes()
+      return
+    case 'toggle-panel':
+      if (inEditor) editorCommand(groupId, 'toggle-panel')
       return
   }
 }

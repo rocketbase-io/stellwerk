@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest'
+import { ActivityParser, findTickets, type SessionActivity, type Turn } from '../src/main/claude/activity'
+import { autoText, buildBlocks, pickTopic } from '../src/main/time/blocks'
+import { buildSummaryPrompt, parseSummary, Summarizer } from '../src/main/time/summarize'
+import { unionMs, weekStart, isoWeek } from '../src/shared/time'
+
+const T0 = Date.parse('2026-12-07T09:00:00.000Z')
+const at = (min: number): string => new Date(T0 + min * 60_000).toISOString()
+
+const user = (min: number, content: unknown, extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    type: 'user',
+    uuid: `u${min}`,
+    timestamp: at(min),
+    permissionMode: 'auto',
+    gitBranch: 'develop',
+    message: { role: 'user', content },
+    ...extra,
+  })
+const assistant = (min: number, tools: { name: string; input: unknown }[] = []): string =>
+  JSON.stringify({
+    type: 'assistant',
+    timestamp: at(min),
+    message: {
+      role: 'assistant',
+      content: [{ type: 'text', text: 'ok' }, ...tools.map((t) => ({ type: 'tool_use', ...t }))],
+    },
+  })
+
+function parse(lines: string[]): SessionActivity {
+  const p = new ActivityParser('s1')
+  for (const l of lines) p.feedLine(l)
+  return p.activity
+}
+
+describe('ActivityParser', () => {
+  it('erkennt Turns, Plan-Modus, Plan-Titel und geänderte Dateien', () => {
+    const a = parse([
+      JSON.stringify({ type: 'api-request-blob', sessionId: 's1', huge: 'x' }),
+      user(0, 'Plane die Zeiterfassung', { permissionMode: 'plan' }),
+      assistant(3, [{ name: 'ExitPlanMode', input: { plan: 'Intro\n# Zeiterfassung bauen\n…' } }]),
+      user(4, [{ type: 'tool_result', content: 'ok' }]),
+      user(5, 'Los geht’s'),
+      assistant(9, [{ name: 'Edit', input: { file_path: '/p/a.ts' } }]),
+      assistant(12, [{ name: 'Write', input: { file_path: '/p/a.ts' } }]),
+      JSON.stringify({ type: 'ai-title', aiTitle: 'Zeiten' }),
+    ])
+    expect(a.title).toBe('Zeiten')
+    expect(a.turns).toHaveLength(2)
+    expect(a.turns[0]).toMatchObject({ plan: true, planTitle: 'Zeiterfassung bauen', start: T0 })
+    expect(a.turns[0].end).toBe(T0 + 4 * 60_000)
+    expect(a.turns[1]).toMatchObject({ plan: false, prompt: 'Los geht’s', files: ['/p/a.ts'] })
+    expect(a.turns[1].end).toBe(T0 + 12 * 60_000)
+  })
+
+  it('nach freigegebenem Plan beginnt die Umsetzung als eigener Turn', () => {
+    const exit = (min: number, id: string): string =>
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: at(min),
+        message: { content: [{ type: 'tool_use', id, name: 'ExitPlanMode', input: { plan: '# P' } }] },
+      })
+    const result = (min: number, id: string, err?: boolean): string =>
+      user(min, [{ type: 'tool_result', tool_use_id: id, is_error: err, content: 'x' }])
+    const a = parse([
+      user(0, 'plane', { permissionMode: 'plan' }),
+      exit(5, 'a'),
+      result(6, 'a', true),
+      exit(8, 'b'),
+      result(10, 'b'),
+      assistant(30, [{ name: 'Edit', input: { file_path: '/p/x.ts' } }]),
+    ])
+    expect(a.turns.map((t) => [t.plan, t.start, t.end])).toEqual([
+      [true, T0, T0 + 10 * 60_000],
+      [false, T0 + 10 * 60_000, T0 + 30 * 60_000],
+    ])
+    expect(a.turns[1]).toMatchObject({ planTitle: 'P', files: ['/p/x.ts'] })
+  })
+
+  it('Sidechain und Meta-Nachrichten', () => {
+    const a = parse([
+      user(0, 'Hallo'),
+      user(1, 'subagent prompt', { isSidechain: true }),
+      user(2, 'Nachricht einer anderen Session', { isMeta: true }),
+      user(3, 'This session is being continued …', { isCompactSummary: true }),
+    ])
+    expect(a.turns).toHaveLength(2)
+    expect(a.turns[0].end).toBe(T0 + 60_000)
+    expect(a.turns[1].prompt).toBeNull()
+    expect(a.turns[1].end).toBe(T0 + 3 * 60_000)
+  })
+
+  it('Tickets', () => {
+    expect(findTickets('CODE-15.3 und UTF-8, SHA-256, AB-12')).toEqual(['CODE-15.3', 'AB-12'])
+  })
+})
+
+const turn = (start: number, end: number, extra: Partial<Turn> = {}): Turn => ({
+  uuid: `t${start}`,
+  start: T0 + start * 60_000,
+  end: T0 + end * 60_000,
+  plan: false,
+  prompt: `p${start}`,
+  planTitle: null,
+  files: [],
+  branch: null,
+  tickets: [],
+  ...extra,
+})
+const span = (from: number, to: number, groupId = 'g', sessionId = 's1') => ({
+  sessionId,
+  groupId,
+  from: T0 + from * 60_000,
+  to: T0 + to * 60_000,
+})
+const session = (turns: Turn[], sessionId = 's1'): SessionActivity => ({
+  sessionId,
+  title: null,
+  name: null,
+  turns,
+})
+
+describe('buildBlocks', () => {
+  it('fasst Turns mit Pausen < 15 Min. zusammen und trennt bei längerer Pause', () => {
+    const b = buildBlocks([session([turn(0, 5), turn(15, 20), turn(50, 55)])], [span(0, 60)])
+    expect(b).toHaveLength(2)
+    expect(b[0]).toMatchObject({ start: T0, end: T0 + 20 * 60_000, agentMs: 10 * 60_000, kind: 'build' })
+    expect(b[1].id).toBe('s1:t50')
+  })
+
+  it('zählt nur Turns innerhalb der pitstop-Spans, Gruppe kommt aus dem Span', () => {
+    const b = buildBlocks([session([turn(0, 5), turn(100, 110)])], [span(90, 120, 'g2')])
+    expect(b).toHaveLength(1)
+    expect(b[0].groupId).toBe('g2')
+  })
+
+  it('Planung vor Umsetzung = zwei Blöcke ohne Lücke, Mini-Planung wird geschluckt', () => {
+    const b = buildBlocks(
+      [session([turn(0, 10, { plan: true }), turn(14, 30), turn(31, 32, { plan: true }), turn(33, 40)])],
+      [span(0, 60)],
+    )
+    expect(b.map((x) => x.kind)).toEqual(['plan', 'build'])
+    expect(b[0].end).toBe(b[1].start)
+    expect(b[1].end).toBe(T0 + 40 * 60_000)
+  })
+
+  it('parallele Sessions ergeben eigene Blöcke', () => {
+    const b = buildBlocks(
+      [session([turn(0, 30)]), session([turn(10, 40, { uuid: 'x' })], 's2')],
+      [span(0, 60), span(0, 60, 'g', 's2')],
+    )
+    expect(b).toHaveLength(2)
+    expect(unionMs(b)).toBe(40 * 60_000)
+  })
+})
+
+describe('Thema und Texte', () => {
+  it('Ticket schlägt Branch, Unternummern zählen für das Ticket', () => {
+    expect(pickTopic([turn(0, 1, { branch: 'feature/CODE-15-zeit', tickets: ['CODE-15.3'] })], [])).toBe(
+      'CODE-15',
+    )
+    expect(pickTopic([turn(0, 1, { branch: 'feature/zeiten' })], [])).toBe('feature/zeiten')
+    expect(pickTopic([turn(0, 1, { branch: 'develop' })], [])).toBeNull()
+  })
+
+  it('automatischer Text: Plan-Titel zuerst', () => {
+    const [b] = buildBlocks(
+      [session([turn(0, 5, { planTitle: 'Plan X', files: ['/p/a.ts'] })])],
+      [span(0, 10)],
+    )
+    const t = autoText(b, { name: null, title: 'KI' }, [{ hash: 'h', subject: 'feat: x', at: 0 }])
+    expect(t.title).toBe('Plan X')
+    expect(t.description).toContain('✓ feat: x')
+    expect(t.description).toContain('1 Datei geändert: a.ts')
+  })
+
+  it('Zusammenfassung: Prompt und Antwort', () => {
+    const prompt = buildSummaryPrompt({
+      project: 'pitstop',
+      projectDescription: '',
+      kind: 'build',
+      minutes: 30,
+      topic: null,
+      prompts: ['mach'],
+      planTitles: [],
+      commits: [],
+      files: [],
+    })
+    expect(prompt).toContain('Projekt: pitstop')
+    expect(parseSummary(JSON.stringify({ result: '```json\n{"title":"T","description":"D"}\n```' }))).toEqual(
+      {
+        title: 'T',
+        description: 'D',
+      },
+    )
+    expect(parseSummary('kaputt')).toBeNull()
+  })
+})
+
+describe('Summarizer', () => {
+  it('arbeitet nacheinander ab und pausiert nach drei Fehlschlägen', async () => {
+    const input = {
+      project: 'p',
+      projectDescription: '',
+      kind: 'build' as const,
+      minutes: 1,
+      topic: null,
+      prompts: [],
+      planTitles: [],
+      commits: [],
+      files: [],
+    }
+    let calls = 0
+    const results: string[] = []
+    const s = new Summarizer(
+      async () => {
+        calls++
+        return calls === 1 ? '{"title":"T","description":"D"}' : null
+      },
+      (id) => results.push(id),
+    )
+    for (const id of ['a', 'b', 'c', 'd', 'e']) s.enqueue(id, input)
+    await new Promise((r) => setTimeout(r, 20))
+    expect(results).toEqual(['a'])
+    expect(calls).toBe(4) // b, c, d schlagen fehl → Pause, e wartet
+  })
+})
+
+describe('shared/time', () => {
+  it('Vereinigung, Wochenanfang, KW', () => {
+    expect(
+      unionMs([
+        { start: 0, end: 10 },
+        { start: 5, end: 15 },
+        { start: 20, end: 25 },
+      ]),
+    ).toBe(20)
+    expect(unionMs([{ start: 0, end: 10 }], 5, 8)).toBe(3)
+    expect(new Date(weekStart(Date.parse('2026-12-11T12:00:00'))).getDay()).toBe(1)
+    expect(isoWeek(Date.parse('2026-12-11T12:00:00'))).toBe(50)
+  })
+})

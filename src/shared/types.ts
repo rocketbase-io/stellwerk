@@ -29,10 +29,36 @@ export interface ClaudeInfo {
   /** Bei `waiting`: worauf Claude wartet, z. B. `permission prompt`. */
   waitingFor: string | null
   tokens: TokenStats | null
+  /** Nachrichten mit anderen Claude-Sessions (neueste zuletzt, begrenzt). */
+  messages: PeerMessage[]
+}
+
+/** Nachricht zwischen zwei Claude-Sessions (aus dem Transcript). */
+export interface PeerMessage {
+  at: number
+  /** `out`: diese Session hat gesendet, `in`: empfangen. */
+  direction: 'out' | 'in'
+  /** Name der anderen Session. */
+  peer: string
+  text: string
+  /** Beginnt mit „Absprache:“ – vereinbarte Entscheidung. */
+  agreement: boolean
+}
+
+/** Gruppe von Tabs, gedacht als Projekt: neue Terminals der Gruppe starten im Projektordner. */
+export interface TabGroup {
+  id: string
+  name: string
+  /** Projektordner. */
+  cwd: string
+  collapsed: boolean
+  /** Beschreibung aus den Projekt-Einstellungen. */
+  description: string
 }
 
 export interface TabState {
   id: string
+  groupId: string | null
   /** Vom Nutzer vergebener Name (für den Tab bzw. die Claude-Session). */
   customName: string | null
   cwd: string
@@ -45,6 +71,18 @@ export interface TabState {
   pendingResume: string | null
   /** Ereignis im Hintergrund, das der Nutzer noch nicht gesehen hat. */
   unseen: ToastKind | null
+  /** Dateien, die auch andere Claude-Sessions der Gruppe geändert haben und die noch offen sind. */
+  conflicts: FileConflict[]
+}
+
+/** Noch nicht committete Datei, die mehrere Sessions einer Gruppe geändert haben. */
+export interface FileConflict {
+  /** Absoluter Pfad. */
+  file: string
+  /** Tabs der anderen Sessions. */
+  peerTabIds: string[]
+  /** Deren Namen (zum Anschreiben per SendMessage). */
+  peers: string[]
 }
 
 export type ToastKind = 'done' | 'question'
@@ -59,7 +97,9 @@ export interface Toast {
 }
 
 export interface AppState {
+  /** Tabs in Anzeigereihenfolge: erst ohne Gruppe, dann gruppenweise in Reihenfolge von `groups`. */
   tabs: TabState[]
+  groups: TabGroup[]
   activeTabId: string | null
 }
 
@@ -109,14 +149,149 @@ export type MenuCommand =
   | { type: 'select-next' }
   | { type: 'select-prev' }
   | { type: 'rename-active' }
+  | { type: 'rename-tab'; id: string }
+  | { type: 'rename-group'; id: string }
   | { type: 'copy' }
   | { type: 'select-all' }
   | { type: 'clear' }
   | { type: 'font-size'; delta: number }
+  | { type: 'close' }
+  | { type: 'toggle-view' }
+  | { type: 'save' }
+  | { type: 'quick-open' }
+  | { type: 'search' }
+  | { type: 'toggle-panel' }
+  | { type: 'open-project'; id: string | null }
+  | { type: 'open-times' }
 
 export interface CreateTabOptions {
   cwd?: string
   resumeSessionId?: string
+  /** Zielgruppe; null = ohne Gruppe, weggelassen = Gruppe des aktiven Tabs. */
+  groupId?: string | null
+  /** Befehl, der nach dem Start der Shell ausgeführt wird (z. B. ein Script). */
+  command?: string
+  /** Name des Tabs. */
+  name?: string
+  /** false = aktiver Tab bleibt aktiv (Standard true). */
+  activate?: boolean
+}
+
+// ---------- Editor-Sicht ----------
+
+/** Git-Markierung einer Datei: M geändert, A hinzugefügt, D gelöscht, U neu (untracked), R umbenannt, C Konflikt. */
+export type GitMark = 'M' | 'A' | 'D' | 'U' | 'R' | 'C'
+
+export type FileReadResult =
+  | { kind: 'text'; content: string; mtime: number }
+  | { kind: 'binary'; size: number }
+  | { kind: 'too-large'; size: number }
+  | { kind: 'missing' }
+
+export interface SearchOptions {
+  query: string
+  caseSensitive: boolean
+  wholeWord: boolean
+  regex: boolean
+}
+
+export interface SearchHit {
+  /** Relativ zum Projektordner. */
+  file: string
+  /** 1-basiert. */
+  line: number
+  /** Zeilentext (gekürzt), Treffer in [start, end) als Zeichenindex. */
+  text: string
+  start: number
+  end: number
+}
+
+export interface SearchResult {
+  hits: SearchHit[]
+  truncated: boolean
+  error: string | null
+}
+
+export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun'
+
+export interface ProjectScripts {
+  manager: PackageManager
+  scripts: { name: string; command: string }[]
+}
+
+/** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
+export interface FilesChanged {
+  groupId: string
+  paths: string[]
+  /** Dateien kamen hinzu oder fielen weg → Liste neu laden. */
+  listChanged: boolean
+  /** Git-Index/HEAD oder Arbeitsdateien geändert → Git-Status neu laden. */
+  gitChanged: boolean
+}
+
+// ---------- Zeiterfassung ----------
+
+/** `build` = Umsetzung (Agent arbeitet), `plan` = Plan-Modus, `manual` = von Hand eingetragen. */
+export type TimeKind = 'build' | 'plan' | 'manual'
+
+export interface TimeCommit {
+  hash: string
+  subject: string
+  at: number
+}
+
+/** Arbeitsblock: zusammenhängende Arbeit einer Session (Pausen < 15 Min. zählen mit). */
+export interface TimeBlock {
+  /** `<sessionId>:<uuid des ersten Prompts>` – bleibt gleich, wenn der Block wächst; manuell `m:<uuid>`. */
+  id: string
+  groupId: string
+  sessionId: string | null
+  kind: TimeKind
+  /** Ticket (z. B. `CODE-15`), sonst Branch; null wenn unbekannt. */
+  topic: string | null
+  start: number
+  end: number
+  /** Summe der Zeit, in der Claude gearbeitet hat (Prompt bis letzte Antwort je Turn). */
+  agentMs: number
+  title: string
+  description: string
+  /** Herkunft von Titel/Beschreibung. */
+  source: 'auto' | 'claude' | 'manual'
+  commits: TimeCommit[]
+  /** Anzahl geänderter Dateien. */
+  files: number
+  prompts: number
+  /** Letzte Aktivität vor weniger als 15 Min. – der Block kann noch wachsen. */
+  open: boolean
+  /** Nur im Renderer: gebündelte Blöcke paralleler Sessions eines Projekts. */
+  members?: TimeBlock[]
+}
+
+export interface TimeQuery {
+  from: number
+  to: number
+  /** Weggelassen = alle Projekte. */
+  groupId?: string
+}
+
+export interface TimeBlockEdit {
+  title?: string
+  description?: string
+  topic?: string | null
+  /** Manuelle Einträge: Zeitraum ändern. */
+  start?: number
+  end?: number
+  /** true = eigene Texte verwerfen und neu von Claude zusammenfassen lassen. */
+  reset?: boolean
+}
+
+export interface ManualEntryInput {
+  groupId: string
+  start: number
+  end: number
+  title: string
+  description: string
+  topic: string | null
 }
 
 export interface PitstopApi {
@@ -134,10 +309,50 @@ export interface PitstopApi {
   closeTab(id: string): void
   renameTab(id: string, name: string | null): void
   setActiveTab(id: string): void
-  moveTab(id: string, toIndex: number): void
+  /** Verschiebt den Tab an Position `toIndex` (Anzeigereihenfolge) in die Gruppe `groupId`. */
+  moveTab(id: string, toIndex: number, groupId: string | null): void
+  /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
+  createGroup(): void
+  renameGroup(id: string, name: string): void
+  /** Projekt-Einstellungen speichern. */
+  updateGroup(id: string, patch: { name?: string; description?: string }): void
+  toggleGroup(id: string): void
+  /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
+  moveGroup(id: string, toIndex: number): void
+  /** Native Kontextmenüs. */
+  showTabMenu(id: string): void
+  showGroupMenu(id: string): void
   setSidebarWidth(width: number): void
   removeHistory(sessionId: string): void
   openExternal(url: string): void
+  /** Lokaler Pfad einer hereingezogenen Datei ('' wenn keiner, z. B. Bild aus dem Browser). */
+  pathForFile(file: File): string
+
+  // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
+  filesList(groupId: string): Promise<string[]>
+  filesRead(groupId: string, rel: string): Promise<FileReadResult>
+  filesWrite(groupId: string, rel: string, content: string): Promise<{ mtime: number }>
+  filesWatch(groupId: string): void
+  filesUnwatch(groupId: string): void
+  onFilesChanged(cb: (e: FilesChanged) => void): () => void
+  filesSearch(groupId: string, opts: SearchOptions): Promise<SearchResult>
+  gitStatus(groupId: string): Promise<Record<string, GitMark>>
+  /** Inhalt der Datei in HEAD; null, wenn sie dort nicht existiert. */
+  gitHead(groupId: string, rel: string): Promise<string | null>
+  projectScripts(groupId: string): Promise<ProjectScripts | null>
+  /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
+  runScript(groupId: string, name: string): Promise<string | null>
+  revealFile(groupId: string, rel: string): void
+  /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
+  setUnsaved(count: number): void
+
+  // Zeiterfassung
+  timeBlocks(q: TimeQuery): Promise<TimeBlock[]>
+  timeEdit(id: string, edit: TimeBlockEdit): Promise<void>
+  timeAddManual(entry: ManualEntryInput): Promise<string>
+  timeRemoveManual(id: string): Promise<void>
+  /** Neue Aktivität oder Texte – sichtbare Zeiträume neu laden. */
+  onTimeChanged(cb: () => void): () => void
 
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
@@ -160,9 +375,34 @@ export const IPC = {
   renameTab: 'tab:rename',
   setActiveTab: 'tab:active',
   moveTab: 'tab:move',
+  createGroup: 'group:create',
+  renameGroup: 'group:rename',
+  updateGroup: 'group:update',
+  toggleGroup: 'group:toggle',
+  moveGroup: 'group:move',
+  tabMenu: 'menu:tab',
+  groupMenu: 'menu:group',
   setSidebarWidth: 'ui:sidebar-width',
   removeHistory: 'history:remove',
   openExternal: 'shell:open-external',
+  filesList: 'files:list',
+  filesRead: 'files:read',
+  filesWrite: 'files:write',
+  filesWatch: 'files:watch',
+  filesUnwatch: 'files:unwatch',
+  filesChanged: 'files:changed',
+  filesSearch: 'files:search',
+  gitStatus: 'files:git-status',
+  gitHead: 'files:git-head',
+  projectScripts: 'files:scripts',
+  runScript: 'files:run-script',
+  revealFile: 'files:reveal',
+  setUnsaved: 'files:unsaved',
+  timeBlocks: 'time:blocks',
+  timeEdit: 'time:edit',
+  timeAddManual: 'time:add-manual',
+  timeRemoveManual: 'time:remove-manual',
+  timeChanged: 'time:changed',
   toasts: 'toast:list',
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',

@@ -5,7 +5,8 @@
 # pitstop
 
 **Das Terminal für Claude Code.**<br>
-Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, Limits.
+Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, Limits.<br>
+Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.
 
 <br>
 
@@ -29,7 +30,7 @@ Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, 
 
 <br>
 
-<img src="docs/hero.svg" alt="pitstop: vertikale Tabs mit Claude-Sessions, Limits und Benachrichtigungen" width="100%">
+<img src="docs/screenshots/terminal.png" alt="pitstop: Projektgruppen mit Claude-Sessions, Status, Branch, Tokens und Limits" width="100%">
 
 </div>
 
@@ -44,25 +45,45 @@ Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, 
 ### ✳ Claude im Blick
 
 Jeder Tab zeigt, ob Claude **arbeitet**, **fertig** ist oder **auf dich wartet**, dazu Session-Name,
-Kontextgröße (`ctx`) und erzeugte Tokens (`out`).
+Branch und Kontextgröße. Die Gruppenköpfe zählen mit, wie viele Sessions gerade arbeiten oder warten.
 
 </td>
 <td width="50%" valign="top">
 
-### ⎇ Git pro Tab
+### ▤ Projektgruppen
 
-Ordner, **Branch** und **Worktree-Name** stehen direkt am Tab und aktualisieren sich, sobald du
-`cd` oder `git switch` tippst.
+Tabs lassen sich zu **Gruppen** bündeln, eine pro Projektordner. Gruppen sortierst du per Drag & Drop,
+eingeklappt zeigen sie, wie viele Sessions arbeiten oder warten. Freie Terminals ohne Gruppe (`+` oben)
+stehen immer ganz oben.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-### ↻ Sessions überleben Neustarts
+### ⇄ Sessions stimmen sich ab
 
-Beim Beenden merkt sich pitstop die Claude-Session jedes Tabs und setzt sie beim nächsten Start mit
-`claude --resume` fort, inklusive eigenem Namen. Geschlossene Sessions landen unter **Wiederaufnehmen**.
+Claude-Sessions einer Gruppe wissen voneinander. Ändern zwei Sessions dieselbe offene Datei, meldet
+pitstop den **Konflikt**. Nachrichten zwischen Sessions und getroffene **Absprachen** stehen in der Kopfzeile.
+
+</td>
+<td valign="top">
+
+### { } Editor je Projekt
+
+`⌘E` schaltet zwischen Terminal und **Editor** um: Monaco mit Dateibaum und Git-Markierungen, Diff gegen
+`HEAD`, Schnellsuche `⌘P`, Projektsuche `⌘⇧F`, Scripts aus `package.json` und ein Terminal-Panel darunter.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ◷ Zeiterfassung
+
+Aus den Claude-Sessions entstehen **Arbeitsblöcke** im Wochenkalender, getrennt nach Planung und
+Umsetzung, mit Thema (Ticket oder Branch) und Commits. Eigene Einträge zieht man mit der Maus auf.
+Ein **Report** zeigt Verlauf, Themen und Arbeitsrhythmus, je Projekt oder über alle.
 
 </td>
 <td valign="top">
@@ -78,10 +99,28 @@ wenn es eine Freigabe braucht. Ein Klick springt direkt in die Session.
 <tr>
 <td valign="top">
 
+### ↻ Sessions überleben Neustarts
+
+Beim Beenden merkt sich pitstop die Claude-Session jedes Tabs und setzt sie beim nächsten Start mit
+`claude --resume` fort. Geschlossene Sessions liegen unten in der Schublade **Wiederaufnehmen**, mit Suche.
+
+</td>
+<td valign="top">
+
 ### ▮ Limits auf einen Blick
 
-Unten in der Sidebar: angemeldetes Konto, Plan, **5h-** und **Wochenlimit** als Balken mit Reset-Zeit.
-Grün, gelb, rot, je nach Auslastung.
+Unten in der Seitenleiste: Konto, Plan, **5h-** und **Wochenlimit** als Balken mit Reset-Zeit, live nach
+jeder Claude-Antwort aktualisiert. Grün, gelb, rot, je nach Auslastung.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### ⤓ Bilder per Drag & Drop
+
+Dateien ins Terminal ziehen fügt ihre Pfade ein, so wie in iTerm. Claude Code hängt Bilder dann
+direkt an den Prompt an, Kopieren und Einfügen ist nicht mehr nötig.
 
 </td>
 <td valign="top">
@@ -94,6 +133,44 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 </td>
 </tr>
 </table>
+
+## Screenshots
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/screenshots/gruppe.png" alt="Absprachen zwischen Sessions und die Schublade Wiederaufnehmen">
+<p align="center"><sub><b>Absprachen</b> zwischen Sessions einer Gruppe, unten die Schublade <b>Wiederaufnehmen</b></sub></p>
+</td>
+<td width="50%" valign="top">
+<img src="docs/screenshots/editor.png" alt="Editor-Sicht mit Dateibaum und Monaco">
+<p align="center"><sub><b>Editor</b> je Projekt, Dateibaum mit Git-Markierungen</sub></p>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/screenshots/zeiterfassung.png" alt="Zeiterfassung über alle Projekte im Wochenkalender">
+<p align="center"><sub><b>Zeiterfassung</b> über alle Projekte</sub></p>
+</td>
+<td valign="top">
+<img src="docs/screenshots/report.png" alt="Report mit Verlauf, Themen und Rhythmus">
+<p align="center"><sub><b>Report</b>: Verlauf, Themen, Rhythmus</sub></p>
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/screenshots/projekt-zeiten.png" alt="Projekt-Sicht mit Zeiten einer Gruppe">
+<p align="center"><sub><b>Projekt-Sicht</b>: Zeiten, Report und Einstellungen einer Gruppe</sub></p>
+</td>
+<td valign="top">
+<br><br><br>
+<p align="center"><img src="docs/screenshots/toasts.png" alt="Benachrichtigungen: Nachfrage und fertig" width="80%"></p>
+<p align="center"><sub><b>Benachrichtigungen</b>, wenn Claude fertig ist oder fragt</sub></p>
+</td>
+</tr>
+</table>
+
+<sub>Alle Screenshots zeigen Demo-Projekte und ein Demo-Konto.</sub>
 
 ## Installation
 
@@ -123,43 +200,66 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 | macOS                      | Aktion                                          |
 | -------------------------- | ----------------------------------------------- |
 | `⌘T` / `⌘W`                | neuer Tab / Tab schließen                       |
+| `⌘⇧T`                      | neue Gruppe (Projektordner wählen)              |
 | `⌘1` … `⌘9`                | zu Tab springen (`⌘9` = letzter)                |
 | `⌘⇧[` / `⌘⇧]` · `Ctrl+Tab` | vorheriger / nächster Tab                       |
 | `⌘⇧R` · Doppelklick        | Tab umbenennen                                  |
+| `⌘E`                       | Terminal / Editor umschalten                    |
+| `⌘P` / `⌘⇧F`               | Datei öffnen / im Projekt suchen                |
+| `⌘S` / `⌘J`                | speichern / Terminal-Panel im Editor            |
 | `⌘C` / `⌘V` / `⌘A` / `⌘K`  | kopieren / einsetzen / alles markieren / leeren |
 | `⌘+` / `⌘-` / `⌘0`         | Schrift größer / kleiner / normal               |
 | `⇧↩`                       | Zeilenumbruch in Claude                         |
 
-<sub>Windows/Linux: `Ctrl+Shift+T/W/C/V/A/K`, `Alt+1…9`, `Ctrl+PageUp/PageDown`, `F2`.</sub>
+<sub>Windows/Linux: `Ctrl+Shift+T/W/C/V/A/K/E/P/S/J`, `Ctrl+Shift+G` (neue Gruppe), `Alt+1…9`, `Ctrl+PageUp/PageDown`, `F2`.</sub>
 
 ## Woher die Daten kommen
 
-pitstop **liest** Claudes lokale Dateien, schreibt aber nie hinein. Die Dateien sind nicht dokumentiert und
+pitstop **liest** Claudes lokale Dateien, schreibt aber nie hinein (Ausnahme: zwei Einträge in `settings.json`, siehe unten). Die Dateien sind nicht dokumentiert und
 können sich mit Claude-Updates ändern. Deshalb steckt alles Lesen an einer Stelle (`src/main/claude/`)
 und verträgt fehlende Felder.
 
 | Was                                   | Quelle                                                      |
 | ------------------------------------- | ----------------------------------------------------------- |
 | Konto, Plan, Limits                   | `~/.claude.json` (`oauthAccount`, `cachedUsageUtilization`) |
+| Limits live                           | eigene Statusline (`rate_limits`, siehe unten)              |
 | Session eines Prozesses, Status, Name | `~/.claude/sessions/<pid>.json`                             |
-| Tokens, Titel                         | `~/.claude/projects/*/<sessionId>.jsonl`                    |
+| Tokens, Titel, Nachrichten, Edits     | `~/.claude/projects/*/<sessionId>.jsonl`                    |
+| Zeitblöcke                            | dieselben Transcripts, nur von Sessions in pitstop-Tabs     |
 
 > [!NOTE]
-> Die Limits stammen aus Claudes Cache, den Claude nur gelegentlich auffrischt, auch während Sessions
-> laufen. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
+> Claudes Cache in `~/.claude.json` wird nur gelegentlich aufgefrischt. Deshalb trägt pitstop beim Start
+> ein kleines Skript als `statusLine` in `~/.claude/settings.json` ein. Claude ruft es nach jeder Antwort
+> mit den aktuellen Limits auf, so sind die Balken nach jeder Antwort aktuell. Eine vorhandene Statusline
+> bleibt erhalten und wird weiter aufgerufen. Abschalten (stellt den alten Eintrag wieder her):
+> Menü **Shell → Limits live mitlesen**. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
+
+> [!NOTE]
+> **Sessions einer Gruppe stimmen sich ab.** pitstop trägt außerdem einen Hook (`SessionStart`, `UserPromptSubmit`)
+> in `~/.claude/settings.json` ein. Er gibt jeder Claude-Session in einer Tab-Gruppe mit, welche anderen Sessions
+> dort arbeiten (Name, Thema, Ordner, Branch). Abstimmen sollen sie sich nur bei echtem Konflikt: pitstop erkennt,
+> wenn zwei Sessions dieselbe noch nicht committete Datei geändert haben, und nennt dann Datei und Session. Nachrichten, die
+> die Sessions einander schicken, zeigt die Kopfzeile über dem Terminal; Nachrichten mit „Absprache:“ am Anfang
+> erscheinen dort unter „Absprachen“. Abschalten: Menü **Shell → Sessions einer Gruppe abstimmen**.
+
+> [!NOTE]
+> **Zeiterfassung.** Titel und Beschreibung der Arbeitsblöcke lässt pitstop von Claude schreiben
+> (`claude -p --model haiku`, ohne Tools und ohne gespeicherte Session). Abschalten: Menü
+> **Shell → Zeitblöcke von Claude zusammenfassen**, dann bleiben die automatischen Texte aus Prompts und Commits.
+> Eigene Einträge und Änderungen liegen in pitstops App-Daten (`time/time.json`).
 
 ## Entwicklung
 
 ```sh
 pnpm install      # baut node-pty für Electron
 pnpm dev          # App mit Hot Reload
-pnpm test         # Vitest (Parser, git, Store, Formatierung)
+pnpm test         # Vitest (Parser, git, Store, Zeitblöcke, Editor)
 pnpm typecheck && pnpm lint
 pnpm build        # → dist/mac-arm64/pitstop.app
 pnpm build:dmg    # → dist/pitstop-<version>-arm64.dmg
 ```
 
-**Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty
+**Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty · Monaco
 
 <details>
 <summary><b>Releases &amp; CI</b></summary>
@@ -169,7 +269,9 @@ pnpm build:dmg    # → dist/pitstop-<version>-arm64.dmg
 Der Workflow [`.github/workflows/release.yml`](.github/workflows/release.yml) prüft (typecheck, lint, test),
 baut die DMG auf einem macOS-Runner und veröffentlicht sie als GitHub-Release.
 
-Gebaut wird nur per Hand: _Actions → Release → Run workflow_, Branch und Kanal wählen.
+Gebaut wird nur per Hand: _Actions → Release → Run workflow_, Branch und Kanal wählen. Vorausgewählt ist
+der Runner `macos-15-intel`. Er baut trotzdem eine reine Apple-Silicon-DMG (arm64, inklusive node-pty),
+GitHub bietet ihn noch bis Herbst 2027 an. `macos-15` und `macos-latest` (Apple Silicon) stehen zur Auswahl.
 
 - **`develop-latest`** (meist vom Branch `develop`) → Vorabversion `develop-latest`, wird bei jedem Lauf ersetzt.
 - **`latest`** (nur vom Branch `main`) → neue Version `vX.Y.Z`, als **Latest** markiert. Optional eine
@@ -190,6 +292,9 @@ Mit `PITSTOP_DEV_DIR=<ordner>` gestartet, reagiert die App auf Signale:
 - `SIGUSR2` speichert Screenshots aller Fenster.
 - `SIGUSR1` liest `<ordner>/input.txt` und schreibt den Inhalt in den aktiven Tab.
   `js:…` führt JavaScript im Renderer aus, `cmd:notify` zeigt Test-Benachrichtigungen, `quit:` beendet.
+
+`PITSTOP_USER_DATA=<ordner>` startet mit eigenen App-Daten (Tabs, Gruppen, Einstellungen), zusammen mit
+`CLAUDE_CONFIG_DIR=<ordner>` bleibt auch Claudes `settings.json` unangetastet.
 
 Siehe `src/main/devHooks.ts`.
 
