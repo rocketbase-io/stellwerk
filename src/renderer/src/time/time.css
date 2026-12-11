@@ -208,7 +208,7 @@ button.link:hover {
   align-items: center;
   gap: 7px;
   height: 24px;
-  padding: 0 10px;
+  padding: 0 4px 0 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
   color: var(--text);
@@ -222,6 +222,23 @@ button.link:hover {
 .tl-chip b {
   color: var(--muted);
   font-weight: 500;
+}
+.tl-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+}
+.tl-open {
+  width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.tl-open:hover {
+  color: var(--green);
+  background: rgba(125, 255, 155, 0.08);
 }
 .tl-chip.off {
   opacity: 0.4;
@@ -1270,4 +1287,22 @@ button.link:hover {
   grid-area: total;
   color: var(--muted);
   font-size: 10px;
+}
+
+/* Knopf am Gruppenkopf in der Seitenleiste: Projekt-Sicht öffnen */
+.group-times {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 1;
+}
+.group-header:hover .group-times {
+  color: var(--muted);
+}
+.group-times:hover,
+.group-header:hover .group-times:hover {
+  color: var(--green);
+  background: rgba(125, 255, 155, 0.08);
 }

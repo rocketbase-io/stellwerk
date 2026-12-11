@@ -54,10 +54,12 @@ interface Props {
   /** Projekt-Sicht: nur diese Gruppe; weggelassen = alle Projekte. */
   groupId?: string
   mode: TimesMode
+  /** Gesamtübersicht: in die Projekt-Sicht einer Gruppe springen. */
+  onOpenProject?: (groupId: string) => void
 }
 
 /** Zeiten als Wochenkalender oder Report, mit Navigation, Detailpanel und eigenen Einträgen. */
-export function TimesPanel({ app, groupId, mode }: Props): React.JSX.Element {
+export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.JSX.Element {
   const [anchor, setAnchor] = useState(() => Date.now())
   const [period, setPeriod] = useState<Period>('week')
   const [selected, setSelectedState] = useState<string | null>(null)
@@ -187,16 +189,22 @@ export function TimesPanel({ app, groupId, mode }: Props): React.JSX.Element {
       {all && perProject.length > 0 && (
         <div className="times-legend">
           {perProject.map(({ g, ms }) => (
-            <button
-              key={g.id}
-              className={`tl-chip ${hidden.has(g.id) ? 'off' : ''}`}
-              title={hidden.has(g.id) ? 'Einblenden' : 'Ausblenden'}
-              onClick={() => toggleHidden(g.id)}
-            >
-              <i style={{ background: projectColor(app.groups, g.id) }} />
-              {g.name}
-              <b>{formatHours(ms)}</b>
-            </button>
+            <span key={g.id} className={`tl-chip ${hidden.has(g.id) ? 'off' : ''}`}>
+              <button
+                className="tl-toggle"
+                title={hidden.has(g.id) ? 'Einblenden' : 'Ausblenden'}
+                onClick={() => toggleHidden(g.id)}
+              >
+                <i style={{ background: projectColor(app.groups, g.id) }} />
+                {g.name}
+                <b>{formatHours(ms)}</b>
+              </button>
+              {onOpenProject && (
+                <button className="tl-open" title="Projekt öffnen" onClick={() => onOpenProject(g.id)}>
+                  ↗
+                </button>
+              )}
+            </span>
           ))}
           {mode === 'calendar' && (
             <span className="tl-hint">
@@ -259,6 +267,7 @@ export function TimesPanel({ app, groupId, mode }: Props): React.JSX.Element {
             app={app}
             topics={topics}
             onClose={() => setSelected(null)}
+            onOpenProject={onOpenProject}
             onSelect={(id) => {
               setParent(block.members ? block.id : null)
               setSelectedState(id)

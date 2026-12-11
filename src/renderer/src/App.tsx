@@ -40,6 +40,8 @@ interface MenuCtx {
   view: View
   groupId: string | null
   setView(v: View): void
+  openProject(groupId: string | null): void
+  openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
 }
@@ -60,6 +62,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   )
   /** Tab, bei dem die Gesamt-Zeiterfassung geöffnet wurde (Tab-Wechsel verlässt sie). */
   const [timesTab, setTimesTab] = useState<string | null>(null)
+  /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
+  const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -70,31 +74,59 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     activeTab?.groupId && app.groups.some((g) => g.id === activeTab.groupId) ? activeTab.groupId : null
   // Editor gilt nur, solange derselbe Tab aktiv ist: ein Tab-Wechsel (Sidebar, Kürzel, Benachrichtigung)
   // heißt, dieses Terminal sehen zu wollen.
-  const activeGroup = app.groups.find((g) => g.id === activeGroupId) ?? null
   const groupView =
     activeGroupId && views[activeGroupId]?.tab === app.activeTabId ? views[activeGroupId] : null
+  const projectGroup =
+    projectOpen && projectOpen.tab === app.activeTabId
+      ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
+      : null
   const view: View =
-    timesTab !== null && timesTab === app.activeTabId ? 'times' : (groupView?.view ?? 'terminal')
+    timesTab !== null && timesTab === app.activeTabId
+      ? 'times'
+      : projectGroup
+        ? 'project'
+        : groupView?.view === 'editor'
+          ? 'editor'
+          : 'terminal'
+
+  const openProject = useCallback(
+    (groupId: string | null) => {
+      const gid = groupId ?? activeGroupId
+      if (!gid) return
+      setTimesTab(null)
+      setProjectOpen({ groupId: gid, tab: app.activeTabId })
+    },
+    [activeGroupId, app.activeTabId],
+  )
+  const openTimes = useCallback(() => {
+    setProjectOpen(null)
+    setTimesTab(app.activeTabId)
+  }, [app.activeTabId])
 
   const setView = useCallback(
     (v: View) => {
       const tab = app.activeTabId
       if (v === 'times') {
-        setTimesTab(tab)
+        openTimes()
+        return
+      }
+      if (v === 'project') {
+        openProject(null)
         return
       }
       setTimesTab(null)
+      setProjectOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if ((v === 'editor' || v === 'project') && tab) next[activeGroupId] = { tab, view: v }
+        if (v === 'editor' && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
       })
       if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
     },
-    [activeGroupId, app.activeTabId],
+    [activeGroupId, app.activeTabId, openProject, openTimes],
   )
 
   const groupIds = app.groups.map((g) => g.id).join(',')
@@ -106,8 +138,17 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
 
   const menuCtx = useRef<MenuCtx | null>(null)
   useEffect(() => {
-    menuCtx.current = { app, view, groupId: activeGroupId, setView, setRenamingId, setRenamingGroupId }
-  }, [app, view, activeGroupId, setView])
+    menuCtx.current = {
+      app,
+      view,
+      groupId: activeGroupId,
+      setView,
+      openProject,
+      openTimes,
+      setRenamingId,
+      setRenamingGroupId,
+    }
+  }, [app, view, activeGroupId, setView, openProject, openTimes])
 
   useEffect(() => {
     const offs = [
@@ -190,6 +231,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingGroupId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
+            onOpenProject={openProject}
           />
         </div>
         <TimeEntry
@@ -201,7 +243,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <div className="resizer" onMouseDown={startResize} />
       </aside>
       <main className="content">
-        <ContentHeader app={app} home={initial.home} view={view} onView={setView} />
+        <ContentHeader
+          app={app}
+          home={initial.home}
+          view={view}
+          onView={setView}
+          projectGroup={projectGroup}
+        />
         <div className="stage">
           <div className={`terminals ${view === 'terminal' ? '' : 'away'}`}>
             {app.tabs.map((t) => (
@@ -222,10 +270,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               />
             )
           })}
-          {view === 'project' && activeGroup && (
-            <ProjectView key={activeGroup.id} app={app} group={activeGroup} home={initial.home} visible />
+          {view === 'project' && projectGroup && (
+            <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
           )}
-          {view === 'times' && <AllTimesView app={app} visible />}
+          {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
         </div>
       </main>
     </div>
@@ -301,6 +349,13 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       if (!groupId) return
       if (!inEditor) ctx.setView('editor')
       editorCommand(groupId, cmd.type)
+      return
+    case 'open-project':
+      ctx.openProject(cmd.id)
+      return
+    case 'open-times':
+      if (view === 'times') ctx.setView('terminal')
+      else ctx.openTimes()
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

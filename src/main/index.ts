@@ -301,6 +301,8 @@ function showGroupMenu(id: string): void {
       },
     },
     { type: 'separator' },
+    { label: 'Zeiten & Einstellungen', click: menuCmd({ type: 'open-project', id }) },
+    { type: 'separator' },
     { label: 'Nach oben', enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
     { label: 'Nach unten', enabled: idx < groups.length - 1, click: () => tabs.moveGroup(id, 1) },
     { type: 'separator' },
@@ -448,6 +450,21 @@ function buildMenu(): void {
         { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
         { type: 'separator' },
         { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
+      ],
+    },
+    {
+      label: 'Zeiten',
+      submenu: [
+        {
+          label: 'Projekt: Zeiten & Einstellungen',
+          accelerator: isMac ? 'Cmd+Shift+E' : 'Ctrl+Alt+E',
+          click: menuCmd({ type: 'open-project', id: null }),
+        },
+        {
+          label: 'Zeiterfassung (alle Projekte)',
+          accelerator: isMac ? 'Cmd+Shift+U' : 'Ctrl+Alt+U',
+          click: menuCmd({ type: 'open-times' }),
+        },
       ],
     },
     {

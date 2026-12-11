@@ -1,4 +1,4 @@
-import type { AppState, TabState } from '@shared/types'
+import type { AppState, TabGroup, TabState } from '@shared/types'
 import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
 import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
@@ -10,6 +10,8 @@ interface Props {
   home: string
   view: View
   onView(v: View): void
+  /** Gruppe der offenen Projekt-Sicht (kann eine andere als die des aktiven Tabs sein). */
+  projectGroup: TabGroup | null
 }
 
 const DOT_RANK: Partial<Record<DotState, number>> = { question: 4, busy: 3, done: 2, idle: 1 }
@@ -35,7 +37,7 @@ function groupDot(tabs: TabState[]): DotState | null {
  * Kopfzeile über dem Inhalt: Umschalter Terminal ⇄ Editor, Pfad (Breadcrumb) und rechts die verbundenen
  * Claude-Sessions der Gruppe.
  */
-export function ContentHeader({ app, home, view, onView }: Props): React.JSX.Element {
+export function ContentHeader({ app, home, view, onView, projectGroup }: Props): React.JSX.Element {
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? (app.groups.find((g) => g.id === active.groupId) ?? null) : null
   const members = group ? app.tabs.filter((t) => t.groupId === group.id) : []
@@ -86,8 +88,8 @@ export function ContentHeader({ app, home, view, onView }: Props): React.JSX.Ele
           role="tab"
           aria-selected={view === 'project'}
           className={view === 'project' ? 'on' : ''}
-          disabled={!group}
-          title={group ? 'Projekt: Zeiten, Report, Einstellungen' : undefined}
+          disabled={!group && view !== 'project'}
+          title={`Projekt: Zeiten, Report, Einstellungen (${IS_MAC ? '⌘⇧E' : 'Strg+Alt+E'})`}
           onClick={() => onView('project')}
         >
           <span className="vs-icon">◷</span>
@@ -102,9 +104,9 @@ export function ContentHeader({ app, home, view, onView }: Props): React.JSX.Ele
             <span className="crumb-sep">·</span>
             <span className="crumb">alle Projekte</span>
           </>
-        ) : view === 'project' && group ? (
+        ) : view === 'project' && projectGroup ? (
           <>
-            <span className="crumb strong">{group.name}</span>
+            <span className="crumb strong">{projectGroup.name}</span>
             <span className="crumb-sep">›</span>
             <span className="crumb">Projekt</span>
           </>

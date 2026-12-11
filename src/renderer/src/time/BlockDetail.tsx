@@ -21,6 +21,8 @@ interface Props {
   onSelect(id: string): void
   /** Zurück zur Arbeitsphase, aus der der Block geöffnet wurde. */
   onBack?: () => void
+  /** Gesamtübersicht: in die Projekt-Sicht springen. */
+  onOpenProject?: (groupId: string) => void
 }
 
 /** Seitenpanel zu einem Zeitblock: Texte bearbeiten, Commits, Session öffnen. */
@@ -87,7 +89,7 @@ function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.El
   )
 }
 
-function SingleDetail({ block: b, app, topics, onClose, onBack }: Props): React.JSX.Element {
+function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }: Props): React.JSX.Element {
   const [title, setTitle] = useState(b.title)
   const [description, setDescription] = useState(b.description)
   const [topic, setTopic] = useState(b.topic ?? '')
@@ -139,7 +141,13 @@ function SingleDetail({ block: b, app, topics, onClose, onBack }: Props): React.
         <dt>Projekt</dt>
         <dd>
           <span className="td-dot" style={{ background: projectColor(app.groups, b.groupId) }} />
-          {group?.name ?? '–'}
+          {onOpenProject && group ? (
+            <button className="link" title="Projekt öffnen" onClick={() => onOpenProject(group.id)}>
+              {group.name}
+            </button>
+          ) : (
+            (group?.name ?? '–')
+          )}
         </dd>
         <dt>Thema</dt>
         <dd>

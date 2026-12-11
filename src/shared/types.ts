@@ -161,6 +161,8 @@ export type MenuCommand =
   | { type: 'quick-open' }
   | { type: 'search' }
   | { type: 'toggle-panel' }
+  | { type: 'open-project'; id: string | null }
+  | { type: 'open-times' }
 
 export interface CreateTabOptions {
   cwd?: string

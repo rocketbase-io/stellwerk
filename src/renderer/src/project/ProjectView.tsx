@@ -42,7 +42,15 @@ export function ProjectView({
 }
 
 /** Gesamtübersicht über alle Projekte (aus der Seitenleiste). */
-export function AllTimesView({ app, visible }: { app: AppState; visible: boolean }): React.JSX.Element {
+export function AllTimesView({
+  app,
+  visible,
+  onOpenProject,
+}: {
+  app: AppState
+  visible: boolean
+  onOpenProject(groupId: string): void
+}): React.JSX.Element {
   const [tab, setTab] = useState<TimesMode>('calendar')
   return (
     <div className={`project-view ${visible ? '' : 'away'}`}>
@@ -55,7 +63,7 @@ export function AllTimesView({ app, visible }: { app: AppState; visible: boolean
         onChange={setTab}
         title="Alle Projekte"
       />
-      <TimesPanel app={app} mode={tab} />
+      <TimesPanel app={app} mode={tab} onOpenProject={onOpenProject} />
     </div>
   )
 }
