@@ -92,8 +92,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
           />
-          <ResumeList history={history} home={initial.home} />
         </div>
+        <ResumeList history={history} home={initial.home} />
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
       </aside>
