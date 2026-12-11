@@ -136,7 +136,7 @@ export class TabManager {
     // In eine bestimmte Gruppe: Projektordner, ans Ende der Gruppe. Sonst wie bisher neben den aktiven Tab.
     const base = inherit ? active?.cwd : group?.cwd
     const cwd = this.validCwd(opts.cwd ?? base ?? homedir())
-    const tab = this.makeTab(randomUUID(), cwd, null)
+    const tab = this.makeTab(randomUUID(), cwd, opts.name?.trim() || null)
     tab.groupId = group?.id ?? null
     const at = inherit && active ? this.tabs.indexOf(active) + 1 : this.tabs.length
     this.tabs.splice(at, 0, tab)
@@ -147,8 +147,8 @@ export class TabManager {
         d.history = d.history.filter((h) => h.sessionId !== opts.resumeSessionId)
       })
     }
-    this.spawn(tab, opts.resumeSessionId ?? null)
-    this.activeId = tab.id
+    this.spawn(tab, opts.resumeSessionId ?? null, opts.command)
+    if (opts.activate !== false || !this.activeId) this.activeId = tab.id
     this.changed()
     return tab.id
   }
@@ -404,13 +404,13 @@ export class TabManager {
     }
   }
 
-  private spawn(tab: RuntimeTab, resumeId: string | null): void {
+  private spawn(tab: RuntimeTab, resumeId: string | null, command?: string): void {
     const name = resumeId ? (this.store.data.sessionNames[resumeId] ?? null) : null
     if (resumeId) {
       tab.pendingResume = resumeId
       tab.pendingSince = Date.now()
     }
-    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : undefined)
+    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : command)
   }
 
   private validCwd(cwd: string): string {

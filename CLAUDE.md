@@ -17,6 +17,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
 - `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
   (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+- Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
+  Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
+  Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
+  `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
+  (versteckt, nicht zerstört).
 
 ## Fallstricke
 
@@ -34,6 +39,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
   (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
+- Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
+  Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
+  `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
+  sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
+  Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
 - Texte in der UI sind Deutsch.
 
 ## Releases

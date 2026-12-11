@@ -25,6 +25,8 @@ export function TerminalView({ id, active }: { id: string; active: boolean }): R
 
   useEffect(() => {
     if (!active) return
+    // Das Terminal kann zwischendurch im Panel der Editor-Sicht gehangen haben – zurückholen.
+    if (ref.current) attach(id, ref.current)
     const frame = requestAnimationFrame(() => {
       fitTerm(id)
       focusTerm(id)

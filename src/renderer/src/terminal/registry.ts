@@ -43,6 +43,15 @@ interface Entry {
 
 const entries = new Map<string, Entry>()
 let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
+const fontListeners = new Set<(size: number) => void>()
+
+/** Aktuelle Schriftgröße (gilt auch für den Editor). */
+export const getFontSize = (): number => fontSize
+
+export function onFontSize(cb: (size: number) => void): () => void {
+  fontListeners.add(cb)
+  return () => fontListeners.delete(cb)
+}
 
 function create(id: string): Entry {
   const term = new Terminal({
@@ -99,6 +108,13 @@ export function attach(id: string, container: HTMLElement): void {
       // ohne WebGL weiter mit dem DOM-Renderer
     }
   }
+}
+
+/** Wie `attach`, entfernt aber andere Terminals aus dem Container (Panel zeigt immer nur eines). */
+export function attachOnly(id: string, container: HTMLElement): void {
+  const host = getEntry(id).host
+  for (const child of Array.from(container.children)) if (child !== host) child.remove()
+  attach(id, container)
 }
 
 export function fitTerm(id: string): void {
@@ -165,4 +181,5 @@ export function changeFontSize(delta: number): void {
     e.term.options.fontSize = fontSize
     fitTerm(id)
   }
+  for (const cb of fontListeners) cb(fontSize)
 }

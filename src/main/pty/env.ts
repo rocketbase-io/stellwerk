@@ -1,4 +1,7 @@
+import { shQuote } from '@shared/shell'
 import { userInfo } from 'node:os'
+
+export { shQuote }
 
 /** Login-Shell des Nutzers (auch wenn die App aus dem Finder ohne $SHELL startet). */
 export function userShell(): string {
@@ -27,11 +30,6 @@ export function shellEnv(): Record<string, string> {
 /** Argumente für die Shell: unter Unix als Login-Shell (lädt Profil und PATH). */
 export function shellArgs(): string[] {
   return process.platform === 'win32' ? [] : ['-l']
-}
-
-/** Quotet einen Wert für POSIX-Shells. */
-export function shQuote(s: string): string {
-  return /^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`
 }
 
 export function resumeCommand(sessionId: string, name: string | null): string {

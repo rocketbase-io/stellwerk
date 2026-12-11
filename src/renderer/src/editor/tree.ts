@@ -1,0 +1,68 @@
+import type { GitMark } from '@shared/types'
+
+export interface TreeDir {
+  name: string
+  path: string
+  dirs: TreeDir[]
+  files: string[]
+}
+
+/** Baut aus der flachen, sortierten Dateiliste einen Baum (Ordner vor Dateien, jeweils alphabetisch). */
+export function buildTree(files: string[]): TreeDir {
+  const root: TreeDir = { name: '', path: '', dirs: [], files: [] }
+  const index = new Map<string, TreeDir>([['', root]])
+  const dirFor = (path: string): TreeDir => {
+    const hit = index.get(path)
+    if (hit) return hit
+    const slash = path.lastIndexOf('/')
+    const parent = dirFor(slash < 0 ? '' : path.slice(0, slash))
+    const d: TreeDir = { name: path.slice(slash + 1), path, dirs: [], files: [] }
+    parent.dirs.push(d)
+    index.set(path, d)
+    return d
+  }
+  for (const f of files) {
+    const slash = f.lastIndexOf('/')
+    dirFor(slash < 0 ? '' : f.slice(0, slash)).files.push(f)
+  }
+  const cmp = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' })
+  const sort = (d: TreeDir): void => {
+    d.dirs.sort((a, b) => cmp(a.name, b.name))
+    d.files.sort((a, b) => cmp(baseName(a), baseName(b)))
+    d.dirs.forEach(sort)
+  }
+  sort(root)
+  return root
+}
+
+export const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
+export const dirName = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
+
+const MARK_RANK: Record<GitMark, number> = { C: 5, D: 4, M: 3, R: 2, A: 1, U: 1 }
+
+/** Stärkste Markierung je Ordner (aus den Dateimarkierungen). */
+export function dirMarks(marks: Record<string, GitMark>): Map<string, GitMark> {
+  const out = new Map<string, GitMark>()
+  for (const [file, mark] of Object.entries(marks)) {
+    let p = dirName(file)
+    while (p) {
+      const cur = out.get(p)
+      if (!cur || MARK_RANK[mark] > MARK_RANK[cur]) out.set(p, mark)
+      p = dirName(p)
+    }
+  }
+  return out
+}
+
+/** Ordner, in denen eine der Dateien liegt (alle Ebenen). */
+export function ancestorDirs(paths: Iterable<string>): Set<string> {
+  const out = new Set<string>()
+  for (const f of paths) {
+    let p = dirName(f)
+    while (p && !out.has(p)) {
+      out.add(p)
+      p = dirName(p)
+    }
+  }
+  return out
+}

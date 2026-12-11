@@ -19,11 +19,31 @@ import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
-import { IPC, type AppState, type CreateTabOptions, type InitialState, type MenuCommand } from '@shared/types'
+import {
+  IPC,
+  type AppState,
+  type CreateTabOptions,
+  type InitialState,
+  type MenuCommand,
+  type SearchOptions,
+} from '@shared/types'
+import { resolveInside } from './files/guard'
+import { readTextFile, writeTextFile } from './files/fs'
+import { listFiles } from './files/list'
+import { readProjectScripts, scriptCommand } from './files/scripts'
+import { searchFiles } from './files/search'
+import { ProjectWatcher } from './files/watch'
+import { readHeadFile, readStatusMarks } from './inspect/git'
+import { shQuote } from './pty/env'
 
 app.setName('pitstop')
 // Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
 if (process.env.PITSTOP_USER_DATA) app.setPath('userData', process.env.PITSTOP_USER_DATA)
+// Nur für Tests: verdeckte Fenster weiter zeichnen, sonst liefern Screenshots der Dev-Hooks alte Bilder.
+if (process.env.PITSTOP_DEV_DIR) {
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+  app.commandLine.appendSwitch('disable-renderer-backgrounding')
+}
 
 let win: BrowserWindow | null = null
 const store = new Store(join(app.getPath('userData'), 'state.json'))
@@ -81,6 +101,79 @@ const tabs = new TabManager(store, {
 })
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
+
+// ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
+
+const watcher = new ProjectWatcher((e) => send(IPC.filesChanged, e))
+/** Ungespeicherte Dateien im Editor (meldet der Renderer) – fürs Nachfragen beim Schließen. */
+let unsavedCount = 0
+let closeConfirmed = false
+
+/** Ungespeicherte Editor-Dateien: nachfragen. true = weitermachen (schließen/beenden). */
+function confirmDiscardUnsaved(): boolean {
+  if (unsavedCount === 0 || closeConfirmed || !win || win.isDestroyed()) return true
+  const r = dialog.showMessageBoxSync(win, {
+    type: 'warning',
+    message:
+      unsavedCount === 1
+        ? 'Eine Datei im Editor ist nicht gespeichert.'
+        : `${unsavedCount} Dateien im Editor sind nicht gespeichert.`,
+    detail: 'Die Änderungen gehen verloren.',
+    buttons: ['Abbrechen', 'Verwerfen'],
+    defaultId: 0,
+    cancelId: 0,
+  })
+  if (r === 0) return false
+  closeConfirmed = true
+  return true
+}
+
+function groupRoot(groupId: string): string {
+  const info = tabs.groupInfo(groupId)
+  if (!info) throw new Error('Gruppe gibt es nicht mehr')
+  return info.group.cwd
+}
+
+function registerFileIpc(): void {
+  ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
+  ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
+    readTextFile(resolveInside(groupRoot(g), rel)),
+  )
+  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string) =>
+    writeTextFile(resolveInside(groupRoot(g), rel), String(content)),
+  )
+  ipcMain.on(IPC.filesWatch, (_e, g: string) => {
+    const info = tabs.groupInfo(g)
+    if (info) watcher.watch(g, info.group.cwd)
+  })
+  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => watcher.unwatch(g))
+  ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
+  ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
+  ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return readHeadFile(root, rel)
+  })
+  ipcMain.handle(IPC.projectScripts, (_e, g: string) => readProjectScripts(groupRoot(g)))
+  ipcMain.handle(IPC.runScript, async (_e, g: string, name: string) => {
+    const root = groupRoot(g)
+    const scripts = await readProjectScripts(root)
+    if (!scripts?.scripts.some((s) => s.name === name)) return null
+    return tabs.create({
+      groupId: g,
+      cwd: root,
+      command: scriptCommand(scripts.manager, name, shQuote),
+      name: `${scripts.manager} ${name}`,
+      activate: false,
+    })
+  })
+  ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
+    shell.showItemInFolder(resolveInside(groupRoot(g), rel))
+  })
+  ipcMain.on(IPC.setUnsaved, (_e, n: number) => {
+    unsavedCount = Math.max(0, Math.floor(Number(n) || 0))
+  })
+}
 
 /** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
 const groupContext = new GroupContextWriter(join(app.getPath('userData'), CONTEXT_DIR_NAME))
@@ -258,7 +351,8 @@ function buildMenu(): void {
         {
           label: 'Tab schließen',
           accelerator: key('W'),
-          click: () => tabs.activeTabId && tabs.close(tabs.activeTabId),
+          // Der Renderer entscheidet: in der Editor-Sicht schließt das die Datei, sonst das Terminal.
+          click: menuCmd({ type: 'close' }),
         },
         {
           label: 'Tab umbenennen',
@@ -311,6 +405,26 @@ function buildMenu(): void {
         { label: 'Alles auswählen', accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
         { type: 'separator' },
         { label: 'Terminal leeren', accelerator: key('K'), click: menuCmd({ type: 'clear' }) },
+      ],
+    },
+    {
+      label: 'Editor',
+      submenu: [
+        {
+          label: 'Terminal / Editor umschalten',
+          accelerator: key('E'),
+          click: menuCmd({ type: 'toggle-view' }),
+        },
+        { type: 'separator' },
+        { label: 'Datei öffnen…', accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
+        {
+          label: 'Im Projekt suchen',
+          accelerator: isMac ? 'Cmd+Shift+F' : 'Ctrl+Shift+F',
+          click: menuCmd({ type: 'search' }),
+        },
+        { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
+        { type: 'separator' },
+        { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
       ],
     },
     {
@@ -386,6 +500,7 @@ function buildMenu(): void {
 }
 
 function registerIpc(): void {
+  registerFileIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,
@@ -484,6 +599,9 @@ function createWindow(): void {
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 
+  win.on('close', (e) => {
+    if (!confirmDiscardUnsaved()) e.preventDefault()
+  })
   win.on('focus', () => {
     tabs.markActiveSeen()
     if (tabs.activeTabId) notifier.clearTab(tabs.activeTabId)
@@ -517,7 +635,13 @@ app.whenReady().then(async () => {
   })
 })
 
-app.on('before-quit', () => {
+app.on('before-quit', (e) => {
+  // Vor dem Herunterfahren fragen – danach wären die Terminals schon beendet.
+  if (!confirmDiscardUnsaved()) {
+    e.preventDefault()
+    return
+  }
+  watcher.closeAll()
   account.stop()
   tabs.shutdown()
   notifier.destroy()

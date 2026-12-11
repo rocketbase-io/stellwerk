@@ -11,8 +11,8 @@ const STATUS: Record<string, string> = {
 }
 
 /**
- * Kopfzeile über dem Terminal: die anderen Claude-Sessions derselben Gruppe (verbunden = sie
- * wissen voneinander und können sich abstimmen) und ihre Nachrichten untereinander.
+ * Rechter Teil der Kopfzeile: die anderen Claude-Sessions derselben Gruppe (verbunden = sie
+ * wissen voneinander und können sich abstimmen) und ihre Nachrichten untereinander (als Ausklapper).
  */
 export function GroupBar({ app, home }: { app: AppState; home: string }): React.JSX.Element | null {
   const [open, setOpen] = useState(false)

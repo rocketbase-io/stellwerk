@@ -153,12 +153,76 @@ export type MenuCommand =
   | { type: 'select-all' }
   | { type: 'clear' }
   | { type: 'font-size'; delta: number }
+  | { type: 'close' }
+  | { type: 'toggle-view' }
+  | { type: 'save' }
+  | { type: 'quick-open' }
+  | { type: 'search' }
+  | { type: 'toggle-panel' }
 
 export interface CreateTabOptions {
   cwd?: string
   resumeSessionId?: string
   /** Zielgruppe; null = ohne Gruppe, weggelassen = Gruppe des aktiven Tabs. */
   groupId?: string | null
+  /** Befehl, der nach dem Start der Shell ausgeführt wird (z. B. ein Script). */
+  command?: string
+  /** Name des Tabs. */
+  name?: string
+  /** false = aktiver Tab bleibt aktiv (Standard true). */
+  activate?: boolean
+}
+
+// ---------- Editor-Sicht ----------
+
+/** Git-Markierung einer Datei: M geändert, A hinzugefügt, D gelöscht, U neu (untracked), R umbenannt, C Konflikt. */
+export type GitMark = 'M' | 'A' | 'D' | 'U' | 'R' | 'C'
+
+export type FileReadResult =
+  | { kind: 'text'; content: string; mtime: number }
+  | { kind: 'binary'; size: number }
+  | { kind: 'too-large'; size: number }
+  | { kind: 'missing' }
+
+export interface SearchOptions {
+  query: string
+  caseSensitive: boolean
+  wholeWord: boolean
+  regex: boolean
+}
+
+export interface SearchHit {
+  /** Relativ zum Projektordner. */
+  file: string
+  /** 1-basiert. */
+  line: number
+  /** Zeilentext (gekürzt), Treffer in [start, end) als Zeichenindex. */
+  text: string
+  start: number
+  end: number
+}
+
+export interface SearchResult {
+  hits: SearchHit[]
+  truncated: boolean
+  error: string | null
+}
+
+export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun'
+
+export interface ProjectScripts {
+  manager: PackageManager
+  scripts: { name: string; command: string }[]
+}
+
+/** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
+export interface FilesChanged {
+  groupId: string
+  paths: string[]
+  /** Dateien kamen hinzu oder fielen weg → Liste neu laden. */
+  listChanged: boolean
+  /** Git-Index/HEAD oder Arbeitsdateien geändert → Git-Status neu laden. */
+  gitChanged: boolean
 }
 
 export interface PitstopApi {
@@ -191,6 +255,24 @@ export interface PitstopApi {
   /** Lokaler Pfad einer hereingezogenen Datei ('' wenn keiner, z. B. Bild aus dem Browser). */
   pathForFile(file: File): string
 
+  // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
+  filesList(groupId: string): Promise<string[]>
+  filesRead(groupId: string, rel: string): Promise<FileReadResult>
+  filesWrite(groupId: string, rel: string, content: string): Promise<{ mtime: number }>
+  filesWatch(groupId: string): void
+  filesUnwatch(groupId: string): void
+  onFilesChanged(cb: (e: FilesChanged) => void): () => void
+  filesSearch(groupId: string, opts: SearchOptions): Promise<SearchResult>
+  gitStatus(groupId: string): Promise<Record<string, GitMark>>
+  /** Inhalt der Datei in HEAD; null, wenn sie dort nicht existiert. */
+  gitHead(groupId: string, rel: string): Promise<string | null>
+  projectScripts(groupId: string): Promise<ProjectScripts | null>
+  /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
+  runScript(groupId: string, name: string): Promise<string | null>
+  revealFile(groupId: string, rel: string): void
+  /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
+  setUnsaved(count: number): void
+
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
   toastClick(id: string): void
@@ -220,6 +302,19 @@ export const IPC = {
   setSidebarWidth: 'ui:sidebar-width',
   removeHistory: 'history:remove',
   openExternal: 'shell:open-external',
+  filesList: 'files:list',
+  filesRead: 'files:read',
+  filesWrite: 'files:write',
+  filesWatch: 'files:watch',
+  filesUnwatch: 'files:unwatch',
+  filesChanged: 'files:changed',
+  filesSearch: 'files:search',
+  gitStatus: 'files:git-status',
+  gitHead: 'files:git-head',
+  projectScripts: 'files:scripts',
+  runScript: 'files:run-script',
+  revealFile: 'files:reveal',
+  setUnsaved: 'files:unsaved',
   toasts: 'toast:list',
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',
