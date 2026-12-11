@@ -1264,6 +1264,7 @@ button.link:hover {
 }
 .te-icon {
   grid-area: icon;
+  display: grid;
   color: var(--green-dim);
   font-size: 14px;
 }
@@ -1291,6 +1292,8 @@ button.link:hover {
 
 /* Knopf am Gruppenkopf in der Seitenleiste: Projekt-Sicht öffnen */
 .group-times {
+  display: grid;
+  place-items: center;
   width: 18px;
   height: 18px;
   border-radius: 3px;
@@ -1305,4 +1308,38 @@ button.link:hover {
 .group-header:hover .group-times:hover {
   color: var(--green);
   background: rgba(125, 255, 155, 0.08);
+}
+
+/* Stoppuhr-Icon */
+.time-icon {
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.time-icon .ti-ticks {
+  opacity: 0.55;
+}
+.time-icon .ti-hub {
+  fill: currentColor;
+  stroke: none;
+}
+.time-icon .ti-hand {
+  transform-origin: 8px 9.25px;
+}
+.time-icon.live .ti-hand {
+  animation: ti-spin 6s linear infinite;
+}
+@keyframes ti-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .time-icon.live .ti-hand {
+    animation: none;
+  }
 }

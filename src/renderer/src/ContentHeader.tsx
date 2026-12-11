@@ -2,6 +2,7 @@ import type { AppState, TabGroup, TabState } from '@shared/types'
 import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
 import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
+import { TimeIcon } from './time/TimeIcon'
 
 export type View = 'terminal' | 'editor' | 'project' | 'times'
 
@@ -92,7 +93,7 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
           title={`Projekt: Zeiten, Report, Einstellungen (${IS_MAC ? '⌘⇧E' : 'Strg+Alt+E'})`}
           onClick={() => onView('project')}
         >
-          <span className="vs-icon">◷</span>
+          <TimeIcon size={12} live={members.some((t) => t.claude?.status === 'busy')} />
           <span>Projekt</span>
         </button>
       </div>

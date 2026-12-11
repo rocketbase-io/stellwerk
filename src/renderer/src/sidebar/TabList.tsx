@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { TabGroup, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
 import { dotState } from '../format'
+import { TimeIcon } from '../time/TimeIcon'
 
 const DRAG_TYPE = 'application/x-pitstop-tab'
 const GROUP_DRAG_TYPE = 'application/x-pitstop-group'
@@ -213,7 +214,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          ◷
+          <TimeIcon size={12} live={busy > 0} />
         </button>
         <button
           className="group-add"
