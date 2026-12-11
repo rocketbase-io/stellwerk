@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { addDays, dayStart, formatHours, hhmm, HOUR, MIN, unionMs } from '@shared/time'
 import type { TabGroup, TimeBlock } from '@shared/types'
 import { dayLanes, KIND_LABEL } from './stats'
 import { KIND_COLOR, projectColor, useNow } from './useTimeBlocks'
 
-const HOUR_PX = 48
+/** Mindesthöhe einer Stunde; ist mehr Platz da, wachsen die Stunden, bis das Raster die Höhe füllt. */
+const MIN_HOUR_PX = 48
 const SNAP = 15 * MIN
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
@@ -44,6 +45,15 @@ export function WeekCalendar(p: Props): React.JSX.Element {
   const [drag, setDrag] = useState<Drag | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const [bodyH, setBodyH] = useState(0)
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBodyH(el.clientHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   // Stundenbereich: mindestens 8–19 Uhr, erweitert auf die früheste/späteste Aktivität der Woche.
   let minH = 8
@@ -61,6 +71,7 @@ export function WeekCalendar(p: Props): React.JSX.Element {
     }
   }
   const hours = Array.from({ length: maxH - minH }, (_, i) => minH + i)
+  const HOUR_PX = Math.max(MIN_HOUR_PX, bodyH / hours.length)
   const yOf = (t: number, day: number): number => ((t - day) / HOUR - minH) * HOUR_PX
   const tOf = (y: number, day: number): number => day + (y / HOUR_PX + minH) * HOUR
 

@@ -357,6 +357,7 @@ button.link:hover {
   color: var(--text);
   cursor: pointer;
   transition: background 120ms ease-out;
+  z-index: 2;
 }
 .cal-block:hover {
   background: color-mix(in srgb, var(--c) 26%, var(--bg));
@@ -457,7 +458,8 @@ button.link:hover {
   height: 2px;
   background: var(--green);
   pointer-events: none;
-  z-index: 5;
+  /* Unter den Blöcken, damit die Linie keine Titel durchstreicht; der Punkt am Rand bleibt sichtbar. */
+  z-index: 1;
 }
 .cal-now::before {
   content: '';

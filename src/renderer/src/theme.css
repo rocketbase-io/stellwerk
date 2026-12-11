@@ -901,7 +901,8 @@ button {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1;
+  /* Basis = Inhalt: schrumpft anteilig mit den Session-Chips, statt nur den Restplatz zu bekommen. */
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--muted);
