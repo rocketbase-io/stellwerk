@@ -188,6 +188,8 @@ export interface PitstopApi {
   setSidebarWidth(width: number): void
   removeHistory(sessionId: string): void
   openExternal(url: string): void
+  /** Lokaler Pfad einer hereingezogenen Datei ('' wenn keiner, z. B. Bild aus dem Browser). */
+  pathForFile(file: File): string
 
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void

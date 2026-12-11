@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type PitstopApi } from '../shared/types'
 
 function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
@@ -29,6 +29,7 @@ const api: PitstopApi = {
   setSidebarWidth: (w) => ipcRenderer.send(IPC.setSidebarWidth, w),
   removeHistory: (sid) => ipcRenderer.send(IPC.removeHistory, sid),
   openExternal: (url) => ipcRenderer.send(IPC.openExternal, url),
+  pathForFile: (file) => webUtils.getPathForFile(file),
   onToasts: (cb) => listen(IPC.toasts, cb),
   toastClick: (id) => ipcRenderer.send(IPC.toastClick, id),
   toastDismiss: (id) => ipcRenderer.send(IPC.toastDismiss, id),

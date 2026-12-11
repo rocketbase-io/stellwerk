@@ -128,6 +128,23 @@ export function disposeTerm(id: string): void {
   entries.delete(id)
 }
 
+// Wie iTerm: Sonderzeichen mit Backslash escapen. Claude Code erkennt eingefügte Bildpfade und hängt sie an.
+function shellEscape(path: string): string {
+  return path.replace(/[\s!"#$&'()*;<>?[\\\]^`{|}~]/g, '\\$&')
+}
+
+/** Fügt die Pfade hereingezogener Dateien wie einen Paste ein (bracketed paste, falls das Programm es will). */
+export function pasteFiles(id: string, files: FileList): boolean {
+  const paths = Array.from(files)
+    .map((f) => window.pitstop.pathForFile(f))
+    .filter(Boolean)
+  const e = entries.get(id)
+  if (!e || !paths.length) return false
+  e.term.paste(paths.map(shellEscape).join(' ') + ' ')
+  e.term.focus()
+  return true
+}
+
 export function selection(id: string): string {
   return entries.get(id)?.term.getSelection() ?? ''
 }
