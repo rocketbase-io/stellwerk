@@ -49,6 +49,12 @@ describe('Zeiterfassung im Store', () => {
     expect(s.sessionSpans).toEqual([{ sessionId: 's', groupId: 'g', from: 1, to: 5 }])
     expect(s.timeSummaries).toBe(true)
   })
+
+  it('Erscheinungsbild: Standard System, nur bekannte Werte', () => {
+    expect(normalizeStore({}).appearance).toBe('system')
+    expect(normalizeStore({ appearance: 'light' }).appearance).toBe('light')
+    expect(normalizeStore({ appearance: 'pink' }).appearance).toBe('system')
+  })
 })
 
 describe('Gruppen und Aufräumen', () => {

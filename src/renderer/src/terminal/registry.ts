@@ -2,10 +2,11 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { isDark, onSchemeChange } from '../appearance'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
-export const THEME: ITheme = {
+export const DARK_THEME: ITheme = {
   background: '#0b0e0c',
   foreground: '#cdd6c9',
   cursor: '#7dff9b',
@@ -29,6 +30,33 @@ export const THEME: ITheme = {
   brightWhite: '#f2f7ef',
 }
 
+/** Heller Modus: dunkle Schrift; „white“/„brightWhite“ sind hier dunkel, damit Hervorhebungen lesbar bleiben. */
+export const LIGHT_THEME: ITheme = {
+  background: '#f8f9f6',
+  foreground: '#18211b',
+  cursor: '#157a36',
+  cursorAccent: '#f8f9f6',
+  selectionBackground: 'rgba(30, 150, 70, 0.2)',
+  black: '#27322a',
+  red: '#c4342a',
+  green: '#1b7a37',
+  yellow: '#8a5c00',
+  blue: '#1d64b8',
+  magenta: '#8a3db5',
+  cyan: '#0b7a70',
+  white: '#435047',
+  brightBlack: '#5f6b63',
+  brightRed: '#a5291f',
+  brightGreen: '#13652c',
+  brightYellow: '#734c00',
+  brightBlue: '#17519a',
+  brightMagenta: '#713196',
+  brightCyan: '#08655d',
+  brightWhite: '#121a14',
+}
+
+export const terminalTheme = (dark = isDark()): ITheme => (dark ? DARK_THEME : LIGHT_THEME)
+
 export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
 const DEFAULT_FONT_SIZE = 13
 
@@ -42,6 +70,13 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>()
+
+onSchemeChange((dark) => {
+  for (const e of entries.values()) {
+    e.term.options.theme = terminalTheme(dark)
+    e.term.options.minimumContrastRatio = dark ? 1 : 4.5
+  }
+})
 let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
 const fontListeners = new Set<(size: number) => void>()
 
@@ -64,7 +99,9 @@ function create(id: string): Entry {
     macOptionIsMeta: false, // Option bleibt für @, € usw. auf deutscher Tastatur
     macOptionClickForcesSelection: true,
     scrollback: 10_000,
-    theme: THEME,
+    theme: terminalTheme(),
+    // Im hellen Modus Farben von Programmen (z. B. Claudes dunkles Theme) notfalls nachdunkeln.
+    minimumContrastRatio: isDark() ? 1 : 4.5,
   })
   const fit = new FitAddon()
   term.loadAddon(fit)

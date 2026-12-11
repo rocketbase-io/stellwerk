@@ -48,7 +48,11 @@ export interface StoreData {
   sessionSpans: SessionSpan[]
   /** Zeitblöcke von Claude zusammenfassen lassen (`claude -p`). */
   timeSummaries: boolean
+  /** Erscheinungsbild (→ `nativeTheme.themeSource`). */
+  appearance: Appearance
 }
+
+export type Appearance = 'system' | 'light' | 'dark'
 
 export const DEFAULT_STORE: StoreData = {
   version: 1,
@@ -64,6 +68,7 @@ export const DEFAULT_STORE: StoreData = {
   history: [],
   sessionSpans: [],
   timeSummaries: true,
+  appearance: 'system',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -150,6 +155,7 @@ export function normalizeStore(raw: unknown): StoreData {
     history,
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
+    appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
   }
   pruneStore(data)
   return data

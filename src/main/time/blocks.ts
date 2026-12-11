@@ -151,10 +151,11 @@ export function blockFiles(turns: Turn[]): string[] {
 
 /**
  * Prompt für Titel/Zusammenfassung: eingefügte Blöcke (`<pasted_content>`, auch abgeschnitten) werden zu
- * „[eingefügt]“, damit Logs und Code nicht den Titel stellen.
+ * „[eingefügt]“, damit Logs und Code nicht den Titel stellen; Meldungen von Hintergrund-Tasks fallen weg.
  */
 export function cleanPrompt(p: string): string {
   return p
+    .replace(/<task-notification\b[\s\S]*?(<\/task-notification>|$)/g, ' ')
     .replace(/<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content>|$)/g, ' [eingefügt] ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -194,8 +195,9 @@ export function autoText(
     70,
   )
   const lines: string[] = []
-  for (const p of prompts.slice(0, 3)) lines.push(`„${clip(cleanPrompt(p), 140)}“`)
-  if (prompts.length > 3) lines.push(`… und ${prompts.length - 3} weitere Prompts`)
+  const shown = prompts.map(cleanPrompt).filter(Boolean)
+  for (const p of shown.slice(0, 3)) lines.push(`„${clip(p, 140)}“`)
+  if (shown.length > 3) lines.push(`… und ${shown.length - 3} weitere Prompts`)
   for (const c of commits.slice(0, 5)) lines.push(`✓ ${c.subject}`)
   const files = blockFiles(b.turns)
   if (files.length)

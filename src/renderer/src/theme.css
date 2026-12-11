@@ -3,17 +3,89 @@
   --bg-side: #0e1210;
   --bg-hover: #141a16;
   --bg-active: #18211b;
+  --bg-deep: #0c100e;
+  --bg-pop: #121714;
   --line: #1e2721;
   --text: #cdd6c9;
+  --text-strong: #f2f7ef;
+  --text-soft: #b9c4b5;
   --muted: #6f7d73;
   --faint: #3c4740;
   --green: #7dff9b;
   --green-dim: #3f8f55;
+  --green-soft: #8fb79a;
   --amber: #ffc35a;
+  --orange: #ff9a6b;
   --red: #ff6b5e;
   --blue: #6cb6ff;
+  --cyan: #5fe0d0;
+  --magenta: #d58cff;
+  /* Für Tönungen: rgb(var(--green-rgb) / 0.1) */
+  --green-rgb: 125 255 155;
+  --amber-rgb: 255 195 90;
+  --red-rgb: 255 107 94;
+  --blue-rgb: 108 182 255;
+  /* Helle Überlagerung auf dunklem Grund (im hellen Modus dunkel) */
+  --fg-rgb: 255 255 255;
+  /* Stärke der Schatten */
+  --shadow: 1;
+  --scrim: rgba(5, 7, 6, 0.55);
+  /* Diagrammfarben (Zeiterfassung), je Modus validiert mit dem dataviz-Skill */
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-3: #00a888;
+  --viz-4: #d28e05;
+  --viz-5: #e24d8b;
+  --viz-6: #0aac23;
+  --viz-7: #9887ef;
+  --viz-8: #eb6263;
+  --viz-other: #6f7d73;
   --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
   color-scheme: dark;
+}
+
+/* Heller Modus: folgt nativeTheme (Menü Darstellung › Erscheinungsbild). */
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f8f9f6;
+    --bg-side: #eff2ed;
+    --bg-hover: #e5eae3;
+    --bg-active: #dae4d9;
+    --bg-deep: #e9ede7;
+    --bg-pop: #ffffff;
+    --line: #c9d2c8;
+    --text: #18211b;
+    --text-strong: #121a14;
+    --text-soft: #2c372f;
+    --muted: #435047;
+    --faint: #6c7870;
+    --green: #0f6a2c;
+    --green-dim: #6aa77c;
+    --green-soft: #2f5c3b;
+    --amber: #865300;
+    --orange: #b8521c;
+    --red: #c4342a;
+    --blue: #1d64b8;
+    --cyan: #0b7f75;
+    --magenta: #8a3db5;
+    --green-rgb: 30 150 70;
+    --amber-rgb: 200 130 10;
+    --red-rgb: 210 60 50;
+    --blue-rgb: 40 110 200;
+    --fg-rgb: 0 0 0;
+    --shadow: 0.3;
+    --scrim: rgba(40, 50, 44, 0.25);
+    --viz-1: #257de0;
+    --viz-2: #f47230;
+    --viz-3: #00b894;
+    --viz-4: #f2a600;
+    --viz-5: #ee7fac;
+    --viz-6: #008a17;
+    --viz-7: #6a4ce2;
+    --viz-8: #ec4647;
+    --viz-other: #8d988f;
+    color-scheme: light;
+  }
 }
 
 * {
@@ -87,7 +159,7 @@ button {
   color: var(--green);
   font-weight: 700;
   letter-spacing: 0.08em;
-  text-shadow: 0 0 8px rgba(125, 255, 155, 0.35);
+  text-shadow: 0 0 8px rgb(var(--green-rgb) / 0.35);
 }
 .brand::before {
   content: '▌';
@@ -203,7 +275,7 @@ button {
   color: var(--text);
 }
 .tab.active .tab-name {
-  color: #f2f7ef;
+  color: var(--text-strong);
 }
 
 .tab-key {
@@ -228,14 +300,14 @@ button {
 }
 .tab-close:hover {
   color: var(--red);
-  background: rgba(255, 107, 94, 0.1);
+  background: rgb(var(--red-rgb) / 0.1);
 }
 
 .rename {
   flex: 1;
   min-width: 0;
   font: inherit;
-  color: #f2f7ef;
+  color: var(--text-strong);
   background: var(--bg);
   border: 1px solid var(--green-dim);
   border-radius: 3px;
@@ -271,7 +343,7 @@ button {
   margin-left: auto;
 }
 .branch {
-  color: #8fb79a;
+  color: var(--green-soft);
 }
 .worktree {
   color: var(--blue);
@@ -338,10 +410,10 @@ button {
   color: var(--muted);
 }
 .tool-claude {
-  color: #ff9a6b;
+  color: var(--orange);
 }
 .tool-codex {
-  color: #e6e6e6;
+  color: var(--text-strong);
 }
 .tool-gemini {
   color: var(--blue);
@@ -392,10 +464,10 @@ button {
 }
 .group-stat.busy {
   color: var(--green);
-  background: rgba(125, 255, 155, 0.08);
+  background: rgb(var(--green-rgb) / 0.08);
 }
 .group-stat.asks {
-  background: rgba(108, 182, 255, 0.14);
+  background: rgb(var(--blue-rgb) / 0.14);
 }
 .group-stat.done {
   color: var(--green);
@@ -453,7 +525,7 @@ button {
 }
 .group-add:hover {
   color: var(--green);
-  background: rgba(125, 255, 155, 0.08);
+  background: rgb(var(--green-rgb) / 0.08);
 }
 .group-tabs {
   margin-left: 10px;
@@ -499,7 +571,7 @@ button {
   flex-shrink: 0;
   border-top: 1px solid var(--line);
   padding: 8px 12px 10px 16px;
-  background: linear-gradient(to bottom, var(--bg-side), #0c100e);
+  background: linear-gradient(to bottom, var(--bg-side), var(--bg-deep));
   font-size: 11px;
 }
 .account-head {
@@ -559,15 +631,15 @@ button {
 }
 .limit-bar.ok {
   color: var(--green);
-  text-shadow: 0 0 6px rgba(125, 255, 155, 0.3);
+  text-shadow: 0 0 6px rgb(var(--green-rgb) / 0.3);
 }
 .limit-bar.warn {
   color: var(--amber);
-  text-shadow: 0 0 6px rgba(255, 195, 90, 0.35);
+  text-shadow: 0 0 6px rgb(var(--amber-rgb) / 0.35);
 }
 .limit-bar.crit {
   color: var(--red);
-  text-shadow: 0 0 6px rgba(255, 107, 94, 0.4);
+  text-shadow: 0 0 6px rgb(var(--red-rgb) / 0.4);
 }
 .limit-bar.unknown {
   color: var(--faint);
@@ -704,7 +776,7 @@ button {
   border-color: var(--line);
 }
 .peer-chip.conflict {
-  border-color: rgba(255, 195, 90, 0.35);
+  border-color: rgb(var(--amber-rgb) / 0.35);
 }
 .peer-name {
   max-width: 200px;
@@ -745,7 +817,7 @@ button {
   border-top: 0;
   border-radius: 0 0 8px 8px;
   background: var(--bg-side);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 18px 40px rgb(0 0 0 / calc(0.45 * var(--shadow)));
   -webkit-app-region: no-drag;
   user-select: text;
 }
@@ -908,8 +980,8 @@ button {
   left: 2px;
   width: calc((100% - 4px) / 3);
   border-radius: 5px;
-  background: rgba(125, 255, 155, 0.09);
-  box-shadow: inset 0 0 0 1px rgba(125, 255, 155, 0.22);
+  background: rgb(var(--green-rgb) / 0.09);
+  box-shadow: inset 0 0 0 1px rgb(var(--green-rgb) / 0.22);
   transition: transform 150ms ease-out;
 }
 .view-switch.editor .view-pill {
@@ -1117,7 +1189,7 @@ button {
 .side-badge {
   padding: 0 5px;
   border-radius: 8px;
-  background: rgba(255, 195, 90, 0.12);
+  background: rgb(var(--amber-rgb) / 0.12);
   color: var(--amber);
   font-size: 10px;
   letter-spacing: 0;
@@ -1160,13 +1232,13 @@ button {
   background: var(--bg-hover);
 }
 .pill-btn.on {
-  border-color: rgba(125, 255, 155, 0.35);
-  background: rgba(125, 255, 155, 0.08);
+  border-color: rgb(var(--green-rgb) / 0.35);
+  background: rgb(var(--green-rgb) / 0.08);
   color: var(--green);
 }
 .pill-btn.primary {
   border-color: var(--green-dim);
-  background: rgba(125, 255, 155, 0.12);
+  background: rgb(var(--green-rgb) / 0.12);
   color: var(--green);
 }
 
@@ -1248,7 +1320,7 @@ button {
   text-overflow: ellipsis;
 }
 .tree-row.dir .tree-name {
-  color: #b9c4b5;
+  color: var(--text-soft);
 }
 .tree-mark {
   flex-shrink: 0;
@@ -1270,7 +1342,7 @@ button {
 .tree-mark.mark-U,
 .mark-A > .tree-mark,
 .mark-U > .tree-mark {
-  color: #9be8a9;
+  color: var(--green-soft);
 }
 .mark-D .tree-name,
 .tree-mark.mark-D,
@@ -1279,7 +1351,7 @@ button {
 }
 .mark-R .tree-name,
 .mark-R > .tree-mark {
-  color: var(--cyan, #5fe0d0);
+  color: var(--cyan);
 }
 .mark-C .tree-name,
 .mark-C > .tree-mark {
@@ -1290,7 +1362,7 @@ button {
 .tree-row.dir.mark-U .tree-name,
 .tree-row.dir.mark-D .tree-name,
 .tree-row.dir.mark-R .tree-name {
-  color: #b9c4b5;
+  color: var(--text-soft);
 }
 .dir-dot {
   flex-shrink: 0;
@@ -1321,7 +1393,7 @@ button {
 }
 @keyframes flash {
   0% {
-    background: rgba(125, 255, 155, 0.22);
+    background: rgb(var(--green-rgb) / 0.22);
     box-shadow: inset 2px 0 0 var(--green);
   }
   100% {
@@ -1332,7 +1404,7 @@ button {
 @keyframes reveal {
   0%,
   40% {
-    background: rgba(125, 255, 155, 0.16);
+    background: rgb(var(--green-rgb) / 0.16);
   }
   100% {
     background: transparent;
@@ -1422,7 +1494,7 @@ button {
 .editor-tab-diff {
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(255, 195, 90, 0.12);
+  background: rgb(var(--amber-rgb) / 0.12);
   color: var(--amber);
   font-size: 9px;
 }
@@ -1507,8 +1579,8 @@ button {
   gap: 10px;
   flex-shrink: 0;
   padding: 6px 12px;
-  border-bottom: 1px solid rgba(255, 195, 90, 0.25);
-  background: rgba(255, 195, 90, 0.07);
+  border-bottom: 1px solid rgb(var(--amber-rgb) / 0.25);
+  background: rgb(var(--amber-rgb) / 0.07);
   color: var(--text);
   font-size: 11px;
 }
@@ -1538,7 +1610,7 @@ button {
   font-size: 10px;
 }
 .reveal-line {
-  background: rgba(125, 255, 155, 0.1);
+  background: rgb(var(--green-rgb) / 0.1);
 }
 .editor-empty {
   position: absolute;
@@ -1682,7 +1754,7 @@ body.resizing-row * {
 .search-input:focus,
 .qo-input:focus {
   border-color: var(--green-dim);
-  box-shadow: 0 0 0 3px rgba(125, 255, 155, 0.07);
+  box-shadow: 0 0 0 3px rgb(var(--green-rgb) / 0.07);
 }
 .search-toggles {
   position: absolute;
@@ -1703,7 +1775,7 @@ body.resizing-row * {
   color: var(--text);
 }
 .search-toggles button.on {
-  background: rgba(125, 255, 155, 0.12);
+  background: rgb(var(--green-rgb) / 0.12);
   color: var(--green);
 }
 .search-summary {
@@ -1780,9 +1852,9 @@ body.resizing-row * {
 }
 .search-text mark {
   border-radius: 2px;
-  background: rgba(255, 195, 90, 0.22);
+  background: rgb(var(--amber-rgb) / 0.22);
   color: var(--text);
-  box-shadow: 0 0 0 1px rgba(255, 195, 90, 0.35);
+  box-shadow: 0 0 0 1px rgb(var(--amber-rgb) / 0.35);
 }
 
 /* Scripts */
@@ -1813,7 +1885,7 @@ body.resizing-row * {
   background: var(--bg-hover);
 }
 .script-row.running {
-  background: rgba(125, 255, 155, 0.05);
+  background: rgb(var(--green-rgb) / 0.05);
 }
 .script-run,
 .script-stop,
@@ -1828,7 +1900,7 @@ body.resizing-row * {
   font-size: 10px;
 }
 .script-run:hover {
-  background: rgba(125, 255, 155, 0.12);
+  background: rgb(var(--green-rgb) / 0.12);
   color: var(--green);
 }
 .script-stop {
@@ -1836,7 +1908,7 @@ body.resizing-row * {
   opacity: 0.8;
 }
 .script-stop:hover {
-  background: rgba(255, 107, 94, 0.12);
+  background: rgb(var(--red-rgb) / 0.12);
   opacity: 1;
 }
 .script-show {
@@ -1869,7 +1941,7 @@ body.resizing-row * {
   display: inline-block;
   width: 10px;
   height: 10px;
-  border: 1.5px solid rgba(125, 255, 155, 0.25);
+  border: 1.5px solid rgb(var(--green-rgb) / 0.25);
   border-top-color: var(--green);
   border-radius: 50%;
   animation: spin 0.7s linear infinite;
@@ -1889,7 +1961,7 @@ body.resizing-row * {
   justify-content: center;
   align-items: flex-start;
   padding-top: 12vh;
-  background: rgba(5, 7, 6, 0.55);
+  background: var(--scrim);
   animation: fade-in 100ms ease-out;
 }
 @keyframes fade-in {
@@ -1906,8 +1978,8 @@ body.resizing-row * {
   border-radius: 10px;
   background: var(--bg-side);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(125, 255, 155, 0.05);
+    0 24px 60px rgb(0 0 0 / calc(0.6 * var(--shadow))),
+    0 0 0 1px rgb(var(--green-rgb) / 0.05);
   overflow: hidden;
   animation: pop 120ms ease-out;
 }
@@ -1994,7 +2066,7 @@ body.resizing-row * {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--bg-side);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 60px rgb(0 0 0 / calc(0.6 * var(--shadow)));
   animation: pop 120ms ease-out;
 }
 .confirm-title {

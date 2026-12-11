@@ -1,3 +1,36 @@
+:root {
+  --t-bg: rgba(14, 18, 16, 0.94);
+  --t-bg-hover: rgba(20, 26, 22, 0.97);
+  --t-border: rgba(255, 255, 255, 0.07);
+  --t-shadow: rgba(0, 0, 0, 0.45);
+  --t-text: #cdd6c9;
+  --t-strong: #f2f7ef;
+  --t-muted: #6f7d73;
+  --t-faint: #56625a;
+  --t-hover: rgba(255, 255, 255, 0.08);
+  --t-green: #7dff9b;
+  --t-green-glow: rgba(125, 255, 155, 0.18);
+  --t-blue: #6cb6ff;
+  --t-blue-glow: rgba(108, 182, 255, 0.2);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --t-bg: rgba(250, 251, 249, 0.96);
+    --t-bg-hover: rgba(255, 255, 255, 0.98);
+    --t-border: rgba(0, 0, 0, 0.1);
+    --t-shadow: rgba(0, 0, 0, 0.18);
+    --t-text: #18211b;
+    --t-strong: #121a14;
+    --t-muted: #435047;
+    --t-faint: #6c7870;
+    --t-hover: rgba(0, 0, 0, 0.06);
+    --t-green: #0f6a2c;
+    --t-green-glow: rgba(30, 150, 70, 0.08);
+    --t-blue: #1d64b8;
+    --t-blue-glow: rgba(40, 110, 200, 0.09);
+  }
+}
+
 html,
 body,
 #root {
@@ -18,8 +51,8 @@ body,
 }
 
 .toast {
-  --accent: #7dff9b;
-  --glow: rgba(125, 255, 155, 0.18);
+  --accent: var(--t-green);
+  --glow: var(--t-green-glow);
   position: relative;
   display: flex;
   align-items: center;
@@ -27,23 +60,23 @@ body,
   height: 68px;
   padding: 0 10px 0 12px;
   border-radius: 10px;
-  background: rgba(14, 18, 16, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--t-bg);
+  border: 1px solid var(--t-border);
   border-left: 3px solid var(--accent);
   box-shadow:
-    0 6px 22px rgba(0, 0, 0, 0.45),
+    0 6px 22px var(--t-shadow),
     inset 0 0 24px var(--glow);
-  color: #cdd6c9;
+  color: var(--t-text);
   cursor: pointer;
   overflow: hidden;
   animation: slide-in 0.22s ease-out;
 }
 .toast:hover {
-  background: rgba(20, 26, 22, 0.97);
+  background: var(--t-bg-hover);
 }
 .toast.question {
-  --accent: #6cb6ff;
-  --glow: rgba(108, 182, 255, 0.2);
+  --accent: var(--t-blue);
+  --glow: var(--t-blue-glow);
 }
 
 .icon {
@@ -78,7 +111,7 @@ body,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: #f2f7ef;
+  color: var(--t-strong);
   font-size: 12px;
   font-weight: 700;
 }
@@ -99,7 +132,7 @@ body,
 .where {
   margin-top: 2px;
   font-size: 10px;
-  color: #6f7d73;
+  color: var(--t-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -114,7 +147,7 @@ body,
   border: 0;
   border-radius: 3px;
   background: none;
-  color: #56625a;
+  color: var(--t-faint);
   font: inherit;
   font-size: 13px;
   line-height: 14px;
@@ -125,8 +158,8 @@ body,
   opacity: 1;
 }
 .close:hover {
-  color: #f2f7ef;
-  background: rgba(255, 255, 255, 0.08);
+  color: var(--t-strong);
+  background: var(--t-hover);
 }
 
 /* Restlaufzeit als dünne Linie unten */

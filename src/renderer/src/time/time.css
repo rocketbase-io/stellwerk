@@ -72,8 +72,8 @@
   cursor: default;
 }
 .btn.primary {
-  border-color: rgba(125, 255, 155, 0.35);
-  background: rgba(125, 255, 155, 0.1);
+  border-color: rgb(var(--green-rgb) / 0.35);
+  background: rgb(var(--green-rgb) / 0.1);
   color: var(--green);
 }
 .btn.danger {
@@ -164,7 +164,7 @@ button.link:hover {
 }
 .tt-btn.today.on {
   color: var(--green);
-  border-color: rgba(125, 255, 155, 0.3);
+  border-color: rgb(var(--green-rgb) / 0.3);
 }
 .tt-range {
   margin-left: 10px;
@@ -238,7 +238,7 @@ button.link:hover {
 }
 .tl-open:hover {
   color: var(--green);
-  background: rgba(125, 255, 155, 0.08);
+  background: rgb(var(--green-rgb) / 0.08);
 }
 .tl-chip.off {
   opacity: 0.4;
@@ -353,10 +353,10 @@ button.link:hover {
   cursor: crosshair;
 }
 .cal-col.weekend {
-  background-color: rgba(255, 255, 255, 0.012);
+  background-color: rgb(var(--fg-rgb) / 0.012);
 }
 .cal-col.today {
-  background-color: rgba(125, 255, 155, 0.025);
+  background-color: rgb(var(--green-rgb) / 0.025);
 }
 
 .cal-block {
@@ -439,7 +439,7 @@ button.link:hover {
 .cal-topic {
   padding: 0 5px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.06);
+  background: rgb(var(--fg-rgb) / 0.06);
   color: var(--text);
   font-size: 10px;
   white-space: nowrap;
@@ -461,8 +461,8 @@ button.link:hover {
   right: 2px;
   padding: 4px 6px;
   border-radius: 5px;
-  border: 1px dashed #e76624;
-  background: rgba(231, 102, 36, 0.12);
+  border: 1px dashed var(--viz-2);
+  background: color-mix(in srgb, var(--viz-2) 12%, transparent);
   color: var(--text);
   font-size: 10px;
   pointer-events: none;
@@ -526,7 +526,7 @@ button.link:hover {
 .td-live {
   padding: 1px 6px;
   border-radius: 8px;
-  background: rgba(125, 255, 155, 0.12);
+  background: rgb(var(--green-rgb) / 0.12);
   color: var(--green);
   font-size: 10px;
 }
@@ -764,8 +764,9 @@ button.link:hover {
   background: var(--bg-side);
 }
 .kpi.hero {
-  background: radial-gradient(120% 140% at 0% 0%, rgba(125, 255, 155, 0.09), transparent 60%), var(--bg-side);
-  border-color: rgba(125, 255, 155, 0.2);
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgb(var(--green-rgb) / 0.09), transparent 60%), var(--bg-side);
+  border-color: rgb(var(--green-rgb) / 0.2);
 }
 .kpi-label {
   color: var(--muted);
@@ -917,7 +918,7 @@ button.link:hover {
   cursor: default;
 }
 .trend-col.hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgb(var(--fg-rgb) / 0.025);
   border-radius: 4px 4px 0 0;
 }
 .trend-stack {
@@ -960,8 +961,8 @@ button.link:hover {
   padding: 8px 10px;
   border: 1px solid var(--faint);
   border-radius: 8px;
-  background: #121714;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  background: var(--bg-pop);
+  box-shadow: 0 8px 24px rgb(0 0 0 / calc(0.5 * var(--shadow)));
   font-size: 11px;
   pointer-events: none;
 }
@@ -1307,7 +1308,7 @@ button.link:hover {
 .group-times:hover,
 .group-header:hover .group-times:hover {
   color: var(--green);
-  background: rgba(125, 255, 155, 0.08);
+  background: rgb(var(--green-rgb) / 0.08);
 }
 
 /* Stoppuhr-Icon */

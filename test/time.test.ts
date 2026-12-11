@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ActivityParser, findTickets, type SessionActivity, type Turn } from '../src/main/claude/activity'
-import { autoText, buildBlocks, pickTopic } from '../src/main/time/blocks'
+import { autoText, buildBlocks, cleanPrompt, pickTopic } from '../src/main/time/blocks'
 import { buildSummaryPrompt, normalizeSegments, parseSummary, Summarizer } from '../src/main/time/summarize'
 import { unionMs, weekStart, isoWeek } from '../src/shared/time'
 
@@ -190,6 +190,7 @@ describe('Thema und Texte', () => {
     expect(autoText(first, s, []).title).toBe('Backend startet nicht')
     expect(autoText(first, s, []).description).toContain('[eingefügt] warum?')
     expect(autoText(later, s, []).title).toBe('wie ist der Zugang, der angelegt wurde?')
+    expect(cleanPrompt('<task-notification><task-id>x</task-id></task-notification>')).toBe('')
   })
 
   it('Aufteilung durch Claude: nur lange Blöcke, Abschnitte mindestens 20 Min., höchstens 4', () => {

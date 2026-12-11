@@ -288,15 +288,17 @@ export class TimeTracker {
     commits: TimeCommit[],
     topic: string | null,
   ): SummaryInput {
+    // Nur echte Prompts (Task-Meldungen u. Ä. bleiben nach dem Bereinigen leer).
+    const asked = b.turns.filter((t) => t.prompt && cleanPrompt(t.prompt))
     return {
       project: group.name,
       projectDescription: group.description,
       kind: b.kind,
       minutes: Math.round((b.end - b.start) / MIN),
       topic,
-      prompts: b.turns.flatMap((t) => (t.prompt ? [cleanPrompt(t.prompt)] : [])),
-      turnIds: b.turns.filter((t) => t.prompt).map((t) => t.uuid),
-      turnStarts: b.turns.filter((t) => t.prompt).map((t) => t.start),
+      prompts: asked.map((t) => cleanPrompt(t.prompt!)),
+      turnIds: asked.map((t) => t.uuid),
+      turnStarts: asked.map((t) => t.start),
       end: b.end,
       planTitles: [...new Set(b.turns.map((t) => t.planTitle).filter((p): p is string => Boolean(p)))],
       commits: commits.map((c) => c.subject),
