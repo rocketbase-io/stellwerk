@@ -14,17 +14,53 @@ export interface SummaryInput {
   planTitles: string[]
   commits: string[]
   files: string[]
+  /** Je Prompt (gleiche Reihenfolge): Turn-uuid und Start – für die Aufteilung, nicht Teil des Prompts. */
+  turnIds?: string[]
+  turnStarts?: number[]
+  /** Blockende (für die Mindestlänge des letzten Abschnitts). */
+  end?: number
 }
 
 export interface Summary {
   title: string
   description: string
+  /** Von Claude erkannte eigenständige Aufträge (ab 2 Abschnitten), `from` = Nummer des ersten Prompts (1-basiert). */
+  segments?: { from: number; title: string; description: string }[]
 }
+
+/** Abschnitt nach Prüfung: beginnt mit diesem Turn. */
+export interface Segment {
+  turn: string
+  title: string
+  description: string
+}
+
+/** Erst ab dieser Blocklänge darf Claude aufteilen … */
+export const SPLIT_MIN_BLOCK_MS = 40 * 60_000
+/** … und jeder Abschnitt muss mindestens so lang sein (sonst wird er dem vorigen zugeschlagen). */
+export const SEGMENT_MIN_MS = 20 * 60_000
+const MAX_SEGMENTS = 4
 
 const MAX_INPUT = 5000
 const PAUSE_MS = 10 * 60_000
 
+const hhmm = (ms: number): string => {
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+/** Darf dieser Block aufgeteilt werden? */
+export function canSplit(i: SummaryInput): boolean {
+  return (
+    i.prompts.length >= 2 &&
+    !!i.turnStarts &&
+    i.end !== undefined &&
+    i.end - i.turnStarts[0] >= SPLIT_MIN_BLOCK_MS
+  )
+}
+
 export function buildSummaryPrompt(i: SummaryInput): string {
+  if (canSplit(i)) return buildSplitPrompt(i)
   const parts = [
     'Du schreibst Einträge für eine Zeiterfassung. Fasse den folgenden Arbeitsblock eines Entwicklers zusammen,',
     'der mit Claude Code gearbeitet hat. Antworte NUR mit JSON: {"title": "...", "description": "..."}.',
@@ -43,6 +79,65 @@ export function buildSummaryPrompt(i: SummaryInput): string {
   return text.length > MAX_INPUT ? `${text.slice(0, MAX_INPUT)}…` : text
 }
 
+/** Wie oben, aber Claude darf einen langen Block in wenige eigenständige Aufträge teilen. */
+function buildSplitPrompt(i: SummaryInput): string {
+  const parts = [
+    'Du schreibst Einträge für eine Zeiterfassung. Unten steht ein Arbeitsblock eines Entwicklers, der mit Claude',
+    'Code gearbeitet hat (eine Session ohne längere Pause). Meist ist das EIN Auftrag – dann gib genau einen',
+    'Abschnitt zurück. Nur wenn klar ein ganz anderer, eigenständiger Auftrag beginnt (anderes Thema, nicht nur',
+    'Nachfrage, Korrektur, Test oder nächster Schritt desselben Vorhabens), beginnt ein neuer Abschnitt.',
+    `Höchstens ${MAX_SEGMENTS} Abschnitte, jeder mindestens ${SEGMENT_MIN_MS / 60_000} Minuten lang. Lieber zu grob als zu kleinteilig.`,
+    'Antworte NUR mit JSON: {"segments": [{"from": <Nummer des ersten Prompts>, "title": "...", "description": "..."}]}',
+    '- der erste Abschnitt hat from 1',
+    '- title: Deutsch, höchstens 60 Zeichen, konkret (kein „Arbeit an …“, kein Projektname)',
+    '- description: Deutsch, 1–3 kurze Sätze: was gemacht/entschieden wurde, mit welchem Ergebnis',
+    '',
+    `Projekt: ${i.project}${i.projectDescription ? ` – ${i.projectDescription}` : ''}`,
+    `Art: ${i.kind === 'plan' ? 'Planung (Plan-Modus)' : 'Umsetzung'}, Dauer ${i.minutes} min, Ende ${hhmm(i.end!)}`,
+  ]
+  if (i.topic) parts.push(`Thema/Ticket: ${i.topic}`)
+  if (i.planTitles.length) parts.push(`Pläne: ${i.planTitles.join(' | ')}`)
+  if (i.commits.length) parts.push(`Commits:\n${i.commits.map((c) => `- ${c}`).join('\n')}`)
+  if (i.files.length) parts.push(`Geänderte Dateien: ${i.files.slice(0, 25).join(', ')}`)
+  parts.push(
+    `Prompts des Nutzers (Nummer, Uhrzeit):\n${i.prompts
+      .map((p, n) => `${n + 1}. [${hhmm(i.turnStarts![n])}] ${p.slice(0, 400)}`)
+      .join('\n')}`,
+  )
+  const text = parts.join('\n')
+  return text.length > MAX_INPUT * 2 ? `${text.slice(0, MAX_INPUT * 2)}…` : text
+}
+
+/**
+ * Abschnitte von Claude gegen die Regeln prüfen: aufsteigend, gültige Prompt-Nummern, höchstens 4, jeder
+ * mindestens SEGMENT_MIN_MS lang (zu kurze gehen im vorigen auf). Ergebnis mit mindestens 2 Abschnitten, sonst null.
+ */
+export function normalizeSegments(s: Summary, i: SummaryInput): Segment[] | null {
+  const ids = i.turnIds
+  const starts = i.turnStarts
+  if (!s.segments || s.segments.length < 2 || !ids || !starts || i.end === undefined) return null
+  const picked = s.segments
+    .filter((g) => Number.isInteger(g.from) && g.from >= 1 && g.from <= ids.length)
+    .sort((a, b) => a.from - b.from)
+    .filter((g, n, all) => n === 0 || g.from !== all[n - 1].from)
+  if (!picked.length) return null
+  picked[0] = { ...picked[0], from: 1 }
+  const out: { from: number; title: string; description: string }[] = []
+  for (const g of picked) {
+    const prev = out[out.length - 1]
+    if (prev && starts[g.from - 1] - starts[prev.from - 1] < SEGMENT_MIN_MS) continue
+    out.push(g)
+  }
+  // Letzter Abschnitt zu kurz → im vorigen aufgehen lassen.
+  while (out.length > 1 && i.end - starts[out[out.length - 1].from - 1] < SEGMENT_MIN_MS) out.pop()
+  if (out.length < 2) return null
+  return out.slice(0, MAX_SEGMENTS).map((g) => ({
+    turn: ids[g.from - 1],
+    title: g.title.trim().slice(0, 80),
+    description: g.description.trim().slice(0, 600),
+  }))
+}
+
 /** Liest die Antwort von `claude -p --output-format json` (oder blankes JSON). */
 export function parseSummary(stdout: string): Summary | null {
   let text = stdout.trim()
@@ -55,7 +150,26 @@ export function parseSummary(stdout: string): Summary | null {
   const m = /\{[\s\S]*\}/.exec(text)
   if (!m) return null
   try {
-    const r = JSON.parse(m[0]) as { title?: unknown; description?: unknown }
+    const r = JSON.parse(m[0]) as { title?: unknown; description?: unknown; segments?: unknown }
+    if (Array.isArray(r.segments)) {
+      const segments = r.segments
+        .filter(
+          (g): g is { from: number; title: string; description?: unknown } =>
+            !!g &&
+            typeof g === 'object' &&
+            typeof (g as { from?: unknown }).from === 'number' &&
+            typeof (g as { title?: unknown }).title === 'string' &&
+            !!(g as { title: string }).title.trim(),
+        )
+        .map((g) => ({
+          from: g.from,
+          title: g.title.trim().slice(0, 80),
+          description: typeof g.description === 'string' ? g.description.trim().slice(0, 600) : '',
+        }))
+      if (!segments.length) return null
+      const first = segments.find((g) => g.from === 1) ?? segments[0]
+      return { title: first.title, description: first.description, segments }
+    }
     if (typeof r.title !== 'string' || !r.title.trim()) return null
     return {
       title: r.title.trim().slice(0, 80),
@@ -107,7 +221,7 @@ export class Summarizer {
 
   constructor(
     private run: (prompt: string) => Promise<string | null>,
-    private onResult: (id: string, s: Summary) => void,
+    private onResult: (id: string, s: Summary, input: SummaryInput) => void,
   ) {}
 
   has(id: string): boolean {
@@ -139,7 +253,7 @@ export class Summarizer {
       const s = out ? parseSummary(out) : null
       if (s) {
         this.streak = 0
-        this.onResult(job.id, s)
+        this.onResult(job.id, s, job.input)
       } else {
         this.failed.set(job.id, (this.failed.get(job.id) ?? 0) + 1)
         if (++this.streak >= 3) {

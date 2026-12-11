@@ -149,21 +149,55 @@ export function blockFiles(turns: Turn[]): string[] {
   return [...new Set(turns.flatMap((t) => t.files))]
 }
 
-/** Text ohne Claude: Plan-Titel › Session-Name › KI-Titel › erster Prompt. */
+/**
+ * Prompt für Titel/Zusammenfassung: eingefügte Blöcke (`<pasted_content>`, auch abgeschnitten) werden zu
+ * „[eingefügt]“, damit Logs und Code nicht den Titel stellen; Meldungen von Hintergrund-Tasks fallen weg.
+ */
+export function cleanPrompt(p: string): string {
+  return p
+    .replace(/<task-notification\b[\s\S]*?(<\/task-notification>|$)/g, ' ')
+    .replace(/<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content>|$)/g, ' [eingefügt] ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** Prompt als Titel: ohne eingefügten Text, erster Satz. */
+function promptTitle(p: string): string | null {
+  const text = cleanPrompt(p)
+    .replace(/\[eingefügt\]/g, '')
+    .trim()
+  if (!text) return null
+  const sentence = /^(.{12,}?[.?!])\s/.exec(text)
+  return sentence ? sentence[1] : text
+}
+
+/**
+ * Text ohne Claude: Plan-Titel › erster Prompt des Blocks. Session-Name und KI-Titel beschreiben den Anfang
+ * der Session – sie gelten nur für deren ersten Block (in einer fortgesetzten Session geht es oft um anderes).
+ */
 export function autoText(
   b: RawBlock,
-  s: Pick<SessionActivity, 'name' | 'title'>,
+  s: Pick<SessionActivity, 'name' | 'title' | 'turns'>,
   commits: TimeCommit[],
 ): { title: string; description: string } {
   const planTitle = b.turns.map((t) => t.planTitle).find(Boolean)
   const prompts = b.turns.map((t) => t.prompt).filter((p): p is string => Boolean(p))
+  const firstPrompt = s.turns.find((t) => t.prompt)
+  const opensSession = !firstPrompt || b.turns.some((t) => t.uuid === firstPrompt.uuid)
+  const fromPrompt = prompts.map(promptTitle).find(Boolean)
+  const sessionTitle = s.name ?? s.title
   const title = clip(
-    planTitle ?? s.name ?? s.title ?? prompts[0] ?? (b.kind === 'plan' ? 'Planung' : 'Umsetzung'),
+    planTitle ??
+      (opensSession && sessionTitle ? sessionTitle : null) ??
+      fromPrompt ??
+      sessionTitle ??
+      (b.kind === 'plan' ? 'Planung' : 'Umsetzung'),
     70,
   )
   const lines: string[] = []
-  for (const p of prompts.slice(0, 3)) lines.push(`„${clip(p, 140)}“`)
-  if (prompts.length > 3) lines.push(`… und ${prompts.length - 3} weitere Prompts`)
+  const shown = prompts.map(cleanPrompt).filter(Boolean)
+  for (const p of shown.slice(0, 3)) lines.push(`„${clip(p, 140)}“`)
+  if (shown.length > 3) lines.push(`… und ${shown.length - 3} weitere Prompts`)
   for (const c of commits.slice(0, 5)) lines.push(`✓ ${c.subject}`)
   const files = blockFiles(b.turns)
   if (files.length)

@@ -5,15 +5,16 @@ export interface FileIcon {
   color: string
 }
 
+// CSS-Variablen aus theme.css (hell/dunkel); nur als inline-`color` verwendet.
 const C = {
-  blue: '#6cb6ff',
-  cyan: '#5fe0d0',
-  amber: '#ffc35a',
-  magenta: '#d58cff',
-  red: '#ff8f84',
-  green: '#7dff9b',
-  muted: '#6f7d73',
-  orange: '#ff9a6b',
+  blue: 'var(--blue)',
+  cyan: 'var(--cyan)',
+  amber: 'var(--amber)',
+  magenta: 'var(--magenta)',
+  red: 'var(--red)',
+  green: 'var(--green)',
+  muted: 'var(--muted)',
+  orange: 'var(--orange)',
 }
 
 const BY_EXT: Record<string, FileIcon> = {

@@ -5,8 +5,8 @@ import { ActivityReader } from '../claude/activity'
 import { isObj, parseJson } from '../claude/util'
 import { run } from '../inspect/exec'
 import type { SessionSpan, Store } from '../store'
-import { autoText, blockFiles, buildBlocks, pickTopic, type RawBlock } from './blocks'
-import { Summarizer, runClaude, type SummaryInput } from './summarize'
+import { autoText, blockFiles, buildBlocks, cleanPrompt, pickTopic, type RawBlock } from './blocks'
+import { Summarizer, normalizeSegments, runClaude, type Segment, type SummaryInput } from './summarize'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import type {
   AppState,
@@ -31,6 +31,8 @@ interface TextOverride {
   source?: 'claude' | 'manual'
   /** Thema von Hand gesetzt (null = bewusst keins). */
   topic?: string | null
+  /** Claude hat den Block in eigenständige Aufträge geteilt (erster Abschnitt = dieser Block). */
+  segments?: Segment[]
 }
 
 interface ManualEntry extends ManualEntryInput {
@@ -69,9 +71,17 @@ export class TimeTracker {
   ) {
     this.summarizer = new Summarizer(
       (prompt) => runClaude(prompt, join(dir, 'tmp')),
-      (id, s) => {
+      (id, s, input) => {
         if (this.texts[id]?.source === 'manual') return
-        this.texts[id] = { ...this.texts[id], title: s.title, description: s.description, source: 'claude' }
+        const segments = normalizeSegments(s, input)
+        const head = segments?.[0] ?? s
+        this.texts[id] = {
+          ...this.texts[id],
+          title: head.title,
+          description: head.description,
+          source: 'claude',
+          ...(segments ? { segments } : {}),
+        }
         void this.saveFile()
         this.changed()
       },
@@ -185,9 +195,11 @@ export class TimeTracker {
       if (await r.update()) await r.save()
       activities.push(r.activity)
     }
-    const raw = buildBlocks(activities, spans).filter(
-      (b) => b.end >= q.from && b.start < q.to && (!q.groupId || b.groupId === q.groupId),
-    )
+    /** Texte der Abschnitte 2+ geteilter Blöcke (eigene Änderungen in `texts` gehen vor). */
+    const segText = new Map<string, TextOverride>()
+    const raw = buildBlocks(activities, spans)
+      .flatMap((b) => this.split(b, segText))
+      .filter((b) => b.end >= q.from && b.start < q.to && (!q.groupId || b.groupId === q.groupId))
 
     const groups = new Map(this.groups().map((g) => [g.id, g]))
     const commitsByBlock = await this.assignCommits(raw, groups, q)
@@ -199,7 +211,7 @@ export class TimeTracker {
       const session = activities.find((a) => a.sessionId === b.sessionId)!
       const commits = commitsByBlock.get(b.id) ?? []
       const auto = autoText(b, session, commits)
-      const text = this.texts[b.id]
+      const text = this.texts[b.id] ?? segText.get(b.id)
       const open = now - b.end < BLOCK_GAP_MS && this.live.has(b.sessionId)
       const topic = text?.topic !== undefined ? text.topic : pickTopic(b.turns, commits)
       result.push({
@@ -246,26 +258,54 @@ export class TimeTracker {
     return result.sort((a, b) => a.start - b.start)
   }
 
+  /** Block an den von Claude erkannten Auftragsgrenzen teilen (Abschnitt 2+ bekommt id `session:turn`). */
+  private split(b: RawBlock, segText: Map<string, TextOverride>): RawBlock[] {
+    const segs = this.texts[b.id]?.segments
+    if (!segs || segs.length < 2) return [b]
+    const cuts = segs.slice(1).map((g) => b.turns.findIndex((t) => t.uuid === g.turn))
+    if (cuts.some((c) => c <= 0)) return [b]
+    const bounds = [0, ...cuts, b.turns.length]
+    const total = Math.max(1, b.end - b.start)
+    const parts: RawBlock[] = []
+    for (let n = 0; n < bounds.length - 1; n++) {
+      const turns = b.turns.slice(bounds[n], bounds[n + 1])
+      const start = n === 0 ? b.start : Math.max(b.start, turns[0].start)
+      const end = n === bounds.length - 2 ? b.end : Math.min(b.end, b.turns[bounds[n + 1]].start)
+      const id = n === 0 ? b.id : `${b.sessionId}:${segs[n].turn}`
+      if (n > 0) {
+        const own = this.texts[id]
+        const seg = { title: segs[n].title, description: segs[n].description, source: 'claude' as const }
+        segText.set(id, own?.source ? own : { ...own, ...seg })
+      }
+      parts.push({ ...b, id, turns, start, end, agentMs: Math.round((b.agentMs * (end - start)) / total) })
+    }
+    return parts
+  }
+
   private summaryInput(
     b: RawBlock,
     group: TabGroup,
     commits: TimeCommit[],
     topic: string | null,
   ): SummaryInput {
+    // Nur echte Prompts (Task-Meldungen u. Ä. bleiben nach dem Bereinigen leer).
+    const asked = b.turns.filter((t) => t.prompt && cleanPrompt(t.prompt))
     return {
       project: group.name,
       projectDescription: group.description,
       kind: b.kind,
       minutes: Math.round((b.end - b.start) / MIN),
       topic,
-      prompts: b.turns.map((t) => t.prompt).filter((p): p is string => Boolean(p)),
+      prompts: asked.map((t) => cleanPrompt(t.prompt!)),
+      turnIds: asked.map((t) => t.uuid),
+      turnStarts: asked.map((t) => t.start),
+      end: b.end,
       planTitles: [...new Set(b.turns.map((t) => t.planTitle).filter((p): p is string => Boolean(p)))],
       commits: commits.map((c) => c.subject),
       files: blockFiles(b.turns).map((f) => (f.startsWith(group.cwd) ? relative(group.cwd, f) : f)),
     }
   }
 
-  /** Eigene Commits im Gruppenordner dem Block zuordnen, in dessen Zeitraum sie fallen (der jüngste gewinnt). */
   /**
    * Eigene Commits im Gruppenordner dem Block zuordnen, in dessen Zeitraum sie fallen. Bei parallelen Sessions
    * gewinnt der Block, dessen Session die meisten Dateien des Commits geändert hat, sonst der jüngste.

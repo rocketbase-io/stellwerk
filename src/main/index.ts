@@ -4,13 +4,14 @@ import {
   dialog,
   ipcMain,
   Menu,
+  nativeTheme,
   shell,
   screen,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { Store } from './store'
+import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
@@ -471,6 +472,22 @@ function buildMenu(): void {
       label: 'Darstellung',
       submenu: [
         {
+          label: 'Erscheinungsbild',
+          submenu: (
+            [
+              ['system', 'Wie System'],
+              ['light', 'Hell'],
+              ['dark', 'Dunkel'],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.appearance === value,
+            click: () => setAppearance(value),
+          })),
+        },
+        { type: 'separator' },
+        {
           label: 'Schrift größer',
           accelerator: 'CmdOrCtrl+Plus',
           click: menuCmd({ type: 'font-size', delta: 1 }),
@@ -604,13 +621,23 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
   return visible ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: b.width, height: b.height }
 }
 
+/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). */
+const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#0b0e0c' : '#f8f9f6')
+
+function setAppearance(a: Appearance): void {
+  nativeTheme.themeSource = a
+  store.update((d) => {
+    d.appearance = a
+  })
+}
+
 function createWindow(): void {
   win = new BrowserWindow({
     ...initialBounds(),
     minWidth: 640,
     minHeight: 400,
     show: false,
-    backgroundColor: '#0b0e0c',
+    backgroundColor: windowBackground(),
     ...(isMac
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
       : { autoHideMenuBar: true }),
@@ -661,6 +688,8 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  nativeTheme.themeSource = store.data.appearance
+  nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   registerIpc()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))

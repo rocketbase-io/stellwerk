@@ -36,25 +36,18 @@ export function useNow(): number {
   return now
 }
 
-// ---------- Farben (validiert gegen den dunklen Hintergrund, siehe dataviz-Skill) ----------
+// ---------- Farben ----------
+// CSS-Variablen aus theme.css: je Modus (hell/dunkel) eigene, gegen den jeweiligen Hintergrund validierte Stufen
+// (dataviz-Skill). Verwendet nur in CSS (inline-Style, color-mix).
 
 export const KIND_COLOR: Record<TimeKind, string> = {
-  build: '#00a888',
-  plan: '#338ced',
-  manual: '#e76624',
+  build: 'var(--viz-3)',
+  plan: 'var(--viz-1)',
+  manual: 'var(--viz-2)',
 }
 
-const PROJECT_COLORS = [
-  '#338ced',
-  '#e76624',
-  '#00a888',
-  '#d28e05',
-  '#e24d8b',
-  '#0aac23',
-  '#9887ef',
-  '#eb6263',
-]
-const OTHER_COLOR = '#6f7d73'
+const PROJECT_COLORS = Array.from({ length: 8 }, (_, i) => `var(--viz-${i + 1})`)
+const OTHER_COLOR = 'var(--viz-other)'
 
 /** Farbe eines Projekts: feste Reihenfolge der Gruppen, ab der neunten grau („weitere“). */
 export function projectColor(groups: TabGroup[], groupId: string): string {

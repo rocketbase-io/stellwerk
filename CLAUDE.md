@@ -51,9 +51,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
   Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
   der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
-  Overrides + eigene Einträge in `userData/time/time.json`. Der Kalender bündelt parallele Sessions eines
+  Overrides + eigene Einträge in `userData/time/time.json`. Lange Blöcke (≥ 40 Min.) darf Claude dabei in ≤ 4 Aufträge à ≥ 20 Min.
+  teilen (`segments`, geprüft in `normalizeSegments`; Abschnitt 2+ hat die id `session:turn`). Session-Titel
+  gelten nur für den ersten Block einer Session. Der Kalender bündelt parallele Sessions eines
   Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
   CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
+- Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
+  folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
+  (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
 - Texte in der UI sind Deutsch.
 
 ## Releases
