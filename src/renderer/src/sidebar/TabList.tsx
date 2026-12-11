@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import type { TabGroup, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
+import { dotState } from '../format'
 
 const DRAG_TYPE = 'application/x-pitstop-tab'
+const GROUP_DRAG_TYPE = 'application/x-pitstop-group'
 
 interface Props {
   tabs: TabState[]
@@ -13,10 +15,13 @@ interface Props {
   onRename(id: string | null): void
   renamingGroupId: string | null
   onRenameGroup(id: string | null): void
+  /** Projekt-Sicht (Zeiten, Report, Einstellungen) einer Gruppe öffnen. */
+  onOpenProject(groupId: string): void
 }
 
 const draggedTab = (e: React.DragEvent): string | null => e.dataTransfer.getData(DRAG_TYPE) || null
 const isTabDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes(DRAG_TYPE)
+const isGroupDrag = (e: React.DragEvent): boolean => e.dataTransfer.types.includes(GROUP_DRAG_TYPE)
 
 export function TabList(p: Props): React.JSX.Element {
   const { tabs, groups, activeId } = p
@@ -71,10 +76,11 @@ export function TabList(p: Props): React.JSX.Element {
       >
         {ungrouped.map(renderTab)}
       </ul>
-      {groups.map((g) => (
+      {groups.map((g, gi) => (
         <GroupSection
           key={g.id}
           group={g}
+          index={gi}
           tabs={indexed.filter((x) => x.tab.groupId === g.id)}
           activeId={activeId}
           renaming={p.renamingGroupId === g.id}
@@ -84,6 +90,7 @@ export function TabList(p: Props): React.JSX.Element {
             p.onRenameGroup(null)
           }}
           onDropTab={(id) => window.pitstop.moveTab(id, tabs.length, g.id)}
+          onOpenProject={() => p.onOpenProject(g.id)}
           renderTab={renderTab}
         />
       ))}
@@ -93,30 +100,63 @@ export function TabList(p: Props): React.JSX.Element {
 
 interface GroupProps {
   group: TabGroup
+  /** Position in der Gruppenliste (für Drag & Drop). */
+  index: number
   tabs: { tab: TabState; index: number }[]
   activeId: string | null
   renaming: boolean
   onRenameStart(): void
   onRenameEnd(name: string | null | undefined): void
   onDropTab(id: string): void
+  onOpenProject(): void
   renderTab(x: { tab: TabState; index: number }): React.JSX.Element
 }
 
 function GroupSection(p: GroupProps): React.JSX.Element {
   const { group } = p
   const [dragOver, setDragOver] = useState(false)
+  /** Beim Ziehen einer Gruppe: Einfügemarke über oder unter dieser Gruppe. */
+  const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null)
   // Eingeklappt: nur den aktiven Tab weiter zeigen, damit man sieht, wo man ist.
   const shown = group.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
-  const asks = p.tabs.filter(
-    (x) => x.tab.claude?.status === 'waiting' || x.tab.claude?.status === 'blocked',
-  ).length
-  const busy = p.tabs.filter((x) => x.tab.claude?.status === 'busy').length
+  const states = p.tabs.map((x) => dotState(x.tab))
+  const asks = states.filter((s) => s === 'question').length
+  const busy = states.filter((s) => s === 'busy').length
+  const done = states.filter((s) => s === 'done').length
+
+  const groupDragOver = (e: React.DragEvent): void => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    const r = e.currentTarget.getBoundingClientRect()
+    setDropPos(e.clientY < r.top + r.height / 2 ? 'before' : 'after')
+  }
 
   return (
-    <section className="group">
+    <section
+      className={`group ${group.collapsed ? 'collapsed' : ''} ${dropPos ? `drop-${dropPos}` : ''}`}
+      onDragOver={(e) => {
+        if (isGroupDrag(e)) groupDragOver(e)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropPos(null)
+      }}
+      onDrop={(e) => {
+        if (!isGroupDrag(e)) return
+        e.preventDefault()
+        const id = e.dataTransfer.getData(GROUP_DRAG_TYPE)
+        const pos = dropPos
+        setDropPos(null)
+        if (id && id !== group.id) window.pitstop.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
+      }}
+    >
       <div
         className={`group-header ${dragOver ? 'drop-target' : ''}`}
-        title={group.cwd}
+        title={`${group.cwd}\nZiehen zum Sortieren`}
+        draggable={!p.renaming}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
+          e.dataTransfer.effectAllowed = 'move'
+        }}
         onClick={() => window.pitstop.toggleGroup(group.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
@@ -144,19 +184,37 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         ) : (
           <span className="group-name">{group.name}</span>
         )}
-        {busy > 0 && (
-          <span className="group-stat busy" title={`${busy} arbeitet`}>
-            ● {busy}
+        {asks > 0 && (
+          <span className="group-stat asks" title={`${asks} ${asks === 1 ? 'wartet' : 'warten'} auf dich`}>
+            <span className="dot dot-question" />
+            {asks}
           </span>
         )}
-        {asks > 0 && (
-          <span className="group-stat asks" title={`${asks} wartet auf dich`}>
-            ? {asks}
+        {busy > 0 && (
+          <span className="group-stat busy" title={`${busy} ${busy === 1 ? 'arbeitet' : 'arbeiten'}`}>
+            <span className="dot dot-busy" />
+            {busy}
+          </span>
+        )}
+        {group.collapsed && done > 0 && (
+          <span className="group-stat done" title={`${done} fertig, noch nicht angesehen`}>
+            ✓ {done}
           </span>
         )}
         <span className="count" title={`${p.tabs.length} Tabs`}>
           {p.tabs.length}
         </span>
+        <button
+          className="group-times"
+          title="Zeiten & Einstellungen des Projekts"
+          onClick={(e) => {
+            e.stopPropagation()
+            p.onOpenProject()
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          ◷
+        </button>
         <button
           className="group-add"
           title="Neues Terminal in dieser Gruppe"

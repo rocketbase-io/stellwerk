@@ -52,8 +52,9 @@ Branch und Kontextgröße. Die Gruppenköpfe zählen mit, wie viele Sessions ger
 
 ### ▤ Projektgruppen
 
-Tabs lassen sich zu **Gruppen** bündeln, eine pro Projektordner. Neue Terminals einer Gruppe starten
-dort, Tabs wandern per Drag & Drop zwischen Gruppen, Gruppen klappen ein.
+Tabs lassen sich zu **Gruppen** bündeln, eine pro Projektordner. Gruppen sortierst du per Drag & Drop,
+eingeklappt zeigen sie, wie viele Sessions arbeiten oder warten. Freie Terminals ohne Gruppe (`+` oben)
+stehen immer ganz oben.
 
 </td>
 </tr>

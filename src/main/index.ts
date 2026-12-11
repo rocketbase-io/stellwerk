@@ -552,6 +552,7 @@ function registerIpc(): void {
     tabs.updateGroup(id, patch),
   )
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
+  ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))
   ipcMain.handle(IPC.timeBlocks, (_e, q: TimeQuery) => timeTracker.blocks(q))
   ipcMain.handle(IPC.timeEdit, (_e, id: string, edit: TimeBlockEdit) => timeTracker.edit(id, edit))
   ipcMain.handle(IPC.timeAddManual, (_e, entry: ManualEntryInput) => timeTracker.addManual(entry))

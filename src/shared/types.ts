@@ -315,6 +315,8 @@ export interface PitstopApi {
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: { name?: string; description?: string }): void
   toggleGroup(id: string): void
+  /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
+  moveGroup(id: string, toIndex: number): void
   /** Native Kontextmenüs. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
@@ -375,6 +377,7 @@ export const IPC = {
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   toggleGroup: 'group:toggle',
+  moveGroup: 'group:move',
   tabMenu: 'menu:tab',
   groupMenu: 'menu:group',
   setSidebarWidth: 'ui:sidebar-width',

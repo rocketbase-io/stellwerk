@@ -288,6 +288,18 @@ export class TabManager {
     this.changed()
   }
 
+  /** Per Drag & Drop: Gruppe vor die Gruppe an Position `toIndex` setzen (`toIndex` = Anzahl → ans Ende). */
+  moveGroupTo(id: string, toIndex: number): void {
+    const from = this.groups.findIndex((g) => g.id === id)
+    if (from < 0) return
+    const to = Math.max(0, Math.min(this.groups.length - 1, toIndex > from ? toIndex - 1 : toIndex))
+    if (to === from) return
+    const [g] = this.groups.splice(from, 1)
+    this.groups.splice(to, 0, g)
+    this.order()
+    this.changed()
+  }
+
   /** Gruppe auflösen: Terminals laufen weiter, nur ohne Gruppe. */
   dissolveGroup(id: string): void {
     if (!this.group(id)) return

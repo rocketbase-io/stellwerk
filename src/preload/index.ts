@@ -25,6 +25,7 @@ const api: PitstopApi = {
   renameGroup: (id, name) => ipcRenderer.send(IPC.renameGroup, id, name),
   updateGroup: (id, patch) => ipcRenderer.send(IPC.updateGroup, id, patch),
   toggleGroup: (id) => ipcRenderer.send(IPC.toggleGroup, id),
+  moveGroup: (id, to) => ipcRenderer.send(IPC.moveGroup, id, to),
   showTabMenu: (id) => ipcRenderer.send(IPC.tabMenu, id),
   showGroupMenu: (id) => ipcRenderer.send(IPC.groupMenu, id),
   setSidebarWidth: (w) => ipcRenderer.send(IPC.setSidebarWidth, w),

@@ -160,7 +160,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             >
               ⊞
             </button>
-            <button className="new-tab" title="Neuer Tab" onClick={() => void window.pitstop.createTab()}>
+            <button
+              className="new-tab"
+              title="Freies Terminal (ohne Gruppe, steht oben)"
+              onClick={() => void window.pitstop.createTab({ groupId: null })}
+            >
               +
             </button>
           </div>
