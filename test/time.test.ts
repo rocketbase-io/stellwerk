@@ -168,10 +168,28 @@ describe('Thema und Texte', () => {
       [session([turn(0, 5, { planTitle: 'Plan X', files: ['/p/a.ts'] })])],
       [span(0, 10)],
     )
-    const t = autoText(b, { name: null, title: 'KI' }, [{ hash: 'h', subject: 'feat: x', at: 0 }])
+    const t = autoText(b, { name: null, title: 'KI', turns: b.turns }, [
+      { hash: 'h', subject: 'feat: x', at: 0 },
+    ])
     expect(t.title).toBe('Plan X')
     expect(t.description).toContain('✓ feat: x')
     expect(t.description).toContain('1 Datei geändert: a.ts')
+  })
+
+  it('automatischer Text: Session-Titel nur für den ersten Block, sonst eigener Prompt', () => {
+    const s = {
+      ...session([
+        turn(0, 5, {
+          prompt: '<pasted_content id="1">pnpm run dev\nError: ECONNREFUSED</pasted_content> warum?',
+        }),
+        turn(60, 65, { prompt: 'wie ist der Zugang, der angelegt wurde? Bitte prüfen.' }),
+      ]),
+      title: 'Backend startet nicht',
+    }
+    const [first, later] = buildBlocks([s], [span(0, 70)])
+    expect(autoText(first, s, []).title).toBe('Backend startet nicht')
+    expect(autoText(first, s, []).description).toContain('[eingefügt] warum?')
+    expect(autoText(later, s, []).title).toBe('wie ist der Zugang, der angelegt wurde?')
   })
 
   it('Zusammenfassung: Prompt und Antwort', () => {

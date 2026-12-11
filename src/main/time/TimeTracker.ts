@@ -5,7 +5,7 @@ import { ActivityReader } from '../claude/activity'
 import { isObj, parseJson } from '../claude/util'
 import { run } from '../inspect/exec'
 import type { SessionSpan, Store } from '../store'
-import { autoText, blockFiles, buildBlocks, pickTopic, type RawBlock } from './blocks'
+import { autoText, blockFiles, buildBlocks, cleanPrompt, pickTopic, type RawBlock } from './blocks'
 import { Summarizer, runClaude, type SummaryInput } from './summarize'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import type {
@@ -258,14 +258,13 @@ export class TimeTracker {
       kind: b.kind,
       minutes: Math.round((b.end - b.start) / MIN),
       topic,
-      prompts: b.turns.map((t) => t.prompt).filter((p): p is string => Boolean(p)),
+      prompts: b.turns.flatMap((t) => (t.prompt ? [cleanPrompt(t.prompt)] : [])),
       planTitles: [...new Set(b.turns.map((t) => t.planTitle).filter((p): p is string => Boolean(p)))],
       commits: commits.map((c) => c.subject),
       files: blockFiles(b.turns).map((f) => (f.startsWith(group.cwd) ? relative(group.cwd, f) : f)),
     }
   }
 
-  /** Eigene Commits im Gruppenordner dem Block zuordnen, in dessen Zeitraum sie fallen (der jüngste gewinnt). */
   /**
    * Eigene Commits im Gruppenordner dem Block zuordnen, in dessen Zeitraum sie fallen. Bei parallelen Sessions
    * gewinnt der Block, dessen Session die meisten Dateien des Commits geändert hat, sonst der jüngste.
