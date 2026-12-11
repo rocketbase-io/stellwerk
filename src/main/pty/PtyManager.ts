@@ -104,7 +104,32 @@ export class PtyManager {
     }
   }
 
-  killAll(): void {
+  /**
+   * Beendet alle Shells und wartet, bis node-pty jeden Exit gemeldet hat. Wichtig vor dem Beenden der App:
+   * Meldet node-pty einen Exit erst, während Node schon abgebaut wird, wirft das Addon eine C++-Exception
+   * und die App stürzt mit SIGABRT ab. Hängende Shells bekommen nach `graceMs` ein SIGKILL.
+   */
+  killAll(graceMs = 1000, timeoutMs = 3000): Promise<void> {
+    if (this.ptys.size === 0) return Promise.resolve()
+    const entries = [...this.ptys.values()]
+    const exited = entries.map((e) => new Promise<void>((resolve) => e.proc.onExit(() => resolve())))
     for (const id of this.ptys.keys()) this.kill(id)
+    const kill = setTimeout(() => {
+      for (const e of this.ptys.values()) {
+        try {
+          e.proc.kill('SIGKILL')
+        } catch {
+          // schon weg
+        }
+      }
+    }, graceMs)
+    let timeout: NodeJS.Timeout | undefined
+    return Promise.race([
+      Promise.all(exited).then(() => undefined),
+      new Promise<void>((resolve) => (timeout = setTimeout(resolve, timeoutMs))),
+    ]).finally(() => {
+      clearTimeout(kill)
+      clearTimeout(timeout)
+    })
   }
 }

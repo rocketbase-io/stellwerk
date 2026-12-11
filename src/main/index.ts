@@ -713,17 +713,24 @@ app.whenReady().then(async () => {
   })
 })
 
+let shutdown: 'idle' | 'running' | 'done' = 'idle'
 app.on('before-quit', (e) => {
+  if (shutdown === 'done') return
+  e.preventDefault()
+  if (shutdown === 'running') return
   // Vor dem Herunterfahren fragen – danach wären die Terminals schon beendet.
-  if (!confirmDiscardUnsaved()) {
-    e.preventDefault()
-    return
-  }
+  if (!confirmDiscardUnsaved()) return
+  shutdown = 'running'
   watcher.closeAll()
   account.stop()
   timeTracker.stop()
-  tabs.shutdown()
   notifier.destroy()
+  // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
+  // bringt die App mit SIGABRT zum Absturz.
+  void tabs.shutdown().finally(() => {
+    shutdown = 'done'
+    app.quit()
+  })
 })
 
 app.on('window-all-closed', () => app.quit())

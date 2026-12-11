@@ -119,12 +119,13 @@ export class TabManager {
   }
 
   /** Beim Beenden: Zustand sichern, Sessions bleiben für den nächsten Start gemerkt. */
-  shutdown(): void {
+  /** Speichert und beendet alle Shells; erfüllt sich, wenn sie weg sind (siehe `PtyManager.killAll`). */
+  shutdown(): Promise<void> {
     this.quitting = true
     if (this.timer) clearInterval(this.timer)
     this.syncStore()
     this.store.flush()
-    this.pty.killAll()
+    return this.pty.killAll()
   }
 
   // ---------- Aktionen aus dem Renderer ----------
