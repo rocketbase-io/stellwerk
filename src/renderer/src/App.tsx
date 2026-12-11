@@ -155,17 +155,22 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           <div className="header-actions">
             <button
               className="new-tab"
-              title="Neue Gruppe (Projekt)"
+              title="Neue Gruppe: Projektordner wählen"
               onClick={() => window.pitstop.createGroup()}
             >
-              ⊞
+              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
+                <path d="M8 7.25v4M6 9.25h4" />
+              </svg>
             </button>
             <button
               className="new-tab"
               title="Freies Terminal (ohne Gruppe, steht oben)"
               onClick={() => void window.pitstop.createTab({ groupId: null })}
             >
-              +
+              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M8 3.5v9M3.5 8h9" />
+              </svg>
             </button>
           </div>
         </header>
