@@ -17,6 +17,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
 - `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
   (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+- Projekt-Sicht je Gruppe (Umschalter „Projekt“): Zeiten (Wochenkalender), Report, Einstellungen (Name,
+  Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
   Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
@@ -44,6 +46,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
   Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+- Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
+  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in pitstop-Tabs zählt, nicht
+  aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
+  Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
+  der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
+  Overrides + eigene Einträge in `userData/time/time.json`. Der Kalender bündelt parallele Sessions eines
+  Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
+  CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
 - Texte in der UI sind Deutsch.
 
 ## Releases

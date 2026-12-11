@@ -15,7 +15,7 @@ interface Usage {
 const sum = (u: Usage): number => u.input + u.cacheCreate + u.cacheRead + u.output
 
 const MAX_MESSAGES = 30
-const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
+export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit'])
 const MAX_TEXT = 600
 const CROSS_RE = /<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/g
 

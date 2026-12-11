@@ -24,8 +24,11 @@ import {
   type AppState,
   type CreateTabOptions,
   type InitialState,
+  type ManualEntryInput,
   type MenuCommand,
   type SearchOptions,
+  type TimeBlockEdit,
+  type TimeQuery,
 } from '@shared/types'
 import { resolveInside } from './files/guard'
 import { readTextFile, writeTextFile } from './files/fs'
@@ -35,6 +38,7 @@ import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import { readHeadFile, readStatusMarks } from './inspect/git'
 import { shQuote } from './pty/env'
+import { TimeTracker } from './time/TimeTracker'
 
 app.setName('pitstop')
 // Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
@@ -75,6 +79,7 @@ const tabs = new TabManager(store, {
     app.setBadgeCount(waiting)
     send(IPC.appState, s)
     updateGroupContext(s)
+    timeTracker.observe(s)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -101,6 +106,13 @@ const tabs = new TabManager(store, {
 })
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
+
+const timeTracker = new TimeTracker(
+  store,
+  join(app.getPath('userData'), 'time'),
+  () => tabs.groupList(),
+  () => send(IPC.timeChanged),
+)
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
@@ -392,6 +404,17 @@ function buildMenu(): void {
           },
         },
         {
+          label: 'Zeitblöcke von Claude zusammenfassen',
+          type: 'checkbox',
+          checked: store.data.timeSummaries,
+          click: (item) => {
+            store.update((d) => {
+              d.timeSummaries = item.checked
+            })
+            timeTracker.setSummaries(item.checked)
+          },
+        },
+        {
           label: 'Benachrichtigung testen',
           click: showTestNotifications,
         },
@@ -525,7 +548,14 @@ function registerIpc(): void {
   ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null) => tabs.move(id, to, groupId))
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
+  ipcMain.on(IPC.updateGroup, (_e, id: string, patch: { name?: string; description?: string }) =>
+    tabs.updateGroup(id, patch),
+  )
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
+  ipcMain.handle(IPC.timeBlocks, (_e, q: TimeQuery) => timeTracker.blocks(q))
+  ipcMain.handle(IPC.timeEdit, (_e, id: string, edit: TimeBlockEdit) => timeTracker.edit(id, edit))
+  ipcMain.handle(IPC.timeAddManual, (_e, entry: ManualEntryInput) => timeTracker.addManual(entry))
+  ipcMain.handle(IPC.timeRemoveManual, (_e, id: string) => timeTracker.removeManual(id))
   ipcMain.on(IPC.tabMenu, (_e, id: string) => showTabMenu(id))
   ipcMain.on(IPC.groupMenu, (_e, id: string) => showGroupMenu(id))
   ipcMain.on(IPC.removeHistory, (_e, sid: string) => tabs.removeHistory(sid))
@@ -617,6 +647,7 @@ app.whenReady().then(async () => {
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
   await account.start()
+  await timeTracker.start()
   void applyLiveLimits(store.data.liveLimits)
   void applyGroupSync(store.data.groupSync)
   tabs.restore()
@@ -643,6 +674,7 @@ app.on('before-quit', (e) => {
   }
   watcher.closeAll()
   account.stop()
+  timeTracker.stop()
   tabs.shutdown()
   notifier.destroy()
 })

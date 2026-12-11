@@ -1,0 +1,177 @@
+import { basename } from 'node:path'
+import { findTickets, type SessionActivity, type Turn } from '../claude/activity'
+import type { SessionSpan } from '../store'
+import { BLOCK_GAP_MS, MIN } from '@shared/time'
+import type { TimeCommit } from '@shared/types'
+
+// Turns → Arbeitsblöcke (reine Funktionen).
+
+/** Kürzere Planungs-Abschnitte zwischen Umsetzung zählen als Umsetzung. */
+export const MINI_PLAN_MS = 2 * MIN
+/** Spielraum, weil die Spans nur alle paar Sekunden verlängert werden. */
+const SPAN_TOLERANCE_MS = 2 * MIN
+
+export interface RawBlock {
+  id: string
+  groupId: string
+  sessionId: string
+  kind: 'build' | 'plan'
+  start: number
+  end: number
+  agentMs: number
+  turns: Turn[]
+}
+
+interface Placed {
+  turn: Turn
+  groupId: string
+  start: number
+  end: number
+}
+
+/** Ordnet Turns den pitstop-Spans zu (nur Arbeit in pitstop-Tabs zählt, Gruppe kommt aus dem Span). */
+function place(turns: Turn[], spans: SessionSpan[]): Placed[] {
+  const out: Placed[] = []
+  for (const turn of turns) {
+    const span = spans.find(
+      (s) => turn.start >= s.from - SPAN_TOLERANCE_MS && turn.start <= s.to + SPAN_TOLERANCE_MS,
+    )
+    if (!span) continue
+    const end = Math.max(turn.start, Math.min(turn.end, span.to + SPAN_TOLERANCE_MS))
+    out.push({ turn, groupId: span.groupId, start: turn.start, end })
+  }
+  return out.sort((a, b) => a.start - b.start)
+}
+
+interface Run {
+  kind: 'build' | 'plan'
+  items: Placed[]
+}
+
+const runStart = (r: Run): number => r.items[0].start
+const runEnd = (r: Run): number => Math.max(...r.items.map((i) => i.end))
+
+/** Ein zusammenhängender Arbeitsabschnitt (gleiche Gruppe, Pausen < Lücke) → Blöcke nach Art. */
+function splitChunk(chunk: Placed[]): Run[] {
+  let runs: Run[] = []
+  for (const p of chunk) {
+    const kind = p.turn.plan ? 'plan' : 'build'
+    const last = runs.at(-1)
+    if (last && last.kind === kind) last.items.push(p)
+    else runs.push({ kind, items: [p] })
+  }
+  if (runs.some((r) => r.kind === 'build')) {
+    for (const r of runs) if (r.kind === 'plan' && runEnd(r) - runStart(r) < MINI_PLAN_MS) r.kind = 'build'
+    const merged: Run[] = []
+    for (const r of runs) {
+      const last = merged.at(-1)
+      if (last && last.kind === r.kind) last.items.push(...r.items)
+      else merged.push({ kind: r.kind, items: [...r.items] })
+    }
+    runs = merged
+  }
+  return runs
+}
+
+export function buildBlocks(sessions: SessionActivity[], spans: SessionSpan[]): RawBlock[] {
+  const blocks: RawBlock[] = []
+  for (const s of sessions) {
+    const placed = place(
+      s.turns,
+      spans.filter((x) => x.sessionId === s.sessionId),
+    )
+    const chunks: Placed[][] = []
+    let chunkEnd = -Infinity
+    for (const p of placed) {
+      const cur = chunks.at(-1)
+      if (cur && cur[0].groupId === p.groupId && p.start - chunkEnd <= BLOCK_GAP_MS) {
+        cur.push(p)
+        chunkEnd = Math.max(chunkEnd, p.end)
+      } else {
+        chunks.push([p])
+        chunkEnd = p.end
+      }
+    }
+    for (const chunk of chunks) {
+      const runs = splitChunk(chunk)
+      runs.forEach((r, i) => {
+        const next = runs[i + 1]
+        // Blöcke eines Abschnitts schließen lückenlos aneinander an (Plan lesen zählt zur Planung).
+        const end = next ? Math.max(runEnd(r), runStart(next)) : runEnd(r)
+        blocks.push({
+          id: `${s.sessionId}:${r.items[0].turn.uuid}`,
+          groupId: chunk[0].groupId,
+          sessionId: s.sessionId,
+          kind: r.kind,
+          start: runStart(r),
+          end,
+          agentMs: r.items.reduce((sum, p) => sum + (p.end - p.start), 0),
+          turns: r.items.map((p) => p.turn),
+        })
+      })
+    }
+  }
+  return blocks.sort((a, b) => a.start - b.start)
+}
+
+const MAIN_BRANCHES = new Set(['main', 'master', 'develop', 'dev', 'HEAD'])
+
+/** Thema: häufigstes Ticket (Branch zählt doppelt), sonst der Branch, wenn es kein Hauptzweig ist. */
+export function pickTopic(turns: Turn[], commits: TimeCommit[]): string | null {
+  const count = new Map<string, number>()
+  // Unternummern (CODE-15.3) zählen auch für das Ticket selbst – bei Gleichstand gewinnt das Ticket.
+  const add = (k: string, w: number): void => {
+    count.set(k, (count.get(k) ?? 0) + w)
+    const parent = k.split('.')[0]
+    if (parent !== k) count.set(parent, (count.get(parent) ?? 0) + w)
+  }
+  const branches = new Map<string, number>()
+  for (const t of turns) {
+    for (const k of t.tickets) add(k, 1)
+    if (t.branch) {
+      branches.set(t.branch, (branches.get(t.branch) ?? 0) + 1)
+      for (const k of findTickets(t.branch)) add(k, 2)
+    }
+  }
+  for (const c of commits) for (const k of findTickets(c.subject)) add(k, 1)
+  const best = [...count.entries()].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]
+  if (best) return best[0]
+  const branch = [...branches.entries()].filter(([b]) => !MAIN_BRANCHES.has(b)).sort((a, b) => b[1] - a[1])[0]
+  return branch ? branch[0] : null
+}
+
+const clip = (s: string, n: number): string => {
+  const one = s.replace(/\s+/g, ' ').trim()
+  return one.length > n ? `${one.slice(0, n - 1)}…` : one
+}
+
+export function blockFiles(turns: Turn[]): string[] {
+  return [...new Set(turns.flatMap((t) => t.files))]
+}
+
+/** Text ohne Claude: Plan-Titel › Session-Name › KI-Titel › erster Prompt. */
+export function autoText(
+  b: RawBlock,
+  s: Pick<SessionActivity, 'name' | 'title'>,
+  commits: TimeCommit[],
+): { title: string; description: string } {
+  const planTitle = b.turns.map((t) => t.planTitle).find(Boolean)
+  const prompts = b.turns.map((t) => t.prompt).filter((p): p is string => Boolean(p))
+  const title = clip(
+    planTitle ?? s.name ?? s.title ?? prompts[0] ?? (b.kind === 'plan' ? 'Planung' : 'Umsetzung'),
+    70,
+  )
+  const lines: string[] = []
+  for (const p of prompts.slice(0, 3)) lines.push(`„${clip(p, 140)}“`)
+  if (prompts.length > 3) lines.push(`… und ${prompts.length - 3} weitere Prompts`)
+  for (const c of commits.slice(0, 5)) lines.push(`✓ ${c.subject}`)
+  const files = blockFiles(b.turns)
+  if (files.length)
+    lines.push(
+      `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} geändert: ${files
+        .slice(0, 4)
+        .map((f) => basename(f))
+        .join(', ')}${files.length > 4 ? ' …' : ''}`,
+    )
+  return { title, description: lines.join('\n') }
+}

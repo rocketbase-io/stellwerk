@@ -12,6 +12,14 @@ export interface StoredTab {
   sessionId: string | null
 }
 
+/** Zeitraum, in dem eine Claude-Session in einem pitstop-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
+export interface SessionSpan {
+  sessionId: string
+  groupId: string
+  from: number
+  to: number
+}
+
 export interface WindowBounds {
   x?: number
   y?: number
@@ -36,6 +44,10 @@ export interface StoreData {
   /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für pitstop). */
   sessionNames: Record<string, string>
   history: ResumeEntry[]
+  /** Zeiterfassung: wann welche Session in welcher Gruppe lief. Wird nicht aufgeräumt. */
+  sessionSpans: SessionSpan[]
+  /** Zeitblöcke von Claude zusammenfassen lassen (`claude -p`). */
+  timeSummaries: boolean
 }
 
 export const DEFAULT_STORE: StoreData = {
@@ -50,6 +62,8 @@ export const DEFAULT_STORE: StoreData = {
   groupSync: true,
   sessionNames: {},
   history: [],
+  sessionSpans: [],
+  timeSummaries: true,
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -65,7 +79,13 @@ export function normalizeStore(raw: unknown): StoreData {
       const name = s(g.name)
       const cwd = s(g.cwd)
       if (id && name && cwd && !groups.some((x) => x.id === id))
-        groups.push({ id, name, cwd, collapsed: g.collapsed === true })
+        groups.push({
+          id,
+          name,
+          cwd,
+          collapsed: g.collapsed === true,
+          description: typeof g.description === 'string' ? g.description : '',
+        })
     }
   }
   const tabs: StoredTab[] = Array.isArray(raw.tabs)
@@ -94,6 +114,15 @@ export function normalizeStore(raw: unknown): StoreData {
         ]
       })
     : []
+  const sessionSpans: SessionSpan[] = Array.isArray(raw.sessionSpans)
+    ? raw.sessionSpans.filter(isObj).flatMap((x) => {
+        const sessionId = s(x.sessionId)
+        const groupId = s(x.groupId)
+        const from = typeof x.from === 'number' ? x.from : NaN
+        const to = typeof x.to === 'number' ? x.to : NaN
+        return sessionId && groupId && from <= to ? [{ sessionId, groupId, from, to }] : []
+      })
+    : []
   const w = isObj(raw.window) ? raw.window : null
   const sessionNames: Record<string, string> = {}
   if (isObj(raw.sessionNames)) {
@@ -119,6 +148,8 @@ export function normalizeStore(raw: unknown): StoreData {
     groupSync: raw.groupSync !== false,
     sessionNames,
     history,
+    sessionSpans,
+    timeSummaries: raw.timeSummaries !== false,
   }
   pruneStore(data)
   return data

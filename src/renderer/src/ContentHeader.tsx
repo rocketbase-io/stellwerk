@@ -3,7 +3,7 @@ import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
 import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
 
-export type View = 'terminal' | 'editor'
+export type View = 'terminal' | 'editor' | 'project' | 'times'
 
 interface Props {
   app: AppState
@@ -40,7 +40,7 @@ export function ContentHeader({ app, home, view, onView }: Props): React.JSX.Ele
   const group = active?.groupId ? (app.groups.find((g) => g.id === active.groupId) ?? null) : null
   const members = group ? app.tabs.filter((t) => t.groupId === group.id) : []
   const dirty = useDirtyCount(group?.id ?? null)
-  const dot = view === 'editor' ? groupDot(members) : null
+  const dot = view !== 'terminal' ? groupDot(members) : null
   const mod = IS_MAC ? '⌘' : 'Strg+Umschalt+'
 
   return (
@@ -82,10 +82,33 @@ export function ContentHeader({ app, home, view, onView }: Props): React.JSX.Ele
             </span>
           )}
         </button>
+        <button
+          role="tab"
+          aria-selected={view === 'project'}
+          className={view === 'project' ? 'on' : ''}
+          disabled={!group}
+          title={group ? 'Projekt: Zeiten, Report, Einstellungen' : undefined}
+          onClick={() => onView('project')}
+        >
+          <span className="vs-icon">◷</span>
+          <span>Projekt</span>
+        </button>
       </div>
 
       <div className="crumbs">
-        {view === 'editor' && group ? (
+        {view === 'times' ? (
+          <>
+            <span className="crumb strong">Zeiterfassung</span>
+            <span className="crumb-sep">·</span>
+            <span className="crumb">alle Projekte</span>
+          </>
+        ) : view === 'project' && group ? (
+          <>
+            <span className="crumb strong">{group.name}</span>
+            <span className="crumb-sep">›</span>
+            <span className="crumb">Projekt</span>
+          </>
+        ) : view === 'editor' && group ? (
           <EditorCrumbs groupId={group.id} name={group.name} />
         ) : active ? (
           <>

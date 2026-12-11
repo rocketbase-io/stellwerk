@@ -35,6 +35,22 @@ describe('normalizeStore', () => {
   })
 })
 
+describe('Zeiterfassung im Store', () => {
+  it('übernimmt gültige Spans, verwirft kaputte, Beschreibung als Standard leer', () => {
+    const s = normalizeStore({
+      groups: [{ id: 'g', name: 'G', cwd: '/p' }],
+      sessionSpans: [
+        { sessionId: 's', groupId: 'g', from: 1, to: 5 },
+        { sessionId: 's', groupId: 'g', from: 9, to: 2 },
+        { sessionId: 's' },
+      ],
+    })
+    expect(s.groups[0].description).toBe('')
+    expect(s.sessionSpans).toEqual([{ sessionId: 's', groupId: 'g', from: 1, to: 5 }])
+    expect(s.timeSummaries).toBe(true)
+  })
+})
+
 describe('Gruppen und Aufräumen', () => {
   it('übernimmt Gruppen und verwirft kaputte oder doppelte', () => {
     const s = normalizeStore({
@@ -45,7 +61,7 @@ describe('Gruppen und Aufräumen', () => {
         'kaputt',
       ],
     })
-    expect(s.groups).toEqual([{ id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true }])
+    expect(s.groups).toEqual([{ id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true, description: '' }])
   })
 
   it('löst Verweise auf gelöschte Gruppen beim Laden', () => {

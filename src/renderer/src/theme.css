@@ -828,7 +828,7 @@ button {
 .view-switch {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr 1fr;
   flex-shrink: 0;
   padding: 2px;
   border: 1px solid var(--line);
@@ -870,7 +870,7 @@ button {
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc(50% - 2px);
+  width: calc((100% - 4px) / 3);
   border-radius: 5px;
   background: rgba(125, 255, 155, 0.09);
   box-shadow: inset 0 0 0 1px rgba(125, 255, 155, 0.22);
@@ -878,6 +878,12 @@ button {
 }
 .view-switch.editor .view-pill {
   transform: translateX(100%);
+}
+.view-switch.project .view-pill {
+  transform: translateX(200%);
+}
+.view-switch.times .view-pill {
+  opacity: 0;
 }
 .view-switch.disabled .view-pill {
   background: var(--bg-active);

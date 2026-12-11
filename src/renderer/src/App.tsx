@@ -6,25 +6,30 @@ import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
+import { AllTimesView, ProjectView } from './project/ProjectView'
+import { TimeEntry } from './time/TimeEntry'
 import { editorCommand } from './editor/commands'
 import { closeGroup } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
 const VIEWS_KEY = 'pitstop.views'
 
-/** Gruppe → Tab, bei dem der Editor geöffnet wurde. */
+/** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
 interface EditorOpen {
   tab: string
+  view: 'editor' | 'project'
 }
 
 function loadViews(): Record<string, EditorOpen> {
   try {
     const raw = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '{}') as Record<string, unknown>
-    return Object.fromEntries(
-      Object.entries(raw).filter(
-        (e): e is [string, EditorOpen] => typeof (e[1] as EditorOpen | null)?.tab === 'string',
-      ),
-    )
+    const out: Record<string, EditorOpen> = {}
+    for (const [k, v] of Object.entries(raw)) {
+      const o = v as Partial<EditorOpen> | null
+      if (typeof o?.tab === 'string')
+        out[k] = { tab: o.tab, view: o.view === 'project' ? 'project' : 'editor' }
+    }
+    return out
   } catch {
     return {}
   }
@@ -48,7 +53,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [views, setViews] = useState<Record<string, EditorOpen>>(loadViews)
   // Editor-Sichten bleiben nach dem ersten Öffnen eingehängt (nur versteckt) – wie Terminals.
-  const [mounted, setMounted] = useState<string[]>(() => Object.keys(loadViews()))
+  const [mounted, setMounted] = useState<string[]>(() =>
+    Object.entries(loadViews())
+      .filter(([, v]) => v.view === 'editor')
+      .map(([k]) => k),
+  )
+  /** Tab, bei dem die Gesamt-Zeiterfassung geöffnet wurde (Tab-Wechsel verlässt sie). */
+  const [timesTab, setTimesTab] = useState<string | null>(null)
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -59,15 +70,24 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     activeTab?.groupId && app.groups.some((g) => g.id === activeTab.groupId) ? activeTab.groupId : null
   // Editor gilt nur, solange derselbe Tab aktiv ist: ein Tab-Wechsel (Sidebar, Kürzel, Benachrichtigung)
   // heißt, dieses Terminal sehen zu wollen.
-  const view: View = activeGroupId && views[activeGroupId]?.tab === app.activeTabId ? 'editor' : 'terminal'
+  const activeGroup = app.groups.find((g) => g.id === activeGroupId) ?? null
+  const groupView =
+    activeGroupId && views[activeGroupId]?.tab === app.activeTabId ? views[activeGroupId] : null
+  const view: View =
+    timesTab !== null && timesTab === app.activeTabId ? 'times' : (groupView?.view ?? 'terminal')
 
   const setView = useCallback(
     (v: View) => {
-      if (!activeGroupId) return
       const tab = app.activeTabId
+      if (v === 'times') {
+        setTimesTab(tab)
+        return
+      }
+      setTimesTab(null)
+      if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if (v === 'editor' && tab) next[activeGroupId] = { tab }
+        if ((v === 'editor' || v === 'project') && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
@@ -163,6 +183,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             }}
           />
         </div>
+        <TimeEntry
+          active={view === 'times'}
+          onOpen={() => setView(view === 'times' ? 'terminal' : 'times')}
+        />
         <ResumeList history={history} home={initial.home} />
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
@@ -189,6 +213,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               />
             )
           })}
+          {view === 'project' && activeGroup && (
+            <ProjectView key={activeGroup.id} app={app} group={activeGroup} home={initial.home} visible />
+          )}
+          {view === 'times' && <AllTimesView app={app} visible />}
         </div>
       </main>
     </div>
@@ -249,7 +277,8 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (inEditor) editorCommand(groupId, 'close')
+      if (view === 'project' || view === 'times') ctx.setView('terminal')
+      else if (inEditor) editorCommand(groupId, 'close')
       else if (active) window.pitstop.closeTab(active)
       return
     case 'toggle-view':

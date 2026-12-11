@@ -119,7 +119,7 @@ const agreement: PeerMessage = {
 }
 const state = (): AppState => ({
   activeTabId: 'a',
-  groups: [{ id: 'g', name: 'pitstop', cwd: '/p', collapsed: false }],
+  groups: [{ id: 'g', name: 'pitstop', cwd: '/p', collapsed: false, description: '' }],
   tabs: [
     tab('a', { claude: claude('A', [agreement]) }),
     tab('b', {

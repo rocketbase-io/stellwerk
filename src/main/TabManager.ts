@@ -212,6 +212,7 @@ export class TabManager {
       name: name?.trim() || folderName(cwd, homedir()),
       cwd,
       collapsed: false,
+      description: '',
     }
     this.groups.push(group)
     this.create({ groupId: group.id })
@@ -227,6 +228,7 @@ export class TabManager {
       name: folderName(tab.cwd, homedir()),
       cwd: tab.cwd,
       collapsed: false,
+      description: '',
     }
     this.groups.push(group)
     tab.groupId = group.id
@@ -250,6 +252,15 @@ export class TabManager {
     const clean = name.trim()
     if (!g || !clean || g.name === clean) return
     g.name = clean
+    this.changed()
+  }
+
+  updateGroup(id: string, patch: { name?: string; description?: string }): void {
+    const g = this.group(id)
+    if (!g) return
+    const name = patch.name?.trim()
+    if (name) g.name = name
+    if (typeof patch.description === 'string') g.description = patch.description.slice(0, 2000)
     this.changed()
   }
 

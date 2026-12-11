@@ -52,6 +52,8 @@ export interface TabGroup {
   /** Projektordner. */
   cwd: string
   collapsed: boolean
+  /** Beschreibung aus den Projekt-Einstellungen. */
+  description: string
 }
 
 export interface TabState {
@@ -225,6 +227,71 @@ export interface FilesChanged {
   gitChanged: boolean
 }
 
+// ---------- Zeiterfassung ----------
+
+/** `build` = Umsetzung (Agent arbeitet), `plan` = Plan-Modus, `manual` = von Hand eingetragen. */
+export type TimeKind = 'build' | 'plan' | 'manual'
+
+export interface TimeCommit {
+  hash: string
+  subject: string
+  at: number
+}
+
+/** Arbeitsblock: zusammenhängende Arbeit einer Session (Pausen < 15 Min. zählen mit). */
+export interface TimeBlock {
+  /** `<sessionId>:<uuid des ersten Prompts>` – bleibt gleich, wenn der Block wächst; manuell `m:<uuid>`. */
+  id: string
+  groupId: string
+  sessionId: string | null
+  kind: TimeKind
+  /** Ticket (z. B. `CODE-15`), sonst Branch; null wenn unbekannt. */
+  topic: string | null
+  start: number
+  end: number
+  /** Summe der Zeit, in der Claude gearbeitet hat (Prompt bis letzte Antwort je Turn). */
+  agentMs: number
+  title: string
+  description: string
+  /** Herkunft von Titel/Beschreibung. */
+  source: 'auto' | 'claude' | 'manual'
+  commits: TimeCommit[]
+  /** Anzahl geänderter Dateien. */
+  files: number
+  prompts: number
+  /** Letzte Aktivität vor weniger als 15 Min. – der Block kann noch wachsen. */
+  open: boolean
+  /** Nur im Renderer: gebündelte Blöcke paralleler Sessions eines Projekts. */
+  members?: TimeBlock[]
+}
+
+export interface TimeQuery {
+  from: number
+  to: number
+  /** Weggelassen = alle Projekte. */
+  groupId?: string
+}
+
+export interface TimeBlockEdit {
+  title?: string
+  description?: string
+  topic?: string | null
+  /** Manuelle Einträge: Zeitraum ändern. */
+  start?: number
+  end?: number
+  /** true = eigene Texte verwerfen und neu von Claude zusammenfassen lassen. */
+  reset?: boolean
+}
+
+export interface ManualEntryInput {
+  groupId: string
+  start: number
+  end: number
+  title: string
+  description: string
+  topic: string | null
+}
+
 export interface PitstopApi {
   getInitialState(): Promise<InitialState>
   onAppState(cb: (state: AppState) => void): () => void
@@ -245,6 +312,8 @@ export interface PitstopApi {
   /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
   createGroup(): void
   renameGroup(id: string, name: string): void
+  /** Projekt-Einstellungen speichern. */
+  updateGroup(id: string, patch: { name?: string; description?: string }): void
   toggleGroup(id: string): void
   /** Native Kontextmenüs. */
   showTabMenu(id: string): void
@@ -273,6 +342,14 @@ export interface PitstopApi {
   /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
   setUnsaved(count: number): void
 
+  // Zeiterfassung
+  timeBlocks(q: TimeQuery): Promise<TimeBlock[]>
+  timeEdit(id: string, edit: TimeBlockEdit): Promise<void>
+  timeAddManual(entry: ManualEntryInput): Promise<string>
+  timeRemoveManual(id: string): Promise<void>
+  /** Neue Aktivität oder Texte – sichtbare Zeiträume neu laden. */
+  onTimeChanged(cb: () => void): () => void
+
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
   toastClick(id: string): void
@@ -296,6 +373,7 @@ export const IPC = {
   moveTab: 'tab:move',
   createGroup: 'group:create',
   renameGroup: 'group:rename',
+  updateGroup: 'group:update',
   toggleGroup: 'group:toggle',
   tabMenu: 'menu:tab',
   groupMenu: 'menu:group',
@@ -315,6 +393,11 @@ export const IPC = {
   runScript: 'files:run-script',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
+  timeBlocks: 'time:blocks',
+  timeEdit: 'time:edit',
+  timeAddManual: 'time:add-manual',
+  timeRemoveManual: 'time:remove-manual',
+  timeChanged: 'time:changed',
   toasts: 'toast:list',
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',
