@@ -26,13 +26,14 @@ on:
         required: false
         type: string
       runner:
-        description: 'Build-Maschine (Intel nehmen, wenn Apple Silicon keine Kapazität hat – die DMG ist immer für Apple Silicon)'
+        description: 'Build-Maschine (die DMG ist immer für Apple Silicon; Intel-Runner gibt es bei GitHub bis Herbst 2027)'
         required: true
         type: choice
-        default: macos-latest
+        default: macos-15-intel
         options:
-          - macos-latest
           - macos-15-intel
+          - macos-15
+          - macos-latest
 
 permissions:
   contents: write
