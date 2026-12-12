@@ -24,6 +24,8 @@ import {
   IPC,
   type AppState,
   type CreateTabOptions,
+  type GitAction,
+  type GitDiffSpec,
   type InitialState,
   type ManualEntryInput,
   type MenuCommand,
@@ -31,13 +33,14 @@ import {
   type TimeBlockEdit,
   type TimeQuery,
 } from '@shared/types'
-import { resolveInside } from './files/guard'
+import { isInside, resolveInside } from './files/guard'
 import { readTextFile, writeTextFile } from './files/fs'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import { readHeadFile, readStatusMarks } from './inspect/git'
+import { GitService } from './git/repo'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
@@ -145,6 +148,51 @@ function groupRoot(groupId: string): string {
   const info = tabs.groupInfo(groupId)
   if (!info) throw new Error('Gruppe gibt es nicht mehr')
   return info.group.cwd
+}
+
+const gitService = new GitService({
+  groupRoot,
+  tabDirs: (g) =>
+    tabs
+      .state()
+      .tabs.filter((t) => t.groupId === g)
+      .map((t) => t.cwd),
+  busyIn: (dir) =>
+    tabs
+      .state()
+      .tabs.filter((t) => t.claude?.status === 'busy' && isInside(dir, t.cwd))
+      .map((t) => t.customName ?? t.claude?.name ?? folderName(t.cwd, homedir())),
+  confirm: async ({ message, detail, ok }) => {
+    const opts: Electron.MessageBoxOptions = {
+      type: 'warning',
+      message,
+      detail,
+      buttons: ['Abbrechen', ok],
+      defaultId: 0,
+      cancelId: 0,
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return r.response === 1
+  },
+  openTerminal: (g, cwd) => {
+    tabs.create({ groupId: g, cwd })
+  },
+})
+
+function registerGitIpc(): void {
+  ipcMain.handle(IPC.gitOverview, (_e, g: string) => gitService.overview(g))
+  ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
+  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, ref: string, skip: number) =>
+    gitService.log(g, wd, ref, skip),
+  )
+  ipcMain.handle(IPC.gitCommitFiles, (_e, g: string, wd: string, hash: string) =>
+    gitService.commitFiles(g, wd, hash),
+  )
+  ipcMain.handle(IPC.gitDiff, (_e, g: string, spec: GitDiffSpec) => gitService.diff(g, spec))
+  ipcMain.handle(IPC.gitMergePreview, (_e, g: string, wd: string, source: string) =>
+    gitService.mergePreview(g, wd, source),
+  )
+  ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitService.action(g, a))
 }
 
 function registerFileIpc(): void {
@@ -451,6 +499,12 @@ function buildMenu(): void {
         { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
         { type: 'separator' },
         { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
+        { type: 'separator' },
+        {
+          label: 'Git-Ansicht',
+          accelerator: isMac ? 'Cmd+Shift+G' : 'Ctrl+Alt+G',
+          click: menuCmd({ type: 'toggle-git' }),
+        },
       ],
     },
     {
@@ -558,6 +612,7 @@ function buildMenu(): void {
 
 function registerIpc(): void {
   registerFileIpc()
+  registerGitIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,

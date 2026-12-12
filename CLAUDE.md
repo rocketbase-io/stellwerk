@@ -46,6 +46,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
   Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+- Git-Sicht je Gruppe (`⌘⇧G`, Renderer `git/`): Main `src/main/git/` ist der **einzige** Ort, der dafür git ausführt
+  (`run.ts`: feste Argumente ohne Shell, PATH der Login-Shell für Hooks, `GIT_TERMINAL_PROMPT=0`, ohne Terminal).
+  Arbeitsordner = Worktrees des Repos im Gruppenordner + Klone aus Tab-Ordnern der Gruppe; jeder `wd` aus dem
+  Renderer wird dagegen geprüft, Pfade über `resolveInside()`. Aktionen je Gruppe nacheinander; nie `--force`,
+  nie `reset --hard`; Verwerfen/Löschen/Merge abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in pitstop-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach

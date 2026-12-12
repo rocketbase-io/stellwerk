@@ -4,7 +4,7 @@ import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
 import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
 import { TimeIcon } from './time/TimeIcon'
 
-export type View = 'terminal' | 'editor' | 'project' | 'times'
+export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times'
 
 interface Props {
   app: AppState
@@ -96,6 +96,19 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
           <TimeIcon size={12} live={members.some((t) => t.claude?.status === 'busy')} />
           <span>Projekt</span>
         </button>
+        <button
+          role="tab"
+          aria-selected={view === 'git'}
+          className={view === 'git' ? 'on' : ''}
+          disabled={!group}
+          title={
+            group ? `Git: Änderungen, Branches, Worktrees (${IS_MAC ? '⌘⇧G' : 'Strg+Alt+G'})` : undefined
+          }
+          onClick={() => onView('git')}
+        >
+          <span className="vs-icon">⎇</span>
+          <span>Git</span>
+        </button>
       </div>
 
       <div className="crumbs">
@@ -110,6 +123,12 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
             <span className="crumb strong">{projectGroup.name}</span>
             <span className="crumb-sep">›</span>
             <span className="crumb">Projekt</span>
+          </>
+        ) : view === 'git' && group ? (
+          <>
+            <span className="crumb strong">{group.name}</span>
+            <span className="crumb-sep">›</span>
+            <span className="crumb">Git</span>
           </>
         ) : view === 'editor' && group ? (
           <EditorCrumbs groupId={group.id} name={group.name} />

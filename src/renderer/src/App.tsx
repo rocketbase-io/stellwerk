@@ -7,9 +7,10 @@ import { TerminalView } from './terminal/TerminalView'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
+import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { editorCommand } from './editor/commands'
-import { closeGroup } from './editor/state'
+import { closeGroup, ensureGroup, openFile } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
 const VIEWS_KEY = 'pitstop.views'
@@ -17,7 +18,7 @@ const VIEWS_KEY = 'pitstop.views'
 /** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
 interface EditorOpen {
   tab: string
-  view: 'editor' | 'project'
+  view: 'editor' | 'project' | 'git'
 }
 
 function loadViews(): Record<string, EditorOpen> {
@@ -27,7 +28,7 @@ function loadViews(): Record<string, EditorOpen> {
     for (const [k, v] of Object.entries(raw)) {
       const o = v as Partial<EditorOpen> | null
       if (typeof o?.tab === 'string')
-        out[k] = { tab: o.tab, view: o.view === 'project' ? 'project' : 'editor' }
+        out[k] = { tab: o.tab, view: o.view === 'project' || o.view === 'git' ? o.view : 'editor' }
     }
     return out
   } catch {
@@ -72,6 +73,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const activeTab = app.tabs.find((t) => t.id === app.activeTabId)
   const activeGroupId =
     activeTab?.groupId && app.groups.some((g) => g.id === activeTab.groupId) ? activeTab.groupId : null
+  const activeGroup = app.groups.find((g) => g.id === activeGroupId) ?? null
   // Editor gilt nur, solange derselbe Tab aktiv ist: ein Tab-Wechsel (Sidebar, Kürzel, Benachrichtigung)
   // heißt, dieses Terminal sehen zu wollen.
   const groupView =
@@ -87,7 +89,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         ? 'project'
         : groupView?.view === 'editor'
           ? 'editor'
-          : 'terminal'
+          : groupView?.view === 'git'
+            ? 'git'
+            : 'terminal'
 
   const openProject = useCallback(
     (groupId: string | null) => {
@@ -119,7 +123,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if (v === 'editor' && tab) next[activeGroupId] = { tab, view: v }
+        if ((v === 'editor' || v === 'git') && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
@@ -127,6 +131,20 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
     },
     [activeGroupId, app.activeTabId, openProject, openTimes],
+  )
+
+  /** Datei aus der Git-Sicht im Editor öffnen (nur Dateien im Projektordner der Gruppe). */
+  const openInEditor = useCallback(
+    (abs: string) => {
+      const group = app.groups.find((g) => g.id === activeGroupId)
+      if (!group) return
+      const root = group.cwd.replace(/\/$/, '')
+      if (!abs.startsWith(`${root}/`)) return
+      setView('editor')
+      ensureGroup(group.id, group.cwd)
+      openFile(group.id, abs.slice(root.length + 1), true)
+    },
+    [app.groups, activeGroupId, setView],
   )
 
   const groupIds = app.groups.map((g) => g.id).join(',')
@@ -273,6 +291,16 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           {view === 'project' && projectGroup && (
             <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
           )}
+          {view === 'git' && activeGroup && (
+            <GitView
+              key={activeGroup.id}
+              group={activeGroup}
+              tabs={app.tabs.filter((t) => t.groupId === activeGroup.id)}
+              activeTab={activeTab ?? null}
+              visible
+              onOpenFile={openInEditor}
+            />
+          )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
         </div>
       </main>
@@ -334,7 +362,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (view === 'project' || view === 'times') ctx.setView('terminal')
+      if (view === 'project' || view === 'times' || view === 'git') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
       else if (active) window.pitstop.closeTab(active)
       return
@@ -356,6 +384,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'open-times':
       if (view === 'times') ctx.setView('terminal')
       else ctx.openTimes()
+      return
+    case 'toggle-git':
+      if (groupId) ctx.setView(view === 'git' ? 'terminal' : 'git')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

@@ -163,6 +163,7 @@ export type MenuCommand =
   | { type: 'toggle-panel' }
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
+  | { type: 'toggle-git' }
 
 export interface CreateTabOptions {
   cwd?: string
@@ -294,6 +295,153 @@ export interface ManualEntryInput {
   topic: string | null
 }
 
+// ---------- Git-Ansicht ----------
+
+/** M geändert, A neu, D gelöscht, R umbenannt, C kopiert, T Typ, U nicht verfolgt, ! Konflikt. */
+export type GitChangeKind = 'M' | 'A' | 'D' | 'R' | 'C' | 'T' | 'U' | '!'
+export type GitChangeArea = 'staged' | 'unstaged' | 'untracked' | 'conflict' | 'commit'
+
+export interface GitChange {
+  /** Relativ zum Arbeitsordner. */
+  path: string
+  /** Alter Pfad bei Umbenennung. */
+  origPath: string | null
+  kind: GitChangeKind
+  area: GitChangeArea
+}
+
+/** Arbeitsordner: Haupt-Repo, verknüpfter Worktree oder eigener Klon (Ordner eines Tabs der Gruppe). */
+export interface GitWorkdir {
+  path: string
+  name: string
+  kind: 'main' | 'worktree' | 'clone'
+  branch: string | null
+  head: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** Offene Änderungen (Dateien, gestaged oder nicht, inkl. neuer). */
+  changes: number
+  conflicts: number
+  /** Merge läuft (MERGE_HEAD vorhanden). */
+  merging: boolean
+  locked: boolean
+  prunable: boolean
+  /** Fehlertext, falls der Ordner nicht lesbar ist (z. B. gelöscht). */
+  error: string | null
+}
+
+export interface GitBranch {
+  name: string
+  hash: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** Upstream wurde gelöscht. */
+  gone: boolean
+  /** In diesem Worktree ausgecheckt. */
+  worktree: string | null
+  date: number
+  subject: string
+  /** Ohne Upstream: Commits, die auf keinem Remote liegen. */
+  unpushed: number | null
+}
+
+export interface GitRemoteBranch {
+  name: string
+  remote: string
+  hash: string
+  date: number
+  subject: string
+}
+
+export interface GitOverview {
+  /** Wurzel des Repos im Projektordner; null, wenn der Ordner kein git-Repo ist. */
+  repo: string | null
+  workdirs: GitWorkdir[]
+  branches: GitBranch[]
+  remoteBranches: GitRemoteBranch[]
+  remotes: string[]
+}
+
+export interface GitCommit {
+  hash: string
+  short: string
+  author: string
+  date: number
+  parents: string[]
+  /** Branches/Tags, die auf den Commit zeigen. */
+  refs: string[]
+  subject: string
+  /** Liegt auf einem Remote. */
+  pushed: boolean
+}
+
+export type GitDiffSpec =
+  | {
+      source: 'change'
+      wd: string
+      path: string
+      origPath: string | null
+      area: GitChangeArea
+      kind: GitChangeKind
+    }
+  | { source: 'commit'; wd: string; hash: string; path: string; origPath: string | null; kind: GitChangeKind }
+
+export interface GitDiff {
+  original: string
+  modified: string
+  /** Bei Konflikten: Bezeichnung der beiden Seiten. */
+  originalLabel: string
+  modifiedLabel: string
+  binary: boolean
+  tooLarge: boolean
+}
+
+export interface GitChanges {
+  changes: GitChange[]
+  merging: boolean
+  /** Kurzname des Branches, der gerade hereingemergt wird. */
+  mergeSource: string | null
+}
+
+export interface GitMergePreview {
+  /** Commits, die hereinkommen (neueste zuerst). */
+  commits: GitCommit[]
+  /** Dateien mit Konflikt (ohne etwas anzufassen ermittelt). */
+  conflicts: string[]
+  fastForward: boolean
+  upToDate: boolean
+}
+
+export type GitAction =
+  | { type: 'stage'; wd: string; paths: string[] }
+  | { type: 'unstage'; wd: string; paths: string[] }
+  | { type: 'discard'; wd: string; paths: string[] }
+  | { type: 'commit'; wd: string; message: string }
+  | { type: 'push'; wd: string }
+  | { type: 'pull'; wd: string }
+  | { type: 'fetch' }
+  | { type: 'push-branch'; branch: string }
+  | { type: 'create-branch'; wd: string; name: string; from: string; checkout: boolean }
+  | { type: 'switch'; wd: string; branch: string }
+  | { type: 'delete-branch'; branch: string }
+  | { type: 'add-worktree'; branch: string; from: string; newBranch: boolean }
+  | { type: 'remove-worktree'; wd: string }
+  | { type: 'merge'; wd: string; source: string; ff: boolean }
+  | { type: 'merge-abort'; wd: string }
+  | { type: 'merge-continue'; wd: string }
+  | { type: 'resolve'; wd: string; path: string; side: 'ours' | 'theirs' | 'mark' }
+  | { type: 'open-terminal'; wd: string }
+
+export interface GitResult {
+  ok: boolean
+  /** Meldung von git (bei Fehlern), sonst kurze Bestätigung. */
+  message: string
+  /** Vom Nutzer in einer Rückfrage abgebrochen. */
+  cancelled?: boolean
+}
+
 export interface PitstopApi {
   getInitialState(): Promise<InitialState>
   onAppState(cb: (state: AppState) => void): () => void
@@ -345,6 +493,16 @@ export interface PitstopApi {
   revealFile(groupId: string, rel: string): void
   /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
   setUnsaved(count: number): void
+
+  // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
+  gitOverview(groupId: string): Promise<GitOverview>
+  gitChanges(groupId: string, wd: string): Promise<GitChanges>
+  /** Commits von `ref` (Branch-Name oder HEAD des Arbeitsordners). */
+  gitLog(groupId: string, wd: string, ref: string, skip: number): Promise<GitCommit[]>
+  gitCommitFiles(groupId: string, wd: string, hash: string): Promise<GitChange[]>
+  gitDiff(groupId: string, spec: GitDiffSpec): Promise<GitDiff>
+  gitMergePreview(groupId: string, wd: string, source: string): Promise<GitMergePreview>
+  gitAction(groupId: string, action: GitAction): Promise<GitResult>
 
   // Zeiterfassung
   timeBlocks(q: TimeQuery): Promise<TimeBlock[]>
@@ -398,6 +556,13 @@ export const IPC = {
   runScript: 'files:run-script',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
+  gitOverview: 'git:overview',
+  gitChanges: 'git:changes',
+  gitLog: 'git:log',
+  gitCommitFiles: 'git:commit-files',
+  gitDiff: 'git:diff',
+  gitMergePreview: 'git:merge-preview',
+  gitAction: 'git:action',
   timeBlocks: 'time:blocks',
   timeEdit: 'time:edit',
   timeAddManual: 'time:add-manual',
