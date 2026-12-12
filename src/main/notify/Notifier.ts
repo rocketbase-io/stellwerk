@@ -114,9 +114,8 @@ export class Notifier {
       },
     })
     win.setAlwaysOnTop(true, 'screen-saver')
-    // skipTransformProcessType: sonst schaltet Electron die ganze App kurz auf „Hintergrund-App“ um –
-    // das versteckt Fenster und Dock und wirft das Hauptfenster aus dem Vollbild (App danach unbedienbar).
-    win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+    joinAllSpaces(win)
+    win.setIgnoreMouseEvents(true)
     if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}/toast.html`)
     else void win.loadFile(join(__dirname, '../renderer/toast.html'))
     win.on('closed', () => {
@@ -129,9 +128,11 @@ export class Notifier {
 
   private render(): void {
     if (this.toasts.length === 0) {
+      // Nicht verstecken, nur leeren und klick-durchlässig machen: jedes erneute Einblenden lässt macOS
+      // zum Space des Fensters springen, falls es dort festhängt – man flog aus dem Vollbild auf den Schreibtisch.
       if (this.win && !this.win.isDestroyed()) {
         this.win.webContents.send(IPC.toasts, [])
-        this.win.hide()
+        this.win.setIgnoreMouseEvents(true)
       }
       return
     }
@@ -148,10 +149,23 @@ export class Notifier {
       height,
     })
     win.webContents.send(IPC.toasts, this.toasts)
-    if (!win.isVisible()) win.showInactive()
+    win.setIgnoreMouseEvents(false)
+    if (!win.isVisible()) {
+      joinAllSpaces(win) // macOS verliert die Einstellung mitunter; sonst holt es den Schreibtisch nach vorne
+      win.showInactive()
+    }
     if (process.env.PITSTOP_DEV_DIR)
       console.log('[pitstop] toasts', this.toasts.length, win.getBounds(), win.isVisible())
   }
+}
+
+/**
+ * Auf allen Spaces sichtbar, auch über Vollbild-Apps. skipTransformProcessType: sonst schaltet Electron die
+ * ganze App kurz auf „Hintergrund-App“ um – das versteckt Fenster und Dock und wirft das Hauptfenster aus dem
+ * Vollbild (App danach unbedienbar).
+ */
+function joinAllSpaces(win: BrowserWindow): void {
+  win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
 }
 
 export function formatDuration(ms: number): string {
