@@ -87,17 +87,6 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
         </button>
         <button
           role="tab"
-          aria-selected={view === 'project'}
-          className={view === 'project' ? 'on' : ''}
-          disabled={!group && view !== 'project'}
-          title={`Projekt: Zeiten, Report, Einstellungen (${IS_MAC ? '⌘⇧E' : 'Strg+Alt+E'})`}
-          onClick={() => onView('project')}
-        >
-          <TimeIcon size={12} live={members.some((t) => t.claude?.status === 'busy')} />
-          <span>Projekt</span>
-        </button>
-        <button
-          role="tab"
           aria-selected={view === 'git'}
           className={view === 'git' ? 'on' : ''}
           disabled={!group}
@@ -108,6 +97,17 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
         >
           <span className="vs-icon">⎇</span>
           <span>Git</span>
+        </button>
+        <button
+          role="tab"
+          aria-selected={view === 'project'}
+          className={view === 'project' ? 'on' : ''}
+          disabled={!group && view !== 'project'}
+          title={`Projekt: Zeiten, Report, Einstellungen (${IS_MAC ? '⌘⇧E' : 'Strg+Alt+E'})`}
+          onClick={() => onView('project')}
+        >
+          <TimeIcon size={12} live={members.some((t) => t.claude?.status === 'busy')} />
+          <span>Projekt</span>
         </button>
       </div>
 

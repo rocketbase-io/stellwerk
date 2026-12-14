@@ -1173,10 +1173,10 @@ button {
 .view-switch.editor .view-pill {
   transform: translateX(100%);
 }
-.view-switch.project .view-pill {
+.view-switch.git .view-pill {
   transform: translateX(200%);
 }
-.view-switch.git .view-pill {
+.view-switch.project .view-pill {
   transform: translateX(300%);
 }
 .view-switch.times .view-pill {
