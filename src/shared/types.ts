@@ -54,11 +54,22 @@ export interface TabGroup {
   collapsed: boolean
   /** Beschreibung aus den Projekt-Einstellungen. */
   description: string
+  /** Eigene Untergruppen in Anzeigereihenfolge (Tabs ohne Untergruppe stehen davor). */
+  sections: TabSection[]
+}
+
+/** Vom Nutzer angelegte, benannte Untergruppe innerhalb einer Gruppe. */
+export interface TabSection {
+  id: string
+  name: string
+  collapsed: boolean
 }
 
 export interface TabState {
   id: string
   groupId: string | null
+  /** Untergruppe innerhalb der Gruppe; null = direkt in der Gruppe. */
+  sectionId: string | null
   /** Vom Nutzer vergebener Name (für den Tab bzw. die Claude-Session). */
   customName: string | null
   cwd: string
@@ -132,8 +143,21 @@ export interface ResumeEntry {
   closedAt: number
 }
 
+/** Stil der Oberfläche: Terminal (Monospace, Glow) oder Anwendung (Systemschrift, neutrale Flächen). */
+export type LookStyle = 'terminal' | 'app'
+/** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
+export type AccentChoice = 'green' | 'system'
+
+export interface LookSettings {
+  style: LookStyle
+  accent: AccentChoice
+  /** Akzentfarbe des Systems als `#rrggbb` (leer, wenn das System keine liefert). */
+  systemAccent: string
+}
+
 export interface InitialState {
   app: AppState
+  look: LookSettings
   account: AccountInfo
   history: ResumeEntry[]
   sidebarWidth: number
@@ -151,6 +175,7 @@ export type MenuCommand =
   | { type: 'rename-active' }
   | { type: 'rename-tab'; id: string }
   | { type: 'rename-group'; id: string }
+  | { type: 'rename-section'; id: string }
   | { type: 'copy' }
   | { type: 'select-all' }
   | { type: 'clear' }
@@ -170,6 +195,8 @@ export interface CreateTabOptions {
   resumeSessionId?: string
   /** Zielgruppe; null = ohne Gruppe, weggelassen = Gruppe des aktiven Tabs. */
   groupId?: string | null
+  /** Untergruppe in der Zielgruppe (nur zusammen mit `groupId`). */
+  sectionId?: string | null
   /** Befehl, der nach dem Start der Shell ausgeführt wird (z. B. ein Script). */
   command?: string
   /** Name des Tabs. */
@@ -458,7 +485,10 @@ export interface PitstopApi {
   renameTab(id: string, name: string | null): void
   setActiveTab(id: string): void
   /** Verschiebt den Tab an Position `toIndex` (Anzeigereihenfolge) in die Gruppe `groupId`. */
-  moveTab(id: string, toIndex: number, groupId: string | null): void
+  moveTab(id: string, toIndex: number, groupId: string | null, sectionId?: string | null): void
+  toggleSection(groupId: string, sectionId: string): void
+  renameSection(groupId: string, sectionId: string, name: string): void
+  showSectionMenu(groupId: string, sectionId: string): void
   /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
   createGroup(): void
   renameGroup(id: string, name: string): void
@@ -512,6 +542,11 @@ export interface PitstopApi {
   /** Neue Aktivität oder Texte – sichtbare Zeiträume neu laden. */
   onTimeChanged(cb: () => void): () => void
 
+  /** Stil oder Akzentfarbe geändert (Hauptfenster und Toasts). */
+  onLook(cb: (look: LookSettings) => void): () => void
+  /** Nur Toast-Fenster: aktuellen Stil holen. */
+  getLook(): Promise<LookSettings>
+
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
   toastClick(id: string): void
@@ -533,6 +568,9 @@ export const IPC = {
   renameTab: 'tab:rename',
   setActiveTab: 'tab:active',
   moveTab: 'tab:move',
+  toggleSection: 'section:toggle',
+  renameSection: 'section:rename',
+  sectionMenu: 'menu:section',
   createGroup: 'group:create',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
@@ -572,4 +610,6 @@ export const IPC = {
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',
   toastReady: 'toast:ready',
+  look: 'ui:look',
+  getLook: 'ui:get-look',
 } as const

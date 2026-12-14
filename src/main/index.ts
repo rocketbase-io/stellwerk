@@ -7,6 +7,7 @@ import {
   nativeTheme,
   shell,
   screen,
+  systemPreferences,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { homedir } from 'node:os'
@@ -27,6 +28,7 @@ import {
   type GitAction,
   type GitDiffSpec,
   type InitialState,
+  type LookSettings,
   type ManualEntryInput,
   type MenuCommand,
   type SearchOptions,
@@ -341,6 +343,13 @@ function showGroupMenu(id: string): void {
   const idx = groups.findIndex((g) => g.id === id)
   Menu.buildFromTemplate([
     { label: 'Neues Terminal in der Gruppe', click: () => tabs.create({ groupId: id }) },
+    {
+      label: 'Untergruppe anlegen',
+      click: () => {
+        const sec = tabs.createSection(id)
+        if (sec) send(IPC.menu, { type: 'rename-section', id: sec } satisfies MenuCommand)
+      },
+    },
     { label: 'Umbenennen', click: menuCmd({ type: 'rename-group', id }) },
     {
       label: 'Projektordner ändern…',
@@ -367,12 +376,58 @@ function showGroupMenu(id: string): void {
   ]).popup({ window: win ?? undefined })
 }
 
+function showSectionMenu(groupId: string, sectionId: string): void {
+  const info = tabs.sectionInfo(groupId, sectionId)
+  if (!info) return
+  const count = info.group.sections.length
+  Menu.buildFromTemplate([
+    { label: 'Neues Terminal hier', click: () => tabs.create({ groupId, sectionId }) },
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-section', id: sectionId }) },
+    { type: 'separator' },
+    { label: 'Nach oben', enabled: info.index > 0, click: () => tabs.moveSection(groupId, sectionId, -1) },
+    {
+      label: 'Nach unten',
+      enabled: info.index < count - 1,
+      click: () => tabs.moveSection(groupId, sectionId, 1),
+    },
+    { type: 'separator' },
+    {
+      label: 'Untergruppe auflösen (Terminals bleiben im Projekt)',
+      click: () => tabs.dissolveSection(groupId, sectionId),
+    },
+  ]).popup({ window: win ?? undefined })
+}
+
 function showTabMenu(id: string): void {
   const current = tabs.tabGroupId(id)
   if (current === undefined) return
   const groups = tabs.groupList()
+  const sections = current ? (groups.find((g) => g.id === current)?.sections ?? []) : []
+  const currentSection = tabs.tabSection(id)?.sectionId ?? null
   Menu.buildFromTemplate([
     { label: 'Umbenennen', click: menuCmd({ type: 'rename-tab', id }) },
+    ...(sections.length
+      ? ([
+          {
+            label: 'In Untergruppe verschieben',
+            submenu: [
+              ...sections.map((sec): MenuItemConstructorOptions => ({
+                label: sec.name,
+                type: 'radio',
+                checked: sec.id === currentSection,
+                click: () => tabs.setTabSection(id, sec.id),
+              })),
+              { type: 'separator' },
+              {
+                label: 'Ohne Untergruppe',
+                type: 'radio',
+                checked: currentSection === null,
+                click: () => tabs.setTabSection(id, null),
+              },
+            ],
+          },
+        ] as MenuItemConstructorOptions[])
+      : []),
     {
       label: 'In Gruppe verschieben',
       submenu: [
@@ -540,6 +595,34 @@ function buildMenu(): void {
             click: () => setAppearance(value),
           })),
         },
+        {
+          label: 'Stil',
+          submenu: (
+            [
+              ['terminal', 'Terminal'],
+              ['app', 'Anwendung'],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.look === value,
+            click: () => setLook({ look: value }),
+          })),
+        },
+        {
+          label: 'Akzentfarbe',
+          submenu: (
+            [
+              ['green', 'Grün'],
+              ['system', 'Systemfarbe'],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.accent === value,
+            click: () => setLook({ accent: value }),
+          })),
+        },
         { type: 'separator' },
         {
           label: 'Schrift größer',
@@ -617,6 +700,7 @@ function registerIpc(): void {
     app: tabs.state(),
     account: account.account,
     history: tabs.history(),
+    look: lookSettings(),
     sidebarWidth: store.data.sidebarWidth,
     home: homedir(),
     notifications: store.data.notifications,
@@ -634,7 +718,15 @@ function registerIpc(): void {
   ipcMain.on(IPC.toastClick, (_e, id: string) => notifier.click(id))
   ipcMain.on(IPC.toastDismiss, (_e, id: string) => notifier.remove(id))
   ipcMain.on(IPC.toastReady, () => notifier.markReady())
-  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null) => tabs.move(id, to, groupId))
+  ipcMain.handle(IPC.getLook, () => lookSettings())
+  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null, sectionId: string | null) =>
+    tabs.move(id, to, groupId, sectionId),
+  )
+  ipcMain.on(IPC.toggleSection, (_e, g: string, sec: string) => tabs.toggleSection(g, sec))
+  ipcMain.on(IPC.renameSection, (_e, g: string, sec: string, name: string) =>
+    tabs.renameSection(g, sec, name),
+  )
+  ipcMain.on(IPC.sectionMenu, (_e, g: string, sec: string) => showSectionMenu(g, sec))
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
   ipcMain.on(IPC.updateGroup, (_e, id: string, patch: { name?: string; description?: string }) =>
@@ -676,8 +768,43 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
   return visible ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: b.width, height: b.height }
 }
 
-/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). */
-const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#0b0e0c' : '#f8f9f6')
+/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
+const windowBackground = (): string => {
+  const dark = nativeTheme.shouldUseDarkColors
+  if (store.data.look === 'app') return dark ? '#1c1c1e' : '#ffffff'
+  return dark ? '#0b0e0c' : '#f8f9f6'
+}
+
+/** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
+function systemAccent(): string {
+  try {
+    const c = systemPreferences.getAccentColor()
+    return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : ''
+  } catch {
+    return ''
+  }
+}
+
+const lookSettings = (): LookSettings => ({
+  style: store.data.look,
+  accent: store.data.accent,
+  systemAccent: systemAccent(),
+})
+
+function broadcastLook(): void {
+  const look = lookSettings()
+  send(IPC.look, look)
+  notifier.send(IPC.look, look)
+  win?.setBackgroundColor(windowBackground())
+}
+
+function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['accent'] }): void {
+  store.update((d) => {
+    if (patch.look) d.look = patch.look
+    if (patch.accent) d.accent = patch.accent
+  })
+  broadcastLook()
+}
 
 function setAppearance(a: Appearance): void {
   nativeTheme.themeSource = a
@@ -745,6 +872,9 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
+  if (isMac)
+    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', broadcastLook)
+  else systemPreferences.on('accent-color-changed', broadcastLook)
   registerIpc()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))

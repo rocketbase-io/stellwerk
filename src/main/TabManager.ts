@@ -19,6 +19,7 @@ import type {
   GitInfo,
   ResumeEntry,
   TabGroup,
+  TabSection,
   TabState,
   ToastKind,
   ToolKind,
@@ -30,9 +31,12 @@ const POLL_MS = 1500
 /** So lange muss Claude gearbeitet haben, damit „fertig“ gemeldet wird. */
 const DONE_MIN_BUSY_MS = 3000
 
+const cloneGroup = (g: TabGroup): TabGroup => ({ ...g, sections: g.sections.map((x) => ({ ...x })) })
+
 interface RuntimeTab {
   id: string
   groupId: string | null
+  sectionId: string | null
   cwd: string
   customName: string | null
   sessionId: string | null
@@ -100,11 +104,12 @@ export class TabManager {
   // ---------- Lebenszyklus ----------
 
   restore(): void {
-    this.groups = this.store.data.groups.map((g) => ({ ...g }))
+    this.groups = this.store.data.groups.map(cloneGroup)
     const saved = this.store.data.tabs
     for (const t of saved) {
       const tab = this.makeTab(t.id, this.validCwd(t.cwd), t.customName)
       tab.groupId = t.groupId
+      tab.sectionId = t.sectionId
       tab.sessionId = t.sessionId
       this.tabs.push(tab)
       this.spawn(tab, t.sessionId)
@@ -139,6 +144,8 @@ export class TabManager {
     const cwd = this.validCwd(opts.cwd ?? base ?? homedir())
     const tab = this.makeTab(randomUUID(), cwd, opts.name?.trim() || null)
     tab.groupId = group?.id ?? null
+    // Neben dem aktiven Tab: dessen Untergruppe übernehmen; sonst die angegebene (order() prüft sie).
+    tab.sectionId = inherit ? (active?.sectionId ?? null) : (opts.sectionId ?? null)
     const at = inherit && active ? this.tabs.indexOf(active) + 1 : this.tabs.length
     this.tabs.splice(at, 0, tab)
     this.order()
@@ -194,11 +201,12 @@ export class TabManager {
     }
   }
 
-  move(id: string, toIndex: number, groupId: string | null): void {
+  move(id: string, toIndex: number, groupId: string | null, sectionId: string | null = null): void {
     const from = this.tabs.findIndex((t) => t.id === id)
     if (from < 0) return
     const [tab] = this.tabs.splice(from, 1)
     tab.groupId = this.group(groupId)?.id ?? null
+    tab.sectionId = sectionId
     this.tabs.splice(Math.max(0, Math.min(toIndex, this.tabs.length)), 0, tab)
     this.order()
     this.changed()
@@ -214,6 +222,7 @@ export class TabManager {
       cwd,
       collapsed: false,
       description: '',
+      sections: [],
     }
     this.groups.push(group)
     this.create({ groupId: group.id })
@@ -230,9 +239,11 @@ export class TabManager {
       cwd: tab.cwd,
       collapsed: false,
       description: '',
+      sections: [],
     }
     this.groups.push(group)
     tab.groupId = group.id
+    tab.sectionId = null
     this.order()
     this.changed()
   }
@@ -243,9 +254,81 @@ export class TabManager {
     if (!tab) return
     this.tabs.splice(this.tabs.indexOf(tab), 1)
     tab.groupId = this.group(groupId)?.id ?? null
+    tab.sectionId = null
     this.tabs.push(tab)
     this.order()
     this.changed()
+  }
+
+  /** Tab in eine Untergruppe seiner Gruppe (null = direkt in die Gruppe), ans Ende. */
+  setTabSection(tabId: string, sectionId: string | null): void {
+    const tab = this.tabs.find((t) => t.id === tabId)
+    if (!tab?.groupId) return
+    this.tabs.splice(this.tabs.indexOf(tab), 1)
+    tab.sectionId = sectionId
+    this.tabs.push(tab)
+    this.order()
+    this.changed()
+  }
+
+  // ---------- Untergruppen ----------
+
+  /** Neue Untergruppe am Ende der Gruppe; klappt die Gruppe auf. */
+  createSection(groupId: string, name = 'Neue Untergruppe'): string | null {
+    const g = this.group(groupId)
+    if (!g) return null
+    const section: TabSection = { id: randomUUID(), name, collapsed: false }
+    g.sections.push(section)
+    g.collapsed = false
+    this.changed()
+    return section.id
+  }
+
+  renameSection(groupId: string, sectionId: string, name: string): void {
+    const sec = this.section(groupId, sectionId)
+    const clean = name.trim()
+    if (!sec || !clean || sec.name === clean) return
+    sec.name = clean
+    this.changed()
+  }
+
+  toggleSection(groupId: string, sectionId: string): void {
+    const sec = this.section(groupId, sectionId)
+    if (!sec) return
+    sec.collapsed = !sec.collapsed
+    this.changed()
+  }
+
+  moveSection(groupId: string, sectionId: string, delta: number): void {
+    const g = this.group(groupId)
+    if (!g) return
+    const from = g.sections.findIndex((x) => x.id === sectionId)
+    const to = from + delta
+    if (from < 0 || to < 0 || to >= g.sections.length) return
+    const [sec] = g.sections.splice(from, 1)
+    g.sections.splice(to, 0, sec)
+    this.order()
+    this.changed()
+  }
+
+  /** Untergruppe auflösen: ihre Tabs bleiben in der Gruppe. */
+  dissolveSection(groupId: string, sectionId: string): void {
+    const g = this.group(groupId)
+    if (!g) return
+    g.sections = g.sections.filter((x) => x.id !== sectionId)
+    this.order()
+    this.changed()
+  }
+
+  sectionInfo(groupId: string, sectionId: string): { group: TabGroup; index: number } | null {
+    const g = this.group(groupId)
+    const index = g?.sections.findIndex((x) => x.id === sectionId) ?? -1
+    return g && index >= 0 ? { group: g, index } : null
+  }
+
+  tabSection(tabId: string): { groupId: string | null; sectionId: string | null } | undefined {
+    const t = this.tabs.find((x) => x.id === tabId)
+    return t ? { groupId: t.groupId, sectionId: t.sectionId } : undefined
   }
 
   renameGroup(id: string, name: string): void {
@@ -360,10 +443,11 @@ export class TabManager {
     const names = this.store.data.sessionNames
     return {
       activeTabId: this.activeId,
-      groups: this.groups.map((g) => ({ ...g })),
+      groups: this.groups.map(cloneGroup),
       tabs: this.tabs.map((t): TabState => ({
         id: t.id,
         groupId: t.groupId,
+        sectionId: t.sectionId,
         customName: this.sessionKey(t) ? (names[this.sessionKey(t)!] ?? null) : t.customName,
         cwd: t.cwd,
         process: t.process,
@@ -391,16 +475,26 @@ export class TabManager {
     return id ? this.groups.find((g) => g.id === id) : undefined
   }
 
+  private section(groupId: string, sectionId: string): TabSection | undefined {
+    return this.group(groupId)?.sections.find((x) => x.id === sectionId)
+  }
+
   /**
-   * Hält `tabs` in Anzeigereihenfolge (ohne Gruppe zuerst, dann nach Gruppen), damit Indizes
-   * für Kürzel und Verschieben im Renderer und hier dasselbe meinen. Stabil: innerhalb einer
-   * Gruppe bleibt die Reihenfolge erhalten. Verweise auf gelöschte Gruppen werden entfernt.
+   * Hält `tabs` in Anzeigereihenfolge (ohne Gruppe zuerst, dann nach Gruppen; in einer Gruppe erst
+   * die Tabs ohne Untergruppe, dann je Untergruppe), damit Indizes für Kürzel und Verschieben im
+   * Renderer und hier dasselbe meinen. Stabil: sonst bleibt die Reihenfolge erhalten. Verweise auf
+   * gelöschte Gruppen und Untergruppen werden entfernt.
    */
   private order(): void {
     const rank = new Map(this.groups.map((g, i) => [g.id, i]))
-    for (const t of this.tabs) if (t.groupId && !rank.has(t.groupId)) t.groupId = null
+    const secRank = new Map(this.groups.flatMap((g) => g.sections.map((x, i) => [`${g.id}/${x.id}`, i])))
+    for (const t of this.tabs) {
+      if (t.groupId && !rank.has(t.groupId)) t.groupId = null
+      if (t.sectionId && !secRank.has(`${t.groupId}/${t.sectionId}`)) t.sectionId = null
+    }
     const r = (t: RuntimeTab): number => (t.groupId ? rank.get(t.groupId)! : -1)
-    this.tabs.sort((a, b) => r(a) - r(b))
+    const sr = (t: RuntimeTab): number => (t.sectionId ? secRank.get(`${t.groupId}/${t.sectionId}`)! : -1)
+    this.tabs.sort((a, b) => r(a) - r(b) || sr(a) - sr(b))
   }
 
   private sessionKey(t: RuntimeTab): string | null {
@@ -411,6 +505,7 @@ export class TabManager {
     return {
       id,
       groupId: null,
+      sectionId: null,
       cwd,
       customName,
       sessionId: null,
@@ -486,9 +581,10 @@ export class TabManager {
         cwd: t.cwd,
         customName: t.customName,
         groupId: t.groupId,
+        sectionId: t.sectionId,
         sessionId: t.claude?.sessionId ?? t.sessionId,
       }))
-      d.groups = this.groups.map((g) => ({ ...g }))
+      d.groups = this.groups.map(cloneGroup)
       d.activeTabId = this.activeId
       pruneStore(d)
     })

@@ -41,7 +41,7 @@
   color: var(--text);
 }
 .sub-tabs button.on {
-  color: var(--green);
+  color: var(--accent);
 }
 .sub-tabs button.on::after {
   content: '';
@@ -51,7 +51,7 @@
   bottom: -1px;
   height: 2px;
   border-radius: 2px;
-  background: var(--green);
+  background: var(--accent);
 }
 
 /* Allgemeine Knöpfe */
@@ -72,21 +72,21 @@
   cursor: default;
 }
 .btn.primary {
-  border-color: rgb(var(--green-rgb) / 0.35);
-  background: rgb(var(--green-rgb) / 0.1);
-  color: var(--green);
+  border-color: rgb(var(--accent-rgb) / 0.35);
+  background: rgb(var(--accent-rgb) / 0.1);
+  color: var(--accent);
 }
 .btn.danger {
   color: var(--red);
 }
 button.link {
   padding: 0;
-  color: var(--green-dim);
+  color: var(--accent-dim);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 button.link:hover {
-  color: var(--green);
+  color: var(--accent);
 }
 .seg {
   display: inline-flex;
@@ -163,8 +163,8 @@ button.link:hover {
   font-size: 11px;
 }
 .tt-btn.today.on {
-  color: var(--green);
-  border-color: rgb(var(--green-rgb) / 0.3);
+  color: var(--accent);
+  border-color: rgb(var(--accent-rgb) / 0.3);
 }
 .tt-range {
   margin-left: 10px;
@@ -237,8 +237,8 @@ button.link:hover {
   font-size: 11px;
 }
 .tl-open:hover {
-  color: var(--green);
-  background: rgb(var(--green-rgb) / 0.08);
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.08);
 }
 .tl-chip.off {
   opacity: 0.4;
@@ -306,7 +306,7 @@ button.link:hover {
 }
 .cal-day-head.today .cal-date {
   color: var(--bg);
-  background: var(--green);
+  background: var(--accent);
   border-radius: 10px;
   padding: 0 6px;
 }
@@ -356,7 +356,7 @@ button.link:hover {
   background-color: rgb(var(--fg-rgb) / 0.012);
 }
 .cal-col.today {
-  background-color: rgb(var(--green-rgb) / 0.025);
+  background-color: rgb(var(--accent-rgb) / 0.025);
 }
 
 .cal-block {
@@ -473,7 +473,7 @@ button.link:hover {
   left: -1px;
   right: 0;
   height: 2px;
-  background: var(--green);
+  background: var(--accent);
   pointer-events: none;
   /* Unter den Blöcken, damit die Linie keine Titel durchstreicht; der Punkt am Rand bleibt sichtbar. */
   z-index: 1;
@@ -486,7 +486,7 @@ button.link:hover {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--green);
+  background: var(--accent);
 }
 
 /* ---------- Detailpanel ---------- */
@@ -572,7 +572,7 @@ button.link:hover {
 .td-field select:focus,
 .field input:focus,
 .field textarea:focus {
-  border-color: var(--green-dim);
+  border-color: var(--accent-dim);
   background: var(--bg);
 }
 .td-when {
@@ -586,7 +586,7 @@ button.link:hover {
 }
 .td-dur {
   margin-left: 6px;
-  color: var(--green);
+  color: var(--accent);
 }
 .td-facts {
   display: grid;
@@ -765,8 +765,8 @@ button.link:hover {
 }
 .kpi.hero {
   background:
-    radial-gradient(120% 140% at 0% 0%, rgb(var(--green-rgb) / 0.09), transparent 60%), var(--bg-side);
-  border-color: rgb(var(--green-rgb) / 0.2);
+    radial-gradient(120% 140% at 0% 0%, rgb(var(--accent-rgb) / 0.09), transparent 60%), var(--bg-side);
+  border-color: rgb(var(--accent-rgb) / 0.2);
 }
 .kpi-label {
   color: var(--muted);
@@ -781,7 +781,7 @@ button.link:hover {
   letter-spacing: -0.02em;
 }
 .kpi.hero .kpi-value {
-  color: var(--green);
+  color: var(--accent);
   font-size: 28px;
 }
 .kpi-sub,
@@ -949,7 +949,7 @@ button.link:hover {
   white-space: nowrap;
 }
 .trend-label.today {
-  color: var(--green);
+  color: var(--accent);
 }
 .tip {
   position: absolute;
@@ -1266,11 +1266,11 @@ button.link:hover {
 .te-icon {
   grid-area: icon;
   display: grid;
-  color: var(--green-dim);
+  color: var(--accent-dim);
   font-size: 14px;
 }
 .time-entry.active .te-icon {
-  color: var(--green);
+  color: var(--accent);
 }
 .te-label {
   grid-area: label;
@@ -1307,8 +1307,8 @@ button.link:hover {
 }
 .group-times:hover,
 .group-header:hover .group-times:hover {
-  color: var(--green);
-  background: rgb(var(--green-rgb) / 0.08);
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.08);
 }
 
 /* Stoppuhr-Icon */

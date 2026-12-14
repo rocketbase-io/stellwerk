@@ -13,6 +13,7 @@ import type { TabState } from '../src/shared/types'
 const tab = (over: Partial<TabState>): TabState => ({
   id: '1',
   groupId: null,
+  sectionId: null,
   customName: null,
   cwd: '/Users/x/workspace/projekt',
   process: 'zsh',

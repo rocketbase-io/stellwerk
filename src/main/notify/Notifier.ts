@@ -75,6 +75,11 @@ export class Notifier {
     if (render) this.render()
   }
 
+  /** Nachricht an das Toast-Fenster, falls es existiert. */
+  send(channel: string, ...args: unknown[]): void {
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send(channel, ...args)
+  }
+
   markReady(): void {
     this.ready = true
     this.render()

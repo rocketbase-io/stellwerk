@@ -5,9 +5,13 @@ import '@xterm/xterm/css/xterm.css'
 import './theme.css'
 import { App } from './App'
 import { writeTo } from './terminal/registry'
+import { applyLook } from './appearance'
 
 async function boot(): Promise<void> {
   if (navigator.userAgent.includes('Mac')) document.body.classList.add('mac')
+  // Stil sofort setzen, sonst blitzt bis zum Anfangszustand der Terminal-Look auf.
+  void window.pitstop.getLook().then(applyLook)
+  window.pitstop.onLook(applyLook)
 
   // Schrift vor dem ersten Terminal laden, sonst misst xterm falsche Zellbreiten.
   await Promise.all([
@@ -21,6 +25,7 @@ async function boot(): Promise<void> {
     if (ready) writeTo(id, data)
   })
   const initial = await window.pitstop.getInitialState()
+  applyLook(initial.look)
   for (const [id, data] of Object.entries(initial.replay)) writeTo(id, data)
   ready = true
 

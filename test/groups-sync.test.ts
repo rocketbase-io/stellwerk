@@ -98,6 +98,7 @@ const claude = (name: string, messages: PeerMessage[] = [], title = 'Thema'): Cl
 const tab = (id: string, over: Partial<TabState>): TabState => ({
   id,
   groupId: 'g',
+  sectionId: null,
   customName: null,
   cwd: '/p',
   process: 'zsh',
@@ -119,7 +120,7 @@ const agreement: PeerMessage = {
 }
 const state = (): AppState => ({
   activeTabId: 'a',
-  groups: [{ id: 'g', name: 'pitstop', cwd: '/p', collapsed: false, description: '' }],
+  groups: [{ id: 'g', name: 'pitstop', cwd: '/p', collapsed: false, description: '', sections: [] }],
   tabs: [
     tab('a', { claude: claude('A', [agreement]) }),
     tab('b', {

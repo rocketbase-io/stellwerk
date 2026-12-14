@@ -45,6 +45,7 @@ interface MenuCtx {
   openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
+  setRenamingSectionId(id: string | null): void
 }
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
@@ -54,6 +55,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+  const [renamingSectionId, setRenamingSectionId] = useState<string | null>(null)
   const [views, setViews] = useState<Record<string, EditorOpen>>(loadViews)
   // Editor-Sichten bleiben nach dem ersten Öffnen eingehängt (nur versteckt) – wie Terminals.
   const [mounted, setMounted] = useState<string[]>(() =>
@@ -165,6 +167,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       openTimes,
       setRenamingId,
       setRenamingGroupId,
+      setRenamingSectionId,
     }
   }, [app, view, activeGroupId, setView, openProject, openTimes])
 
@@ -211,28 +214,30 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       <aside className="sidebar">
         <header className="sidebar-header">
           <span className="brand">pitstop</span>
-          <div className="header-actions">
-            <button
-              className="new-tab"
-              title="Neue Gruppe: Projektordner wählen"
-              onClick={() => window.pitstop.createGroup()}
-            >
-              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
-                <path d="M8 7.25v4M6 9.25h4" />
-              </svg>
-            </button>
-            <button
-              className="new-tab"
-              title="Freies Terminal (ohne Gruppe, steht oben)"
-              onClick={() => void window.pitstop.createTab({ groupId: null })}
-            >
-              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 3.5v9M3.5 8h9" />
-              </svg>
-            </button>
-          </div>
         </header>
+        <div className="sidebar-actions">
+          <button
+            className="sidebar-action"
+            title="Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe"
+            onClick={() => window.pitstop.createGroup()}
+          >
+            <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
+              <path d="M8 7.25v4M6 9.25h4" />
+            </svg>
+            <span>Neues Projekt</span>
+          </button>
+          <button
+            className="sidebar-action"
+            title="Freies Terminal starten (ohne Projekt, steht oben)"
+            onClick={() => void window.pitstop.createTab({ groupId: null })}
+          >
+            <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" />
+            </svg>
+            <span>Terminal</span>
+          </button>
+        </div>
         <div className="sidebar-scroll">
           <TabList
             tabs={app.tabs}
@@ -247,6 +252,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             renamingGroupId={renamingGroupId}
             onRenameGroup={(id) => {
               setRenamingGroupId(id)
+              if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
+            }}
+            renamingSectionId={renamingSectionId}
+            onRenameSection={(id) => {
+              setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
             onOpenProject={openProject}
@@ -340,6 +350,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'rename-group':
       ctx.setRenamingGroupId(cmd.id)
+      return
+    case 'rename-section':
+      ctx.setRenamingSectionId(cmd.id)
       return
     case 'copy': {
       if (isTextInput(document.activeElement)) {

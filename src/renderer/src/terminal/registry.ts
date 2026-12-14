@@ -2,7 +2,7 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { isDark, onSchemeChange } from '../appearance'
+import { isDark, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
@@ -55,7 +55,12 @@ export const LIGHT_THEME: ITheme = {
   brightWhite: '#121a14',
 }
 
-export const terminalTheme = (dark = isDark()): ITheme => (dark ? DARK_THEME : LIGHT_THEME)
+/** Terminalfarben; im Stil „Anwendung“ nur mit dem neutralen Hintergrund der Oberfläche. */
+export const terminalTheme = (dark = isDark()): ITheme => {
+  const base = dark ? DARK_THEME : LIGHT_THEME
+  const bg = surfaceBackground(dark)
+  return bg ? { ...base, background: bg, cursorAccent: bg } : base
+}
 
 export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
 const DEFAULT_FONT_SIZE = 13
@@ -76,6 +81,9 @@ onSchemeChange((dark) => {
     e.term.options.theme = terminalTheme(dark)
     e.term.options.minimumContrastRatio = dark ? 1 : 4.5
   }
+})
+onStyleChange(() => {
+  for (const e of entries.values()) e.term.options.theme = terminalTheme()
 })
 let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
 const fontListeners = new Set<(size: number) => void>()

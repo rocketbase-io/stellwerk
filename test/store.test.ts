@@ -23,8 +23,8 @@ describe('normalizeStore', () => {
       window: { width: 800, height: 600, x: 10 },
     })
     expect(s.tabs).toEqual([
-      { id: 'a', cwd: '/p', customName: null, groupId: null, sessionId: 's' },
-      { id: 'c', cwd: '/q', customName: 'X', groupId: null, sessionId: null },
+      { id: 'a', cwd: '/p', customName: null, groupId: null, sectionId: null, sessionId: 's' },
+      { id: 'c', cwd: '/q', customName: 'X', groupId: null, sectionId: null, sessionId: null },
     ])
     expect(s.sidebarWidth).toBe(520)
     expect(s.sessionNames).toEqual({ s: 'Name' })
@@ -67,7 +67,9 @@ describe('Gruppen und Aufräumen', () => {
         'kaputt',
       ],
     })
-    expect(s.groups).toEqual([{ id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true, description: '' }])
+    expect(s.groups).toEqual([
+      { id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true, description: '', sections: [] },
+    ])
   })
 
   it('löst Verweise auf gelöschte Gruppen beim Laden', () => {
@@ -79,6 +81,28 @@ describe('Gruppen und Aufräumen', () => {
       ],
     })
     expect(s.tabs.map((t) => t.groupId)).toEqual(['g1', null])
+  })
+
+  it('übernimmt Untergruppen und löst Verweise auf fehlende', () => {
+    const s = normalizeStore({
+      groups: [
+        {
+          id: 'g1',
+          name: 'P',
+          cwd: '/p',
+          sections: [{ id: 's1', name: 'Server', collapsed: true }, { id: 's1' }],
+        },
+        { id: 'g2', name: 'Q', cwd: '/q' },
+      ],
+      tabs: [
+        { id: 'a', cwd: '/p', groupId: 'g1', sectionId: 's1' },
+        { id: 'b', cwd: '/p', groupId: 'g1', sectionId: 'weg' },
+        { id: 'c', cwd: '/q', groupId: 'g2', sectionId: 's1' },
+      ],
+    })
+    expect(s.groups[0].sections).toEqual([{ id: 's1', name: 'Server', collapsed: true }])
+    expect(s.groups[1].sections).toEqual([])
+    expect(s.tabs.map((t) => t.sectionId)).toEqual(['s1', null, null])
   })
 
   it('entfernt Session-Namen ohne offenen Tab oder Verlaufseintrag', () => {

@@ -4,6 +4,10 @@ import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/700.css'
 import './toast.css'
 import type { Toast } from '@shared/types'
+import { applyLook } from '../appearance'
+
+void window.pitstop.getLook().then(applyLook)
+window.pitstop.onLook(applyLook)
 
 const ICON = { done: '✓', question: '?' } as const
 const LABEL = { done: 'fertig', question: 'nachfrage' } as const

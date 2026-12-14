@@ -12,6 +12,7 @@
   --t-green-glow: rgba(125, 255, 155, 0.18);
   --t-blue: #6cb6ff;
   --t-blue-glow: rgba(108, 182, 255, 0.2);
+  --t-font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root {
@@ -31,6 +32,46 @@
   }
 }
 
+/* Stil „Anwendung“: Systemschrift, neutrale Flächen, kein Glühen */
+:root[data-look='app'] {
+  --t-bg: rgba(36, 36, 38, 0.95);
+  --t-bg-hover: rgba(44, 44, 48, 0.97);
+  --t-text: #dcdce0;
+  --t-strong: #f5f5f7;
+  --t-muted: #8e8e93;
+  --t-faint: #5d5d63;
+  --t-green: #4cd964;
+  --t-green-glow: transparent;
+  --t-blue-glow: transparent;
+  --t-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-look='app'] {
+    --t-bg: rgba(255, 255, 255, 0.96);
+    --t-bg-hover: rgba(255, 255, 255, 0.99);
+    --t-text: #1d1d1f;
+    --t-strong: #000000;
+    --t-muted: #636368;
+    --t-faint: #8e8e93;
+    --t-green: #1f7a35;
+  }
+}
+[data-look='app'] .label {
+  font-size: 10px;
+  letter-spacing: normal;
+  text-transform: none;
+}
+[data-look='app'] .title {
+  font-size: 13px;
+  font-weight: 600;
+}
+[data-look='app'] .detail {
+  font-size: 12px;
+}
+[data-look='app'] .where {
+  font-size: 11px;
+}
+
 html,
 body,
 #root {
@@ -38,7 +79,7 @@ body,
   height: 100%;
   background: transparent;
   overflow: hidden;
-  font-family: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  font-family: var(--t-font);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }

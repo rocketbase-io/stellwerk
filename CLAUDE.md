@@ -17,6 +17,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
 - `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
   (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+- Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
+  Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
+  verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
 - Projekt-Sicht je Gruppe (Umschalter „Projekt“): Zeiten (Wochenkalender), Report, Einstellungen (Name,
   Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
@@ -64,6 +67,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
+- Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
+  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe `--accent*`
+  inline (auf ≥ 3:1 Kontrast gemischt). `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
+  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Stil „Anwendung“ = Block `:root[data-look='app']`
+  in `theme.css` (Systemschrift, Code-Stellen per `--font-mono`); xterm/Monaco übernehmen dort nur den Hintergrund.
 - Texte in der UI sind Deutsch.
 
 ## Releases
