@@ -214,6 +214,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       <aside className="sidebar">
         <header className="sidebar-header">
           <span className="brand">pitstop</span>
+          {import.meta.env.DEV && <span className="dev-badge">DEV</span>}
         </header>
         <div className="sidebar-actions">
           <button

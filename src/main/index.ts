@@ -12,6 +12,7 @@ import {
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
@@ -47,8 +48,22 @@ import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
 app.setName('pitstop')
-// Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
-if (process.env.PITSTOP_USER_DATA) app.setPath('userData', process.env.PITSTOP_USER_DATA)
+// Dev-Modus (und Tests per PITSTOP_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
+const profile = resolveProfile(app.getPath('appData'), app.isPackaged, process.env)
+app.setPath('userData', profile.userData)
+// Höchstens eine Instanz je App-Daten, sonst überschreiben sich zwei gegenseitig den Stand.
+if (!app.requestSingleInstanceLock()) {
+  console.log('[pitstop] läuft schon mit diesen App-Daten:', profile.userData)
+  app.exit(0)
+  process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
+}
+if (profile.syncFrom) {
+  const ok = syncProfile(profile.syncFrom, profile.userData)
+  console.log(
+    ok ? '[pitstop] Stand übernommen aus' : '[pitstop] kein Stand zum Übernehmen in',
+    profile.syncFrom,
+  )
+}
 // Nur für Tests: verdeckte Fenster weiter zeichnen, sonst liefern Screenshots der Dev-Hooks alte Bilder.
 if (process.env.PITSTOP_DEV_DIR) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
@@ -56,7 +71,7 @@ if (process.env.PITSTOP_DEV_DIR) {
 }
 
 let win: BrowserWindow | null = null
-const store = new Store(join(app.getPath('userData'), 'state.json'))
+const store = new Store(join(profile.userData, STATE_NAME))
 
 const send = (channel: string, ...args: unknown[]): void => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -71,7 +86,7 @@ const notifier = new Notifier(
   (tabId) => tabs.setActive(tabId),
 )
 
-const tabs = new TabManager(store, {
+const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
     for (const id of replay.keys()) if (!ids.has(id)) replay.delete(id)
@@ -115,7 +130,7 @@ const account = new AccountWatcher((a) => send(IPC.account, a))
 
 const timeTracker = new TimeTracker(
   store,
-  join(app.getPath('userData'), 'time'),
+  join(profile.userData, TIME_DIR_NAME),
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
 )
@@ -239,7 +254,7 @@ function registerFileIpc(): void {
 }
 
 /** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
-const groupContext = new GroupContextWriter(join(app.getPath('userData'), CONTEXT_DIR_NAME))
+const groupContext = new GroupContextWriter(join(profile.userData, CONTEXT_DIR_NAME))
 let groupContextChain = Promise.resolve()
 /** Kontextdateien für den Gruppen-Hook nacheinander schreiben (nie zwei Läufe gleichzeitig). */
 function updateGroupContext(s: AppState | null): void {
@@ -252,8 +267,10 @@ function updateGroupContext(s: AppState | null): void {
 /** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
 async function applyGroupSync(on: boolean): Promise<void> {
   try {
-    if (on) await installGroupHook(app.getPath('userData'))
-    else await uninstallGroupHook()
+    if (profile.ownsClaudeSettings) {
+      if (on) await installGroupHook(profile.userData)
+      else await uninstallGroupHook()
+    }
   } catch (e) {
     console.error('[pitstop] Gruppen-Hook einrichten fehlgeschlagen', e)
   }
@@ -261,10 +278,12 @@ async function applyGroupSync(on: boolean): Promise<void> {
 }
 
 async function applyLiveLimits(on: boolean): Promise<void> {
-  const dir = app.getPath('userData')
+  const dir = profile.claudeData
   try {
-    if (on) await installStatusLine(dir)
-    else await uninstallStatusLine(dir)
+    if (profile.ownsClaudeSettings) {
+      if (on) await installStatusLine(dir)
+      else await uninstallStatusLine(dir)
+    }
     account.liveFile = on ? liveLimitsFile(dir) : null
   } catch (e) {
     console.error('[pitstop] Statusline einrichten fehlgeschlagen', e)
@@ -877,7 +896,7 @@ app.whenReady().then(async () => {
   else systemPreferences.on('accent-color-changed', broadcastLook)
   registerIpc()
   buildMenu()
-  if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
+  if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)
   await account.start()
   await timeTracker.start()
   void applyLiveLimits(store.data.liveLimits)
@@ -920,10 +939,12 @@ app.on('before-quit', (e) => {
 
 app.on('window-all-closed', () => app.quit())
 
-// Klick aufs Dock-Icon holt das Hauptfenster immer zurück.
-app.on('activate', () => {
+function showMainWindow(): void {
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
-})
+}
+// Klick aufs Dock-Icon oder ein zweiter Start holt das Hauptfenster immer zurück.
+app.on('activate', showMainWindow)
+app.on('second-instance', showMainWindow)

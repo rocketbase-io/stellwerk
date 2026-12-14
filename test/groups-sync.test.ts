@@ -272,10 +272,10 @@ describe('Gruppen-Hook', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Testzugriff auf verschachteltes JSON
   const settings = (): Record<string, any> =>
     JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'))
-  const runHook = (arg: string, tabId: string): string =>
+  const runHook = (arg: string, tabId: string, dataDir?: string): string =>
     execFileSync('/bin/sh', [join(dir, HOOK_SCRIPT_NAME), arg], {
       input: '{}',
-      env: { ...process.env, PITSTOP_TAB_ID: tabId },
+      env: { ...process.env, PITSTOP_TAB_ID: tabId, PITSTOP_DATA_DIR: dataDir },
     }).toString()
 
   beforeEach(() => {
@@ -331,5 +331,14 @@ describe('Gruppen-Hook', () => {
     await writer.update(null)
     expect(existsSync(join(dir, CONTEXT_DIR_NAME, 'a.txt'))).toBe(false)
     expect(runHook('start', 'a')).toBe('')
+  })
+
+  it('Skript: PITSTOP_DATA_DIR schlägt den Ordner des Skripts (Dev-Modus neben der App)', async () => {
+    await installGroupHook(dir)
+    const dev = join(root, 'pitstop dev')
+    await new GroupContextWriter(join(dev, CONTEXT_DIR_NAME)).update(state())
+    expect(runHook('start', 'a')).toBe('')
+    expect(runHook('start', 'a', dev)).toContain('„B“')
+    expect(runHook('prompt', 'a', dev)).toBe('')
   })
 })

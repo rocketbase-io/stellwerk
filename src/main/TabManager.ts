@@ -93,12 +93,16 @@ export class TabManager {
 
   constructor(
     private store: Store,
+    dataDir: string,
     private events: TabManagerEvents,
   ) {
-    this.pty = new PtyManager({
-      onData: (id, data) => this.events.onPtyData(id, data),
-      onExit: (id) => this.handleExit(id),
-    })
+    this.pty = new PtyManager(
+      {
+        onData: (id, data) => this.events.onPtyData(id, data),
+        onExit: (id) => this.handleExit(id),
+      },
+      dataDir,
+    )
   }
 
   // ---------- Lebenszyklus ----------
