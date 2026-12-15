@@ -25,7 +25,7 @@ describe('detectTool', () => {
 
 const PS = `
     1     0 /sbin/launchd
-  100     1 /Applications/pitstop.app/Contents/MacOS/pitstop
+  100     1 /Applications/stellwerk.app/Contents/MacOS/stellwerk
   200   100 -zsh
   300   200 claude --resume 123
   301   300 /bin/sh -c git status

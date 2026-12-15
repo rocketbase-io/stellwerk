@@ -13,7 +13,7 @@ import { editorCommand } from './editor/commands'
 import { closeGroup, ensureGroup, openFile } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
-const VIEWS_KEY = 'pitstop.views'
+const VIEWS_KEY = 'stellwerk.views'
 
 /** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
 interface EditorOpen {
@@ -173,10 +173,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
 
   useEffect(() => {
     const offs = [
-      window.pitstop.onAppState(setApp),
-      window.pitstop.onAccount(setAccount),
-      window.pitstop.onHistory(setHistory),
-      window.pitstop.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
+      window.stellwerk.onAppState(setApp),
+      window.stellwerk.onAccount(setAccount),
+      window.stellwerk.onHistory(setHistory),
+      window.stellwerk.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -202,7 +202,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       document.body.classList.remove('resizing')
-      window.pitstop.setSidebarWidth(w)
+      window.stellwerk.setSidebarWidth(w)
     }
     document.body.classList.add('resizing')
     window.addEventListener('mousemove', move)
@@ -213,14 +213,14 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       <aside className="sidebar">
         <header className="sidebar-header">
-          <span className="brand">pitstop</span>
+          <span className="brand">stellwerk</span>
           {import.meta.env.DEV && <span className="dev-badge">DEV</span>}
         </header>
         <div className="sidebar-actions">
           <button
             className="sidebar-action"
             title="Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe"
-            onClick={() => window.pitstop.createGroup()}
+            onClick={() => window.stellwerk.createGroup()}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
@@ -231,7 +231,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           <button
             className="sidebar-action"
             title="Freies Terminal starten (ohne Projekt, steht oben)"
-            onClick={() => void window.pitstop.createTab({ groupId: null })}
+            onClick={() => void window.stellwerk.createTab({ groupId: null })}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 3.5v9M3.5 8h9" />
@@ -330,7 +330,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
-    if (t) window.pitstop.setActiveTab(t.id)
+    if (t) window.stellwerk.setActiveTab(t.id)
   }
   const inMonaco = (): boolean => !!document.activeElement?.closest('.monaco-editor')
   switch (cmd.type) {
@@ -378,7 +378,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'close':
       if (view === 'project' || view === 'times' || view === 'git') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
-      else if (active) window.pitstop.closeTab(active)
+      else if (active) window.stellwerk.closeTab(active)
       return
     case 'toggle-view':
       if (groupId) ctx.setView(view === 'editor' ? 'terminal' : 'editor')

@@ -6,8 +6,8 @@ import './toast.css'
 import type { Toast } from '@shared/types'
 import { applyLook } from '../appearance'
 
-void window.pitstop.getLook().then(applyLook)
-window.pitstop.onLook(applyLook)
+void window.stellwerk.getLook().then(applyLook)
+window.stellwerk.onLook(applyLook)
 
 const ICON = { done: '✓', question: '?' } as const
 const LABEL = { done: 'fertig', question: 'nachfrage' } as const
@@ -15,15 +15,15 @@ const LABEL = { done: 'fertig', question: 'nachfrage' } as const
 function Toasts(): React.JSX.Element {
   const [toasts, setToasts] = useState<Toast[]>([])
   useEffect(() => {
-    const off = window.pitstop.onToasts(setToasts)
-    window.pitstop.toastReady()
+    const off = window.stellwerk.onToasts(setToasts)
+    window.stellwerk.toastReady()
     return off
   }, [])
 
   return (
     <div className="stack">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind}`} onClick={() => window.pitstop.toastClick(t.id)}>
+        <div key={t.id} className={`toast ${t.kind}`} onClick={() => window.stellwerk.toastClick(t.id)}>
           <div className="icon">{ICON[t.kind]}</div>
           <div className="body">
             <div className="top">
@@ -38,7 +38,7 @@ function Toasts(): React.JSX.Element {
             title="Schließen"
             onClick={(e) => {
               e.stopPropagation()
-              window.pitstop.toastDismiss(t.id)
+              window.stellwerk.toastDismiss(t.id)
             }}
           >
             ×

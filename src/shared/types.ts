@@ -469,7 +469,7 @@ export interface GitResult {
   cancelled?: boolean
 }
 
-export interface PitstopApi {
+export interface StellwerkApi {
   getInitialState(): Promise<InitialState>
   onAppState(cb: (state: AppState) => void): () => void
   onAccount(cb: (account: AccountInfo) => void): () => void

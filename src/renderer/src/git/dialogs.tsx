@@ -136,7 +136,7 @@ export function MergeDialog(p: {
 
   useEffect(() => {
     let off = false
-    window.pitstop
+    window.stellwerk
       .gitMergePreview(p.groupId, p.wd.path, p.source)
       .then((r) => !off && setPreview(r))
       .catch((e: unknown) => !off && setError(errMsg(e)))

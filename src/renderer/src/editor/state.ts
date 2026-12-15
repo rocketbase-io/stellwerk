@@ -62,14 +62,14 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l)
 }
 
-const PANEL_KEY = 'pitstop.editor.panel'
+const PANEL_KEY = 'stellwerk.editor.panel'
 export const FLASH_MS = 2600
 const SAVED_MS = 1400
 
 function blank(groupId: string, root: string): GroupEditor {
   let saved: { expanded?: string[]; recent?: string[]; open?: string[]; active?: string | null }
   try {
-    saved = JSON.parse(localStorage.getItem(`pitstop.editor.${groupId}`) ?? '{}')
+    saved = JSON.parse(localStorage.getItem(`stellwerk.editor.${groupId}`) ?? '{}')
   } catch {
     saved = {}
   }
@@ -99,7 +99,7 @@ function blank(groupId: string, root: string): GroupEditor {
 
 function persist(g: GroupEditor): void {
   localStorage.setItem(
-    `pitstop.editor.${g.groupId}`,
+    `stellwerk.editor.${g.groupId}`,
     JSON.stringify({
       expanded: g.expanded,
       recent: g.recent.slice(0, 30),
@@ -151,7 +151,7 @@ export function ensureGroup(groupId: string, root: string): void {
   if (g) closeGroup(groupId)
   groups.set(groupId, blank(groupId, root))
   emit()
-  window.pitstop.filesWatch(groupId)
+  window.stellwerk.filesWatch(groupId)
   void reloadFiles(groupId)
   void reloadGit(groupId)
   const restored = groups.get(groupId)!
@@ -161,7 +161,7 @@ export function ensureGroup(groupId: string, root: string): void {
 export function closeGroup(groupId: string): void {
   const g = groups.get(groupId)
   if (!g) return
-  window.pitstop.filesUnwatch(groupId)
+  window.stellwerk.filesUnwatch(groupId)
   for (const f of g.open) disposeModel(groupId, f.path)
   groups.delete(groupId)
   emit()
@@ -169,7 +169,7 @@ export function closeGroup(groupId: string): void {
 
 async function reloadFiles(groupId: string): Promise<void> {
   try {
-    const files = await window.pitstop.filesList(groupId)
+    const files = await window.stellwerk.filesList(groupId)
     update(groupId, () => ({ files, filesLoaded: true }))
   } catch {
     update(groupId, () => ({ filesLoaded: true }))
@@ -178,7 +178,7 @@ async function reloadFiles(groupId: string): Promise<void> {
 
 async function reloadGit(groupId: string): Promise<void> {
   try {
-    const marks = await window.pitstop.gitStatus(groupId)
+    const marks = await window.stellwerk.gitStatus(groupId)
     update(groupId, () => ({ marks }))
   } catch {
     // Gruppe weg oder kein git
@@ -198,7 +198,7 @@ function debounce(timers: Map<string, number>, groupId: string, ms: number, fn: 
 }
 
 /** Änderungen auf der Platte einarbeiten (vom Watcher im Main-Prozess). */
-window.pitstop.onFilesChanged((e) => {
+window.stellwerk.onFilesChanged((e) => {
   const g = groups.get(e.groupId)
   if (!g) return
   if (e.listChanged) debounce(listTimers, e.groupId, 250, () => void reloadFiles(e.groupId))
@@ -258,7 +258,7 @@ function setDirty(groupId: string, path: string, dirty: boolean): void {
 function reportUnsaved(): void {
   let n = 0
   for (const g of groups.values()) n += g.dirty.length
-  window.pitstop.setUnsaved(n)
+  window.stellwerk.setUnsaved(n)
 }
 
 function applyRead(groupId: string, path: string, r: FileReadResult): string | null {
@@ -282,7 +282,7 @@ export function loadModel(groupId: string, path: string): Promise<void> {
     if (!g) return
     let r: FileReadResult
     try {
-      r = await window.pitstop.filesRead(groupId, path)
+      r = await window.stellwerk.filesRead(groupId, path)
     } catch {
       r = { kind: 'missing' }
     }
@@ -326,7 +326,7 @@ async function syncFromDisk(groupId: string, path: string): Promise<void> {
   const e = getModel(groupId, path)
   let r: FileReadResult
   try {
-    r = await window.pitstop.filesRead(groupId, path)
+    r = await window.stellwerk.filesRead(groupId, path)
   } catch {
     return
   }
@@ -389,9 +389,9 @@ export async function save(groupId: string, path: string): Promise<boolean> {
   const versionAtSave = e.model.getAlternativeVersionId()
   update(groupId, (g) => ({ savedAt: { ...g.savedAt, [path]: Date.now() } }))
   try {
-    await window.pitstop.filesWrite(groupId, path, content)
+    await window.stellwerk.filesWrite(groupId, path, content)
   } catch (err) {
-    console.error('[pitstop] Speichern fehlgeschlagen', err)
+    console.error('[stellwerk] Speichern fehlgeschlagen', err)
     update(groupId, (g) => ({ savedAt: { ...g.savedAt, [path]: 0 } }))
     return false
   }

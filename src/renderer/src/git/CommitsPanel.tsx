@@ -28,7 +28,7 @@ export function CommitsPanel(p: Props): React.JSX.Element {
 
   const load = useCallback(
     (skip: number) => {
-      window.pitstop
+      window.stellwerk
         .gitLog(groupId, wd.path, ref, skip)
         .then((list) => {
           setCommits((old) => (skip ? [...old, ...list] : list))
@@ -46,7 +46,7 @@ export function CommitsPanel(p: Props): React.JSX.Element {
   useEffect(() => {
     if (!sel) return
     let off = false
-    window.pitstop
+    window.stellwerk
       .gitCommitFiles(groupId, wd.path, sel)
       .then((f) => {
         if (!off) setLoaded({ hash: sel, files: f })

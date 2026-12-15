@@ -85,7 +85,7 @@ onSchemeChange((dark) => {
 onStyleChange(() => {
   for (const e of entries.values()) e.term.options.theme = terminalTheme()
 })
-let fontSize = Number(localStorage.getItem('pitstop.fontSize')) || DEFAULT_FONT_SIZE
+let fontSize = Number(localStorage.getItem('stellwerk.fontSize')) || DEFAULT_FONT_SIZE
 const fontListeners = new Set<(size: number) => void>()
 
 /** Aktuelle Schriftgröße (gilt auch für den Editor). */
@@ -113,12 +113,12 @@ function create(id: string): Entry {
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  term.loadAddon(new WebLinksAddon((_e, uri) => window.pitstop.openExternal(uri)))
-  term.onData((data) => window.pitstop.ptyWrite(id, data))
+  term.loadAddon(new WebLinksAddon((_e, uri) => window.stellwerk.openExternal(uri)))
+  term.onData((data) => window.stellwerk.ptyWrite(id, data))
   term.attachCustomKeyEventHandler((e) => {
     // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      if (e.type === 'keydown') window.pitstop.ptyWrite(id, '\x1b\r')
+      if (e.type === 'keydown') window.stellwerk.ptyWrite(id, '\x1b\r')
       return false
     }
     return true
@@ -173,7 +173,7 @@ export function fitTerm(id: string): void {
   if (e.term.cols !== e.cols || e.term.rows !== e.rows) {
     e.cols = e.term.cols
     e.rows = e.term.rows
-    window.pitstop.ptyResize(id, e.cols, e.rows)
+    window.stellwerk.ptyResize(id, e.cols, e.rows)
   }
 }
 
@@ -197,7 +197,7 @@ function shellEscape(path: string): string {
 /** Fügt die Pfade hereingezogener Dateien wie einen Paste ein (bracketed paste, falls das Programm es will). */
 export function pasteFiles(id: string, files: FileList): boolean {
   const paths = Array.from(files)
-    .map((f) => window.pitstop.pathForFile(f))
+    .map((f) => window.stellwerk.pathForFile(f))
     .filter(Boolean)
   const e = entries.get(id)
   if (!e || !paths.length) return false
@@ -221,7 +221,7 @@ export function clearTerm(id: string): void {
 /** delta 0 = zurücksetzen. Gilt für alle Tabs. */
 export function changeFontSize(delta: number): void {
   fontSize = delta === 0 ? DEFAULT_FONT_SIZE : Math.min(28, Math.max(9, fontSize + delta))
-  localStorage.setItem('pitstop.fontSize', String(fontSize))
+  localStorage.setItem('stellwerk.fontSize', String(fontSize))
   for (const [id, e] of entries) {
     e.term.options.fontSize = fontSize
     fitTerm(id)

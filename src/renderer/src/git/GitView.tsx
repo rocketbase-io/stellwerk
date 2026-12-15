@@ -42,7 +42,7 @@ export function GitView(p: Props): React.JSX.Element {
   }, [ui, wdPath, tab, logRef, sideWidth, remotesOpen])
 
   const loadOverview = useCallback(() => {
-    window.pitstop
+    window.stellwerk
       .gitOverview(group.id)
       .then((o) => {
         setOverview(o)
@@ -65,7 +65,7 @@ export function GitView(p: Props): React.JSX.Element {
       setStatus(null)
       let r: GitResult | null
       try {
-        r = await window.pitstop.gitAction(group.id, a)
+        r = await window.stellwerk.gitAction(group.id, a)
       } catch (e) {
         r = { ok: false, message: errMsg(e) }
       }
@@ -85,7 +85,7 @@ export function GitView(p: Props): React.JSX.Element {
       setFetching(true)
       lastFetch.set(group.id, Date.now())
       try {
-        const r = await window.pitstop.gitAction(group.id, { type: 'fetch' })
+        const r = await window.stellwerk.gitAction(group.id, { type: 'fetch' })
         setFetchError(r.ok ? null : r.message)
         if (!quiet) setStatus({ ok: r.ok, text: r.message })
       } catch (e) {
@@ -140,7 +140,7 @@ export function GitView(p: Props): React.JSX.Element {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       document.body.classList.remove('resizing')
-      localStorage.setItem('pitstop.git.side', String(w))
+      localStorage.setItem('stellwerk.git.side', String(w))
     }
     document.body.classList.add('resizing')
     window.addEventListener('mousemove', move)

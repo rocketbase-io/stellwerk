@@ -61,7 +61,7 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
     if (!diff || !model) return
     let cancelled = false
     let original: monaco.editor.ITextModel | null = null
-    void window.pitstop.gitHead(g.groupId, path).then((head) => {
+    void window.stellwerk.gitHead(g.groupId, path).then((head) => {
       if (cancelled) return
       setHeadMissing(head === null)
       if (!diffRef.current) {

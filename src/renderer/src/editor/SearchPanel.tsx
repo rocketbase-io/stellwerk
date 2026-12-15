@@ -44,7 +44,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
     }
     setBusy(true)
     const t = window.setTimeout(() => {
-      void window.pitstop.filesSearch(g.groupId, opts).then((r) => {
+      void window.stellwerk.filesSearch(g.groupId, opts).then((r) => {
         if (id !== seq.current) return
         setResult(r)
         setBusy(false)

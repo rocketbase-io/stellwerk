@@ -4,8 +4,8 @@ import { TabItem, RenameInput } from './TabItem'
 import { dotState } from '../format'
 import { TimeIcon } from '../time/TimeIcon'
 
-const DRAG_TYPE = 'application/x-pitstop-tab'
-const GROUP_DRAG_TYPE = 'application/x-pitstop-group'
+const DRAG_TYPE = 'application/x-stellwerk-tab'
+const GROUP_DRAG_TYPE = 'application/x-stellwerk-group'
 
 interface Props {
   tabs: TabState[]
@@ -43,11 +43,11 @@ export function TabList(p: Props): React.JSX.Element {
       active={tab.id === activeId}
       home={p.home}
       renaming={p.renamingId === tab.id}
-      onSelect={() => window.pitstop.setActiveTab(tab.id)}
-      onClose={() => window.pitstop.closeTab(tab.id)}
+      onSelect={() => window.stellwerk.setActiveTab(tab.id)}
+      onClose={() => window.stellwerk.closeTab(tab.id)}
       onRenameStart={() => p.onRename(tab.id)}
       onRenameEnd={(name) => {
-        if (name !== undefined) window.pitstop.renameTab(tab.id, name)
+        if (name !== undefined) window.stellwerk.renameTab(tab.id, name)
         p.onRename(null)
       }}
       onDragStart={(e) => {
@@ -56,7 +56,7 @@ export function TabList(p: Props): React.JSX.Element {
       }}
       onDrop={(e) => {
         const id = draggedTab(e)
-        if (id && id !== tab.id) window.pitstop.moveTab(id, index, tab.groupId, tab.sectionId)
+        if (id && id !== tab.id) window.stellwerk.moveTab(id, index, tab.groupId, tab.sectionId)
       }}
     />
   )
@@ -74,7 +74,7 @@ export function TabList(p: Props): React.JSX.Element {
         onDrop={(e) => {
           setDropUngrouped(false)
           const id = draggedTab(e)
-          if (id) window.pitstop.moveTab(id, ungrouped.length, null)
+          if (id) window.stellwerk.moveTab(id, ungrouped.length, null)
         }}
       >
         {ungrouped.map(renderTab)}
@@ -89,10 +89,10 @@ export function TabList(p: Props): React.JSX.Element {
           renaming={p.renamingGroupId === g.id}
           onRenameStart={() => p.onRenameGroup(g.id)}
           onRenameEnd={(name) => {
-            if (name) window.pitstop.renameGroup(g.id, name)
+            if (name) window.stellwerk.renameGroup(g.id, name)
             p.onRenameGroup(null)
           }}
-          onDropTab={(id, sectionId) => window.pitstop.moveTab(id, tabs.length, g.id, sectionId)}
+          onDropTab={(id, sectionId) => window.stellwerk.moveTab(id, tabs.length, g.id, sectionId)}
           renamingSectionId={p.renamingSectionId}
           onRenameSection={p.onRenameSection}
           onOpenProject={() => p.onOpenProject(g.id)}
@@ -155,7 +155,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         const id = e.dataTransfer.getData(GROUP_DRAG_TYPE)
         const pos = dropPos
         setDropPos(null)
-        if (id && id !== group.id) window.pitstop.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
+        if (id && id !== group.id) window.stellwerk.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
       }}
     >
       <div
@@ -166,14 +166,14 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
           e.dataTransfer.effectAllowed = 'move'
         }}
-        onClick={() => window.pitstop.toggleGroup(group.id)}
+        onClick={() => window.stellwerk.toggleGroup(group.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
           p.onRenameStart()
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          window.pitstop.showGroupMenu(group.id)
+          window.stellwerk.showGroupMenu(group.id)
         }}
         onDragOver={(e) => {
           if (!isTabDrag(e)) return
@@ -229,7 +229,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           title="Neues Terminal in dieser Gruppe"
           onClick={(e) => {
             e.stopPropagation()
-            void window.pitstop.createTab({ groupId: group.id })
+            void window.stellwerk.createTab({ groupId: group.id })
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
@@ -251,7 +251,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
               renaming={p.renamingSectionId === sec.id}
               onRenameStart={() => p.onRenameSection(sec.id)}
               onRenameEnd={(name) => {
-                if (name) window.pitstop.renameSection(group.id, sec.id, name)
+                if (name) window.stellwerk.renameSection(group.id, sec.id, name)
                 p.onRenameSection(null)
               }}
               onDropTab={(id) => p.onDropTab(id, sec.id)}
@@ -307,14 +307,14 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
       <div
         className={`subgroup-header ${dragOver ? 'drop-target' : ''}`}
         title="Klicken zum Ein-/Ausklappen, Tabs hierher ziehen"
-        onClick={() => window.pitstop.toggleSection(p.groupId, section.id)}
+        onClick={() => window.stellwerk.toggleSection(p.groupId, section.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
           p.onRenameStart()
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          window.pitstop.showSectionMenu(p.groupId, section.id)
+          window.stellwerk.showSectionMenu(p.groupId, section.id)
         }}
         {...dropProps}
       >
@@ -344,7 +344,7 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
           title="Neues Terminal in dieser Untergruppe"
           onClick={(e) => {
             e.stopPropagation()
-            void window.pitstop.createTab({ groupId: p.groupId, sectionId: section.id })
+            void window.stellwerk.createTab({ groupId: p.groupId, sectionId: section.id })
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >

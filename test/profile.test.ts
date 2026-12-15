@@ -2,14 +2,14 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { resolveProfile, syncProfile } from '../src/main/profile'
+import { migrateLegacyData, resolveProfile, syncProfile } from '../src/main/profile'
 import { DEFAULT_STORE, normalizeStore } from '../src/main/store'
 
 describe('resolveProfile', () => {
   it('installierte App: eigener Ordner, ändert Claudes Einstellungen, übernimmt nie', () => {
-    expect(resolveProfile('/d', true, { PITSTOP_DEV_SYNC: '1' })).toEqual({
-      userData: '/d/pitstop',
-      claudeData: '/d/pitstop',
+    expect(resolveProfile('/d', true, { STELLWERK_DEV_SYNC: '1' })).toEqual({
+      userData: '/d/stellwerk',
+      claudeData: '/d/stellwerk',
       ownsClaudeSettings: true,
       syncFrom: null,
     })
@@ -17,16 +17,16 @@ describe('resolveProfile', () => {
 
   it('Dev: getrennte Daten, liest Limits der installierten App', () => {
     expect(resolveProfile('/d', false, {})).toEqual({
-      userData: '/d/pitstop-dev',
-      claudeData: '/d/pitstop',
+      userData: '/d/stellwerk-dev',
+      claudeData: '/d/stellwerk',
       ownsClaudeSettings: false,
       syncFrom: null,
     })
-    expect(resolveProfile('/d', false, { PITSTOP_DEV_SYNC: '1' }).syncFrom).toBe('/d/pitstop')
+    expect(resolveProfile('/d', false, { STELLWERK_DEV_SYNC: '1' }).syncFrom).toBe('/d/stellwerk')
   })
 
   it('Testinstanz: Claudes Einstellungen nur mit eigenem Claude-Ordner', () => {
-    const env = { PITSTOP_USER_DATA: '/t' }
+    const env = { STELLWERK_USER_DATA: '/t' }
     expect(resolveProfile('/d', false, env).ownsClaudeSettings).toBe(false)
     expect(resolveProfile('/d', false, { CLAUDE_CONFIG_DIR: '/c' }).ownsClaudeSettings).toBe(false)
     expect(resolveProfile('/d', false, { ...env, CLAUDE_CONFIG_DIR: '/c' })).toMatchObject({
@@ -37,7 +37,7 @@ describe('resolveProfile', () => {
   })
 
   it('übernimmt nie in den Ordner der installierten App', () => {
-    const env = { PITSTOP_USER_DATA: '/d/pitstop/', PITSTOP_DEV_SYNC: '1' }
+    const env = { STELLWERK_USER_DATA: '/d/stellwerk/', STELLWERK_DEV_SYNC: '1' }
     expect(resolveProfile('/d', false, env).syncFrom).toBeNull()
   })
 })
@@ -47,9 +47,9 @@ describe('syncProfile', () => {
   let from: string
   let to: string
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'pitstop-profile-'))
-    from = join(root, 'pitstop')
-    to = join(root, 'pitstop-dev')
+    root = mkdtempSync(join(tmpdir(), 'stellwerk-profile-'))
+    from = join(root, 'stellwerk')
+    to = join(root, 'stellwerk-dev')
   })
   afterEach(() => rmSync(root, { recursive: true, force: true }))
 
@@ -87,5 +87,40 @@ describe('syncProfile', () => {
     writeFileSync(join(from, 'state.json'), '{kaputt')
     expect(syncProfile(from, to)).toBe(false)
     expect(readFileSync(join(to, 'state.json'), 'utf8')).toBe('dev')
+  })
+})
+
+describe('migrateLegacyData', () => {
+  let root: string
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'stellwerk-legacy-'))
+  })
+  afterEach(() => rmSync(root, { recursive: true, force: true }))
+
+  it('verschiebt die App-Daten von pitstop, installierte App und Dev getrennt', () => {
+    for (const d of ['pitstop', 'pitstop-dev']) {
+      mkdirSync(join(root, d, 'time'), { recursive: true })
+      writeFileSync(join(root, d, 'state.json'), d)
+    }
+    expect(migrateLegacyData(root, join(root, 'stellwerk'))).toBe(join(root, 'pitstop'))
+    expect(migrateLegacyData(root, join(root, 'stellwerk-dev'))).toBe(join(root, 'pitstop-dev'))
+    expect(readFileSync(join(root, 'stellwerk', 'state.json'), 'utf8')).toBe('pitstop')
+    expect(readFileSync(join(root, 'stellwerk-dev', 'state.json'), 'utf8')).toBe('pitstop-dev')
+    expect(existsSync(join(root, 'stellwerk', 'time'))).toBe(true)
+    expect(existsSync(join(root, 'pitstop'))).toBe(false)
+  })
+
+  it('lässt vorhandene stellwerk-Daten und eigene Ordner (STELLWERK_USER_DATA) in Ruhe', () => {
+    mkdirSync(join(root, 'pitstop'))
+    mkdirSync(join(root, 'stellwerk'))
+    expect(migrateLegacyData(root, join(root, 'stellwerk'))).toBeNull()
+    expect(migrateLegacyData(root, join(root, 'anders'))).toBeNull()
+    expect(migrateLegacyData(join(root, 'x'), join(root, 'stellwerk-dev'))).toBeNull()
+    expect(existsSync(join(root, 'pitstop'))).toBe(true)
+  })
+
+  it('ohne alte Daten passiert nichts', () => {
+    expect(migrateLegacyData(root, join(root, 'stellwerk'))).toBeNull()
+    expect(existsSync(join(root, 'stellwerk'))).toBe(false)
   })
 })

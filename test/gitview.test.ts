@@ -108,7 +108,7 @@ describe('Parser', () => {
       { path: 'weg.ts', origPath: null, kind: 'D', area: 'commit' },
     ])
     expect(parseMergeTreeConflicts('treehash\na.ts\nb.ts\na.ts\n')).toEqual(['a.ts', 'b.ts'])
-    expect(worktreeDirName('pitstop', 'feat/Neue Sicht!')).toBe('pitstop-feat-Neue-Sicht')
+    expect(worktreeDirName('stellwerk', 'feat/Neue Sicht!')).toBe('stellwerk-feat-Neue-Sicht')
   })
 })
 
@@ -139,7 +139,7 @@ const deps: GitDeps = {
 const svc = new GitService(deps)
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-gitview-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-gitview-')))
   const bare = join(root, 'remote.git')
   repo = join(root, 'proj')
   clone = join(root, 'proj-klon')

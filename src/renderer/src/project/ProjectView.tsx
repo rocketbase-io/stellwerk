@@ -4,7 +4,7 @@ import { shortPath } from '../format'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
 type Tab = TimesMode | 'settings'
-const TAB_KEY = 'pitstop.projectTab'
+const TAB_KEY = 'stellwerk.projectTab'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'calendar', label: 'Zeiten' },
@@ -99,7 +99,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
   const dirty = name.trim() !== group.name || description !== group.description
   const save = (): void => {
     if (!name.trim()) return
-    window.pitstop.updateGroup(group.id, { name: name.trim(), description })
+    window.stellwerk.updateGroup(group.id, { name: name.trim(), description })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }

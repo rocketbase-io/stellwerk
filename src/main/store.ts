@@ -14,7 +14,7 @@ export interface StoredTab {
   sessionId: string | null
 }
 
-/** Zeitraum, in dem eine Claude-Session in einem pitstop-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
+/** Zeitraum, in dem eine Claude-Session in einem stellwerk-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
 export interface SessionSpan {
   sessionId: string
   groupId: string
@@ -43,7 +43,7 @@ export interface StoreData {
   liveLimits: boolean
   /** Claude-Sessions einer Gruppe per Hook voneinander wissen lassen. */
   groupSync: boolean
-  /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für pitstop). */
+  /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für stellwerk). */
   sessionNames: Record<string, string>
   history: ResumeEntry[]
   /** Zeiterfassung: wann welche Session in welcher Gruppe lief. Wird nicht aufgeräumt. */
@@ -242,7 +242,7 @@ export class Store {
       writeFileSync(tmp, JSON.stringify(this.data, null, 2))
       renameSync(tmp, this.file)
     } catch (e) {
-      console.error('[pitstop] Speichern fehlgeschlagen', e)
+      console.error('[stellwerk] Speichern fehlgeschlagen', e)
     }
   }
 }

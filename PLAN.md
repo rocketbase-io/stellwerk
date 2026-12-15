@@ -1,4 +1,4 @@
-# pitstop — vertikales Terminal, speziell für Claude (v1)
+# stellwerk — vertikales Terminal, speziell für Claude (v1)
 
 > **Stand 05.12.2026:** Schritte 0–7 umgesetzt und getestet (siehe README). Zusätzlich zu v1 umgesetzt:
 > Benachrichtigungen (grün = fertig, blau = Nachfrage, Klick springt zur Session), Dock-Badge,
@@ -12,7 +12,7 @@ vertikal, cooler Terminal-Look, unten in der Sidebar das Claude-Abo (wer ist ang
 beim Neustart der App automatisch per `claude --resume` wiederkommen und eigene Namen tragen.
 Ohne Claude/git ist es ein ganz normales Terminal mit Tabs; Codex & Co. werden erkannt (Icon).
 
-Neues Projekt, unabhängig von rcktbs-content: **`~/workspace/projects/pitstop`** (existiert noch nicht; Arbeitsname, später umbenennbar).
+Neues Projekt, unabhängig von rcktbs-content: **`~/workspace/projects/stellwerk`** (existiert noch nicht; Arbeitsname, später umbenennbar).
 Eigenes git-Repo (`git init`), lokale Commits pro Schritt.
 Stack: **Electron + React + TypeScript**, pnpm, electron-vite. Maschine: Apple M1 (arm64), Node 24, pnpm 10.
 
@@ -32,7 +32,7 @@ Adapter-Modul (`main/claude/`), tolerant parsen (fehlende Felder = „unbekannt�
 ## Architektur
 
 ```
-pitstop/
+stellwerk/
   src/main/            Electron-Hauptprozess (Node)
     index.ts           Fenster, Menü, Shortcuts, App-Lebenszyklus
     pty/PtyManager.ts  ein node-pty pro Tab ($SHELL -l, cwd), resize, write, exit
@@ -73,7 +73,7 @@ git {branch, worktree?}, claude? {sessionId, name, status, tokens {total, output
 - **Neustart:** Tabs in gleicher Reihenfolge und cwd wiederherstellen; Tabs mit gemerkter
   Session bekommen nach Shell-Start `claude --resume <id>` in die Shell geschrieben → nach
   Beenden von Claude landet man wieder in der Shell (wie cmux).
-- **Namen:** Session in der Sidebar umbenennen → Name im Store (Quelle der Wahrheit für pitstop);
+- **Namen:** Session in der Sidebar umbenennen → Name im Store (Quelle der Wahrheit für stellwerk);
   Anzeige: eigener Name > Claude-`name` > `ai-title` > Ordnername. Beim Resume zusätzlich `--name "<name>"`
   mitgeben, damit Claude ihn auch im eigenen `/resume` zeigt.
 - **Wiederaufnehmen (Sidebar unten):** Liste der zuletzt geschlossenen/benannten Sessions
@@ -90,8 +90,8 @@ Titelleiste versteckt (`titleBarStyle: 'hiddenInset'`), xterm-Theme passend zur 
 
 ## Umsetzungsreihenfolge
 
-0. **In dieser Session nur:** `~/workspace/projects/pitstop` anlegen, `git init`, diesen Plan als
-   `PLAN.md` ablegen. Alles Weitere in einer **neuen Session dort** (`cd ~/workspace/projects/pitstop && claude`,
+0. **In dieser Session nur:** `~/workspace/projects/stellwerk` anlegen, `git init`, diesen Plan als
+   `PLAN.md` ablegen. Alles Weitere in einer **neuen Session dort** (`cd ~/workspace/projects/stellwerk && claude`,
    „setz PLAN.md um“), damit Arbeitsordner, CLAUDE.md und Memory zum Projekt passen.
 1. Gerüst: electron-vite React-TS, pnpm, `@electron/rebuild` für node-pty, ESLint/Prettier, Vitest.
 2. Terminal + Tabs: PtyManager, TerminalView, Sidebar-TabList, Shortcuts, Umbenennen.

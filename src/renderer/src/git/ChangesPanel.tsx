@@ -43,7 +43,7 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   const lastSig = useRef('')
 
   const load = useCallback(() => {
-    window.pitstop
+    window.stellwerk
       .gitChanges(groupId, wd.path)
       .then((d) => {
         // Diff neu laden, wenn sich die Liste geändert hat (z. B. nach Stagen oder neuen Dateien).

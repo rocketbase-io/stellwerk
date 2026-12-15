@@ -5,8 +5,8 @@ import { isObj, type Obj } from './util'
 
 // Gruppen-Hook: gibt Claude beim Session-Start und bei jedem Prompt den Kontext seiner Tab-Gruppe mit
 // (Ausgabe von SessionStart/UserPromptSubmit-Hooks landet laut Doku als Kontext bei Claude).
-// Den Tab erkennt das Skript an PITSTOP_TAB_ID, die pitstop in jeder Tab-Shell setzt.
-// PITSTOP_DATA_DIR sind die App-Daten der Instanz, zu der der Tab gehört: so bedient der eine eingetragene
+// Den Tab erkennt das Skript an STELLWERK_TAB_ID, die stellwerk in jeder Tab-Shell setzt.
+// STELLWERK_DATA_DIR sind die App-Daten der Instanz, zu der der Tab gehört: so bedient der eine eingetragene
 // Hook die installierte App und den Dev-Modus.
 // Bei Prompts gibt es den Text nur aus, wenn er sich seit dem letzten Mal geändert hat.
 
@@ -15,12 +15,12 @@ export const CONTEXT_DIR_NAME = 'group-context'
 const EVENTS = { SessionStart: 'start', UserPromptSubmit: 'prompt' } as const
 
 export const HOOK_SCRIPT = `#!/bin/sh
-# pitstop-group-hook: Kontext der Tab-Gruppe an Claude geben.
+# stellwerk-group-hook: Kontext der Tab-Gruppe an Claude geben.
 cat > /dev/null
-[ -n "$PITSTOP_TAB_ID" ] || exit 0
-dir="\${PITSTOP_DATA_DIR:-$(dirname "$0")}/${CONTEXT_DIR_NAME}"
-ctx="$dir/$PITSTOP_TAB_ID.txt"
-sent="$dir/$PITSTOP_TAB_ID.sent"
+[ -n "$STELLWERK_TAB_ID" ] || exit 0
+dir="\${STELLWERK_DATA_DIR:-$(dirname "$0")}/${CONTEXT_DIR_NAME}"
+ctx="$dir/$STELLWERK_TAB_ID.txt"
+sent="$dir/$STELLWERK_TAB_ID.sent"
 if [ ! -s "$ctx" ]; then
   rm -f "$sent"
   exit 0

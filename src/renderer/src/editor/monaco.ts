@@ -179,11 +179,11 @@ function themeData(dark: boolean, app = false): monaco.editor.IStandaloneThemeDa
   }
 }
 
-monaco.editor.defineTheme('pitstop', themeData(true))
-monaco.editor.defineTheme('pitstop-light', themeData(false))
-monaco.editor.defineTheme('pitstop-app', themeData(true, true))
-monaco.editor.defineTheme('pitstop-app-light', themeData(false, true))
-const themeName = (dark = isDark()): string => `pitstop${isAppLook() ? '-app' : ''}${dark ? '' : '-light'}`
+monaco.editor.defineTheme('stellwerk', themeData(true))
+monaco.editor.defineTheme('stellwerk-light', themeData(false))
+monaco.editor.defineTheme('stellwerk-app', themeData(true, true))
+monaco.editor.defineTheme('stellwerk-app-light', themeData(false, true))
+const themeName = (dark = isDark()): string => `stellwerk${isAppLook() ? '-app' : ''}${dark ? '' : '-light'}`
 onSchemeChange((dark) => monaco.editor.setTheme(themeName(dark)))
 onStyleChange(() => monaco.editor.setTheme(themeName()))
 
@@ -211,7 +211,7 @@ export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions 
   fixedOverflowWidgets: true,
   scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
   overviewRulerBorder: false,
-  // Kürzel wie ⌘P/⌘E/⌘S gehören pitstop (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
+  // Kürzel wie ⌘P/⌘E/⌘S gehören stellwerk (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
   contextmenu: true,
 }
 

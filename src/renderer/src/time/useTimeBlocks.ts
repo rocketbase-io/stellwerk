@@ -12,7 +12,7 @@ export function useTimeBlocks(
 
   const reload = useCallback(() => {
     const n = ++seq.current
-    void window.pitstop.timeBlocks({ from, to, groupId }).then((b) => {
+    void window.stellwerk.timeBlocks({ from, to, groupId }).then((b) => {
       if (n !== seq.current) return
       setBlocks(b)
     })
@@ -20,7 +20,7 @@ export function useTimeBlocks(
 
   useEffect(() => {
     reload()
-    return window.pitstop.onTimeChanged(reload)
+    return window.stellwerk.onTimeChanged(reload)
   }, [reload])
 
   return { blocks, reload }

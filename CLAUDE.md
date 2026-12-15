@@ -1,11 +1,11 @@
-# pitstop
+# stellwerk
 
 Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und Hintergrund: `PLAN.md`.
 
 ## Befehle
 
 - `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
-- `pnpm install:app` – baut und ersetzt `/Applications/pitstop.app` (`scripts/install-app.mjs`; läuft die App, tauscht
+- `pnpm install:app` – baut und ersetzt `/Applications/stellwerk.app` (`scripts/install-app.mjs`; läuft die App, tauscht
   ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
 - `pnpm build` – `.app` nach `dist/mac-arm64/` (Node läuft hier als x64 unter Rosetta → Ziel arm64 ist fest im Script)
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
@@ -34,10 +34,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
-- Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
+- Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`STELLWERK_DEV_DIR`, siehe README).
 - Limits live: `claude/statusline.ts` trägt beim Start ein Skript als `statusLine` in Claudes `settings.json` ein
   (fremde Statusline wird verkettet und beim Abschalten wiederhergestellt); neuere Daten schlagen `.claude.json`.
-- Gruppen-Abstimmung: jede Tab-Shell hat `PITSTOP_TAB_ID`; `groupContext.ts` schreibt je Tab
+- Gruppen-Abstimmung: jede Tab-Shell hat `STELLWERK_TAB_ID`; `groupContext.ts` schreibt je Tab
   `userData/group-context/<tab>.txt`, `claude/hooks.ts` trägt einen SessionStart/UserPromptSubmit-Hook ein, der sie
   ausgibt (bei Prompts nur nach Änderung). Kein Live-Status im Text, sonst kostet jeder Prompt Tokens.
   Nachrichten zwischen Sessions liest `transcript.ts` (`SendMessage` bzw. `<cross-session-message>`).
@@ -45,10 +45,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   mit Zeitpunkt; Konflikt = zwei Sessions einer Gruppe haben dieselbe Datei nach ihrem letzten Commit geändert und
   sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
   (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
-- Installierte App und Dev laufen parallel (`src/main/profile.ts`): Dev hat eigene App-Daten (`pitstop-dev`), Pfade
+- Installierte App und Dev laufen parallel (`src/main/profile.ts`): Dev hat eigene App-Daten (`stellwerk-dev`), Pfade
   dorthin immer über `profile.userData`. Claudes `settings.json` ändert nur die installierte App
-  (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `PITSTOP_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
-  Der Hook findet die Daten der richtigen Instanz über `PITSTOP_DATA_DIR` in der Tab-Shell.
+  (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
+  Der Hook findet die Daten der richtigen Instanz über `STELLWERK_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
@@ -61,7 +61,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Renderer wird dagegen geprüft, Pfade über `resolveInside()`. Aktionen je Gruppe nacheinander; nie `--force`,
   nie `reset --hard`; Verwerfen/Löschen/Merge abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
-  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in pitstop-Tabs zählt, nicht
+  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
   Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
   der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
@@ -83,6 +83,6 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 ## Releases
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
-`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`pitstop-macos-arm64.dmg`,
-`pitstop-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
+`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
+`stellwerk-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
 (`identity: '-'`, ohne hardened runtime), nicht notarisiert.

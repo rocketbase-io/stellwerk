@@ -12,7 +12,7 @@ import {
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
+import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
@@ -47,25 +47,27 @@ import { GitService } from './git/repo'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
-app.setName('pitstop')
-// Dev-Modus (und Tests per PITSTOP_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
+app.setName('stellwerk')
+// Dev-Modus (und Tests per STELLWERK_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
 const profile = resolveProfile(app.getPath('appData'), app.isPackaged, process.env)
+const migratedFrom = migrateLegacyData(app.getPath('appData'), profile.userData)
+if (migratedFrom) console.log('[stellwerk] App-Daten übernommen aus', migratedFrom)
 app.setPath('userData', profile.userData)
 // Höchstens eine Instanz je App-Daten, sonst überschreiben sich zwei gegenseitig den Stand.
 if (!app.requestSingleInstanceLock()) {
-  console.log('[pitstop] läuft schon mit diesen App-Daten:', profile.userData)
+  console.log('[stellwerk] läuft schon mit diesen App-Daten:', profile.userData)
   app.exit(0)
   process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
 }
 if (profile.syncFrom) {
   const ok = syncProfile(profile.syncFrom, profile.userData)
   console.log(
-    ok ? '[pitstop] Stand übernommen aus' : '[pitstop] kein Stand zum Übernehmen in',
+    ok ? '[stellwerk] Stand übernommen aus' : '[stellwerk] kein Stand zum Übernehmen in',
     profile.syncFrom,
   )
 }
 // Nur für Tests: verdeckte Fenster weiter zeichnen, sonst liefern Screenshots der Dev-Hooks alte Bilder.
-if (process.env.PITSTOP_DEV_DIR) {
+if (process.env.STELLWERK_DEV_DIR) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
   app.commandLine.appendSwitch('disable-renderer-backgrounding')
 }
@@ -261,7 +263,7 @@ function updateGroupContext(s: AppState | null): void {
   const state = store.data.groupSync ? s : null
   groupContextChain = groupContextChain
     .then(() => groupContext.update(state))
-    .catch((e) => console.error('[pitstop] Gruppen-Kontext', e))
+    .catch((e) => console.error('[stellwerk] Gruppen-Kontext', e))
 }
 
 /** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
@@ -272,7 +274,7 @@ async function applyGroupSync(on: boolean): Promise<void> {
       else await uninstallGroupHook()
     }
   } catch (e) {
-    console.error('[pitstop] Gruppen-Hook einrichten fehlgeschlagen', e)
+    console.error('[stellwerk] Gruppen-Hook einrichten fehlgeschlagen', e)
   }
   updateGroupContext(tabs.state())
 }
@@ -286,7 +288,7 @@ async function applyLiveLimits(on: boolean): Promise<void> {
     }
     account.liveFile = on ? liveLimitsFile(dir) : null
   } catch (e) {
-    console.error('[pitstop] Statusline einrichten fehlgeschlagen', e)
+    console.error('[stellwerk] Statusline einrichten fehlgeschlagen', e)
   }
   await account.check()
 }
@@ -908,7 +910,7 @@ app.whenReady().then(async () => {
     toastclick: () => notifier.clickFirst(),
     fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
     winstate: () =>
-      console.log('[pitstop] winstate', {
+      console.log('[stellwerk] winstate', {
         fullscreen: win?.isFullScreen(),
         visible: win?.isVisible(),
         focused: win?.isFocused(),

@@ -120,7 +120,7 @@ const agreement: PeerMessage = {
 }
 const state = (): AppState => ({
   activeTabId: 'a',
-  groups: [{ id: 'g', name: 'pitstop', cwd: '/p', collapsed: false, description: '', sections: [] }],
+  groups: [{ id: 'g', name: 'stellwerk', cwd: '/p', collapsed: false, description: '', sections: [] }],
   tabs: [
     tab('a', { claude: claude('A', [agreement]) }),
     tab('b', {
@@ -144,7 +144,7 @@ describe('groupMessages', () => {
 describe('buildGroupContext', () => {
   it('ohne Konflikt: nur die anderen Sessions und die Commit-Regel, keine Absprachen', () => {
     const ctx = buildGroupContext(state(), 'a')!
-    expect(ctx).toContain('„pitstop“')
+    expect(ctx).toContain('„stellwerk“')
     expect(ctx).toContain('„B“: Thema: Tab-Gruppen · Ordner: /p/wt · Branch: feature · Worktree: wt')
     expect(ctx).toContain('kein `git add -A`')
     expect(ctx).toContain('keine Ankündigungen, Bestätigungen')
@@ -244,7 +244,7 @@ describe('Konflikterkennung', () => {
   })
 
   it('mit echtem git: offen nach Änderung, erledigt nach Commit', async () => {
-    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-git-')))
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-git-')))
     const git = (...args: string[]): string =>
       execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]).toString()
     try {
@@ -275,12 +275,12 @@ describe('Gruppen-Hook', () => {
   const runHook = (arg: string, tabId: string, dataDir?: string): string =>
     execFileSync('/bin/sh', [join(dir, HOOK_SCRIPT_NAME), arg], {
       input: '{}',
-      env: { ...process.env, PITSTOP_TAB_ID: tabId, PITSTOP_DATA_DIR: dataDir },
+      env: { ...process.env, STELLWERK_TAB_ID: tabId, STELLWERK_DATA_DIR: dataDir },
     }).toString()
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'pitstop-hook-'))
-    dir = join(root, 'pitstop data')
+    root = mkdtempSync(join(tmpdir(), 'stellwerk-hook-'))
+    dir = join(root, 'stellwerk data')
     claudeDir = join(root, 'claude')
     process.env.CLAUDE_CONFIG_DIR = claudeDir
   })
@@ -333,9 +333,9 @@ describe('Gruppen-Hook', () => {
     expect(runHook('start', 'a')).toBe('')
   })
 
-  it('Skript: PITSTOP_DATA_DIR schlägt den Ordner des Skripts (Dev-Modus neben der App)', async () => {
+  it('Skript: STELLWERK_DATA_DIR schlägt den Ordner des Skripts (Dev-Modus neben der App)', async () => {
     await installGroupHook(dir)
-    const dev = join(root, 'pitstop dev')
+    const dev = join(root, 'stellwerk dev')
     await new GroupContextWriter(join(dev, CONTEXT_DIR_NAME)).update(state())
     expect(runHook('start', 'a')).toBe('')
     expect(runHook('start', 'a', dev)).toContain('„B“')

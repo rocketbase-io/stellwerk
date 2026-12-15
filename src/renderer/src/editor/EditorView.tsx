@@ -22,9 +22,9 @@ import {
   type SidePanel,
 } from './state'
 
-const SIDE_KEY = 'pitstop.editor.sideWidth'
-const BOTTOM_KEY = 'pitstop.editor.bottomHeight'
-const BOTTOM_OPEN_KEY = 'pitstop.editor.bottomOpen'
+const SIDE_KEY = 'stellwerk.editor.sideWidth'
+const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
+const BOTTOM_OPEN_KEY = 'stellwerk.editor.bottomOpen'
 
 interface Props {
   group: TabGroup
@@ -234,7 +234,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
                   ? 'Binärdatei – kann hier nicht angezeigt werden.'
                   : 'Datei ist zu groß für den Editor (über 5 MB).'}
               </div>
-              <button className="pill-btn" onClick={() => window.pitstop.revealFile(group.id, active.path)}>
+              <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, active.path)}>
                 Im Finder zeigen
               </button>
             </div>

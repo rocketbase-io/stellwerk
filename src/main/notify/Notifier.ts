@@ -42,14 +42,14 @@ export class Notifier {
   clearTab(tabId: string, kind?: ToastKind): void {
     const hit = this.toasts.filter((t) => t.tabId === tabId && (!kind || t.kind === kind))
     if (hit.length === 0) return
-    if (process.env.PITSTOP_DEV_DIR) console.log('[pitstop] toast clearTab', tabId, kind)
+    if (process.env.STELLWERK_DEV_DIR) console.log('[stellwerk] toast clearTab', tabId, kind)
     for (const t of hit) this.remove(t.id, false)
     this.render()
   }
 
   click(id: string): void {
     const toast = this.toasts.find((t) => t.id === id)
-    if (process.env.PITSTOP_DEV_DIR) console.log('[pitstop] toast click', id, toast?.tabId)
+    if (process.env.STELLWERK_DEV_DIR) console.log('[stellwerk] toast click', id, toast?.tabId)
     if (!toast) return
     this.remove(id)
     const main = this.getMainWin()
@@ -159,8 +159,8 @@ export class Notifier {
       joinAllSpaces(win) // macOS verliert die Einstellung mitunter; sonst holt es den Schreibtisch nach vorne
       win.showInactive()
     }
-    if (process.env.PITSTOP_DEV_DIR)
-      console.log('[pitstop] toasts', this.toasts.length, win.getBounds(), win.isVisible())
+    if (process.env.STELLWERK_DEV_DIR)
+      console.log('[stellwerk] toasts', this.toasts.length, win.getBounds(), win.isVisible())
   }
 }
 

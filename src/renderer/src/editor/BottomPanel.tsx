@@ -81,7 +81,7 @@ export function BottomPanel(p: Props): React.JSX.Element {
           onClick={async () => {
             const groupId = sel?.groupId
             if (!groupId) return
-            const id = await window.pitstop.createTab({ groupId, activate: false })
+            const id = await window.stellwerk.createTab({ groupId, activate: false })
             p.onSelect(id)
           }}
         >

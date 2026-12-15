@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC, type PitstopApi } from '../shared/types'
+import { IPC, type StellwerkApi } from '../shared/types'
 
 function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
   const handler = (_e: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as A))
@@ -7,7 +7,7 @@ function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void):
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
-const api: PitstopApi = {
+const api: StellwerkApi = {
   getInitialState: () => ipcRenderer.invoke(IPC.getInitialState),
   onAppState: (cb) => listen(IPC.appState, cb),
   onAccount: (cb) => listen(IPC.account, cb),
@@ -68,4 +68,4 @@ const api: PitstopApi = {
   toastReady: () => ipcRenderer.send(IPC.toastReady),
 }
 
-contextBridge.exposeInMainWorld('pitstop', api)
+contextBridge.exposeInMainWorld('stellwerk', api)

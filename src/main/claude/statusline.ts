@@ -6,18 +6,18 @@ import type { LimitInfo } from '@shared/types'
 
 // Claude Code ruft einen `statusLine`-Befehl nach jeder Antwort auf und gibt ihm u. a. `rate_limits`
 // auf stdin (dokumentiert: https://code.claude.com/docs/en/statusline). Unser kleines Skript legt
-// diese Daten für pitstop ab und reicht sie an eine schon vorhandene Statusline weiter.
+// diese Daten für stellwerk ab und reicht sie an eine schon vorhandene Statusline weiter.
 
 export const SCRIPT_NAME = 'statusline.sh'
 export const LIMITS_NAME = 'statusline.json'
-/** Befehl der Statusline, die vor pitstop eingetragen war (wird weiter aufgerufen). */
+/** Befehl der Statusline, die vor stellwerk eingetragen war (wird weiter aufgerufen). */
 const NEXT_NAME = 'statusline-next.sh'
 /** Ursprünglicher `statusLine`-Eintrag, um ihn beim Abschalten zurückzuschreiben. */
 const BACKUP_NAME = 'statusline-backup.json'
-const MARKER = 'pitstop-statusline'
+const MARKER = 'stellwerk-statusline'
 
 export const SCRIPT = `#!/bin/sh
-# ${MARKER}: gibt die Statusline-Daten von Claude Code an pitstop weiter.
+# ${MARKER}: gibt die Statusline-Daten von Claude Code an stellwerk weiter.
 dir=$(dirname "$0")
 input=$(cat)
 tmp="$dir/${LIMITS_NAME}.$$"
@@ -31,7 +31,8 @@ const isOurs = (sl: unknown): boolean =>
   isObj(sl) &&
   typeof sl.command === 'string' &&
   sl.command.includes(SCRIPT_NAME) &&
-  sl.command.includes('pitstop')
+  // „pitstop“: Eintrag aus der Zeit vor der Umbenennung, wird beim Start ersetzt.
+  (sl.command.includes('stellwerk') || sl.command.includes('pitstop'))
 
 /** Skript ablegen und in Claudes `settings.json` eintragen. Eine fremde Statusline wird verkettet. */
 export async function installStatusLine(dir: string): Promise<void> {

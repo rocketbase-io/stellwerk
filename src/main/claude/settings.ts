@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { claudeDir } from './paths'
 import { isObj, parseJson, type Obj } from './util'
 
-// Claudes `settings.json` (dokumentiert). pitstop trägt dort Statusline und Hooks ein.
+// Claudes `settings.json` (dokumentiert). stellwerk trägt dort Statusline und Hooks ein.
 
 export const settingsFile = (): string => join(claudeDir(), 'settings.json')
 
@@ -23,7 +23,7 @@ let tmpCounter = 0
 async function writeSettings(data: Obj): Promise<void> {
   const file = settingsFile()
   await mkdir(dirname(file), { recursive: true })
-  const tmp = `${file}.pitstop-${process.pid}-${++tmpCounter}.tmp`
+  const tmp = `${file}.stellwerk-${process.pid}-${++tmpCounter}.tmp`
   await writeFile(tmp, `${JSON.stringify(data, null, 2)}\n`)
   await rename(tmp, file)
 }

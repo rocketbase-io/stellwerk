@@ -335,7 +335,7 @@ export class ActivityReader {
       await writeFile(tmp, JSON.stringify(data))
       await rename(tmp, this.cacheFile)
     } catch (e) {
-      console.error('[pitstop] Zeiterfassung: Cache speichern', e)
+      console.error('[stellwerk] Zeiterfassung: Cache speichern', e)
     }
   }
 }

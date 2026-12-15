@@ -1,21 +1,22 @@
 <div align="center">
 
-<img src="resources/icon.png" width="112" alt="pitstop Icon">
+<img src="resources/icon.png" width="112" alt="stellwerk Icon">
 
-# pitstop
+# stellwerk
 
 **Das Terminal für Claude Code.**<br>
 Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, Limits.<br>
-Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.
+Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.<br>
+<a href="https://stellwerkide.app">stellwerkide.app</a>
 
 <br>
 
-[![Download für macOS](<https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-7dff9b?style=for-the-badge&logo=apple&logoColor=0b0e0c&labelColor=0b0e0c>)](https://github.com/phiaal/pitstop/releases/latest/download/pitstop-macos-arm64.dmg)
+[![Download für macOS](<https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-7dff9b?style=for-the-badge&logo=apple&logoColor=0b0e0c&labelColor=0b0e0c>)](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)
 &nbsp;
-[![develop-latest](https://img.shields.io/badge/develop-latest%20build-6cb6ff?style=for-the-badge&logo=githubactions&logoColor=0b0e0c&labelColor=0b0e0c)](https://github.com/phiaal/pitstop/releases/download/develop-latest/pitstop-develop-macos-arm64.dmg)
+[![develop-latest](https://img.shields.io/badge/develop-latest%20build-6cb6ff?style=for-the-badge&logo=githubactions&logoColor=0b0e0c&labelColor=0b0e0c)](https://github.com/rocketbase-io/stellwerkide/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg)
 
 <sub>
-<a href="https://github.com/phiaal/pitstop/releases">Alle Versionen</a> ·
+<a href="https://github.com/rocketbase-io/stellwerkide/releases">Alle Versionen</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#entwicklung">Entwicklung</a>
 </sub>
@@ -30,13 +31,13 @@ Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.
 
 <br>
 
-<img src="docs/screenshots/terminal.png" alt="pitstop: Projektgruppen mit Claude-Sessions, Status, Branch, Tokens und Limits" width="100%">
+<img src="docs/screenshots/terminal.png" alt="stellwerk: Projektgruppen mit Claude-Sessions, Status, Branch, Tokens und Limits" width="100%">
 
 </div>
 
 <br>
 
-## Was pitstop kann
+## Was stellwerk kann
 
 <table>
 <tr>
@@ -64,7 +65,7 @@ stehen immer ganz oben.
 ### ⇄ Sessions stimmen sich ab
 
 Claude-Sessions einer Gruppe wissen voneinander. Ändern zwei Sessions dieselbe offene Datei, meldet
-pitstop den **Konflikt**. Nachrichten zwischen Sessions und getroffene **Absprachen** stehen in der Kopfzeile.
+stellwerk den **Konflikt**. Nachrichten zwischen Sessions und getroffene **Absprachen** stehen in der Kopfzeile.
 
 </td>
 <td valign="top">
@@ -101,7 +102,7 @@ wenn es eine Freigabe braucht. Ein Klick springt direkt in die Session.
 
 ### ↻ Sessions überleben Neustarts
 
-Beim Beenden merkt sich pitstop die Claude-Session jedes Tabs und setzt sie beim nächsten Start mit
+Beim Beenden merkt sich stellwerk die Claude-Session jedes Tabs und setzt sie beim nächsten Start mit
 `claude --resume` fort. Geschlossene Sessions liegen unten in der Schublade **Wiederaufnehmen**, mit Suche.
 
 </td>
@@ -127,7 +128,7 @@ direkt an den Prompt an, Kopieren und Einfügen ist nicht mehr nötig.
 
 ### ◆ Nicht nur Claude
 
-Erkennt auch **Codex**, **Gemini CLI**, **Aider** und **opencode**. Ohne KI-Tool ist pitstop einfach ein
+Erkennt auch **Codex**, **Gemini CLI**, **Aider** und **opencode**. Ohne KI-Tool ist stellwerk einfach ein
 schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 
 </td>
@@ -174,26 +175,32 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 
 ## Installation
 
-1. **[DMG herunterladen](https://github.com/phiaal/pitstop/releases/latest/download/pitstop-macos-arm64.dmg)**
-   und pitstop in den Programme-Ordner ziehen.
-2. pitstop ist nicht von Apple notarisiert. Beim ersten Start blockiert macOS die App deshalb.
+1. **[DMG herunterladen](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)**
+   und stellwerk in den Programme-Ordner ziehen.
+2. stellwerk ist nicht von Apple notarisiert. Beim ersten Start blockiert macOS die App deshalb.
    So erlaubst du sie einmalig:
-   - **Systemeinstellungen → Datenschutz & Sicherheit →** bei pitstop auf **„Trotzdem öffnen“** klicken, oder
+   - **Systemeinstellungen → Datenschutz & Sicherheit →** bei stellwerk auf **„Trotzdem öffnen“** klicken, oder
    - im Terminal:
      ```sh
-     xattr -dr com.apple.quarantine /Applications/pitstop.app
+     xattr -dr com.apple.quarantine /Applications/stellwerk.app
      ```
 
 > [!TIP]
-> Claude Code muss nicht zusätzlich eingerichtet werden. pitstop liest, was Claude ohnehin lokal speichert.
+> Claude Code muss nicht zusätzlich eingerichtet werden. stellwerk liest, was Claude ohnehin lokal speichert.
+
+### Umstieg von pitstop
+
+stellwerk hieß früher pitstop. Beim ersten Start übernimmt stellwerk Gruppen, Tabs, Zeiten und Einstellungen von
+pitstop und trägt Statusline und Gruppen-Hook in Claudes `settings.json` neu ein. Dafür pitstop vorher beenden
+(⌘Q) und danach löschen, sonst trägt es seine eigenen Einträge wieder ein.
 
 ### Download-Kanäle
 
-| Kanal              | Wann gebaut                                    | Download                                                                                                                                |
-| ------------------ | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| **Latest**         | per Hand vom Branch `main`                     | [`pitstop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/latest/download/pitstop-macos-arm64.dmg)                         |
-| **develop-latest** | per Hand, meist vom Branch `develop`           | [`pitstop-develop-macos-arm64.dmg`](https://github.com/phiaal/pitstop/releases/download/develop-latest/pitstop-develop-macos-arm64.dmg) |
-| **Versionen**      | jeder Latest-Build bleibt als Version erhalten | [Releases](https://github.com/phiaal/pitstop/releases), z. B. `pitstop-0.1.0-macos-arm64.dmg`                                           |
+| Kanal              | Wann gebaut                                    | Download                                                                                                                                                |
+| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Latest**         | per Hand vom Branch `main`                     | [`stellwerk-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)                         |
+| **develop-latest** | per Hand, meist vom Branch `develop`           | [`stellwerk-develop-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerkide/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg) |
+| **Versionen**      | jeder Latest-Build bleibt als Version erhalten | [Releases](https://github.com/rocketbase-io/stellwerkide/releases), z. B. `stellwerk-0.1.0-macos-arm64.dmg`                                             |
 
 ## Tastenkürzel
 
@@ -215,7 +222,7 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 
 ## Woher die Daten kommen
 
-pitstop **liest** Claudes lokale Dateien, schreibt aber nie hinein (Ausnahme: zwei Einträge in `settings.json`, siehe unten). Die Dateien sind nicht dokumentiert und
+stellwerk **liest** Claudes lokale Dateien, schreibt aber nie hinein (Ausnahme: zwei Einträge in `settings.json`, siehe unten). Die Dateien sind nicht dokumentiert und
 können sich mit Claude-Updates ändern. Deshalb steckt alles Lesen an einer Stelle (`src/main/claude/`)
 und verträgt fehlende Felder.
 
@@ -225,28 +232,28 @@ und verträgt fehlende Felder.
 | Limits live                           | eigene Statusline (`rate_limits`, siehe unten)              |
 | Session eines Prozesses, Status, Name | `~/.claude/sessions/<pid>.json`                             |
 | Tokens, Titel, Nachrichten, Edits     | `~/.claude/projects/*/<sessionId>.jsonl`                    |
-| Zeitblöcke                            | dieselben Transcripts, nur von Sessions in pitstop-Tabs     |
+| Zeitblöcke                            | dieselben Transcripts, nur von Sessions in stellwerk-Tabs   |
 
 > [!NOTE]
-> Claudes Cache in `~/.claude.json` wird nur gelegentlich aufgefrischt. Deshalb trägt pitstop beim Start
+> Claudes Cache in `~/.claude.json` wird nur gelegentlich aufgefrischt. Deshalb trägt stellwerk beim Start
 > ein kleines Skript als `statusLine` in `~/.claude/settings.json` ein. Claude ruft es nach jeder Antwort
 > mit den aktuellen Limits auf, so sind die Balken nach jeder Antwort aktuell. Eine vorhandene Statusline
 > bleibt erhalten und wird weiter aufgerufen. Abschalten (stellt den alten Eintrag wieder her):
 > Menü **Shell → Limits live mitlesen**. „Stand vor x min“ unter den Balken zeigt, wie aktuell die Werte sind.
 
 > [!NOTE]
-> **Sessions einer Gruppe stimmen sich ab.** pitstop trägt außerdem einen Hook (`SessionStart`, `UserPromptSubmit`)
+> **Sessions einer Gruppe stimmen sich ab.** stellwerk trägt außerdem einen Hook (`SessionStart`, `UserPromptSubmit`)
 > in `~/.claude/settings.json` ein. Er gibt jeder Claude-Session in einer Tab-Gruppe mit, welche anderen Sessions
-> dort arbeiten (Name, Thema, Ordner, Branch). Abstimmen sollen sie sich nur bei echtem Konflikt: pitstop erkennt,
+> dort arbeiten (Name, Thema, Ordner, Branch). Abstimmen sollen sie sich nur bei echtem Konflikt: stellwerk erkennt,
 > wenn zwei Sessions dieselbe noch nicht committete Datei geändert haben, und nennt dann Datei und Session. Nachrichten, die
 > die Sessions einander schicken, zeigt die Kopfzeile über dem Terminal; Nachrichten mit „Absprache:“ am Anfang
 > erscheinen dort unter „Absprachen“. Abschalten: Menü **Shell → Sessions einer Gruppe abstimmen**.
 
 > [!NOTE]
-> **Zeiterfassung.** Titel und Beschreibung der Arbeitsblöcke lässt pitstop von Claude schreiben
+> **Zeiterfassung.** Titel und Beschreibung der Arbeitsblöcke lässt stellwerk von Claude schreiben
 > (`claude -p --model haiku`, ohne Tools und ohne gespeicherte Session). Abschalten: Menü
 > **Shell → Zeitblöcke von Claude zusammenfassen**, dann bleiben die automatischen Texte aus Prompts und Commits.
-> Eigene Einträge und Änderungen liegen in pitstops App-Daten (`time/time.json`).
+> Eigene Einträge und Änderungen liegen in den App-Daten von stellwerk (`time/time.json`).
 
 ## Entwicklung
 
@@ -256,19 +263,19 @@ pnpm dev          # App mit Hot Reload, eigene App-Daten
 pnpm dev:sync     # wie dev, übernimmt vorher Gruppen, Tabs und Zeiten aus der installierten App
 pnpm test         # Vitest (Parser, git, Store, Zeitblöcke, Editor)
 pnpm typecheck && pnpm lint
-pnpm install:app  # baut und ersetzt /Applications/pitstop.app
-pnpm build        # → dist/mac-arm64/pitstop.app
-pnpm build:dmg    # → dist/pitstop-<version>-arm64.dmg
+pnpm install:app  # baut und ersetzt /Applications/stellwerk.app
+pnpm build        # → dist/mac-arm64/stellwerk.app
+pnpm build:dmg    # → dist/stellwerk-<version>-arm64.dmg
 ```
 
 ### Installierte App und Dev-Modus nebeneinander
 
 `pnpm install:app` prüft (typecheck, test), baut und legt die App nach `/Applications`. Offene Änderungen an
-versionierten Dateien brechen den Lauf ab, `--dirty` baut trotzdem. Die Version unter „Über pitstop“ nennt den
-Commit, zum Beispiel `0.1.0-local.g26bfff3`. Läuft pitstop schon, bleibt es offen. Nach `⌘Q` wird es ersetzt und
-startet neu; Fehler dabei stehen in `~/Library/Logs/pitstop-install.log`.
+versionierten Dateien brechen den Lauf ab, `--dirty` baut trotzdem. Die Version unter „Über stellwerk“ nennt den
+Commit, zum Beispiel `0.1.0-local.g26bfff3`. Läuft stellwerk schon, bleibt es offen. Nach `⌘Q` wird es ersetzt und
+startet neu; Fehler dabei stehen in `~/Library/Logs/stellwerk-install.log`.
 
-Der Dev-Modus speichert in `~/Library/Application Support/pitstop-dev` und trägt oben in der Seitenleiste ein „DEV“.
+Der Dev-Modus speichert in `~/Library/Application Support/stellwerk-dev` und trägt oben in der Seitenleiste ein „DEV“.
 `pnpm dev:sync` ersetzt diesen Stand durch den der installierten App. Offene Claude-Sessions bleiben dort, in den
 Dev-Tabs startet eine normale Shell im selben Ordner. Das Zusammenfassen der Zeitblöcke ist danach im Dev-Modus aus.
 
@@ -304,13 +311,13 @@ Jeder Lauf hängt die DMG zusätzlich als Build-Artefakt an (30 Tage).
 
 <br>
 
-Mit `PITSTOP_DEV_DIR=<ordner>` gestartet, reagiert die App auf Signale:
+Mit `STELLWERK_DEV_DIR=<ordner>` gestartet, reagiert die App auf Signale:
 
 - `SIGUSR2` speichert Screenshots aller Fenster.
 - `SIGUSR1` liest `<ordner>/input.txt` und schreibt den Inhalt in den aktiven Tab.
   `js:…` führt JavaScript im Renderer aus, `cmd:notify` zeigt Test-Benachrichtigungen, `quit:` beendet.
 
-`PITSTOP_USER_DATA=<ordner>` startet mit eigenen App-Daten (Tabs, Gruppen, Einstellungen), zusammen mit
+`STELLWERK_USER_DATA=<ordner>` startet mit eigenen App-Daten (Tabs, Gruppen, Einstellungen), zusammen mit
 `CLAUDE_CONFIG_DIR=<ordner>` bleibt auch Claudes `settings.json` unangetastet.
 
 Siehe `src/main/devHooks.ts`.

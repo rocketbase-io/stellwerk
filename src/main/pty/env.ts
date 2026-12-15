@@ -16,14 +16,14 @@ export function userShell(): string {
 
 // Variablen, die nicht in die Shells der Tabs gehören (Electron/Dev-Server, verschachteltes Claude).
 const DROP =
-  /^(ELECTRON_|VITE_|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CMUX_|NODE_ENV$|PITSTOP_TAB_ID$|PITSTOP_DATA_DIR$|PITSTOP_DEV_SYNC$)/
+  /^(ELECTRON_|VITE_|CLAUDECODE$|CLAUDE_CODE_ENTRYPOINT$|CMUX_|NODE_ENV$|STELLWERK_TAB_ID$|STELLWERK_DATA_DIR$|STELLWERK_DEV_SYNC$|PITSTOP_)/
 
 export function shellEnv(): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !DROP.test(k)) env[k] = v
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
-  env.TERM_PROGRAM = 'pitstop'
+  env.TERM_PROGRAM = 'stellwerk'
   env.LANG ??= 'en_US.UTF-8'
   return env
 }

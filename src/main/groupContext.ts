@@ -5,7 +5,7 @@ import type { AppState } from '@shared/types'
 
 // Kontext für Claude-Sessions einer Tab-Gruppe: wer arbeitet noch im Projekt und – nur wenn es sie gibt –
 // welche offenen Dateien sich mit anderen Sessions überschneiden (`conflicts.ts`).
-// pitstop schreibt je Tab eine Datei; der Hook (`claude/hooks.ts`) gibt sie Claude als Kontext mit,
+// stellwerk schreibt je Tab eine Datei; der Hook (`claude/hooks.ts`) gibt sie Claude als Kontext mit,
 // bei Prompts nur, wenn sich der Text geändert hat. Deshalb ist der Text ohne Konflikt kurz und stabil.
 
 /** Bei Konflikt: so viele letzte Absprachen mitgeben (ohne Konflikt keine – sie kosten bei jedem Versand Tokens). */
@@ -31,7 +31,7 @@ export function buildGroupContext(state: AppState, tabId: string): string | null
   const peers = members.filter((t) => t.id !== tabId)
   if (peers.length === 0) return null
 
-  const lines = [`[pitstop] Projektgruppe „${group.name}“ (${group.cwd}). Weitere Claude-Sessions hier:`]
+  const lines = [`[stellwerk] Projektgruppe „${group.name}“ (${group.cwd}). Weitere Claude-Sessions hier:`]
   for (const p of peers) {
     const parts = [
       p.claude?.title && p.claude.title !== sessionName(p) && `Thema: ${p.claude.title}`,
@@ -44,7 +44,7 @@ export function buildGroupContext(state: AppState, tabId: string): string | null
   }
   lines.push(
     'Beim Committen nur eigene Dateien hinzufügen (kein `git add -A` / `git commit -a`). ' +
-      'pitstop meldet sich hier, wenn eine andere Session dieselbe offene Datei ändert – bis dahin keine Abstimmung nötig. ' +
+      'stellwerk meldet sich hier, wenn eine andere Session dieselbe offene Datei ändert – bis dahin keine Abstimmung nötig. ' +
       'Nachrichten an andere Sessions nur bei echtem Konflikt oder bei Entscheidungen, die sie betreffen (z. B. geänderte Schnittstelle); ' +
       'keine Ankündigungen, Bestätigungen oder „fertig/frei/übernehme“-Meldungen. Solche Entscheidungen mit „Absprache:“ beginnen.',
   )

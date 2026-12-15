@@ -95,14 +95,15 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
   const [topic, setTopic] = useState(b.topic ?? '')
 
   const group = app.groups.find((g) => g.id === b.groupId)
-  const save = (patch: Parameters<typeof window.pitstop.timeEdit>[1]): void =>
-    void window.pitstop.timeEdit(b.id, patch)
+  const save = (patch: Parameters<typeof window.stellwerk.timeEdit>[1]): void =>
+    void window.stellwerk.timeEdit(b.id, patch)
 
   const openSession = (): void => {
     if (!b.sessionId) return
     const open = app.tabs.find((t) => t.claude?.sessionId === b.sessionId || t.pendingResume === b.sessionId)
-    if (open) window.pitstop.setActiveTab(open.id)
-    else void window.pitstop.createTab({ resumeSessionId: b.sessionId, groupId: b.groupId, cwd: group?.cwd })
+    if (open) window.stellwerk.setActiveTab(open.id)
+    else
+      void window.stellwerk.createTab({ resumeSessionId: b.sessionId, groupId: b.groupId, cwd: group?.cwd })
   }
 
   return (
@@ -220,7 +221,7 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
           <button
             className="btn danger"
             onClick={() => {
-              void window.pitstop.timeRemoveManual(b.id)
+              void window.stellwerk.timeRemoveManual(b.id)
               onClose()
             }}
           >
@@ -250,7 +251,7 @@ export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): 
 
   const submit = async (): Promise<void> => {
     if (!gid) return
-    const id = await window.pitstop.timeAddManual({
+    const id = await window.stellwerk.timeAddManual({
       groupId: gid,
       start: draft.start,
       end: draft.end,

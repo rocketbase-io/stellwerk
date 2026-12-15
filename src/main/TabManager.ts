@@ -628,8 +628,8 @@ export class TabManager {
     const prev = tab.lastStatus
     tab.lastStatus = status
     if (status === 'busy' && prev !== 'busy') tab.busySince = since ?? Date.now()
-    if (process.env.PITSTOP_DEV_DIR && prev !== status)
-      console.log('[pitstop] status', tab.id.slice(0, 8), prev, '→', status)
+    if (process.env.STELLWERK_DEV_DIR && prev !== status)
+      console.log('[stellwerk] status', tab.id.slice(0, 8), prev, '→', status)
     if (prev === null || prev === status) return // erste Beobachtung oder unverändert
 
     const asks = status === 'waiting' || status === 'blocked'
@@ -731,7 +731,7 @@ export class TabManager {
       if (storeDirty) this.syncStore()
       this.emit()
     } catch (e) {
-      console.error('[pitstop] tick', e)
+      console.error('[stellwerk] tick', e)
     } finally {
       this.ticking = false
     }

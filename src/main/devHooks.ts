@@ -4,7 +4,7 @@ import { app, BrowserWindow } from 'electron'
 import type { TabManager } from './TabManager'
 
 /**
- * Nur für Entwicklung/Tests, aktiv mit PITSTOP_DEV_DIR=<ordner>:
+ * Nur für Entwicklung/Tests, aktiv mit STELLWERK_DEV_DIR=<ordner>:
  *  SIGUSR2 → Screenshot des Fensters nach <ordner>/shot-<n>.png
  *  SIGUSR1 → Inhalt von <ordner>/input.txt in den aktiven Tab schreiben (\n → Enter);
  *            beginnt er mit `js:`, wird der Rest im Renderer ausgeführt
@@ -14,7 +14,7 @@ export function installDevHooks(
   tabs: TabManager,
   commands: Record<string, () => void> = {},
 ): void {
-  const dir = process.env.PITSTOP_DEV_DIR
+  const dir = process.env.STELLWERK_DEV_DIR
   if (!dir) return
   let n = 0
   const attachConsole = (): void => {
@@ -52,7 +52,7 @@ export function installDevHooks(
       }
       if (tabs.activeTabId) tabs.write(tabs.activeTabId, raw.replace(/\n/g, '\r'))
     } catch (e) {
-      console.error('[pitstop] dev input', e)
+      console.error('[stellwerk] dev input', e)
     }
   })
 }

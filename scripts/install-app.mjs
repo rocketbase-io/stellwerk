@@ -1,6 +1,6 @@
-// Baut pitstop und ersetzt /Applications/pitstop.app (`pnpm install:app`, mit offenen Änderungen `--dirty`).
-// Läuft pitstop gerade, bleibt es offen: ein abgekoppelter Prozess wartet auf das Beenden, tauscht dann die App
-// und startet die neue. So überlebt der Tausch auch, wenn dieser Befehl in einem pitstop-Tab läuft.
+// Baut stellwerk und ersetzt /Applications/stellwerk.app (`pnpm install:app`, mit offenen Änderungen `--dirty`).
+// Läuft stellwerk gerade, bleibt es offen: ein abgekoppelter Prozess wartet auf das Beenden, tauscht dann die App
+// und startet die neue. So überlebt der Tausch auch, wenn dieser Befehl in einem stellwerk-Tab läuft.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -8,10 +8,12 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
-const APP = '/Applications/pitstop.app'
-const NEXT = '/Applications/.pitstop-neu.app'
-const OLD = '/Applications/.pitstop-alt.app'
-const LOG = join(homedir(), 'Library/Logs/pitstop-install.log')
+const APP = '/Applications/stellwerk.app'
+const NEXT = '/Applications/.stellwerk-neu.app'
+const OLD = '/Applications/.stellwerk-alt.app'
+const LOG = join(homedir(), 'Library/Logs/stellwerk-install.log')
+// Die App hieß früher „pitstop“: sie wird beim Tausch in den Papierkorb gelegt (ihre Daten übernimmt stellwerk).
+const LEGACY = '/Applications/pitstop.app'
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit' })
@@ -19,9 +21,12 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const remove = (path) => rmSync(path, { recursive: true, force: true })
 
 function isRunning() {
-  // -a: macOS-pgrep lässt sonst die eigenen Elternprozesse weg – läuft der Befehl in einem pitstop-Tab, ist
-  // pitstop einer davon und würde nie gefunden.
-  const r = spawnSync('/usr/bin/pgrep', ['-a', '-f', '^/Applications/pitstop\\.app/Contents/MacOS/pitstop'])
+  // -a: macOS-pgrep lässt sonst die eigenen Elternprozesse weg – läuft der Befehl in einem stellwerk-Tab, ist
+  // stellwerk einer davon und würde nie gefunden.
+  // Die alte pitstop-App zählt mit: stellwerk darf ihre Daten erst übernehmen, wenn sie beendet ist.
+  const pattern =
+    '^/Applications/(stellwerk\\.app/Contents/MacOS/stellwerk|pitstop\\.app/Contents/MacOS/pitstop)'
+  const r = spawnSync('/usr/bin/pgrep', ['-a', '-f', pattern])
   if (r.status === 0) return true
   if (r.status === 1) return false
   // Im Zweifel nicht tauschen: eine laufende App würde Dateien der neuen Version nachladen.
@@ -38,6 +43,11 @@ function swapAndOpen() {
     throw e
   }
   remove(OLD)
+  if (existsSync(LEGACY)) {
+    const trash = join(homedir(), '.Trash', `pitstop-${Date.now()}.app`)
+    renameSync(LEGACY, trash)
+    console.log(`Alte App in den Papierkorb gelegt: ${trash}`)
+  }
   // `open` reicht seine Umgebung weiter: Variablen aus Dev-Modus oder Claude gehören nicht in die App.
   const { HOME, USER, LOGNAME, SHELL, TMPDIR } = process.env
   const env = { HOME, USER, LOGNAME, SHELL, TMPDIR, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
@@ -59,7 +69,7 @@ function install() {
   const hash = git('rev-parse', '--short', 'HEAD')
   const base = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
   const version = `${base}-local.g${hash}${dirty ? '.dirty' : ''}`
-  console.log(`pitstop ${version} (Branch ${git('branch', '--show-current') || 'ohne'})`)
+  console.log(`stellwerk ${version} (Branch ${git('branch', '--show-current') || 'ohne'})`)
 
   run('pnpm', ['typecheck'])
   run('pnpm', ['test'])
@@ -72,7 +82,7 @@ function install() {
   // Erst vollständig kopieren, dann umbenennen: ein schon wartender Prozess sieht nie eine halbe App.
   const copy = `${NEXT}.${process.pid}`
   try {
-    run('/usr/bin/ditto', [join(root, 'dist/mac-arm64/pitstop.app'), copy])
+    run('/usr/bin/ditto', [join(root, 'dist/mac-arm64/stellwerk.app'), copy])
     remove(NEXT)
     renameSync(copy, NEXT)
   } finally {
@@ -91,7 +101,7 @@ function install() {
     detached: true,
     stdio: ['ignore', log, log],
   }).unref()
-  console.log('pitstop läuft noch. Beim Beenden (⌘Q) wird es ersetzt und neu gestartet.')
+  console.log('stellwerk läuft noch. Beim Beenden (⌘Q) wird es ersetzt und neu gestartet.')
 }
 
 try {

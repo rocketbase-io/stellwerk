@@ -29,7 +29,7 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
   const [loaded, setLoaded] = useState<{ key: string; diff: GitDiff | null; error: string | null } | null>(
     null,
   )
-  const [inline, setInline] = useState(() => localStorage.getItem('pitstop.git.inline') === '1')
+  const [inline, setInline] = useState(() => localStorage.getItem('stellwerk.git.inline') === '1')
 
   useEffect(() => {
     const ed = monaco.editor.createDiffEditor(hostRef.current!, {
@@ -59,7 +59,7 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
 
   useEffect(() => {
     edRef.current?.updateOptions({ renderSideBySide: !inline })
-    localStorage.setItem('pitstop.git.inline', inline ? '1' : '0')
+    localStorage.setItem('stellwerk.git.inline', inline ? '1' : '0')
   }, [inline])
 
   const key = spec ? JSON.stringify(spec) : ''
@@ -74,7 +74,7 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
       return
     }
     let cancelled = false
-    window.pitstop
+    window.stellwerk
       .gitDiff(groupId, spec)
       .then((d) => {
         if (cancelled || !edRef.current) return

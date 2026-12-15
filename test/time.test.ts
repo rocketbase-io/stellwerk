@@ -128,7 +128,7 @@ describe('buildBlocks', () => {
     expect(b[1].id).toBe('s1:t50')
   })
 
-  it('zählt nur Turns innerhalb der pitstop-Spans, Gruppe kommt aus dem Span', () => {
+  it('zählt nur Turns innerhalb der stellwerk-Spans, Gruppe kommt aus dem Span', () => {
     const b = buildBlocks([session([turn(0, 5), turn(100, 110)])], [span(90, 120, 'g2')])
     expect(b).toHaveLength(1)
     expect(b[0].groupId).toBe('g2')
@@ -235,7 +235,7 @@ describe('Thema und Texte', () => {
 
   it('Zusammenfassung: Prompt und Antwort', () => {
     const prompt = buildSummaryPrompt({
-      project: 'pitstop',
+      project: 'stellwerk',
       projectDescription: '',
       kind: 'build',
       minutes: 30,
@@ -245,7 +245,7 @@ describe('Thema und Texte', () => {
       commits: [],
       files: [],
     })
-    expect(prompt).toContain('Projekt: pitstop')
+    expect(prompt).toContain('Projekt: stellwerk')
     expect(parseSummary(JSON.stringify({ result: '```json\n{"title":"T","description":"D"}\n```' }))).toEqual(
       {
         title: 'T',

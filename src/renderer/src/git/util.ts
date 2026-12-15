@@ -42,7 +42,7 @@ export function uiState(groupId: string): GitUiState {
       wd: null,
       tab: 'changes',
       logRef: null,
-      sideWidth: Number(localStorage.getItem('pitstop.git.side')) || 300,
+      sideWidth: Number(localStorage.getItem('stellwerk.git.side')) || 300,
       remotesOpen: false,
     }
     ui.set(groupId, s)

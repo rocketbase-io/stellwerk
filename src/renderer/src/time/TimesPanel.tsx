@@ -11,7 +11,7 @@ import './time.css'
 export type TimesMode = 'calendar' | 'report'
 type Period = 'week' | 'month' | '30d'
 
-const SINGLE_KEY = 'pitstop.timesSingle'
+const SINGLE_KEY = 'stellwerk.timesSingle'
 const PERIOD_LABEL: Record<Period, string> = { week: 'Woche', month: 'Monat', '30d': '30 Tage' }
 
 function range(period: Period, anchor: number): { from: number; to: number; prevFrom: number } {
@@ -232,7 +232,7 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
                 setDraft({ start, end })
                 setSelected(null)
               }}
-              onMoveManual={(id, start, end) => void window.pitstop.timeEdit(id, { start, end })}
+              onMoveManual={(id, start, end) => void window.stellwerk.timeEdit(id, { start, end })}
             />
           ) : (
             <Report

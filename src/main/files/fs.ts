@@ -37,7 +37,7 @@ export async function readTextFile(abs: string): Promise<FileReadResult> {
 
 /** Atomar schreiben (temporäre Datei + rename), damit Watcher und Claude nie halbe Dateien sehen. */
 export async function writeTextFile(abs: string, content: string): Promise<{ mtime: number }> {
-  const tmp = join(dirname(abs), `.${basename(abs)}.pitstop-${process.pid}-${Date.now()}.tmp`)
+  const tmp = join(dirname(abs), `.${basename(abs)}.stellwerk-${process.pid}-${Date.now()}.tmp`)
   let mode: number | undefined
   try {
     mode = (await stat(abs)).mode
