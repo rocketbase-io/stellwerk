@@ -305,24 +305,24 @@ button {
   flex-shrink: 0;
 }
 
-/* Aktionen unter dem Kopf: beschriftet, damit klar ist, was sie tun */
+/* Aktionen unter dem Kopf: beschriftet, damit klar ist, was sie tun – aber leise, ohne Rahmen, wie Listeneinträge. */
 .sidebar-actions {
   display: flex;
-  gap: 6px;
-  padding: 0 10px 8px;
+  gap: 2px;
+  padding: 0 8px 6px;
   flex-shrink: 0;
 }
 .sidebar-action {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: 5px;
+  background: none;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
@@ -336,8 +336,7 @@ button {
 }
 .sidebar-action:hover {
   color: var(--accent);
-  border-color: var(--accent-dim);
-  background: rgb(var(--accent-rgb) / 0.06);
+  background: var(--bg-hover);
 }
 .btn-icon {
   width: 14px;
