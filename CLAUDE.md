@@ -81,12 +81,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
   `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
   Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
-  xterm-Farben. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  xterm-Farben. Standard für neue Installationen: `app-web` + Akzent `stellwerk` (Cyan, Landingpage-nah); fehlende Werte in
+  bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI sind Deutsch.
 
 ## Releases
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
+`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. DMG ist ad-hoc signiert
 (`identity: '-'`, ohne hardened runtime), nicht notarisiert.
