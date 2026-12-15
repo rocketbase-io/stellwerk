@@ -16,7 +16,11 @@ export interface PtyEvents {
 export class PtyManager {
   private ptys = new Map<string, Entry>()
 
-  constructor(private events: PtyEvents) {}
+  /** @param dataDir App-Daten dieser Instanz (dort sucht der Gruppen-Hook den Kontext). */
+  constructor(
+    private events: PtyEvents,
+    private dataDir: string,
+  ) {}
 
   spawn(id: string, cwd: string, initialCommand?: string): void {
     const proc = pty.spawn(userShell(), shellArgs(), {
@@ -25,7 +29,7 @@ export class PtyManager {
       rows: 30,
       cwd,
       // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
-      env: { ...shellEnv(), PITSTOP_TAB_ID: id },
+      env: { ...shellEnv(), PITSTOP_TAB_ID: id, PITSTOP_DATA_DIR: this.dataDir },
     })
     const entry: Entry = { proc, buffer: '', flushTimer: null }
     this.ptys.set(id, entry)

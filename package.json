@@ -8,8 +8,10 @@
   "author": "Philipp Hiller",
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:sync": "PITSTOP_DEV_SYNC=1 electron-vite dev",
     "start": "electron-vite preview",
     "build": "electron-vite build && electron-builder --mac --dir --arm64",
+    "install:app": "node scripts/install-app.mjs",
     "build:dmg": "electron-vite build && electron-builder --mac dmg --arm64",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",

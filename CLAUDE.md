@@ -5,6 +5,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 ## Befehle
 
 - `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
+- `pnpm install:app` – baut und ersetzt `/Applications/pitstop.app` (`scripts/install-app.mjs`; läuft die App, tauscht
+  ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
 - `pnpm build` – `.app` nach `dist/mac-arm64/` (Node läuft hier als x64 unter Rosetta → Ziel arm64 ist fest im Script)
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
   sonst „posix_spawnp failed“)
@@ -43,6 +45,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   mit Zeitpunkt; Konflikt = zwei Sessions einer Gruppe haben dieselbe Datei nach ihrem letzten Commit geändert und
   sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
   (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
+- Installierte App und Dev laufen parallel (`src/main/profile.ts`): Dev hat eigene App-Daten (`pitstop-dev`), Pfade
+  dorthin immer über `profile.userData`. Claudes `settings.json` ändert nur die installierte App
+  (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `PITSTOP_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
+  Der Hook findet die Daten der richtigen Instanz über `PITSTOP_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),

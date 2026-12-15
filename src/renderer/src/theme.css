@@ -289,6 +289,14 @@ button {
   padding-left: 88px; /* Platz für die Ampel-Buttons */
 }
 
+.dev-badge {
+  padding: 1px 6px;
+  border: 1px solid currentcolor;
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
 .brand {
   color: var(--accent);
   font-weight: 700;

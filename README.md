@@ -252,12 +252,29 @@ und verträgt fehlende Felder.
 
 ```sh
 pnpm install      # baut node-pty für Electron
-pnpm dev          # App mit Hot Reload
+pnpm dev          # App mit Hot Reload, eigene App-Daten
+pnpm dev:sync     # wie dev, übernimmt vorher Gruppen, Tabs und Zeiten aus der installierten App
 pnpm test         # Vitest (Parser, git, Store, Zeitblöcke, Editor)
 pnpm typecheck && pnpm lint
+pnpm install:app  # baut und ersetzt /Applications/pitstop.app
 pnpm build        # → dist/mac-arm64/pitstop.app
 pnpm build:dmg    # → dist/pitstop-<version>-arm64.dmg
 ```
+
+### Installierte App und Dev-Modus nebeneinander
+
+`pnpm install:app` prüft (typecheck, test), baut und legt die App nach `/Applications`. Offene Änderungen an
+versionierten Dateien brechen den Lauf ab, `--dirty` baut trotzdem. Die Version unter „Über pitstop“ nennt den
+Commit, zum Beispiel `0.1.0-local.g26bfff3`. Läuft pitstop schon, bleibt es offen. Nach `⌘Q` wird es ersetzt und
+startet neu; Fehler dabei stehen in `~/Library/Logs/pitstop-install.log`.
+
+Der Dev-Modus speichert in `~/Library/Application Support/pitstop-dev` und trägt oben in der Seitenleiste ein „DEV“.
+`pnpm dev:sync` ersetzt diesen Stand durch den der installierten App. Offene Claude-Sessions bleiben dort, in den
+Dev-Tabs startet eine normale Shell im selben Ordner. Das Zusammenfassen der Zeitblöcke ist danach im Dev-Modus aus.
+
+Die Projektdateien sind in beiden dieselben: Speichern im Editor und Git-Aktionen wirken auch aus dem Dev-Modus auf
+das echte Projekt. Statusline und Hook in `~/.claude/settings.json` ändert nur die installierte App, der Dev-Modus
+nutzt sie mit.
 
 **Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty · Monaco
 
