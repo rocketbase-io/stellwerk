@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { ResumeEntry, TabGroup } from '@shared/types'
+import type { AccentChoice, LookStyle, ResumeEntry, TabGroup, TabSection } from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -8,11 +8,13 @@ export interface StoredTab {
   customName: string | null
   /** Gruppe (Projekt), in der der Tab steht; null = ohne Gruppe. */
   groupId: string | null
+  /** Untergruppe innerhalb der Gruppe; null = direkt in der Gruppe. */
+  sectionId: string | null
   /** Zuletzt im Tab erkannte Claude-Session; wird beim Start fortgesetzt. */
   sessionId: string | null
 }
 
-/** Zeitraum, in dem eine Claude-Session in einem pitstop-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
+/** Zeitraum, in dem eine Claude-Session in einem stellwerk-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
 export interface SessionSpan {
   sessionId: string
   groupId: string
@@ -41,7 +43,7 @@ export interface StoreData {
   liveLimits: boolean
   /** Claude-Sessions einer Gruppe per Hook voneinander wissen lassen. */
   groupSync: boolean
-  /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für pitstop). */
+  /** Eigene Namen für Claude-Sessions (Quelle der Wahrheit für stellwerk). */
   sessionNames: Record<string, string>
   history: ResumeEntry[]
   /** Zeiterfassung: wann welche Session in welcher Gruppe lief. Wird nicht aufgeräumt. */
@@ -50,6 +52,10 @@ export interface StoreData {
   timeSummaries: boolean
   /** Erscheinungsbild (→ `nativeTheme.themeSource`). */
   appearance: Appearance
+  /** Stil der Oberfläche (Terminal oder Anwendung). */
+  look: LookStyle
+  /** Akzentfarbe der Bedienelemente. */
+  accent: AccentChoice
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -69,10 +75,23 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'system',
+  look: 'terminal',
+  accent: 'green',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+
+function normalizeSections(raw: unknown): TabSection[] {
+  const out: TabSection[] = []
+  if (!Array.isArray(raw)) return out
+  for (const x of raw.filter(isObj)) {
+    const id = s(x.id)
+    const name = s(x.name)
+    if (id && name && !out.some((o) => o.id === id)) out.push({ id, name, collapsed: x.collapsed === true })
+  }
+  return out
+}
 
 /** Prüft gespeicherte Daten und ersetzt Unbrauchbares durch Standardwerte. */
 export function normalizeStore(raw: unknown): StoreData {
@@ -90,6 +109,7 @@ export function normalizeStore(raw: unknown): StoreData {
           cwd,
           collapsed: g.collapsed === true,
           description: typeof g.description === 'string' ? g.description : '',
+          sections: normalizeSections(g.sections),
         })
     }
   }
@@ -98,7 +118,16 @@ export function normalizeStore(raw: unknown): StoreData {
         const id = s(t.id)
         const cwd = s(t.cwd)
         return id && cwd
-          ? [{ id, cwd, customName: s(t.customName), groupId: s(t.groupId), sessionId: s(t.sessionId) }]
+          ? [
+              {
+                id,
+                cwd,
+                customName: s(t.customName),
+                groupId: s(t.groupId),
+                sectionId: s(t.sectionId),
+                sessionId: s(t.sessionId),
+              },
+            ]
           : []
       })
     : []
@@ -156,6 +185,8 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
+    look: raw.look === 'app' ? 'app' : 'terminal',
+    accent: raw.accent === 'system' ? 'system' : 'green',
   }
   pruneStore(data)
   return data
@@ -163,13 +194,17 @@ export function normalizeStore(raw: unknown): StoreData {
 
 /**
  * Entfernt verwaiste Verweise, damit sich keine Altdaten ansammeln:
- * Tabs, deren Gruppe es nicht mehr gibt, landen ohne Gruppe; Session-Namen bleiben nur,
+ * Tabs, deren Gruppe (Untergruppe) es nicht mehr gibt, landen ohne sie; Session-Namen bleiben nur,
  * solange ein offener Tab oder ein Eintrag unter „Wiederaufnehmen“ die Session nennt.
  * Muss nach jeder Änderung an Tabs, Gruppen oder Verlauf laufen.
  */
 export function pruneStore(d: StoreData): void {
   const groupIds = new Set(d.groups.map((g) => g.id))
   for (const t of d.tabs) if (t.groupId && !groupIds.has(t.groupId)) t.groupId = null
+  for (const t of d.tabs) {
+    const g = t.groupId ? d.groups.find((x) => x.id === t.groupId) : undefined
+    if (t.sectionId && !g?.sections.some((x) => x.id === t.sectionId)) t.sectionId = null
+  }
   const used = new Set<string>()
   for (const t of d.tabs) if (t.sessionId) used.add(t.sessionId)
   for (const h of d.history) used.add(h.sessionId)
@@ -207,7 +242,7 @@ export class Store {
       writeFileSync(tmp, JSON.stringify(this.data, null, 2))
       renameSync(tmp, this.file)
     } catch (e) {
-      console.error('[pitstop] Speichern fehlgeschlagen', e)
+      console.error('[stellwerk] Speichern fehlgeschlagen', e)
     }
   }
 }

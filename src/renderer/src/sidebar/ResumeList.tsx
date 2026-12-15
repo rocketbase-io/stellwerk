@@ -3,7 +3,7 @@ import type { ResumeEntry } from '@shared/types'
 import { relativeTime, resumeName, shortPath } from '../format'
 import './resume.css'
 
-const OPEN_KEY = 'pitstop.resumeOpen'
+const OPEN_KEY = 'stellwerk.resumeOpen'
 /** Ab so vielen Einträgen gibt es ein Suchfeld. */
 const SEARCH_FROM = 6
 
@@ -39,7 +39,7 @@ export function ResumeList({
     : history
 
   const resume = (r: ResumeEntry): void => {
-    void window.pitstop.createTab({ cwd: r.cwd, resumeSessionId: r.sessionId })
+    void window.stellwerk.createTab({ cwd: r.cwd, resumeSessionId: r.sessionId })
     setOpen(false)
   }
 
@@ -82,7 +82,7 @@ export function ResumeList({
                     title="Aus der Liste entfernen"
                     onClick={(e) => {
                       e.stopPropagation()
-                      window.pitstop.removeHistory(r.sessionId)
+                      window.stellwerk.removeHistory(r.sessionId)
                     }}
                   >
                     ×

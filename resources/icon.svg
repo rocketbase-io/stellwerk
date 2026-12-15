@@ -1,26 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#17201a"/>
-      <stop offset="1" stop-color="#0a0d0b"/>
-    </linearGradient>
-    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="14" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-  </defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="none" stroke="#2a3a2f" stroke-width="6"/>
-  <!-- vertikale Tab-Leiste -->
-  <rect x="190" y="230" width="150" height="564" rx="26" fill="#121914" stroke="#24322a" stroke-width="4"/>
-  <rect x="214" y="262" width="102" height="62" rx="12" fill="#7dff9b" filter="url(#glow)"/>
-  <rect x="214" y="350" width="102" height="62" rx="12" fill="#2b3d31"/>
-  <rect x="214" y="438" width="102" height="62" rx="12" fill="#2b3d31"/>
-  <rect x="214" y="680" width="102" height="16" rx="8" fill="#ffc35a"/>
-  <rect x="214" y="712" width="66" height="16" rx="8" fill="#7dff9b"/>
-  <!-- Prompt -->
-  <g filter="url(#glow)" fill="none" stroke="#7dff9b" stroke-width="54" stroke-linecap="round" stroke-linejoin="round">
-    <polyline points="440,400 560,512 440,624"/>
+  <!-- Logo von stellwerkide.app (favicon.svg), ins macOS-Icon-Raster gesetzt: 824 px mit 100 px Rand -->
+  <g transform="translate(100 100) scale(12.875)">
+    <rect width="64" height="64" rx="14.4" fill="#84d7f7"/><rect x="19" y="3.5" width="26" height="57" rx="10" fill="#18203a" stroke="#131b2d" stroke-width="2"/><circle cx="32" cy="15.5" r="9.6" fill="#ff4b4b" opacity="0.35"/><circle cx="32" cy="15.5" r="6.8" fill="#ff4b4b"/><circle cx="32" cy="32" r="9.6" fill="#ffc531" opacity="0.35"/><circle cx="32" cy="32" r="6.8" fill="#ffc531"/><circle cx="32" cy="48.5" r="9.6" fill="#3ee06b" opacity="0.35"/><circle cx="32" cy="48.5" r="6.8" fill="#3ee06b"/>
   </g>
-  <rect x="610" y="590" width="170" height="50" rx="10" fill="#7dff9b" filter="url(#glow)"/>
 </svg>

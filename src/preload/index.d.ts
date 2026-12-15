@@ -1,7 +1,7 @@
-import type { PitstopApi } from '../shared/types'
+import type { StellwerkApi } from '../shared/types'
 
 declare global {
   interface Window {
-    pitstop: PitstopApi
+    stellwerk: StellwerkApi
   }
 }

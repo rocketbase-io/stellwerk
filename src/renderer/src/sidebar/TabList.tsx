@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { TabGroup, TabState } from '@shared/types'
+import type { TabGroup, TabSection, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
 import { dotState } from '../format'
 import { TimeIcon } from '../time/TimeIcon'
 
-const DRAG_TYPE = 'application/x-pitstop-tab'
-const GROUP_DRAG_TYPE = 'application/x-pitstop-group'
+const DRAG_TYPE = 'application/x-stellwerk-tab'
+const GROUP_DRAG_TYPE = 'application/x-stellwerk-group'
 
 interface Props {
   tabs: TabState[]
@@ -16,6 +16,8 @@ interface Props {
   onRename(id: string | null): void
   renamingGroupId: string | null
   onRenameGroup(id: string | null): void
+  renamingSectionId: string | null
+  onRenameSection(id: string | null): void
   /** Projekt-Sicht (Zeiten, Report, Einstellungen) einer Gruppe öffnen. */
   onOpenProject(groupId: string): void
 }
@@ -41,11 +43,11 @@ export function TabList(p: Props): React.JSX.Element {
       active={tab.id === activeId}
       home={p.home}
       renaming={p.renamingId === tab.id}
-      onSelect={() => window.pitstop.setActiveTab(tab.id)}
-      onClose={() => window.pitstop.closeTab(tab.id)}
+      onSelect={() => window.stellwerk.setActiveTab(tab.id)}
+      onClose={() => window.stellwerk.closeTab(tab.id)}
       onRenameStart={() => p.onRename(tab.id)}
       onRenameEnd={(name) => {
-        if (name !== undefined) window.pitstop.renameTab(tab.id, name)
+        if (name !== undefined) window.stellwerk.renameTab(tab.id, name)
         p.onRename(null)
       }}
       onDragStart={(e) => {
@@ -54,7 +56,7 @@ export function TabList(p: Props): React.JSX.Element {
       }}
       onDrop={(e) => {
         const id = draggedTab(e)
-        if (id && id !== tab.id) window.pitstop.moveTab(id, index, tab.groupId)
+        if (id && id !== tab.id) window.stellwerk.moveTab(id, index, tab.groupId, tab.sectionId)
       }}
     />
   )
@@ -72,7 +74,7 @@ export function TabList(p: Props): React.JSX.Element {
         onDrop={(e) => {
           setDropUngrouped(false)
           const id = draggedTab(e)
-          if (id) window.pitstop.moveTab(id, ungrouped.length, null)
+          if (id) window.stellwerk.moveTab(id, ungrouped.length, null)
         }}
       >
         {ungrouped.map(renderTab)}
@@ -87,10 +89,12 @@ export function TabList(p: Props): React.JSX.Element {
           renaming={p.renamingGroupId === g.id}
           onRenameStart={() => p.onRenameGroup(g.id)}
           onRenameEnd={(name) => {
-            if (name) window.pitstop.renameGroup(g.id, name)
+            if (name) window.stellwerk.renameGroup(g.id, name)
             p.onRenameGroup(null)
           }}
-          onDropTab={(id) => window.pitstop.moveTab(id, tabs.length, g.id)}
+          onDropTab={(id, sectionId) => window.stellwerk.moveTab(id, tabs.length, g.id, sectionId)}
+          renamingSectionId={p.renamingSectionId}
+          onRenameSection={p.onRenameSection}
           onOpenProject={() => p.onOpenProject(g.id)}
           renderTab={renderTab}
         />
@@ -108,7 +112,10 @@ interface GroupProps {
   renaming: boolean
   onRenameStart(): void
   onRenameEnd(name: string | null | undefined): void
-  onDropTab(id: string): void
+  /** Tab ans Ende der Gruppe bzw. einer ihrer Untergruppen. */
+  onDropTab(id: string, sectionId: string | null): void
+  renamingSectionId: string | null
+  onRenameSection(id: string | null): void
   onOpenProject(): void
   renderTab(x: { tab: TabState; index: number }): React.JSX.Element
 }
@@ -120,6 +127,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
   const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null)
   // Eingeklappt: nur den aktiven Tab weiter zeigen, damit man sieht, wo man ist.
   const shown = group.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
+  const rootTabs = p.tabs.filter((x) => x.tab.sectionId === null)
   const states = p.tabs.map((x) => dotState(x.tab))
   const asks = states.filter((s) => s === 'question').length
   const busy = states.filter((s) => s === 'busy').length
@@ -147,7 +155,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         const id = e.dataTransfer.getData(GROUP_DRAG_TYPE)
         const pos = dropPos
         setDropPos(null)
-        if (id && id !== group.id) window.pitstop.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
+        if (id && id !== group.id) window.stellwerk.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
       }}
     >
       <div
@@ -158,14 +166,14 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
           e.dataTransfer.effectAllowed = 'move'
         }}
-        onClick={() => window.pitstop.toggleGroup(group.id)}
+        onClick={() => window.stellwerk.toggleGroup(group.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
           p.onRenameStart()
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          window.pitstop.showGroupMenu(group.id)
+          window.stellwerk.showGroupMenu(group.id)
         }}
         onDragOver={(e) => {
           if (!isTabDrag(e)) return
@@ -176,7 +184,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         onDrop={(e) => {
           setDragOver(false)
           const id = draggedTab(e)
-          if (id) p.onDropTab(id)
+          if (id) p.onDropTab(id, null)
         }}
       >
         <span className="group-caret">{group.collapsed ? '▸' : '▾'}</span>
@@ -221,17 +229,134 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           title="Neues Terminal in dieser Gruppe"
           onClick={(e) => {
             e.stopPropagation()
-            void window.pitstop.createTab({ groupId: group.id })
+            void window.stellwerk.createTab({ groupId: group.id })
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
           +
         </button>
       </div>
-      {shown.length > 0 && <ul className="tab-list group-tabs">{shown.map(p.renderTab)}</ul>}
-      {!group.collapsed && p.tabs.length === 0 && (
-        <div className="group-empty">leer – + startet ein Terminal</div>
+      {group.collapsed ? (
+        shown.length > 0 && <ul className="tab-list group-tabs">{shown.map(p.renderTab)}</ul>
+      ) : (
+        <div className="group-body">
+          {rootTabs.length > 0 && <ul className="tab-list group-tabs">{rootTabs.map(p.renderTab)}</ul>}
+          {group.sections.map((sec) => (
+            <SectionBlock
+              key={sec.id}
+              groupId={group.id}
+              section={sec}
+              tabs={p.tabs.filter((x) => x.tab.sectionId === sec.id)}
+              activeId={p.activeId}
+              renaming={p.renamingSectionId === sec.id}
+              onRenameStart={() => p.onRenameSection(sec.id)}
+              onRenameEnd={(name) => {
+                if (name) window.stellwerk.renameSection(group.id, sec.id, name)
+                p.onRenameSection(null)
+              }}
+              onDropTab={(id) => p.onDropTab(id, sec.id)}
+              renderTab={p.renderTab}
+            />
+          ))}
+          {p.tabs.length === 0 && group.sections.length === 0 && (
+            <div className="group-empty">leer – + startet ein Terminal</div>
+          )}
+        </div>
       )}
     </section>
+  )
+}
+
+interface SectionProps {
+  groupId: string
+  section: TabSection
+  tabs: { tab: TabState; index: number }[]
+  activeId: string | null
+  renaming: boolean
+  onRenameStart(): void
+  onRenameEnd(name: string | null | undefined): void
+  onDropTab(id: string): void
+  renderTab(x: { tab: TabState; index: number }): React.JSX.Element
+}
+
+/** Eigene Untergruppe in einem Projekt: einklappbar, Tabs per Ziehen hinein. */
+function SectionBlock(p: SectionProps): React.JSX.Element {
+  const { section } = p
+  const [dragOver, setDragOver] = useState(false)
+  const shown = section.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
+  const states = p.tabs.map((x) => dotState(x.tab))
+  const asks = states.filter((s) => s === 'question').length
+  const busy = states.filter((s) => s === 'busy').length
+
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => {
+      if (!isTabDrag(e)) return
+      e.preventDefault()
+      setDragOver(true)
+    },
+    onDragLeave: () => setDragOver(false),
+    onDrop: (e: React.DragEvent) => {
+      setDragOver(false)
+      const id = draggedTab(e)
+      if (id) p.onDropTab(id)
+    },
+  }
+
+  return (
+    <div className={`subgroup ${section.collapsed ? 'collapsed' : ''}`}>
+      <div
+        className={`subgroup-header ${dragOver ? 'drop-target' : ''}`}
+        title="Klicken zum Ein-/Ausklappen, Tabs hierher ziehen"
+        onClick={() => window.stellwerk.toggleSection(p.groupId, section.id)}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          p.onRenameStart()
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          window.stellwerk.showSectionMenu(p.groupId, section.id)
+        }}
+        {...dropProps}
+      >
+        <span className="group-caret">{section.collapsed ? '▸' : '▾'}</span>
+        {p.renaming ? (
+          <RenameInput initial={section.name} onDone={p.onRenameEnd} />
+        ) : (
+          <span className="group-name">{section.name}</span>
+        )}
+        {asks > 0 && (
+          <span className="group-stat asks" title={`${asks} ${asks === 1 ? 'wartet' : 'warten'} auf dich`}>
+            <span className="dot dot-question" />
+            {asks}
+          </span>
+        )}
+        {busy > 0 && (
+          <span className="group-stat busy" title={`${busy} ${busy === 1 ? 'arbeitet' : 'arbeiten'}`}>
+            <span className="dot dot-busy" />
+            {busy}
+          </span>
+        )}
+        <span className="count" title={`${p.tabs.length} Tabs`}>
+          {p.tabs.length}
+        </span>
+        <button
+          className="group-add"
+          title="Neues Terminal in dieser Untergruppe"
+          onClick={(e) => {
+            e.stopPropagation()
+            void window.stellwerk.createTab({ groupId: p.groupId, sectionId: section.id })
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          +
+        </button>
+      </div>
+      {shown.length > 0 && <ul className="tab-list subgroup-tabs">{shown.map(p.renderTab)}</ul>}
+      {!section.collapsed && p.tabs.length === 0 && (
+        <div className={`subgroup-empty ${dragOver ? 'drop-target' : ''}`} {...dropProps}>
+          leer – Tabs hierher ziehen
+        </div>
+      )}
+    </div>
   )
 }

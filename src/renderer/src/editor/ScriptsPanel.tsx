@@ -19,7 +19,7 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false
-    void window.pitstop.projectScripts(g.groupId).then((s) => {
+    void window.stellwerk.projectScripts(g.groupId).then((s) => {
       if (!cancelled) setScripts(s)
     })
     return () => {
@@ -35,7 +35,7 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
     const existing = tabFor(name)
     // Ruhiges Terminal desselben Scripts wiederverwenden statt immer neue Tabs anzulegen.
     if (existing && isShell(existing.process)) {
-      window.pitstop.ptyWrite(existing.id, `${scripts.manager} run ${shQuote(name)}\r`)
+      window.stellwerk.ptyWrite(existing.id, `${scripts.manager} run ${shQuote(name)}\r`)
       onShow(existing.id)
       return
     }
@@ -43,7 +43,7 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
       onShow(existing.id)
       return
     }
-    const id = await window.pitstop.runScript(g.groupId, name)
+    const id = await window.stellwerk.runScript(g.groupId, name)
     if (id) onShow(id)
   }
 
@@ -94,7 +94,7 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
                 <button
                   className="script-stop"
                   title="Stoppen (Ctrl+C)"
-                  onClick={() => window.pitstop.ptyWrite(tab!.id, '\x03')}
+                  onClick={() => window.stellwerk.ptyWrite(tab!.id, '\x03')}
                 >
                   ■
                 </button>

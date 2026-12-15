@@ -7,17 +7,18 @@ import { TerminalView } from './terminal/TerminalView'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
+import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { editorCommand } from './editor/commands'
-import { closeGroup } from './editor/state'
+import { closeGroup, ensureGroup, openFile } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
-const VIEWS_KEY = 'pitstop.views'
+const VIEWS_KEY = 'stellwerk.views'
 
 /** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
 interface EditorOpen {
   tab: string
-  view: 'editor' | 'project'
+  view: 'editor' | 'project' | 'git'
 }
 
 function loadViews(): Record<string, EditorOpen> {
@@ -27,7 +28,7 @@ function loadViews(): Record<string, EditorOpen> {
     for (const [k, v] of Object.entries(raw)) {
       const o = v as Partial<EditorOpen> | null
       if (typeof o?.tab === 'string')
-        out[k] = { tab: o.tab, view: o.view === 'project' ? 'project' : 'editor' }
+        out[k] = { tab: o.tab, view: o.view === 'project' || o.view === 'git' ? o.view : 'editor' }
     }
     return out
   } catch {
@@ -44,6 +45,7 @@ interface MenuCtx {
   openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
+  setRenamingSectionId(id: string | null): void
 }
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
@@ -53,6 +55,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
+  const [renamingSectionId, setRenamingSectionId] = useState<string | null>(null)
   const [views, setViews] = useState<Record<string, EditorOpen>>(loadViews)
   // Editor-Sichten bleiben nach dem ersten Öffnen eingehängt (nur versteckt) – wie Terminals.
   const [mounted, setMounted] = useState<string[]>(() =>
@@ -72,6 +75,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const activeTab = app.tabs.find((t) => t.id === app.activeTabId)
   const activeGroupId =
     activeTab?.groupId && app.groups.some((g) => g.id === activeTab.groupId) ? activeTab.groupId : null
+  const activeGroup = app.groups.find((g) => g.id === activeGroupId) ?? null
   // Editor gilt nur, solange derselbe Tab aktiv ist: ein Tab-Wechsel (Sidebar, Kürzel, Benachrichtigung)
   // heißt, dieses Terminal sehen zu wollen.
   const groupView =
@@ -87,7 +91,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         ? 'project'
         : groupView?.view === 'editor'
           ? 'editor'
-          : 'terminal'
+          : groupView?.view === 'git'
+            ? 'git'
+            : 'terminal'
 
   const openProject = useCallback(
     (groupId: string | null) => {
@@ -119,7 +125,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if (v === 'editor' && tab) next[activeGroupId] = { tab, view: v }
+        if ((v === 'editor' || v === 'git') && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
@@ -127,6 +133,20 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
     },
     [activeGroupId, app.activeTabId, openProject, openTimes],
+  )
+
+  /** Datei aus der Git-Sicht im Editor öffnen (nur Dateien im Projektordner der Gruppe). */
+  const openInEditor = useCallback(
+    (abs: string) => {
+      const group = app.groups.find((g) => g.id === activeGroupId)
+      if (!group) return
+      const root = group.cwd.replace(/\/$/, '')
+      if (!abs.startsWith(`${root}/`)) return
+      setView('editor')
+      ensureGroup(group.id, group.cwd)
+      openFile(group.id, abs.slice(root.length + 1), true)
+    },
+    [app.groups, activeGroupId, setView],
   )
 
   const groupIds = app.groups.map((g) => g.id).join(',')
@@ -147,15 +167,16 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       openTimes,
       setRenamingId,
       setRenamingGroupId,
+      setRenamingSectionId,
     }
   }, [app, view, activeGroupId, setView, openProject, openTimes])
 
   useEffect(() => {
     const offs = [
-      window.pitstop.onAppState(setApp),
-      window.pitstop.onAccount(setAccount),
-      window.pitstop.onHistory(setHistory),
-      window.pitstop.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
+      window.stellwerk.onAppState(setApp),
+      window.stellwerk.onAccount(setAccount),
+      window.stellwerk.onHistory(setHistory),
+      window.stellwerk.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -181,7 +202,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       window.removeEventListener('mousemove', move)
       window.removeEventListener('mouseup', up)
       document.body.classList.remove('resizing')
-      window.pitstop.setSidebarWidth(w)
+      window.stellwerk.setSidebarWidth(w)
     }
     document.body.classList.add('resizing')
     window.addEventListener('mousemove', move)
@@ -192,29 +213,32 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       <aside className="sidebar">
         <header className="sidebar-header">
-          <span className="brand">pitstop</span>
-          <div className="header-actions">
-            <button
-              className="new-tab"
-              title="Neue Gruppe: Projektordner wählen"
-              onClick={() => window.pitstop.createGroup()}
-            >
-              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
-                <path d="M8 7.25v4M6 9.25h4" />
-              </svg>
-            </button>
-            <button
-              className="new-tab"
-              title="Freies Terminal (ohne Gruppe, steht oben)"
-              onClick={() => void window.pitstop.createTab({ groupId: null })}
-            >
-              <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 3.5v9M3.5 8h9" />
-              </svg>
-            </button>
-          </div>
+          <span className="brand">stellwerk</span>
+          {import.meta.env.DEV && <span className="dev-badge">DEV</span>}
         </header>
+        <div className="sidebar-actions">
+          <button
+            className="sidebar-action"
+            title="Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe"
+            onClick={() => window.stellwerk.createGroup()}
+          >
+            <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
+              <path d="M8 7.25v4M6 9.25h4" />
+            </svg>
+            <span>Neues Projekt</span>
+          </button>
+          <button
+            className="sidebar-action"
+            title="Freies Terminal starten (ohne Projekt, steht oben)"
+            onClick={() => void window.stellwerk.createTab({ groupId: null })}
+          >
+            <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 3.5v9M3.5 8h9" />
+            </svg>
+            <span>Terminal</span>
+          </button>
+        </div>
         <div className="sidebar-scroll">
           <TabList
             tabs={app.tabs}
@@ -229,6 +253,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             renamingGroupId={renamingGroupId}
             onRenameGroup={(id) => {
               setRenamingGroupId(id)
+              if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
+            }}
+            renamingSectionId={renamingSectionId}
+            onRenameSection={(id) => {
+              setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
             onOpenProject={openProject}
@@ -273,6 +302,16 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           {view === 'project' && projectGroup && (
             <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
           )}
+          {view === 'git' && activeGroup && (
+            <GitView
+              key={activeGroup.id}
+              group={activeGroup}
+              tabs={app.tabs.filter((t) => t.groupId === activeGroup.id)}
+              activeTab={activeTab ?? null}
+              visible
+              onOpenFile={openInEditor}
+            />
+          )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
         </div>
       </main>
@@ -291,7 +330,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
-    if (t) window.pitstop.setActiveTab(t.id)
+    if (t) window.stellwerk.setActiveTab(t.id)
   }
   const inMonaco = (): boolean => !!document.activeElement?.closest('.monaco-editor')
   switch (cmd.type) {
@@ -312,6 +351,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'rename-group':
       ctx.setRenamingGroupId(cmd.id)
+      return
+    case 'rename-section':
+      ctx.setRenamingSectionId(cmd.id)
       return
     case 'copy': {
       if (isTextInput(document.activeElement)) {
@@ -334,9 +376,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (view === 'project' || view === 'times') ctx.setView('terminal')
+      if (view === 'project' || view === 'times' || view === 'git') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
-      else if (active) window.pitstop.closeTab(active)
+      else if (active) window.stellwerk.closeTab(active)
       return
     case 'toggle-view':
       if (groupId) ctx.setView(view === 'editor' ? 'terminal' : 'editor')
@@ -356,6 +398,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'open-times':
       if (view === 'times') ctx.setView('terminal')
       else ctx.openTimes()
+      return
+    case 'toggle-git':
+      if (groupId) ctx.setView(view === 'git' ? 'terminal' : 'git')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

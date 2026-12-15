@@ -59,8 +59,8 @@ describe('install/uninstallStatusLine', () => {
     JSON.parse(readFileSync(join(claude, 'settings.json'), 'utf8'))
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'pitstop-sl-'))
-    dir = join(root, 'pitstop data')
+    root = mkdtempSync(join(tmpdir(), 'stellwerk-sl-'))
+    dir = join(root, 'stellwerk data')
     claude = join(root, 'claude')
     process.env.CLAUDE_CONFIG_DIR = claude
   })
@@ -78,6 +78,15 @@ describe('install/uninstallStatusLine', () => {
 
     await uninstallStatusLine(dir)
     expect(settings().statusLine).toBeUndefined()
+  })
+
+  it('ersetzt den Eintrag der alten pitstop-App, statt ihn zu verketten', async () => {
+    execFileSync('mkdir', ['-p', claude])
+    const old = { type: 'command', command: "/bin/sh '/x/pitstop/statusline.sh'" }
+    writeFileSync(join(claude, 'settings.json'), JSON.stringify({ statusLine: old }))
+    await installStatusLine(dir)
+    expect((settings().statusLine as { command: string }).command).toContain('stellwerk data')
+    expect(existsSync(join(dir, 'statusline-next.sh'))).toBe(false)
   })
 
   it('verkettet eine vorhandene Statusline und stellt sie wieder her', async () => {

@@ -453,7 +453,7 @@ export class TimeTracker {
         await writeFile(tmp, JSON.stringify(data, null, 1))
         await rename(tmp, this.file)
       } catch (e) {
-        console.error('[pitstop] Zeiterfassung speichern', e)
+        console.error('[stellwerk] Zeiterfassung speichern', e)
       }
     })
     return this.saving

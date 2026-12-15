@@ -128,7 +128,7 @@ describe('parseSessionFile', () => {
     expect(
       parseSessionFile(42, {
         sessionId: 's1',
-        name: 'pitstop-ab',
+        name: 'stellwerk-ab',
         nameSource: 'auto',
         status: 'waiting',
         waitingFor: 'permission prompt',
@@ -137,7 +137,7 @@ describe('parseSessionFile', () => {
     ).toEqual({
       pid: 42,
       sessionId: 's1',
-      name: 'pitstop-ab',
+      name: 'stellwerk-ab',
       nameIsAuto: true,
       status: 'waiting',
       waitingFor: 'permission prompt',

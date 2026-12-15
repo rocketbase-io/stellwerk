@@ -6,8 +6,8 @@
 #                    Ohne Versionsnummer wird der Patch automatisch hochgezählt.
 #
 # Feste Download-Links (siehe README):
-#   releases/latest/download/pitstop-macos-arm64.dmg
-#   releases/download/develop-latest/pitstop-develop-macos-arm64.dmg
+#   releases/latest/download/stellwerk-macos-arm64.dmg
+#   releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg
 name: Release
 
 on:
@@ -98,7 +98,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "### pitstop $version ($channel)" >> "$GITHUB_STEP_SUMMARY"
+          echo "### stellwerk $version ($channel)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Abhängigkeiten
         run: pnpm install --frozen-lockfile
@@ -121,17 +121,17 @@ jobs:
           v=${{ steps.v.outputs.version }}
           mkdir -p upload
           if [ "${{ steps.v.outputs.channel }}" = "develop" ]; then
-            cp "dist/pitstop-$v-arm64.dmg" upload/pitstop-develop-macos-arm64.dmg
+            cp "dist/stellwerk-$v-arm64.dmg" upload/stellwerk-develop-macos-arm64.dmg
           else
-            cp "dist/pitstop-$v-arm64.dmg" upload/pitstop-macos-arm64.dmg
-            cp "dist/pitstop-$v-arm64.dmg" "upload/pitstop-$v-macos-arm64.dmg"
+            cp "dist/stellwerk-$v-arm64.dmg" upload/stellwerk-macos-arm64.dmg
+            cp "dist/stellwerk-$v-arm64.dmg" "upload/stellwerk-$v-macos-arm64.dmg"
           fi
           (cd upload && shasum -a 256 *.dmg > SHA256SUMS.txt)
           ls -la upload
 
       - uses: actions/upload-artifact@v4
         with:
-          name: pitstop-${{ steps.v.outputs.version }}-macos-arm64
+          name: stellwerk-${{ steps.v.outputs.version }}-macos-arm64
           path: upload/*.dmg
           retention-days: 30
 
@@ -151,6 +151,6 @@ jobs:
         run: |
           gh release create "v${{ steps.v.outputs.version }}" upload/* \
             --target "$GITHUB_SHA" \
-            --title "pitstop ${{ steps.v.outputs.version }}" \
+            --title "stellwerk ${{ steps.v.outputs.version }}" \
             --generate-notes \
             --latest

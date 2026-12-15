@@ -29,7 +29,7 @@ interface Placed {
   end: number
 }
 
-/** Ordnet Turns den pitstop-Spans zu (nur Arbeit in pitstop-Tabs zählt, Gruppe kommt aus dem Span). */
+/** Ordnet Turns den stellwerk-Spans zu (nur Arbeit in stellwerk-Tabs zählt, Gruppe kommt aus dem Span). */
 function place(turns: Turn[], spans: SessionSpan[]): Placed[] {
   const out: Placed[] = []
   for (const turn of turns) {

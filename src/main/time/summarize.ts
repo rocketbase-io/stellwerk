@@ -203,7 +203,7 @@ export function runClaude(prompt: string, cwd: string, timeoutMs = 120_000): Pro
     child.on('close', (code) => {
       clearTimeout(timer)
       if (code !== 0)
-        console.error('[pitstop] Zusammenfassung: claude -p fehlgeschlagen', code, (err || out).slice(-400))
+        console.error('[stellwerk] Zusammenfassung: claude -p fehlgeschlagen', code, (err || out).slice(-400))
       resolve(code === 0 ? out : null)
     })
     child.stdin.end(prompt)
@@ -262,7 +262,7 @@ export class Summarizer {
         }
       }
     } catch (e) {
-      console.error('[pitstop] Zusammenfassung', e)
+      console.error('[stellwerk] Zusammenfassung', e)
     } finally {
       this.busy = false
       void this.next()

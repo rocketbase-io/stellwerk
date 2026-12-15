@@ -1,0 +1,135 @@
+import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { userShell } from '../pty/env'
+
+export interface GitOut {
+  ok: boolean
+  stdout: string
+  stderr: string
+  /** Exit-Code; null bei Timeout/Startfehler. */
+  code: number | null
+}
+
+let pathPromise: Promise<string> | null = null
+
+/**
+ * PATH der Login-Shell (wie im Terminal). Aus dem Finder gestartet kennt die App nur /usr/bin usw. –
+ * Hooks (husky, lint-staged) brauchen aber node/pnpm.
+ */
+function loginPath(): Promise<string> {
+  pathPromise ??= new Promise((resolve) => {
+    const fallback = process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin'
+    if (process.platform === 'win32') return resolve(fallback)
+    execFile(
+      userShell(),
+      ['-l', '-c', 'printf "%s" "$PATH"'],
+      { timeout: 5000, encoding: 'utf8' },
+      (err, stdout) => resolve(!err && stdout.trim() ? stdout.trim() : fallback),
+    )
+  })
+  return pathPromise
+}
+
+async function gitEnv(): Promise<NodeJS.ProcessEnv> {
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+  for (const k of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(k)) delete env[k]
+  // Nie interaktiv nachfragen: fehlt ein Passwort, soll git mit Fehler enden statt zu hängen.
+  env.GIT_TERMINAL_PROMPT = '0'
+  env.GIT_OPTIONAL_LOCKS = '0'
+  // Meldungen von git auf Englisch (Ausgaben wie „ahead 2“ werden ausgewertet), Zeichensatz bleibt UTF-8.
+  delete env.LC_ALL
+  env.LC_MESSAGES = 'C'
+  return env
+}
+
+interface RawOut {
+  code: number | null
+  stdout: Buffer
+  stderr: Buffer
+  overflow: boolean
+}
+
+/**
+ * Startet git mit festen Argumenten (keine Shell). `detached`: eigene Session ohne Terminal – ssh kann dann
+ * nicht nach einer Passphrase fragen und hängen.
+ */
+async function spawnGit(
+  cwd: string,
+  args: string[],
+  opts: { timeoutMs?: number; input?: string; maxBytes?: number },
+): Promise<RawOut> {
+  const env = await gitEnv()
+  const max = opts.maxBytes ?? 32 * 1024 * 1024
+  return new Promise((resolve) => {
+    let child: ChildProcess
+    try {
+      child = spawn('git', args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    } catch {
+      resolve({ code: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), overflow: false })
+      return
+    }
+    const out: Buffer[] = []
+    const err: Buffer[] = []
+    let size = 0
+    let overflow = false
+    let done = false
+    const finish = (code: number | null): void => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      resolve({ code, stdout: Buffer.concat(out), stderr: Buffer.concat(err), overflow })
+    }
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM')
+      finish(null)
+    }, opts.timeoutMs ?? 20_000)
+    child.stdout?.on('data', (d: Buffer) => {
+      size += d.length
+      if (size > max) {
+        overflow = true
+        child.kill('SIGTERM')
+        finish(null)
+        return
+      }
+      out.push(d)
+    })
+    child.stderr?.on('data', (d: Buffer) => {
+      if (err.reduce((n, b) => n + b.length, 0) < 64 * 1024) err.push(d)
+    })
+    child.on('error', () => finish(null))
+    child.on('close', (code) => finish(code))
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(opts.input ?? '')
+  })
+}
+
+export async function git(
+  cwd: string,
+  args: string[],
+  opts: { timeoutMs?: number; input?: string; maxBytes?: number } = {},
+): Promise<GitOut> {
+  const r = await spawnGit(cwd, args, opts)
+  return {
+    ok: r.code === 0,
+    stdout: r.stdout.toString('utf8'),
+    stderr: r.stderr.toString('utf8'),
+    code: r.code,
+  }
+}
+
+/** Wie `git`, liefert aber Bytes (für Datei-Inhalte, Binärerkennung); null bei Fehler oder zu groß. */
+export async function gitBuffer(cwd: string, args: string[], maxBytes: number): Promise<Buffer | null> {
+  const r = await spawnGit(cwd, args, { maxBytes })
+  return r.code === 0 && !r.overflow ? r.stdout : null
+}
+
+/** Lesbare Fehlermeldung aus der Ausgabe von git (ohne Hinweis-Zeilen). */
+export function errorText(r: GitOut, fallback: string): string {
+  const text = `${r.stderr}\n${r.stdout}`
+    .split('\n')
+    .map((l) => l.trimEnd())
+    .filter((l) => l && !/^hint: /.test(l))
+    .join('\n')
+    .trim()
+  if (r.code === null && !text) return `${fallback} (Zeitüberschreitung)`
+  return text ? text.slice(-1500) : fallback
+}

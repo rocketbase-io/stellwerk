@@ -1,5 +1,5 @@
-appId: dev.pitstop.terminal
-productName: pitstop
+appId: io.rocketbase.stellwerk
+productName: stellwerk
 directories:
   output: dist
   buildResources: resources
@@ -26,7 +26,7 @@ mac:
     - target: dmg
       arch: arm64
 dmg:
-  artifactName: pitstop-${version}-${arch}.${ext}
+  artifactName: stellwerk-${version}-${arch}.${ext}
 linux:
   target: [AppImage, deb]
   category: Development

@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import type { FilesChanged } from '@shared/types'
 
 const DEBOUNCE_MS = 200
-const IGNORE = /(^|\/)(node_modules|\.DS_Store)(\/|$)|\.pitstop-\d+-\d+\.tmp$/
+const IGNORE = /(^|\/)(node_modules|\.DS_Store)(\/|$)|\.stellwerk-\d+-\d+\.tmp$/
 
 /** Einordnung eines Watcher-Pfads (relativ zum Projektordner). */
 export function classify(rel: string): 'ignore' | 'git' | 'file' {
@@ -32,7 +32,7 @@ export class ProjectWatcher {
     try {
       watcher = watch(root, { recursive: true })
     } catch (e) {
-      console.error('[pitstop] Ordner beobachten fehlgeschlagen', root, e)
+      console.error('[stellwerk] Ordner beobachten fehlgeschlagen', root, e)
       return
     }
     const w: Watch = { watcher, timer: null, paths: new Set(), listChanged: false, gitChanged: false }
@@ -48,7 +48,7 @@ export class ProjectWatcher {
       }
       if (!w.timer) w.timer = setTimeout(() => this.flush(groupId, w), DEBOUNCE_MS)
     })
-    watcher.on('error', (e) => console.error('[pitstop] Watcher', root, e))
+    watcher.on('error', (e) => console.error('[stellwerk] Watcher', root, e))
     this.watches.set(groupId, w)
   }
 

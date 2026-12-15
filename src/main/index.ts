@@ -7,10 +7,12 @@ import {
   nativeTheme,
   shell,
   screen,
+  systemPreferences,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
 import { AccountWatcher } from './claude/account'
@@ -24,34 +26,54 @@ import {
   IPC,
   type AppState,
   type CreateTabOptions,
+  type GitAction,
+  type GitDiffSpec,
   type InitialState,
+  type LookSettings,
   type ManualEntryInput,
   type MenuCommand,
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
 } from '@shared/types'
-import { resolveInside } from './files/guard'
+import { isInside, resolveInside } from './files/guard'
 import { readTextFile, writeTextFile } from './files/fs'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import { readHeadFile, readStatusMarks } from './inspect/git'
+import { GitService } from './git/repo'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
-app.setName('pitstop')
-// Nur für Tests: eigene App-Daten, damit eine Testinstanz echte Tabs und Einstellungen nicht anfasst.
-if (process.env.PITSTOP_USER_DATA) app.setPath('userData', process.env.PITSTOP_USER_DATA)
+app.setName('stellwerk')
+// Dev-Modus (und Tests per STELLWERK_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
+const profile = resolveProfile(app.getPath('appData'), app.isPackaged, process.env)
+const migratedFrom = migrateLegacyData(app.getPath('appData'), profile.userData)
+if (migratedFrom) console.log('[stellwerk] App-Daten übernommen aus', migratedFrom)
+app.setPath('userData', profile.userData)
+// Höchstens eine Instanz je App-Daten, sonst überschreiben sich zwei gegenseitig den Stand.
+if (!app.requestSingleInstanceLock()) {
+  console.log('[stellwerk] läuft schon mit diesen App-Daten:', profile.userData)
+  app.exit(0)
+  process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
+}
+if (profile.syncFrom) {
+  const ok = syncProfile(profile.syncFrom, profile.userData)
+  console.log(
+    ok ? '[stellwerk] Stand übernommen aus' : '[stellwerk] kein Stand zum Übernehmen in',
+    profile.syncFrom,
+  )
+}
 // Nur für Tests: verdeckte Fenster weiter zeichnen, sonst liefern Screenshots der Dev-Hooks alte Bilder.
-if (process.env.PITSTOP_DEV_DIR) {
+if (process.env.STELLWERK_DEV_DIR) {
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
   app.commandLine.appendSwitch('disable-renderer-backgrounding')
 }
 
 let win: BrowserWindow | null = null
-const store = new Store(join(app.getPath('userData'), 'state.json'))
+const store = new Store(join(profile.userData, STATE_NAME))
 
 const send = (channel: string, ...args: unknown[]): void => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
@@ -66,7 +88,7 @@ const notifier = new Notifier(
   (tabId) => tabs.setActive(tabId),
 )
 
-const tabs = new TabManager(store, {
+const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
     for (const id of replay.keys()) if (!ids.has(id)) replay.delete(id)
@@ -110,7 +132,7 @@ const account = new AccountWatcher((a) => send(IPC.account, a))
 
 const timeTracker = new TimeTracker(
   store,
-  join(app.getPath('userData'), 'time'),
+  join(profile.userData, TIME_DIR_NAME),
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
 )
@@ -145,6 +167,51 @@ function groupRoot(groupId: string): string {
   const info = tabs.groupInfo(groupId)
   if (!info) throw new Error('Gruppe gibt es nicht mehr')
   return info.group.cwd
+}
+
+const gitService = new GitService({
+  groupRoot,
+  tabDirs: (g) =>
+    tabs
+      .state()
+      .tabs.filter((t) => t.groupId === g)
+      .map((t) => t.cwd),
+  busyIn: (dir) =>
+    tabs
+      .state()
+      .tabs.filter((t) => t.claude?.status === 'busy' && isInside(dir, t.cwd))
+      .map((t) => t.customName ?? t.claude?.name ?? folderName(t.cwd, homedir())),
+  confirm: async ({ message, detail, ok }) => {
+    const opts: Electron.MessageBoxOptions = {
+      type: 'warning',
+      message,
+      detail,
+      buttons: ['Abbrechen', ok],
+      defaultId: 0,
+      cancelId: 0,
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return r.response === 1
+  },
+  openTerminal: (g, cwd) => {
+    tabs.create({ groupId: g, cwd })
+  },
+})
+
+function registerGitIpc(): void {
+  ipcMain.handle(IPC.gitOverview, (_e, g: string) => gitService.overview(g))
+  ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
+  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, ref: string, skip: number) =>
+    gitService.log(g, wd, ref, skip),
+  )
+  ipcMain.handle(IPC.gitCommitFiles, (_e, g: string, wd: string, hash: string) =>
+    gitService.commitFiles(g, wd, hash),
+  )
+  ipcMain.handle(IPC.gitDiff, (_e, g: string, spec: GitDiffSpec) => gitService.diff(g, spec))
+  ipcMain.handle(IPC.gitMergePreview, (_e, g: string, wd: string, source: string) =>
+    gitService.mergePreview(g, wd, source),
+  )
+  ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitService.action(g, a))
 }
 
 function registerFileIpc(): void {
@@ -189,35 +256,39 @@ function registerFileIpc(): void {
 }
 
 /** Eigene Statusline in Claudes Einstellungen ein- oder austragen (liefert Limits nach jeder Antwort). */
-const groupContext = new GroupContextWriter(join(app.getPath('userData'), CONTEXT_DIR_NAME))
+const groupContext = new GroupContextWriter(join(profile.userData, CONTEXT_DIR_NAME))
 let groupContextChain = Promise.resolve()
 /** Kontextdateien für den Gruppen-Hook nacheinander schreiben (nie zwei Läufe gleichzeitig). */
 function updateGroupContext(s: AppState | null): void {
   const state = store.data.groupSync ? s : null
   groupContextChain = groupContextChain
     .then(() => groupContext.update(state))
-    .catch((e) => console.error('[pitstop] Gruppen-Kontext', e))
+    .catch((e) => console.error('[stellwerk] Gruppen-Kontext', e))
 }
 
 /** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
 async function applyGroupSync(on: boolean): Promise<void> {
   try {
-    if (on) await installGroupHook(app.getPath('userData'))
-    else await uninstallGroupHook()
+    if (profile.ownsClaudeSettings) {
+      if (on) await installGroupHook(profile.userData)
+      else await uninstallGroupHook()
+    }
   } catch (e) {
-    console.error('[pitstop] Gruppen-Hook einrichten fehlgeschlagen', e)
+    console.error('[stellwerk] Gruppen-Hook einrichten fehlgeschlagen', e)
   }
   updateGroupContext(tabs.state())
 }
 
 async function applyLiveLimits(on: boolean): Promise<void> {
-  const dir = app.getPath('userData')
+  const dir = profile.claudeData
   try {
-    if (on) await installStatusLine(dir)
-    else await uninstallStatusLine(dir)
+    if (profile.ownsClaudeSettings) {
+      if (on) await installStatusLine(dir)
+      else await uninstallStatusLine(dir)
+    }
     account.liveFile = on ? liveLimitsFile(dir) : null
   } catch (e) {
-    console.error('[pitstop] Statusline einrichten fehlgeschlagen', e)
+    console.error('[stellwerk] Statusline einrichten fehlgeschlagen', e)
   }
   await account.check()
 }
@@ -293,6 +364,13 @@ function showGroupMenu(id: string): void {
   const idx = groups.findIndex((g) => g.id === id)
   Menu.buildFromTemplate([
     { label: 'Neues Terminal in der Gruppe', click: () => tabs.create({ groupId: id }) },
+    {
+      label: 'Untergruppe anlegen',
+      click: () => {
+        const sec = tabs.createSection(id)
+        if (sec) send(IPC.menu, { type: 'rename-section', id: sec } satisfies MenuCommand)
+      },
+    },
     { label: 'Umbenennen', click: menuCmd({ type: 'rename-group', id }) },
     {
       label: 'Projektordner ändern…',
@@ -319,12 +397,58 @@ function showGroupMenu(id: string): void {
   ]).popup({ window: win ?? undefined })
 }
 
+function showSectionMenu(groupId: string, sectionId: string): void {
+  const info = tabs.sectionInfo(groupId, sectionId)
+  if (!info) return
+  const count = info.group.sections.length
+  Menu.buildFromTemplate([
+    { label: 'Neues Terminal hier', click: () => tabs.create({ groupId, sectionId }) },
+    { label: 'Umbenennen', click: menuCmd({ type: 'rename-section', id: sectionId }) },
+    { type: 'separator' },
+    { label: 'Nach oben', enabled: info.index > 0, click: () => tabs.moveSection(groupId, sectionId, -1) },
+    {
+      label: 'Nach unten',
+      enabled: info.index < count - 1,
+      click: () => tabs.moveSection(groupId, sectionId, 1),
+    },
+    { type: 'separator' },
+    {
+      label: 'Untergruppe auflösen (Terminals bleiben im Projekt)',
+      click: () => tabs.dissolveSection(groupId, sectionId),
+    },
+  ]).popup({ window: win ?? undefined })
+}
+
 function showTabMenu(id: string): void {
   const current = tabs.tabGroupId(id)
   if (current === undefined) return
   const groups = tabs.groupList()
+  const sections = current ? (groups.find((g) => g.id === current)?.sections ?? []) : []
+  const currentSection = tabs.tabSection(id)?.sectionId ?? null
   Menu.buildFromTemplate([
     { label: 'Umbenennen', click: menuCmd({ type: 'rename-tab', id }) },
+    ...(sections.length
+      ? ([
+          {
+            label: 'In Untergruppe verschieben',
+            submenu: [
+              ...sections.map((sec): MenuItemConstructorOptions => ({
+                label: sec.name,
+                type: 'radio',
+                checked: sec.id === currentSection,
+                click: () => tabs.setTabSection(id, sec.id),
+              })),
+              { type: 'separator' },
+              {
+                label: 'Ohne Untergruppe',
+                type: 'radio',
+                checked: currentSection === null,
+                click: () => tabs.setTabSection(id, null),
+              },
+            ],
+          },
+        ] as MenuItemConstructorOptions[])
+      : []),
     {
       label: 'In Gruppe verschieben',
       submenu: [
@@ -451,6 +575,12 @@ function buildMenu(): void {
         { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
         { type: 'separator' },
         { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
+        { type: 'separator' },
+        {
+          label: 'Git-Ansicht',
+          accelerator: isMac ? 'Cmd+Shift+G' : 'Ctrl+Alt+G',
+          click: menuCmd({ type: 'toggle-git' }),
+        },
       ],
     },
     {
@@ -484,6 +614,34 @@ function buildMenu(): void {
             type: 'radio' as const,
             checked: store.data.appearance === value,
             click: () => setAppearance(value),
+          })),
+        },
+        {
+          label: 'Stil',
+          submenu: (
+            [
+              ['terminal', 'Terminal'],
+              ['app', 'Anwendung'],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.look === value,
+            click: () => setLook({ look: value }),
+          })),
+        },
+        {
+          label: 'Akzentfarbe',
+          submenu: (
+            [
+              ['green', 'Grün'],
+              ['system', 'Systemfarbe'],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.accent === value,
+            click: () => setLook({ accent: value }),
           })),
         },
         { type: 'separator' },
@@ -558,10 +716,12 @@ function buildMenu(): void {
 
 function registerIpc(): void {
   registerFileIpc()
+  registerGitIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,
     history: tabs.history(),
+    look: lookSettings(),
     sidebarWidth: store.data.sidebarWidth,
     home: homedir(),
     notifications: store.data.notifications,
@@ -579,7 +739,15 @@ function registerIpc(): void {
   ipcMain.on(IPC.toastClick, (_e, id: string) => notifier.click(id))
   ipcMain.on(IPC.toastDismiss, (_e, id: string) => notifier.remove(id))
   ipcMain.on(IPC.toastReady, () => notifier.markReady())
-  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null) => tabs.move(id, to, groupId))
+  ipcMain.handle(IPC.getLook, () => lookSettings())
+  ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null, sectionId: string | null) =>
+    tabs.move(id, to, groupId, sectionId),
+  )
+  ipcMain.on(IPC.toggleSection, (_e, g: string, sec: string) => tabs.toggleSection(g, sec))
+  ipcMain.on(IPC.renameSection, (_e, g: string, sec: string, name: string) =>
+    tabs.renameSection(g, sec, name),
+  )
+  ipcMain.on(IPC.sectionMenu, (_e, g: string, sec: string) => showSectionMenu(g, sec))
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
   ipcMain.on(IPC.updateGroup, (_e, id: string, patch: { name?: string; description?: string }) =>
@@ -621,8 +789,43 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
   return visible ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: b.width, height: b.height }
 }
 
-/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). */
-const windowBackground = (): string => (nativeTheme.shouldUseDarkColors ? '#0b0e0c' : '#f8f9f6')
+/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
+const windowBackground = (): string => {
+  const dark = nativeTheme.shouldUseDarkColors
+  if (store.data.look === 'app') return dark ? '#1c1c1e' : '#ffffff'
+  return dark ? '#0b0e0c' : '#f8f9f6'
+}
+
+/** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
+function systemAccent(): string {
+  try {
+    const c = systemPreferences.getAccentColor()
+    return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : ''
+  } catch {
+    return ''
+  }
+}
+
+const lookSettings = (): LookSettings => ({
+  style: store.data.look,
+  accent: store.data.accent,
+  systemAccent: systemAccent(),
+})
+
+function broadcastLook(): void {
+  const look = lookSettings()
+  send(IPC.look, look)
+  notifier.send(IPC.look, look)
+  win?.setBackgroundColor(windowBackground())
+}
+
+function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['accent'] }): void {
+  store.update((d) => {
+    if (patch.look) d.look = patch.look
+    if (patch.accent) d.accent = patch.accent
+  })
+  broadcastLook()
+}
 
 function setAppearance(a: Appearance): void {
   nativeTheme.themeSource = a
@@ -690,9 +893,12 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
+  if (isMac)
+    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', broadcastLook)
+  else systemPreferences.on('accent-color-changed', broadcastLook)
   registerIpc()
   buildMenu()
-  if (store.data.liveLimits) account.liveFile = liveLimitsFile(app.getPath('userData'))
+  if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)
   await account.start()
   await timeTracker.start()
   void applyLiveLimits(store.data.liveLimits)
@@ -704,7 +910,7 @@ app.whenReady().then(async () => {
     toastclick: () => notifier.clickFirst(),
     fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
     winstate: () =>
-      console.log('[pitstop] winstate', {
+      console.log('[stellwerk] winstate', {
         fullscreen: win?.isFullScreen(),
         visible: win?.isVisible(),
         focused: win?.isFocused(),
@@ -713,25 +919,34 @@ app.whenReady().then(async () => {
   })
 })
 
+let shutdown: 'idle' | 'running' | 'done' = 'idle'
 app.on('before-quit', (e) => {
+  if (shutdown === 'done') return
+  e.preventDefault()
+  if (shutdown === 'running') return
   // Vor dem Herunterfahren fragen – danach wären die Terminals schon beendet.
-  if (!confirmDiscardUnsaved()) {
-    e.preventDefault()
-    return
-  }
+  if (!confirmDiscardUnsaved()) return
+  shutdown = 'running'
   watcher.closeAll()
   account.stop()
   timeTracker.stop()
-  tabs.shutdown()
   notifier.destroy()
+  // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
+  // bringt die App mit SIGABRT zum Absturz.
+  void tabs.shutdown().finally(() => {
+    shutdown = 'done'
+    app.quit()
+  })
 })
 
 app.on('window-all-closed', () => app.quit())
 
-// Klick aufs Dock-Icon holt das Hauptfenster immer zurück.
-app.on('activate', () => {
+function showMainWindow(): void {
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
   win.show()
   win.focus()
-})
+}
+// Klick aufs Dock-Icon oder ein zweiter Start holt das Hauptfenster immer zurück.
+app.on('activate', showMainWindow)
+app.on('second-instance', showMainWindow)

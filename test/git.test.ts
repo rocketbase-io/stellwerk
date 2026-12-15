@@ -17,7 +17,7 @@ const git = (cwd: string, ...args: string[]): string =>
   )
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-git-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-git-')))
   const repo = join(root, 'repo')
   execFileSync('mkdir', ['-p', repo, join(root, 'plain')])
   git(repo, 'init', '-q')

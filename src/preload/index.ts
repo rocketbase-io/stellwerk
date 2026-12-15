@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
-import { IPC, type PitstopApi } from '../shared/types'
+import { IPC, type StellwerkApi } from '../shared/types'
 
 function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
   const handler = (_e: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as A))
@@ -7,7 +7,7 @@ function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void):
   return () => ipcRenderer.removeListener(channel, handler)
 }
 
-const api: PitstopApi = {
+const api: StellwerkApi = {
   getInitialState: () => ipcRenderer.invoke(IPC.getInitialState),
   onAppState: (cb) => listen(IPC.appState, cb),
   onAccount: (cb) => listen(IPC.account, cb),
@@ -20,7 +20,10 @@ const api: PitstopApi = {
   closeTab: (id) => ipcRenderer.send(IPC.closeTab, id),
   renameTab: (id, name) => ipcRenderer.send(IPC.renameTab, id, name),
   setActiveTab: (id) => ipcRenderer.send(IPC.setActiveTab, id),
-  moveTab: (id, to, groupId) => ipcRenderer.send(IPC.moveTab, id, to, groupId),
+  moveTab: (id, to, groupId, sectionId) => ipcRenderer.send(IPC.moveTab, id, to, groupId, sectionId ?? null),
+  toggleSection: (g, sec) => ipcRenderer.send(IPC.toggleSection, g, sec),
+  renameSection: (g, sec, name) => ipcRenderer.send(IPC.renameSection, g, sec, name),
+  showSectionMenu: (g, sec) => ipcRenderer.send(IPC.sectionMenu, g, sec),
   createGroup: () => ipcRenderer.send(IPC.createGroup),
   renameGroup: (id, name) => ipcRenderer.send(IPC.renameGroup, id, name),
   updateGroup: (id, patch) => ipcRenderer.send(IPC.updateGroup, id, patch),
@@ -45,15 +48,24 @@ const api: PitstopApi = {
   runScript: (g, name) => ipcRenderer.invoke(IPC.runScript, g, name),
   revealFile: (g, rel) => ipcRenderer.send(IPC.revealFile, g, rel),
   setUnsaved: (n) => ipcRenderer.send(IPC.setUnsaved, n),
+  gitOverview: (g) => ipcRenderer.invoke(IPC.gitOverview, g),
+  gitChanges: (g, wd) => ipcRenderer.invoke(IPC.gitChanges, g, wd),
+  gitLog: (g, wd, ref, skip) => ipcRenderer.invoke(IPC.gitLog, g, wd, ref, skip),
+  gitCommitFiles: (g, wd, hash) => ipcRenderer.invoke(IPC.gitCommitFiles, g, wd, hash),
+  gitDiff: (g, spec) => ipcRenderer.invoke(IPC.gitDiff, g, spec),
+  gitMergePreview: (g, wd, source) => ipcRenderer.invoke(IPC.gitMergePreview, g, wd, source),
+  gitAction: (g, a) => ipcRenderer.invoke(IPC.gitAction, g, a),
   timeBlocks: (q) => ipcRenderer.invoke(IPC.timeBlocks, q),
   timeEdit: (id, edit) => ipcRenderer.invoke(IPC.timeEdit, id, edit),
   timeAddManual: (entry) => ipcRenderer.invoke(IPC.timeAddManual, entry),
   timeRemoveManual: (id) => ipcRenderer.invoke(IPC.timeRemoveManual, id),
   onTimeChanged: (cb) => listen(IPC.timeChanged, cb),
+  onLook: (cb) => listen(IPC.look, cb),
+  getLook: () => ipcRenderer.invoke(IPC.getLook),
   onToasts: (cb) => listen(IPC.toasts, cb),
   toastClick: (id) => ipcRenderer.send(IPC.toastClick, id),
   toastDismiss: (id) => ipcRenderer.send(IPC.toastDismiss, id),
   toastReady: () => ipcRenderer.send(IPC.toastReady),
 }
 
-contextBridge.exposeInMainWorld('pitstop', api)
+contextBridge.exposeInMainWorld('stellwerk', api)

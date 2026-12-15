@@ -45,7 +45,7 @@
   color: var(--faint);
 }
 .resume-search:focus {
-  border-color: var(--green-dim);
+  border-color: var(--accent-dim);
 }
 
 .resume-list {
@@ -111,7 +111,7 @@
   color: var(--muted);
 }
 .resume-toggle:focus-visible {
-  outline: 1px solid var(--green-dim);
+  outline: 1px solid var(--accent-dim);
   outline-offset: -1px;
 }
 .resume-glyph {

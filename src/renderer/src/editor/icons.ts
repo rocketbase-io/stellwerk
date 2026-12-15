@@ -1,4 +1,4 @@
-// Datei-Icons als Schriftzeichen in Terminalfarben – passt zur Optik von pitstop, braucht keine Grafiken.
+// Datei-Icons als Schriftzeichen in Terminalfarben – passt zur Optik von stellwerk, braucht keine Grafiken.
 
 export interface FileIcon {
   glyph: string

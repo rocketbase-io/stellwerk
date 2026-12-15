@@ -6,7 +6,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
-import { isDark, onSchemeChange } from '../appearance'
+import { isAppLook, isDark, onSchemeChange, onStyleChange } from '../appearance'
 
 export { monaco }
 
@@ -135,8 +135,14 @@ const LIGHT_COLORS: monaco.editor.IColors = {
 }
 
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
-function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
+function themeData(dark: boolean, app = false): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
+  const base = dark ? DARK_COLORS : LIGHT_COLORS
+  // Stil „Anwendung“: Flächen wie die Oberfläche, Rest wie im Terminal-Stil.
+  const bg = app ? (dark ? '#1c1c1e' : '#ffffff') : null
+  const colors = bg
+    ? { ...base, 'editor.background': bg, 'editorGutter.background': bg, 'minimap.background': bg }
+    : base
   return {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -169,17 +175,23 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
       { token: 'emphasis', fontStyle: 'italic' },
       { token: 'strong', fontStyle: 'bold' },
     ],
-    colors: dark ? DARK_COLORS : LIGHT_COLORS,
+    colors,
   }
 }
 
-monaco.editor.defineTheme('pitstop', themeData(true))
-monaco.editor.defineTheme('pitstop-light', themeData(false))
-const themeName = (dark: boolean): string => (dark ? 'pitstop' : 'pitstop-light')
+monaco.editor.defineTheme('stellwerk', themeData(true))
+monaco.editor.defineTheme('stellwerk-light', themeData(false))
+monaco.editor.defineTheme('stellwerk-app', themeData(true, true))
+monaco.editor.defineTheme('stellwerk-app-light', themeData(false, true))
+const themeName = (dark = isDark()): string => `stellwerk${isAppLook() ? '-app' : ''}${dark ? '' : '-light'}`
 onSchemeChange((dark) => monaco.editor.setTheme(themeName(dark)))
+onStyleChange(() => monaco.editor.setTheme(themeName()))
 
 export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
-  theme: themeName(isDark()),
+  // Getter: beim Erzeugen eines Editors (Spread) den aktuellen Stil lesen.
+  get theme() {
+    return themeName()
+  },
   fontFamily: FONT_FAMILY,
   fontLigatures: false,
   lineHeight: 1.55,
@@ -199,7 +211,7 @@ export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions 
   fixedOverflowWidgets: true,
   scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
   overviewRulerBorder: false,
-  // Kürzel wie ⌘P/⌘E/⌘S gehören pitstop (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
+  // Kürzel wie ⌘P/⌘E/⌘S gehören stellwerk (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
   contextmenu: true,
 }
 

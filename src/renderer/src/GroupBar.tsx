@@ -111,7 +111,7 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
     <button
       className={`peer-chip ${shared.length > 0 ? 'conflict' : ''}`}
       title={tip}
-      onClick={() => window.pitstop.setActiveTab(t.id)}
+      onClick={() => window.stellwerk.setActiveTab(t.id)}
     >
       <span className={`dot dot-${dotState(t)}`} />
       <span className="peer-name">{tabName(t, home)}</span>

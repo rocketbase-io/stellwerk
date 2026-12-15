@@ -3,7 +3,7 @@ import { baseName, dirName } from './tree'
 import { fileIcon } from './icons'
 import { moveFile, pinFile, setActive, toggleDiff, type GroupEditor } from './state'
 
-const DRAG = 'application/x-pitstop-file'
+const DRAG = 'application/x-stellwerk-file'
 
 interface Props {
   g: GroupEditor
@@ -94,7 +94,7 @@ export function EditorTabs({ g, onClose }: Props): React.JSX.Element {
           <button
             className="icon-btn"
             title="Im Finder zeigen"
-            onClick={() => window.pitstop.revealFile(g.groupId, active.path)}
+            onClick={() => window.stellwerk.revealFile(g.groupId, active.path)}
           >
             ⌕
           </button>

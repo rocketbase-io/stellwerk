@@ -1,10 +1,12 @@
-# pitstop
+# stellwerk
 
 Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und Hintergrund: `PLAN.md`.
 
 ## Befehle
 
 - `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
+- `pnpm install:app` – baut und ersetzt `/Applications/stellwerk.app` (`scripts/install-app.mjs`; läuft die App, tauscht
+  ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
 - `pnpm build` – `.app` nach `dist/mac-arm64/` (Node läuft hier als x64 unter Rosetta → Ziel arm64 ist fest im Script)
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
   sonst „posix_spawnp failed“)
@@ -17,6 +19,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `src/preload/` – typisierte IPC-Brücke, `src/shared/types.ts` – alle Typen und IPC-Kanäle.
 - `src/renderer/` – React. xterm-Instanzen leben in `terminal/registry.ts` außerhalb von React
   (Tabs werden versteckt, nicht zerstört). `toast.html` + `src/toast/` = eigenes Fenster für Benachrichtigungen.
+- Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
+  Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
+  verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
 - Projekt-Sicht je Gruppe (Umschalter „Projekt“): Zeiten (Wochenkalender), Report, Einstellungen (Name,
   Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
@@ -29,10 +34,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
-- Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`PITSTOP_DEV_DIR`, siehe README).
+- Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`STELLWERK_DEV_DIR`, siehe README).
 - Limits live: `claude/statusline.ts` trägt beim Start ein Skript als `statusLine` in Claudes `settings.json` ein
   (fremde Statusline wird verkettet und beim Abschalten wiederhergestellt); neuere Daten schlagen `.claude.json`.
-- Gruppen-Abstimmung: jede Tab-Shell hat `PITSTOP_TAB_ID`; `groupContext.ts` schreibt je Tab
+- Gruppen-Abstimmung: jede Tab-Shell hat `STELLWERK_TAB_ID`; `groupContext.ts` schreibt je Tab
   `userData/group-context/<tab>.txt`, `claude/hooks.ts` trägt einen SessionStart/UserPromptSubmit-Hook ein, der sie
   ausgibt (bei Prompts nur nach Änderung). Kein Live-Status im Text, sonst kostet jeder Prompt Tokens.
   Nachrichten zwischen Sessions liest `transcript.ts` (`SendMessage` bzw. `<cross-session-message>`).
@@ -40,14 +45,23 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   mit Zeitpunkt; Konflikt = zwei Sessions einer Gruppe haben dieselbe Datei nach ihrem letzten Commit geändert und
   sie ist laut `git status --porcelain` offen → `TabState.conflicts`. Ohne Konflikt bleibt der Hook-Text ruhig
   (keine Ankündigungen/Bestätigungen, keine Absprachenliste); erst ein Konflikt ändert ihn und löst den Versand aus.
+- Installierte App und Dev laufen parallel (`src/main/profile.ts`): Dev hat eigene App-Daten (`stellwerk-dev`), Pfade
+  dorthin immer über `profile.userData`. Claudes `settings.json` ändert nur die installierte App
+  (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
+  Der Hook findet die Daten der richtigen Instanz über `STELLWERK_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
   Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+- Git-Sicht je Gruppe (`⌘⇧G`, Renderer `git/`): Main `src/main/git/` ist der **einzige** Ort, der dafür git ausführt
+  (`run.ts`: feste Argumente ohne Shell, PATH der Login-Shell für Hooks, `GIT_TERMINAL_PROMPT=0`, ohne Terminal).
+  Arbeitsordner = Worktrees des Repos im Gruppenordner + Klone aus Tab-Ordnern der Gruppe; jeder `wd` aus dem
+  Renderer wird dagegen geprüft, Pfade über `resolveInside()`. Aktionen je Gruppe nacheinander; nie `--force`,
+  nie `reset --hard`; Verwerfen/Löschen/Merge abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
-  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in pitstop-Tabs zählt, nicht
+  einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
   Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
   der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
@@ -59,11 +73,16 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
+- Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
+  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe `--accent*`
+  inline (auf ≥ 3:1 Kontrast gemischt). `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
+  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Stil „Anwendung“ = Block `:root[data-look='app']`
+  in `theme.css` (Systemschrift, Code-Stellen per `--font-mono`); xterm/Monaco übernehmen dort nur den Hintergrund.
 - Texte in der UI sind Deutsch.
 
 ## Releases
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
-`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`pitstop-macos-arm64.dmg`,
-`pitstop-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
+`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
+`stellwerk-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
 (`identity: '-'`, ohne hardened runtime), nicht notarisiert.

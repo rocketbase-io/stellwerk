@@ -1,15 +1,22 @@
 {
-  "name": "pitstop",
-  "productName": "pitstop",
+  "name": "stellwerk",
+  "productName": "stellwerk",
   "version": "0.1.0",
   "description": "Vertikales Terminal, speziell für Claude",
   "private": true,
   "main": "./out/main/index.js",
   "author": "Philipp Hiller",
+  "homepage": "https://stellwerkide.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rocketbase-io/stellwerk.git"
+  },
   "scripts": {
     "dev": "electron-vite dev",
+    "dev:sync": "STELLWERK_DEV_SYNC=1 electron-vite dev",
     "start": "electron-vite preview",
     "build": "electron-vite build && electron-builder --mac --dir --arm64",
+    "install:app": "node scripts/install-app.mjs",
     "build:dmg": "electron-vite build && electron-builder --mac dmg --arm64",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",

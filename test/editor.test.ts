@@ -15,8 +15,8 @@ let root: string
 let outside: string
 
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-files-')))
-  outside = realpathSync(mkdtempSync(join(tmpdir(), 'pitstop-out-')))
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-files-')))
+  outside = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-out-')))
   mkdirSync(join(root, 'src'))
   writeFileSync(join(root, 'src/a.ts'), 'export const a = 1\n')
   writeFileSync(join(outside, 'secret.txt'), 'geheim')
@@ -110,7 +110,7 @@ describe('Watcher', () => {
     expect(classify('.git/index')).toBe('git')
     expect(classify('.git/objects/ab/cd')).toBe('ignore')
     expect(classify('node_modules/x/index.js')).toBe('ignore')
-    expect(classify('src/.a.ts.pitstop-12-34.tmp')).toBe('ignore')
+    expect(classify('src/.a.ts.stellwerk-12-34.tmp')).toBe('ignore')
   })
 })
 

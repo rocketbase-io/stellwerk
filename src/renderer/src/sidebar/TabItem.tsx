@@ -97,7 +97,7 @@ export function TabItem(p: Props): React.JSX.Element {
       onDoubleClick={p.onRenameStart}
       onContextMenu={(e) => {
         e.preventDefault()
-        window.pitstop.showTabMenu(tab.id)
+        window.stellwerk.showTabMenu(tab.id)
       }}
       draggable={!p.renaming}
       onDragStart={p.onDragStart}

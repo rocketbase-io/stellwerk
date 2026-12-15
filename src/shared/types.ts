@@ -54,11 +54,22 @@ export interface TabGroup {
   collapsed: boolean
   /** Beschreibung aus den Projekt-Einstellungen. */
   description: string
+  /** Eigene Untergruppen in Anzeigereihenfolge (Tabs ohne Untergruppe stehen davor). */
+  sections: TabSection[]
+}
+
+/** Vom Nutzer angelegte, benannte Untergruppe innerhalb einer Gruppe. */
+export interface TabSection {
+  id: string
+  name: string
+  collapsed: boolean
 }
 
 export interface TabState {
   id: string
   groupId: string | null
+  /** Untergruppe innerhalb der Gruppe; null = direkt in der Gruppe. */
+  sectionId: string | null
   /** Vom Nutzer vergebener Name (für den Tab bzw. die Claude-Session). */
   customName: string | null
   cwd: string
@@ -132,8 +143,21 @@ export interface ResumeEntry {
   closedAt: number
 }
 
+/** Stil der Oberfläche: Terminal (Monospace, Glow) oder Anwendung (Systemschrift, neutrale Flächen). */
+export type LookStyle = 'terminal' | 'app'
+/** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
+export type AccentChoice = 'green' | 'system'
+
+export interface LookSettings {
+  style: LookStyle
+  accent: AccentChoice
+  /** Akzentfarbe des Systems als `#rrggbb` (leer, wenn das System keine liefert). */
+  systemAccent: string
+}
+
 export interface InitialState {
   app: AppState
+  look: LookSettings
   account: AccountInfo
   history: ResumeEntry[]
   sidebarWidth: number
@@ -151,6 +175,7 @@ export type MenuCommand =
   | { type: 'rename-active' }
   | { type: 'rename-tab'; id: string }
   | { type: 'rename-group'; id: string }
+  | { type: 'rename-section'; id: string }
   | { type: 'copy' }
   | { type: 'select-all' }
   | { type: 'clear' }
@@ -163,12 +188,15 @@ export type MenuCommand =
   | { type: 'toggle-panel' }
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
+  | { type: 'toggle-git' }
 
 export interface CreateTabOptions {
   cwd?: string
   resumeSessionId?: string
   /** Zielgruppe; null = ohne Gruppe, weggelassen = Gruppe des aktiven Tabs. */
   groupId?: string | null
+  /** Untergruppe in der Zielgruppe (nur zusammen mit `groupId`). */
+  sectionId?: string | null
   /** Befehl, der nach dem Start der Shell ausgeführt wird (z. B. ein Script). */
   command?: string
   /** Name des Tabs. */
@@ -294,7 +322,154 @@ export interface ManualEntryInput {
   topic: string | null
 }
 
-export interface PitstopApi {
+// ---------- Git-Ansicht ----------
+
+/** M geändert, A neu, D gelöscht, R umbenannt, C kopiert, T Typ, U nicht verfolgt, ! Konflikt. */
+export type GitChangeKind = 'M' | 'A' | 'D' | 'R' | 'C' | 'T' | 'U' | '!'
+export type GitChangeArea = 'staged' | 'unstaged' | 'untracked' | 'conflict' | 'commit'
+
+export interface GitChange {
+  /** Relativ zum Arbeitsordner. */
+  path: string
+  /** Alter Pfad bei Umbenennung. */
+  origPath: string | null
+  kind: GitChangeKind
+  area: GitChangeArea
+}
+
+/** Arbeitsordner: Haupt-Repo, verknüpfter Worktree oder eigener Klon (Ordner eines Tabs der Gruppe). */
+export interface GitWorkdir {
+  path: string
+  name: string
+  kind: 'main' | 'worktree' | 'clone'
+  branch: string | null
+  head: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** Offene Änderungen (Dateien, gestaged oder nicht, inkl. neuer). */
+  changes: number
+  conflicts: number
+  /** Merge läuft (MERGE_HEAD vorhanden). */
+  merging: boolean
+  locked: boolean
+  prunable: boolean
+  /** Fehlertext, falls der Ordner nicht lesbar ist (z. B. gelöscht). */
+  error: string | null
+}
+
+export interface GitBranch {
+  name: string
+  hash: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** Upstream wurde gelöscht. */
+  gone: boolean
+  /** In diesem Worktree ausgecheckt. */
+  worktree: string | null
+  date: number
+  subject: string
+  /** Ohne Upstream: Commits, die auf keinem Remote liegen. */
+  unpushed: number | null
+}
+
+export interface GitRemoteBranch {
+  name: string
+  remote: string
+  hash: string
+  date: number
+  subject: string
+}
+
+export interface GitOverview {
+  /** Wurzel des Repos im Projektordner; null, wenn der Ordner kein git-Repo ist. */
+  repo: string | null
+  workdirs: GitWorkdir[]
+  branches: GitBranch[]
+  remoteBranches: GitRemoteBranch[]
+  remotes: string[]
+}
+
+export interface GitCommit {
+  hash: string
+  short: string
+  author: string
+  date: number
+  parents: string[]
+  /** Branches/Tags, die auf den Commit zeigen. */
+  refs: string[]
+  subject: string
+  /** Liegt auf einem Remote. */
+  pushed: boolean
+}
+
+export type GitDiffSpec =
+  | {
+      source: 'change'
+      wd: string
+      path: string
+      origPath: string | null
+      area: GitChangeArea
+      kind: GitChangeKind
+    }
+  | { source: 'commit'; wd: string; hash: string; path: string; origPath: string | null; kind: GitChangeKind }
+
+export interface GitDiff {
+  original: string
+  modified: string
+  /** Bei Konflikten: Bezeichnung der beiden Seiten. */
+  originalLabel: string
+  modifiedLabel: string
+  binary: boolean
+  tooLarge: boolean
+}
+
+export interface GitChanges {
+  changes: GitChange[]
+  merging: boolean
+  /** Kurzname des Branches, der gerade hereingemergt wird. */
+  mergeSource: string | null
+}
+
+export interface GitMergePreview {
+  /** Commits, die hereinkommen (neueste zuerst). */
+  commits: GitCommit[]
+  /** Dateien mit Konflikt (ohne etwas anzufassen ermittelt). */
+  conflicts: string[]
+  fastForward: boolean
+  upToDate: boolean
+}
+
+export type GitAction =
+  | { type: 'stage'; wd: string; paths: string[] }
+  | { type: 'unstage'; wd: string; paths: string[] }
+  | { type: 'discard'; wd: string; paths: string[] }
+  | { type: 'commit'; wd: string; message: string }
+  | { type: 'push'; wd: string }
+  | { type: 'pull'; wd: string }
+  | { type: 'fetch' }
+  | { type: 'push-branch'; branch: string }
+  | { type: 'create-branch'; wd: string; name: string; from: string; checkout: boolean }
+  | { type: 'switch'; wd: string; branch: string }
+  | { type: 'delete-branch'; branch: string }
+  | { type: 'add-worktree'; branch: string; from: string; newBranch: boolean }
+  | { type: 'remove-worktree'; wd: string }
+  | { type: 'merge'; wd: string; source: string; ff: boolean }
+  | { type: 'merge-abort'; wd: string }
+  | { type: 'merge-continue'; wd: string }
+  | { type: 'resolve'; wd: string; path: string; side: 'ours' | 'theirs' | 'mark' }
+  | { type: 'open-terminal'; wd: string }
+
+export interface GitResult {
+  ok: boolean
+  /** Meldung von git (bei Fehlern), sonst kurze Bestätigung. */
+  message: string
+  /** Vom Nutzer in einer Rückfrage abgebrochen. */
+  cancelled?: boolean
+}
+
+export interface StellwerkApi {
   getInitialState(): Promise<InitialState>
   onAppState(cb: (state: AppState) => void): () => void
   onAccount(cb: (account: AccountInfo) => void): () => void
@@ -310,7 +485,10 @@ export interface PitstopApi {
   renameTab(id: string, name: string | null): void
   setActiveTab(id: string): void
   /** Verschiebt den Tab an Position `toIndex` (Anzeigereihenfolge) in die Gruppe `groupId`. */
-  moveTab(id: string, toIndex: number, groupId: string | null): void
+  moveTab(id: string, toIndex: number, groupId: string | null, sectionId?: string | null): void
+  toggleSection(groupId: string, sectionId: string): void
+  renameSection(groupId: string, sectionId: string, name: string): void
+  showSectionMenu(groupId: string, sectionId: string): void
   /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
   createGroup(): void
   renameGroup(id: string, name: string): void
@@ -346,6 +524,16 @@ export interface PitstopApi {
   /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
   setUnsaved(count: number): void
 
+  // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
+  gitOverview(groupId: string): Promise<GitOverview>
+  gitChanges(groupId: string, wd: string): Promise<GitChanges>
+  /** Commits von `ref` (Branch-Name oder HEAD des Arbeitsordners). */
+  gitLog(groupId: string, wd: string, ref: string, skip: number): Promise<GitCommit[]>
+  gitCommitFiles(groupId: string, wd: string, hash: string): Promise<GitChange[]>
+  gitDiff(groupId: string, spec: GitDiffSpec): Promise<GitDiff>
+  gitMergePreview(groupId: string, wd: string, source: string): Promise<GitMergePreview>
+  gitAction(groupId: string, action: GitAction): Promise<GitResult>
+
   // Zeiterfassung
   timeBlocks(q: TimeQuery): Promise<TimeBlock[]>
   timeEdit(id: string, edit: TimeBlockEdit): Promise<void>
@@ -353,6 +541,11 @@ export interface PitstopApi {
   timeRemoveManual(id: string): Promise<void>
   /** Neue Aktivität oder Texte – sichtbare Zeiträume neu laden. */
   onTimeChanged(cb: () => void): () => void
+
+  /** Stil oder Akzentfarbe geändert (Hauptfenster und Toasts). */
+  onLook(cb: (look: LookSettings) => void): () => void
+  /** Nur Toast-Fenster: aktuellen Stil holen. */
+  getLook(): Promise<LookSettings>
 
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
@@ -375,6 +568,9 @@ export const IPC = {
   renameTab: 'tab:rename',
   setActiveTab: 'tab:active',
   moveTab: 'tab:move',
+  toggleSection: 'section:toggle',
+  renameSection: 'section:rename',
+  sectionMenu: 'menu:section',
   createGroup: 'group:create',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
@@ -398,6 +594,13 @@ export const IPC = {
   runScript: 'files:run-script',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
+  gitOverview: 'git:overview',
+  gitChanges: 'git:changes',
+  gitLog: 'git:log',
+  gitCommitFiles: 'git:commit-files',
+  gitDiff: 'git:diff',
+  gitMergePreview: 'git:merge-preview',
+  gitAction: 'git:action',
   timeBlocks: 'time:blocks',
   timeEdit: 'time:edit',
   timeAddManual: 'time:add-manual',
@@ -407,4 +610,6 @@ export const IPC = {
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',
   toastReady: 'toast:ready',
+  look: 'ui:look',
+  getLook: 'ui:get-look',
 } as const

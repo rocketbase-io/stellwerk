@@ -1,0 +1,231 @@
+import type { GitChange, GitChangeKind, GitCommit } from '@shared/types'
+
+/** Ein Eintrag aus `git worktree list --porcelain`. */
+export interface WorktreeEntry {
+  path: string
+  head: string | null
+  /** Kurzname, null bei detached HEAD. */
+  branch: string | null
+  bare: boolean
+  locked: boolean
+  prunable: boolean
+}
+
+/** Wertet `git worktree list --porcelain` aus (Blöcke durch Leerzeilen getrennt). */
+export function parseWorktrees(output: string): WorktreeEntry[] {
+  const out: WorktreeEntry[] = []
+  for (const block of output.split(/\n\n+/)) {
+    const lines = block.split('\n').filter(Boolean)
+    const first = lines[0]
+    if (!first?.startsWith('worktree ')) continue
+    const e: WorktreeEntry = {
+      path: first.slice('worktree '.length),
+      head: null,
+      branch: null,
+      bare: false,
+      locked: false,
+      prunable: false,
+    }
+    for (const l of lines.slice(1)) {
+      if (l.startsWith('HEAD ')) e.head = l.slice(5)
+      else if (l.startsWith('branch ')) e.branch = l.slice(7).replace(/^refs\/heads\//, '')
+      else if (l === 'bare') e.bare = true
+      else if (l === 'locked' || l.startsWith('locked ')) e.locked = true
+      else if (l === 'prunable' || l.startsWith('prunable ')) e.prunable = true
+    }
+    out.push(e)
+  }
+  return out
+}
+
+/** Format für `git for-each-ref`, passend zu `parseRefs`. */
+export const REF_FORMAT = [
+  '%(refname)',
+  '%(refname:short)',
+  '%(objectname:short)',
+  '%(upstream:short)',
+  '%(upstream:track,nobracket)',
+  '%(worktreepath)',
+  '%(committerdate:unix)',
+  '%(contents:subject)',
+].join('%00')
+
+export interface RefEntry {
+  /** Voller Name, z. B. `refs/heads/main`. */
+  ref: string
+  name: string
+  hash: string
+  upstream: string | null
+  ahead: number
+  behind: number
+  /** Upstream existiert nicht mehr. */
+  gone: boolean
+  worktree: string | null
+  date: number
+  subject: string
+}
+
+/** „ahead 2, behind 1“ / „gone“ / „“ aus `%(upstream:track,nobracket)`. */
+export function parseTrack(track: string): { ahead: number; behind: number; gone: boolean } {
+  const ahead = /ahead (\d+)/.exec(track)
+  const behind = /behind (\d+)/.exec(track)
+  return {
+    ahead: ahead ? Number(ahead[1]) : 0,
+    behind: behind ? Number(behind[1]) : 0,
+    gone: track.trim() === 'gone',
+  }
+}
+
+/** Wertet `git for-each-ref --format=REF_FORMAT` aus; symbolische `…/HEAD`-Refs fallen weg. */
+export function parseRefs(output: string): RefEntry[] {
+  const out: RefEntry[] = []
+  for (const line of output.split('\n')) {
+    if (!line) continue
+    const [ref, name, hash, upstream, track, worktree, date, ...subject] = line.split('\0')
+    if (!ref || ref.endsWith('/HEAD')) continue
+    out.push({
+      ref,
+      name: name ?? ref,
+      hash: hash ?? '',
+      upstream: upstream || null,
+      ...parseTrack(track ?? ''),
+      worktree: worktree || null,
+      date: Number(date) * 1000 || 0,
+      subject: subject.join('\0'),
+    })
+  }
+  return out
+}
+
+export interface StatusResult {
+  head: string | null
+  /** Branch-Name, null bei detached HEAD. */
+  branch: string | null
+  upstream: string | null
+  ahead: number
+  behind: number
+  changes: GitChange[]
+}
+
+/** Status-Buchstabe aus einem XY-Feld von porcelain v2 ('.' = unverändert). */
+function kindOf(c: string): GitChangeKind {
+  if (c === 'A' || c === 'D' || c === 'R' || c === 'C' || c === 'T') return c
+  return 'M'
+}
+
+/**
+ * Wertet `git status --porcelain=v2 -z --branch --untracked-files=all` aus. Eine Datei kann zweimal vorkommen:
+ * gestaged (Index) und ungestaged (Arbeitsordner).
+ */
+export function parseStatusV2(output: string): StatusResult {
+  const r: StatusResult = { head: null, branch: null, upstream: null, ahead: 0, behind: 0, changes: [] }
+  const parts = output.split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]
+    if (!p) continue
+    if (p.startsWith('# ')) {
+      const [, key, ...rest] = p.split(' ')
+      const val = rest.join(' ')
+      if (key === 'branch.oid') r.head = val === '(initial)' ? null : val
+      else if (key === 'branch.head') r.branch = val === '(detached)' ? null : val
+      else if (key === 'branch.upstream') r.upstream = val
+      else if (key === 'branch.ab') {
+        const m = /\+(\d+) -(\d+)/.exec(val)
+        if (m) {
+          r.ahead = Number(m[1])
+          r.behind = Number(m[2])
+        }
+      }
+      continue
+    }
+    const type = p[0]
+    if (type === '?') {
+      r.changes.push({ path: p.slice(2), origPath: null, kind: 'U', area: 'untracked' })
+      continue
+    }
+    if (type === 'u') {
+      // u XY sub m1 m2 m3 mW h1 h2 h3 path
+      const path = p.split(' ').slice(10).join(' ')
+      r.changes.push({ path, origPath: null, kind: '!', area: 'conflict' })
+      continue
+    }
+    if (type !== '1' && type !== '2') continue
+    const fields = p.split(' ')
+    const xy = fields[1] ?? '..'
+    // 1 XY sub mH mI mW hH hI path   |   2 XY sub mH mI mW hH hI Xscore path \0 origPath
+    const path = fields.slice(type === '1' ? 8 : 9).join(' ')
+    let origPath: string | null = null
+    if (type === '2') {
+      origPath = parts[i + 1] ?? null
+      i += 1
+    }
+    if (xy[0] !== '.') r.changes.push({ path, origPath, kind: kindOf(xy[0]), area: 'staged' })
+    if (xy[1] !== '.') r.changes.push({ path, origPath, kind: kindOf(xy[1]), area: 'unstaged' })
+  }
+  return r
+}
+
+/** Format für `git log`, passend zu `parseLog` (Felder \x1f, Datensätze \x1e). */
+export const LOG_FORMAT = '%H%x1f%h%x1f%an%x1f%at%x1f%P%x1f%D%x1f%s%x1e'
+
+export function parseLog(output: string): GitCommit[] {
+  const out: GitCommit[] = []
+  for (const rec of output.split('\x1e')) {
+    const r = rec.replace(/^\n/, '')
+    if (!r) continue
+    const [hash, short, author, at, parents, refs, ...subject] = r.split('\x1f')
+    if (!hash) continue
+    out.push({
+      hash,
+      short: short ?? hash.slice(0, 7),
+      author: author ?? '',
+      date: Number(at) * 1000 || 0,
+      parents: parents ? parents.split(' ').filter(Boolean) : [],
+      refs: refs
+        ? refs
+            .split(', ')
+            .map((s) => s.replace(/^HEAD -> /, '').replace(/^tag: /, ''))
+            .filter((s) => s && s !== 'HEAD')
+        : [],
+      subject: subject.join('\x1f'),
+      pushed: true,
+    })
+  }
+  return out
+}
+
+/** Wertet `git diff --name-status -z -M` aus. */
+export function parseNameStatus(output: string): GitChange[] {
+  const out: GitChange[] = []
+  const parts = output.split('\0')
+  for (let i = 0; i < parts.length; i++) {
+    const st = parts[i]
+    if (!st) continue
+    const c = st[0]
+    if (c === 'R' || c === 'C') {
+      const from = parts[i + 1] ?? ''
+      const to = parts[i + 2] ?? ''
+      out.push({ path: to, origPath: from, kind: c, area: 'commit' })
+      i += 2
+    } else {
+      out.push({ path: parts[i + 1] ?? '', origPath: null, kind: kindOf(c), area: 'commit' })
+      i += 1
+    }
+  }
+  return out
+}
+
+/** Dateien mit Konflikt aus `git merge-tree --write-tree --name-only --no-messages` (erste Zeile = Tree). */
+export function parseMergeTreeConflicts(output: string): string[] {
+  const lines = output.split('\n').filter(Boolean)
+  return [...new Set(lines.slice(1))]
+}
+
+/** Ordnername für einen neuen Worktree neben dem Haupt-Repo: `<repo>-<branch>`. */
+export function worktreeDirName(repoName: string, branch: string): string {
+  const slug = branch
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+  return `${repoName}-${slug || 'worktree'}`
+}
