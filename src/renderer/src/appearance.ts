@@ -1,4 +1,4 @@
-import { ACCENT_PRESETS, type LookSettings } from '@shared/types'
+import { ACCENT_PRESETS, LOOK_STYLES, isLookStyle, type LookSettings, type LookStyle } from '@shared/types'
 
 // Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Menü Darstellung › Erscheinungsbild), CSS folgt per
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
@@ -21,13 +21,21 @@ let schemeHooked = false
 const styleListeners = new Set<() => void>()
 
 /** Aktueller Stil (vor dem ersten `applyLook` aus dem DOM, das main.tsx früh setzt). */
-export const isAppLook = (): boolean => (current?.style ?? document.documentElement.dataset.look) === 'app'
+export const lookStyle = (): LookStyle => {
+  const s = current?.style ?? document.documentElement.dataset.variant
+  return isLookStyle(s) ? s : 'terminal'
+}
 
-/** Hintergrund von Terminal und Editor je Stil – wie `--bg` in theme.css. */
-export const surfaceBackground = (dark = isDark()): string | null =>
-  isAppLook() ? (dark ? '#1c1c1e' : '#ffffff') : null
+/** Familie „Anwendung“ (Systemschrift, neutrale Flächen). */
+export const isAppLook = (): boolean => LOOK_STYLES[lookStyle()].family === 'app'
 
-/** Stilwechsel Terminal ⇄ Anwendung (für xterm und Monaco, die nicht in CSS leben). */
+/** Hintergrund von Terminal und Editor je Stil – wie `--surface` in theme.css (null = Farben des Themes). */
+export const surfaceBackground = (dark = isDark()): string | null => {
+  const s = LOOK_STYLES[lookStyle()].surface
+  return s ? (dark ? s.dark : s.light) : null
+}
+
+/** Stilwechsel (für xterm und Monaco, die nicht in CSS leben). */
 export function onStyleChange(cb: () => void): () => void {
   styleListeners.add(cb)
   return () => styleListeners.delete(cb)
@@ -99,7 +107,9 @@ export function applyLook(look: LookSettings): void {
   const styleChanged = current?.style !== look.style
   current = look
   const root = document.documentElement
-  root.dataset.look = look.style
+  // `data-look` = Familie (gemeinsame Regeln), `data-variant` = der einzelne Stil.
+  root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'terminal'
+  root.dataset.variant = look.style
   root.dataset.accent = look.accent
   applyAccent()
   if (styleChanged) for (const cb of styleListeners) cb()

@@ -11,6 +11,7 @@ import { applyLook } from './appearance'
 
 async function boot(): Promise<void> {
   if (navigator.userAgent.includes('Mac')) document.body.classList.add('mac')
+  window.stellwerk.onFullScreen((on) => document.body.classList.toggle('fullscreen', on))
   // Stil sofort setzen, sonst blitzt bis zum Anfangszustand der Terminal-Look auf.
   void window.stellwerk.getLook().then(applyLook)
   window.stellwerk.onLook(applyLook)

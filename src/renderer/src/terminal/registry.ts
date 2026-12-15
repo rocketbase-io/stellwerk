@@ -2,7 +2,7 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { isDark, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
@@ -55,12 +55,65 @@ export const LIGHT_THEME: ITheme = {
   brightWhite: '#121a14',
 }
 
-/** Terminalfarben; im Stil „Anwendung“ nur mit dem neutralen Hintergrund der Oberfläche. */
-export const terminalTheme = (dark = isDark()): ITheme => {
-  const base = dark ? DARK_THEME : LIGHT_THEME
-  const bg = surfaceBackground(dark)
-  return bg ? { ...base, background: bg, cursorAccent: bg } : base
+/** Neutrale Farben für alle Stile außer Retro (ausgewogen, ohne Grünstich); Hintergrund kommt vom Stil. */
+export const NEUTRAL_DARK_THEME: ITheme = {
+  background: '#16171d',
+  foreground: '#d6d7dc',
+  cursor: '#e6e7eb',
+  cursorAccent: '#16171d',
+  selectionBackground: 'rgba(140, 165, 215, 0.3)',
+  black: '#2a2c33',
+  red: '#ef6b73',
+  green: '#8fd694',
+  yellow: '#e8c26a',
+  blue: '#6fa8ff',
+  magenta: '#c58af9',
+  cyan: '#5fd1d6',
+  white: '#d6d7dc',
+  brightBlack: '#6b6f7a',
+  brightRed: '#ff8a91',
+  brightGreen: '#a9e6ad',
+  brightYellow: '#f3d68c',
+  brightBlue: '#96c0ff',
+  brightMagenta: '#d9a9ff',
+  brightCyan: '#8be3e6',
+  brightWhite: '#f4f4f6',
 }
+
+export const NEUTRAL_LIGHT_THEME: ITheme = {
+  background: '#ffffff',
+  foreground: '#1f2328',
+  cursor: '#1f2328',
+  cursorAccent: '#ffffff',
+  selectionBackground: 'rgba(40, 90, 180, 0.18)',
+  black: '#2b2f36',
+  red: '#c4373f',
+  green: '#2f7d3a',
+  yellow: '#8a6100',
+  blue: '#1f5fbf',
+  magenta: '#8a3fb0',
+  cyan: '#127a80',
+  white: '#4a5059',
+  brightBlack: '#6b7280',
+  brightRed: '#a52d34',
+  brightGreen: '#24672e',
+  brightYellow: '#6f4e00',
+  brightBlue: '#194e9e',
+  brightMagenta: '#722f93',
+  brightCyan: '#0d6267',
+  brightWhite: '#111418',
+}
+
+/** Terminalfarben je Stil: Retro grün auf eigenem Grund, alle anderen neutral auf der Fläche des Stils. */
+export const terminalTheme = (dark = isDark()): ITheme => {
+  const bg = surfaceBackground(dark)
+  if (!bg) return dark ? DARK_THEME : LIGHT_THEME
+  const base = dark ? NEUTRAL_DARK_THEME : NEUTRAL_LIGHT_THEME
+  return { ...base, background: bg, cursorAccent: bg }
+}
+
+/** Modern wie ein klassisches Terminal mit Block-Cursor, sonst Strich. */
+const cursorStyle = (): 'block' | 'bar' => (lookStyle() === 'terminal-modern' ? 'block' : 'bar')
 
 export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
 const DEFAULT_FONT_SIZE = 13
@@ -83,7 +136,10 @@ onSchemeChange((dark) => {
   }
 })
 onStyleChange(() => {
-  for (const e of entries.values()) e.term.options.theme = terminalTheme()
+  for (const e of entries.values()) {
+    e.term.options.theme = terminalTheme()
+    e.term.options.cursorStyle = cursorStyle()
+  }
 })
 let fontSize = Number(localStorage.getItem('stellwerk.fontSize')) || DEFAULT_FONT_SIZE
 const fontListeners = new Set<(size: number) => void>()
@@ -102,7 +158,7 @@ function create(id: string): Entry {
     fontSize,
     lineHeight: 1.15,
     cursorBlink: true,
-    cursorStyle: 'bar',
+    cursorStyle: cursorStyle(),
     allowProposedApi: true,
     macOptionIsMeta: false, // Option bleibt für @, € usw. auf deutscher Tastatur
     macOptionClickForcesSelection: true,

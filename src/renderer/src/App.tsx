@@ -9,6 +9,7 @@ import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
 import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
+import { StatusBar } from './StatusBar'
 import { editorCommand } from './editor/commands'
 import { closeGroup, ensureGroup, openFile } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
@@ -332,6 +333,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
         </div>
+        <StatusBar app={app} home={initial.home} />
       </main>
     </div>
   )

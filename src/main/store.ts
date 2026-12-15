@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
   isAccentChoice,
+  isLookStyle,
   type AccentChoice,
   type LookStyle,
   type ResumeEntry,
@@ -192,7 +193,7 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
-    look: raw.look === 'app' ? 'app' : 'terminal',
+    look: isLookStyle(raw.look) ? raw.look : 'terminal',
     accent: isAccentChoice(raw.accent) ? raw.accent : 'green',
   }
   pruneStore(data)

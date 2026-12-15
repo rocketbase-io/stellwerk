@@ -25,6 +25,7 @@ import { statusClash } from '@shared/accent'
 import { folderName } from '@shared/names'
 import {
   ACCENT_PRESETS,
+  LOOK_STYLES,
   IPC,
   type AccentChoice,
   type AccentPreset,
@@ -34,6 +35,7 @@ import {
   type GitDiffSpec,
   type InitialState,
   type LookSettings,
+  type LookStyle,
   type ManualEntryInput,
   type MenuCommand,
   type SearchOptions,
@@ -622,17 +624,18 @@ function buildMenu(): void {
         },
         {
           label: 'Stil',
-          submenu: (
-            [
-              ['terminal', 'Terminal'],
-              ['app', 'Anwendung'],
-            ] as const
-          ).map(([value, label]) => ({
-            label,
-            type: 'radio' as const,
-            checked: store.data.look === value,
-            click: () => setLook({ look: value }),
-          })),
+          submenu: (['terminal', 'app'] as const).flatMap((family, i): MenuItemConstructorOptions[] => [
+            ...(i > 0 ? [{ type: 'separator' as const }] : []),
+            { label: family === 'terminal' ? 'Terminal' : 'Anwendung', enabled: false },
+            ...(Object.entries(LOOK_STYLES) as [LookStyle, (typeof LOOK_STYLES)[LookStyle]][])
+              .filter(([, l]) => l.family === family)
+              .map(([value, l]) => ({
+                label: l.label,
+                type: 'radio' as const,
+                checked: store.data.look === value,
+                click: () => setLook({ look: value }),
+              })),
+          ]),
         },
         {
           label: 'Akzentfarbe',
@@ -794,9 +797,8 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 
 /** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
 const windowBackground = (): string => {
-  const dark = nativeTheme.shouldUseDarkColors
-  if (store.data.look === 'app') return dark ? '#1c1c1e' : '#ffffff'
-  return dark ? '#0b0e0c' : '#f8f9f6'
+  const bg = (LOOK_STYLES[store.data.look] ?? LOOK_STYLES.terminal).bg
+  return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
 }
 
 /** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
@@ -849,6 +851,8 @@ function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['a
     if (patch.accent) d.accent = patch.accent
   })
   broadcastLook()
+  // Die Stile stehen in zwei Radio-Gruppen (Terminal/Anwendung): Häkchen der anderen Gruppe neu setzen.
+  if (patch.look) buildMenu()
 }
 
 function setAppearance(a: Appearance): void {
@@ -891,6 +895,13 @@ function createWindow(): void {
   }
   win.on('resize', saveBounds)
   win.on('move', saveBounds)
+  // Im Vollbild gibt es keine Fensterknöpfe: der Renderer nimmt dann den Platz dafür weg.
+  const sendFullScreen = (): void => {
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.fullScreen, win.isFullScreen())
+  }
+  win.on('enter-full-screen', sendFullScreen)
+  win.on('leave-full-screen', sendFullScreen)
+  win.webContents.on('did-finish-load', sendFullScreen)
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)

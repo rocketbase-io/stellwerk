@@ -6,7 +6,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
-import { isAppLook, isDark, onSchemeChange, onStyleChange } from '../appearance'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
 
 export { monaco }
 
@@ -135,11 +135,11 @@ const LIGHT_COLORS: monaco.editor.IColors = {
 }
 
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
-function themeData(dark: boolean, app = false): monaco.editor.IStandaloneThemeData {
+function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
   const base = dark ? DARK_COLORS : LIGHT_COLORS
-  // Stil „Anwendung“: Flächen wie die Oberfläche, Rest wie im Terminal-Stil.
-  const bg = app ? (dark ? '#1c1c1e' : '#ffffff') : null
+  // Stile mit eigener Fläche (alle außer Retro): Hintergrund wie Terminal und Oberfläche.
+  const bg = surfaceBackground(dark)
   const colors = bg
     ? { ...base, 'editor.background': bg, 'editorGutter.background': bg, 'minimap.background': bg }
     : base
@@ -179,11 +179,16 @@ function themeData(dark: boolean, app = false): monaco.editor.IStandaloneThemeDa
   }
 }
 
-monaco.editor.defineTheme('stellwerk', themeData(true))
-monaco.editor.defineTheme('stellwerk-light', themeData(false))
-monaco.editor.defineTheme('stellwerk-app', themeData(true, true))
-monaco.editor.defineTheme('stellwerk-app-light', themeData(false, true))
-const themeName = (dark = isDark()): string => `stellwerk${isAppLook() ? '-app' : ''}${dark ? '' : '-light'}`
+/** Theme je Stil und Modus, beim ersten Gebrauch definiert (Farben hängen vom Stil ab). */
+const defined = new Set<string>()
+const themeName = (dark = isDark()): string => {
+  const name = `stellwerk-${lookStyle()}${dark ? '' : '-light'}`
+  if (!defined.has(name)) {
+    monaco.editor.defineTheme(name, themeData(dark))
+    defined.add(name)
+  }
+  return name
+}
 onSchemeChange((dark) => monaco.editor.setTheme(themeName(dark)))
 onStyleChange(() => monaco.editor.setTheme(themeName()))
 

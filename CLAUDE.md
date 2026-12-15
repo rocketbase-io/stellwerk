@@ -77,8 +77,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
   (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt). Akzente dürfen keinem
   Tab-Status ähneln (Farbton-Prüfung `shared/accent.ts`, Test gegen `theme.css`; Systemfarbe, die kollidiert → Grün); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
-  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Stil „Anwendung“ = Block `:root[data-look='app']`
-  in `theme.css` (Systemschrift, Code-Stellen per `--font-mono`); xterm/Monaco übernehmen dort nur den Hintergrund.
+  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sechs Stile in zwei Familien (`LOOK_STYLES` in
+  `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
+  `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
+  Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
+  xterm-Farben. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI sind Deutsch.
 
 ## Releases
