@@ -21,6 +21,7 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
+import { statusClash } from '@shared/accent'
 import { folderName } from '@shared/names'
 import {
   ACCENT_PRESETS,
@@ -643,7 +644,7 @@ function buildMenu(): void {
               ] as [AccentChoice, string][]
             ).map(([value, label]) => accentItem(value, label)),
             { type: 'separator' },
-            accentItem('system', 'Systemfarbe'),
+            accentItem('system', systemAccent() ? 'Systemfarbe' : 'Systemfarbe (zu nah an Status – Grün)'),
           ],
         },
         { type: 'separator' },
@@ -799,13 +800,25 @@ const windowBackground = (): string => {
 }
 
 /** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
-function systemAccent(): string {
+function rawSystemAccent(): string {
   try {
     const c = systemPreferences.getAccentColor()
     return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : ''
   } catch {
     return ''
   }
+}
+
+/** Systemfarbe nur, wenn sie sich von den Tab-Status abhebt (macOS-Blau sähe aus wie „wartet“) – sonst Grün. */
+function systemAccent(): string {
+  const c = rawSystemAccent()
+  return c && !statusClash(c) ? c : ''
+}
+
+/** Systemfarbe geändert: Menübeschriftung und Fenster aktualisieren. */
+function systemAccentChanged(): void {
+  buildMenu()
+  broadcastLook()
 }
 
 const lookSettings = (): LookSettings => ({
@@ -905,8 +918,8 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   if (isMac)
-    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', broadcastLook)
-  else systemPreferences.on('accent-color-changed', broadcastLook)
+    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', systemAccentChanged)
+  else systemPreferences.on('accent-color-changed', systemAccentChanged)
   registerIpc()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)

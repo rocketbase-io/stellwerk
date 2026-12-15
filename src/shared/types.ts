@@ -145,16 +145,14 @@ export interface ResumeEntry {
 
 /** Stil der Oberfläche: Terminal (Monospace, Glow) oder Anwendung (Systemschrift, neutrale Flächen). */
 export type LookStyle = 'terminal' | 'app'
-/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css. */
+/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css.
+ *  Nur Farbtöne, die sich von den Status-Farben abheben (`statusClash` in accent.ts, geprüft in accent.test.ts):
+ *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft). Ein gespeicherter
+ *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
 export const ACCENT_PRESETS = {
-  blue: { label: 'Blau', color: '#0a84ff' },
-  indigo: { label: 'Indigo', color: '#5e5ce6' },
   purple: { label: 'Violett', color: '#bf5af2' },
-  pink: { label: 'Pink', color: '#ff375f' },
-  orange: { label: 'Orange', color: '#ff9f0a' },
-  yellow: { label: 'Gelb', color: '#ffd60a' },
-  mint: { label: 'Mint', color: '#63e6be' },
-  teal: { label: 'Türkis', color: '#40c8e0' },
+  pink: { label: 'Pink', color: '#ff5ac8' },
+  teal: { label: 'Türkis', color: '#30d0d0' },
   graphite: { label: 'Graphit', color: '#98989d' },
 } as const
 export type AccentPreset = keyof typeof ACCENT_PRESETS
