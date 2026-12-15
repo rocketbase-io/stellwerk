@@ -145,8 +145,23 @@ export interface ResumeEntry {
 
 /** Stil der Oberfläche: Terminal (Monospace, Glow) oder Anwendung (Systemschrift, neutrale Flächen). */
 export type LookStyle = 'terminal' | 'app'
+/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css. */
+export const ACCENT_PRESETS = {
+  blue: { label: 'Blau', color: '#0a84ff' },
+  indigo: { label: 'Indigo', color: '#5e5ce6' },
+  purple: { label: 'Violett', color: '#bf5af2' },
+  pink: { label: 'Pink', color: '#ff375f' },
+  orange: { label: 'Orange', color: '#ff9f0a' },
+  yellow: { label: 'Gelb', color: '#ffd60a' },
+  mint: { label: 'Mint', color: '#63e6be' },
+  teal: { label: 'Türkis', color: '#40c8e0' },
+  graphite: { label: 'Graphit', color: '#98989d' },
+} as const
+export type AccentPreset = keyof typeof ACCENT_PRESETS
 /** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
-export type AccentChoice = 'green' | 'system'
+export type AccentChoice = 'green' | 'system' | AccentPreset
+export const isAccentChoice = (v: unknown): v is AccentChoice =>
+  v === 'green' || v === 'system' || (typeof v === 'string' && Object.hasOwn(ACCENT_PRESETS, v))
 
 export interface LookSettings {
   style: LookStyle

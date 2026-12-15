@@ -1,4 +1,4 @@
-import type { LookSettings } from '@shared/types'
+import { ACCENT_PRESETS, type LookSettings } from '@shared/types'
 
 // Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Menü Darstellung › Erscheinungsbild), CSS folgt per
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
@@ -14,7 +14,7 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
 }
 
 // Stil (Terminal/Anwendung) und Akzentfarbe: Main schickt `LookSettings`, CSS reagiert auf `data-look` und die
-// Variablen `--accent*`. Die Systemfarbe wird hier je Hell/Dunkel lesbar gemacht.
+// Variablen `--accent*`. Systemfarbe und feste Farben werden hier je Hell/Dunkel lesbar gemacht.
 
 let current: LookSettings | null = null
 let schemeHooked = false
@@ -74,12 +74,19 @@ function cssRgb(name: string): Rgb | null {
 
 function applyAccent(): void {
   const root = document.documentElement
-  const sys = current?.accent === 'system' ? parseHex(current.systemAccent) : null
+  const accent = current?.accent
+  const hex =
+    accent === 'system'
+      ? current?.systemAccent
+      : accent && accent !== 'green'
+        ? ACCENT_PRESETS[accent]?.color
+        : undefined
+  const base = hex ? parseHex(hex) : null
   for (const n of ['--accent', '--accent-rgb', '--accent-dim', '--accent-soft']) root.style.removeProperty(n)
-  if (!sys) return
+  if (!base) return
   const bg = cssRgb('--bg') ?? (isDark() ? [0, 0, 0] : [255, 255, 255])
   const text = cssRgb('--text-strong') ?? (isDark() ? [255, 255, 255] : [0, 0, 0])
-  const c = readableAccent(sys, bg, text)
+  const c = readableAccent(base, bg, text)
   const rgb = (x: Rgb): string => `rgb(${x.join(' ')})`
   root.style.setProperty('--accent', rgb(c))
   root.style.setProperty('--accent-rgb', c.join(' '))

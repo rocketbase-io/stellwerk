@@ -1,6 +1,13 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { AccentChoice, LookStyle, ResumeEntry, TabGroup, TabSection } from '@shared/types'
+import {
+  isAccentChoice,
+  type AccentChoice,
+  type LookStyle,
+  type ResumeEntry,
+  type TabGroup,
+  type TabSection,
+} from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -186,7 +193,7 @@ export function normalizeStore(raw: unknown): StoreData {
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
     look: raw.look === 'app' ? 'app' : 'terminal',
-    accent: raw.accent === 'system' ? 'system' : 'green',
+    accent: isAccentChoice(raw.accent) ? raw.accent : 'green',
   }
   pruneStore(data)
   return data

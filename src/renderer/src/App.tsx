@@ -213,7 +213,25 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       <aside className="sidebar">
         <header className="sidebar-header">
-          <span className="brand">stellwerk</span>
+          <span className="brand">
+            {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
+            <svg className="brand-mark" viewBox="18 2.5 28 59" aria-hidden="true">
+              <rect
+                x="19"
+                y="3.5"
+                width="26"
+                height="57"
+                rx="10"
+                fill="#18203a"
+                stroke="#131b2d"
+                strokeWidth="2"
+              />
+              <circle cx="32" cy="15.5" r="6.8" fill="#ff4b4b" />
+              <circle cx="32" cy="32" r="6.8" fill="#ffc531" />
+              <circle cx="32" cy="48.5" r="6.8" fill="#3ee06b" />
+            </svg>
+            stellwerk
+          </span>
           {import.meta.env.DEV && <span className="dev-badge">DEV</span>}
         </header>
         <div className="sidebar-actions">

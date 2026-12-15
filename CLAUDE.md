@@ -74,8 +74,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
 - Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
-  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe `--accent*`
-  inline (auf ≥ 3:1 Kontrast gemischt). `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
+  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
+  (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
   Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Stil „Anwendung“ = Block `:root[data-look='app']`
   in `theme.css` (Systemschrift, Code-Stellen per `--font-mono`); xterm/Monaco übernehmen dort nur den Hintergrund.
 - Texte in der UI sind Deutsch.

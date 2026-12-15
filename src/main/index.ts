@@ -23,7 +23,10 @@ import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
 import {
+  ACCENT_PRESETS,
   IPC,
+  type AccentChoice,
+  type AccentPreset,
   type AppState,
   type CreateTabOptions,
   type GitAction,
@@ -632,17 +635,16 @@ function buildMenu(): void {
         },
         {
           label: 'Akzentfarbe',
-          submenu: (
-            [
-              ['green', 'Grün'],
-              ['system', 'Systemfarbe'],
-            ] as const
-          ).map(([value, label]) => ({
-            label,
-            type: 'radio' as const,
-            checked: store.data.accent === value,
-            click: () => setLook({ accent: value }),
-          })),
+          submenu: [
+            ...(
+              [
+                ['green', 'Grün'],
+                ...Object.entries(ACCENT_PRESETS).map(([value, p]) => [value as AccentPreset, p.label]),
+              ] as [AccentChoice, string][]
+            ).map(([value, label]) => accentItem(value, label)),
+            { type: 'separator' },
+            accentItem('system', 'Systemfarbe'),
+          ],
         },
         { type: 'separator' },
         {
@@ -817,6 +819,15 @@ function broadcastLook(): void {
   send(IPC.look, look)
   notifier.send(IPC.look, look)
   win?.setBackgroundColor(windowBackground())
+}
+
+function accentItem(value: AccentChoice, label: string): MenuItemConstructorOptions {
+  return {
+    label,
+    type: 'radio',
+    checked: store.data.accent === value,
+    click: () => setLook({ accent: value }),
+  }
 }
 
 function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['accent'] }): void {
