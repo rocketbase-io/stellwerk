@@ -1,4 +1,4 @@
-import type { LookSettings } from '@shared/types'
+import { ACCENT_PRESETS, LOOK_STYLES, isLookStyle, type LookSettings, type LookStyle } from '@shared/types'
 
 // Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Menü Darstellung › Erscheinungsbild), CSS folgt per
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
@@ -14,20 +14,28 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
 }
 
 // Stil (Terminal/Anwendung) und Akzentfarbe: Main schickt `LookSettings`, CSS reagiert auf `data-look` und die
-// Variablen `--accent*`. Die Systemfarbe wird hier je Hell/Dunkel lesbar gemacht.
+// Variablen `--accent*`. Systemfarbe und feste Farben werden hier je Hell/Dunkel lesbar gemacht.
 
 let current: LookSettings | null = null
 let schemeHooked = false
 const styleListeners = new Set<() => void>()
 
 /** Aktueller Stil (vor dem ersten `applyLook` aus dem DOM, das main.tsx früh setzt). */
-export const isAppLook = (): boolean => (current?.style ?? document.documentElement.dataset.look) === 'app'
+export const lookStyle = (): LookStyle => {
+  const s = current?.style ?? document.documentElement.dataset.variant
+  return isLookStyle(s) ? s : 'terminal'
+}
 
-/** Hintergrund von Terminal und Editor je Stil – wie `--bg` in theme.css. */
-export const surfaceBackground = (dark = isDark()): string | null =>
-  isAppLook() ? (dark ? '#1c1c1e' : '#ffffff') : null
+/** Familie „Anwendung“ (Systemschrift, neutrale Flächen). */
+export const isAppLook = (): boolean => LOOK_STYLES[lookStyle()].family === 'app'
 
-/** Stilwechsel Terminal ⇄ Anwendung (für xterm und Monaco, die nicht in CSS leben). */
+/** Hintergrund von Terminal und Editor je Stil – wie `--surface` in theme.css (null = Farben des Themes). */
+export const surfaceBackground = (dark = isDark()): string | null => {
+  const s = LOOK_STYLES[lookStyle()].surface
+  return s ? (dark ? s.dark : s.light) : null
+}
+
+/** Stilwechsel (für xterm und Monaco, die nicht in CSS leben). */
 export function onStyleChange(cb: () => void): () => void {
   styleListeners.add(cb)
   return () => styleListeners.delete(cb)
@@ -74,12 +82,19 @@ function cssRgb(name: string): Rgb | null {
 
 function applyAccent(): void {
   const root = document.documentElement
-  const sys = current?.accent === 'system' ? parseHex(current.systemAccent) : null
+  const accent = current?.accent
+  const hex =
+    accent === 'system'
+      ? current?.systemAccent
+      : accent && accent !== 'green'
+        ? ACCENT_PRESETS[accent]?.color
+        : undefined
+  const base = hex ? parseHex(hex) : null
   for (const n of ['--accent', '--accent-rgb', '--accent-dim', '--accent-soft']) root.style.removeProperty(n)
-  if (!sys) return
+  if (!base) return
   const bg = cssRgb('--bg') ?? (isDark() ? [0, 0, 0] : [255, 255, 255])
   const text = cssRgb('--text-strong') ?? (isDark() ? [255, 255, 255] : [0, 0, 0])
-  const c = readableAccent(sys, bg, text)
+  const c = readableAccent(base, bg, text)
   const rgb = (x: Rgb): string => `rgb(${x.join(' ')})`
   root.style.setProperty('--accent', rgb(c))
   root.style.setProperty('--accent-rgb', c.join(' '))
@@ -92,7 +107,9 @@ export function applyLook(look: LookSettings): void {
   const styleChanged = current?.style !== look.style
   current = look
   const root = document.documentElement
-  root.dataset.look = look.style
+  // `data-look` = Familie (gemeinsame Regeln), `data-variant` = der einzelne Stil.
+  root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'terminal'
+  root.dataset.variant = look.style
   root.dataset.accent = look.accent
   applyAccent()
   if (styleChanged) for (const cb of styleListeners) cb()

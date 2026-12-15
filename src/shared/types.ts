@@ -143,10 +143,69 @@ export interface ResumeEntry {
   closedAt: number
 }
 
-/** Stil der Oberfläche: Terminal (Monospace, Glow) oder Anwendung (Systemschrift, neutrale Flächen). */
-export type LookStyle = 'terminal' | 'app'
+/**
+ * Stile der Oberfläche in zwei Familien: Terminal (Monospace) und Anwendung (Systemschrift).
+ * `bg` = Fensterhintergrund (wie `--bg` in theme.css), `surface` = Fläche von Terminal und Editor
+ * (wie `--surface`; null = eigene Farben des Terminal-Themes). `terminal` und `app` sind die alten Werte.
+ */
+export const LOOK_STYLES = {
+  terminal: {
+    family: 'terminal',
+    label: 'Retro',
+    bg: { dark: '#0b0e0c', light: '#f8f9f6' },
+    surface: null,
+  },
+  'terminal-modern': {
+    family: 'terminal',
+    label: 'Modern',
+    bg: { dark: '#16171d', light: '#fbfbfc' },
+    surface: { dark: '#16171d', light: '#fbfbfc' },
+  },
+  'terminal-blocks': {
+    family: 'terminal',
+    label: 'Blöcke',
+    bg: { dark: '#101117', light: '#eef0f4' },
+    surface: { dark: '#181a22', light: '#ffffff' },
+  },
+  app: {
+    family: 'app',
+    label: 'IDE',
+    bg: { dark: '#1f1f1f', light: '#ffffff' },
+    surface: { dark: '#1f1f1f', light: '#ffffff' },
+  },
+  'app-web': {
+    family: 'app',
+    label: 'Web-App',
+    bg: { dark: '#101012', light: '#f4f4f6' },
+    surface: { dark: '#18181b', light: '#ffffff' },
+  },
+  'app-native': {
+    family: 'app',
+    label: 'macOS',
+    bg: { dark: '#1e1e1e', light: '#ffffff' },
+    surface: { dark: '#1e1e1e', light: '#ffffff' },
+  },
+} as const
+export type LookStyle = keyof typeof LOOK_STYLES
+export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
+export const isLookStyle = (v: unknown): v is LookStyle =>
+  typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
+/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css.
+ *  Nur Farbtöne, die sich von den Status-Farben abheben (`statusClash` in accent.ts, geprüft in accent.test.ts):
+ *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft). Ein gespeicherter
+ *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
+export const ACCENT_PRESETS = {
+  /** Hausfarbe (Cyan wie auf stellwerkide.app, dort ist Blau die Marke – Blau heißt hier aber „wartet“). Standard. */
+  stellwerk: { label: 'Stellwerk', color: '#22c3d6' },
+  purple: { label: 'Violett', color: '#bf5af2' },
+  pink: { label: 'Pink', color: '#ff5ac8' },
+  graphite: { label: 'Graphit', color: '#98989d' },
+} as const
+export type AccentPreset = keyof typeof ACCENT_PRESETS
 /** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
-export type AccentChoice = 'green' | 'system'
+export type AccentChoice = 'green' | 'system' | AccentPreset
+export const isAccentChoice = (v: unknown): v is AccentChoice =>
+  v === 'green' || v === 'system' || (typeof v === 'string' && Object.hasOwn(ACCENT_PRESETS, v))
 
 export interface LookSettings {
   style: LookStyle
@@ -546,6 +605,8 @@ export interface StellwerkApi {
   onLook(cb: (look: LookSettings) => void): () => void
   /** Nur Toast-Fenster: aktuellen Stil holen. */
   getLook(): Promise<LookSettings>
+  /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
+  onFullScreen(cb: (on: boolean) => void): () => void
 
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
@@ -612,4 +673,5 @@ export const IPC = {
   toastReady: 'toast:ready',
   look: 'ui:look',
   getLook: 'ui:get-look',
+  fullScreen: 'ui:full-screen',
 } as const

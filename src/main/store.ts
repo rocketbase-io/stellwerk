@@ -1,6 +1,14 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type { AccentChoice, LookStyle, ResumeEntry, TabGroup, TabSection } from '@shared/types'
+import {
+  isAccentChoice,
+  isLookStyle,
+  type AccentChoice,
+  type LookStyle,
+  type ResumeEntry,
+  type TabGroup,
+  type TabSection,
+} from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -75,8 +83,9 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'system',
-  look: 'terminal',
-  accent: 'green',
+  // Neue Installationen: Web-App mit Hausfarbe. Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
+  look: 'app-web',
+  accent: 'stellwerk',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -185,8 +194,9 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
-    look: raw.look === 'app' ? 'app' : 'terminal',
-    accent: raw.accent === 'system' ? 'system' : 'green',
+    look: isLookStyle(raw.look) ? raw.look : 'terminal',
+    // „Türkis“ (teal) ist in der Hausfarbe aufgegangen.
+    accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
   }
   pruneStore(data)
   return data

@@ -74,15 +74,20 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
 - Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
-  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe `--accent*`
-  inline (auf ≥ 3:1 Kontrast gemischt). `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
-  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Stil „Anwendung“ = Block `:root[data-look='app']`
-  in `theme.css` (Systemschrift, Code-Stellen per `--font-mono`); xterm/Monaco übernehmen dort nur den Hintergrund.
+  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
+  (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt). Akzente dürfen keinem
+  Tab-Status ähneln (Farbton-Prüfung `shared/accent.ts`, Test gegen `theme.css`; Systemfarbe, die kollidiert → Grün); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
+  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sechs Stile in zwei Familien (`LOOK_STYLES` in
+  `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
+  `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
+  Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
+  xterm-Farben. Standard für neue Installationen: `app-web` + Akzent `stellwerk` (Cyan, Landingpage-nah); fehlende Werte in
+  bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI sind Deutsch.
 
 ## Releases
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – die README verlinkt sie, also nicht umbenennen. DMG ist ad-hoc signiert
+`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. DMG ist ad-hoc signiert
 (`identity: '-'`, ohne hardened runtime), nicht notarisiert.

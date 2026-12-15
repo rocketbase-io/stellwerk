@@ -21,15 +21,21 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
+import { statusClash } from '@shared/accent'
 import { folderName } from '@shared/names'
 import {
+  ACCENT_PRESETS,
+  LOOK_STYLES,
   IPC,
+  type AccentChoice,
+  type AccentPreset,
   type AppState,
   type CreateTabOptions,
   type GitAction,
   type GitDiffSpec,
   type InitialState,
   type LookSettings,
+  type LookStyle,
   type ManualEntryInput,
   type MenuCommand,
   type SearchOptions,
@@ -618,31 +624,31 @@ function buildMenu(): void {
         },
         {
           label: 'Stil',
-          submenu: (
-            [
-              ['terminal', 'Terminal'],
-              ['app', 'Anwendung'],
-            ] as const
-          ).map(([value, label]) => ({
-            label,
-            type: 'radio' as const,
-            checked: store.data.look === value,
-            click: () => setLook({ look: value }),
-          })),
+          submenu: (['terminal', 'app'] as const).flatMap((family, i): MenuItemConstructorOptions[] => [
+            ...(i > 0 ? [{ type: 'separator' as const }] : []),
+            { label: family === 'terminal' ? 'Terminal' : 'Anwendung', enabled: false },
+            ...(Object.entries(LOOK_STYLES) as [LookStyle, (typeof LOOK_STYLES)[LookStyle]][])
+              .filter(([, l]) => l.family === family)
+              .map(([value, l]) => ({
+                label: l.label,
+                type: 'radio' as const,
+                checked: store.data.look === value,
+                click: () => setLook({ look: value }),
+              })),
+          ]),
         },
         {
           label: 'Akzentfarbe',
-          submenu: (
-            [
-              ['green', 'Grün'],
-              ['system', 'Systemfarbe'],
-            ] as const
-          ).map(([value, label]) => ({
-            label,
-            type: 'radio' as const,
-            checked: store.data.accent === value,
-            click: () => setLook({ accent: value }),
-          })),
+          submenu: [
+            ...(
+              [
+                ['green', 'Grün'],
+                ...Object.entries(ACCENT_PRESETS).map(([value, p]) => [value as AccentPreset, p.label]),
+              ] as [AccentChoice, string][]
+            ).map(([value, label]) => accentItem(value, label)),
+            { type: 'separator' },
+            accentItem('system', systemAccent() ? 'Systemfarbe' : 'Systemfarbe (zu nah an Status – Grün)'),
+          ],
         },
         { type: 'separator' },
         {
@@ -791,19 +797,30 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 
 /** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
 const windowBackground = (): string => {
-  const dark = nativeTheme.shouldUseDarkColors
-  if (store.data.look === 'app') return dark ? '#1c1c1e' : '#ffffff'
-  return dark ? '#0b0e0c' : '#f8f9f6'
+  const bg = (LOOK_STYLES[store.data.look] ?? LOOK_STYLES.terminal).bg
+  return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
 }
 
 /** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
-function systemAccent(): string {
+function rawSystemAccent(): string {
   try {
     const c = systemPreferences.getAccentColor()
     return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : ''
   } catch {
     return ''
   }
+}
+
+/** Systemfarbe nur, wenn sie sich von den Tab-Status abhebt (macOS-Blau sähe aus wie „wartet“) – sonst Grün. */
+function systemAccent(): string {
+  const c = rawSystemAccent()
+  return c && !statusClash(c) ? c : ''
+}
+
+/** Systemfarbe geändert: Menübeschriftung und Fenster aktualisieren. */
+function systemAccentChanged(): void {
+  buildMenu()
+  broadcastLook()
 }
 
 const lookSettings = (): LookSettings => ({
@@ -819,12 +836,23 @@ function broadcastLook(): void {
   win?.setBackgroundColor(windowBackground())
 }
 
+function accentItem(value: AccentChoice, label: string): MenuItemConstructorOptions {
+  return {
+    label,
+    type: 'radio',
+    checked: store.data.accent === value,
+    click: () => setLook({ accent: value }),
+  }
+}
+
 function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['accent'] }): void {
   store.update((d) => {
     if (patch.look) d.look = patch.look
     if (patch.accent) d.accent = patch.accent
   })
   broadcastLook()
+  // Die Stile stehen in zwei Radio-Gruppen (Terminal/Anwendung): Häkchen der anderen Gruppe neu setzen.
+  if (patch.look) buildMenu()
 }
 
 function setAppearance(a: Appearance): void {
@@ -867,6 +895,13 @@ function createWindow(): void {
   }
   win.on('resize', saveBounds)
   win.on('move', saveBounds)
+  // Im Vollbild gibt es keine Fensterknöpfe: der Renderer nimmt dann den Platz dafür weg.
+  const sendFullScreen = (): void => {
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.fullScreen, win.isFullScreen())
+  }
+  win.on('enter-full-screen', sendFullScreen)
+  win.on('leave-full-screen', sendFullScreen)
+  win.webContents.on('did-finish-load', sendFullScreen)
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
@@ -894,8 +929,8 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   if (isMac)
-    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', broadcastLook)
-  else systemPreferences.on('accent-color-changed', broadcastLook)
+    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', systemAccentChanged)
+  else systemPreferences.on('accent-color-changed', systemAccentChanged)
   registerIpc()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)

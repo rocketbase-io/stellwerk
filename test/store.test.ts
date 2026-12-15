@@ -8,6 +8,19 @@ describe('normalizeStore', () => {
     expect(normalizeStore('x')).toEqual(DEFAULT_STORE)
   })
 
+  it('neue Installation: Web-App mit Hausfarbe, bestehende Daten behalten ihren Stil', () => {
+    expect(normalizeStore(null)).toMatchObject({ look: 'app-web', accent: 'stellwerk' })
+    expect(normalizeStore({})).toMatchObject({ look: 'terminal', accent: 'green' })
+    expect(normalizeStore({ look: 'app-native', accent: 'pink' })).toMatchObject({
+      look: 'app-native',
+      accent: 'pink',
+    })
+    expect(normalizeStore({ look: 'gibt-es-nicht', accent: 'teal' })).toMatchObject({
+      look: 'terminal',
+      accent: 'stellwerk',
+    })
+  })
+
   it('übernimmt gültige Tabs und verwirft kaputte', () => {
     const s = normalizeStore({
       tabs: [
