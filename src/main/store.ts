@@ -83,8 +83,9 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'system',
-  look: 'terminal',
-  accent: 'green',
+  // Neue Installationen: Web-App mit Hausfarbe. Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
+  look: 'app-web',
+  accent: 'stellwerk',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -194,7 +195,8 @@ export function normalizeStore(raw: unknown): StoreData {
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
     look: isLookStyle(raw.look) ? raw.look : 'terminal',
-    accent: isAccentChoice(raw.accent) ? raw.accent : 'green',
+    // „Türkis“ (teal) ist in der Hausfarbe aufgegangen.
+    accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
   }
   pruneStore(data)
   return data

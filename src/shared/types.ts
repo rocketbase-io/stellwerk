@@ -195,9 +195,10 @@ export const isLookStyle = (v: unknown): v is LookStyle =>
  *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft). Ein gespeicherter
  *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
 export const ACCENT_PRESETS = {
+  /** Hausfarbe (Cyan wie auf stellwerkide.app, dort ist Blau die Marke – Blau heißt hier aber „wartet“). Standard. */
+  stellwerk: { label: 'Stellwerk', color: '#22c3d6' },
   purple: { label: 'Violett', color: '#bf5af2' },
   pink: { label: 'Pink', color: '#ff5ac8' },
-  teal: { label: 'Türkis', color: '#30d0d0' },
   graphite: { label: 'Graphit', color: '#98989d' },
 } as const
 export type AccentPreset = keyof typeof ACCENT_PRESETS
