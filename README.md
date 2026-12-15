@@ -6,22 +6,11 @@
 
 **Das Terminal für Claude Code.**<br>
 Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, Limits.<br>
-Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.<br>
-<a href="https://stellwerkide.app">stellwerkide.app</a>
+Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.
 
-<br>
-
-[![Download für macOS](<https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-7dff9b?style=for-the-badge&logo=apple&logoColor=0b0e0c&labelColor=0b0e0c>)](https://github.com/rocketbase-io/stellwerk/releases/latest/download/stellwerk-macos-arm64.dmg)
-&nbsp;
-[![develop-latest](https://img.shields.io/badge/develop-latest%20build-6cb6ff?style=for-the-badge&logo=githubactions&logoColor=0b0e0c&labelColor=0b0e0c)](https://github.com/rocketbase-io/stellwerk/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg)
-
-<sub>
-<a href="https://github.com/rocketbase-io/stellwerk/releases">Alle Versionen</a> ·
+<a href="https://stellwerkide.app">stellwerkide.app</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#entwicklung">Entwicklung</a>
-</sub>
-
-<br><br>
 
 ![Electron](https://img.shields.io/badge/Electron-45-47848f?style=flat-square&logo=electron&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=white)
