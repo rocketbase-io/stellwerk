@@ -11,12 +11,12 @@ Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.<br>
 
 <br>
 
-[![Download für macOS](<https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-7dff9b?style=for-the-badge&logo=apple&logoColor=0b0e0c&labelColor=0b0e0c>)](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)
+[![Download für macOS](<https://img.shields.io/badge/Download-macOS%20(Apple%20Silicon)-7dff9b?style=for-the-badge&logo=apple&logoColor=0b0e0c&labelColor=0b0e0c>)](https://github.com/rocketbase-io/stellwerk/releases/latest/download/stellwerk-macos-arm64.dmg)
 &nbsp;
-[![develop-latest](https://img.shields.io/badge/develop-latest%20build-6cb6ff?style=for-the-badge&logo=githubactions&logoColor=0b0e0c&labelColor=0b0e0c)](https://github.com/rocketbase-io/stellwerkide/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg)
+[![develop-latest](https://img.shields.io/badge/develop-latest%20build-6cb6ff?style=for-the-badge&logo=githubactions&logoColor=0b0e0c&labelColor=0b0e0c)](https://github.com/rocketbase-io/stellwerk/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg)
 
 <sub>
-<a href="https://github.com/rocketbase-io/stellwerkide/releases">Alle Versionen</a> ·
+<a href="https://github.com/rocketbase-io/stellwerk/releases">Alle Versionen</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#entwicklung">Entwicklung</a>
 </sub>
@@ -175,7 +175,7 @@ schnelles Terminal mit WebGL, Truecolor und klickbaren Links.
 
 ## Installation
 
-1. **[DMG herunterladen](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)**
+1. **[DMG herunterladen](https://github.com/rocketbase-io/stellwerk/releases/latest/download/stellwerk-macos-arm64.dmg)**
    und stellwerk in den Programme-Ordner ziehen.
 2. stellwerk ist nicht von Apple notarisiert. Beim ersten Start blockiert macOS die App deshalb.
    So erlaubst du sie einmalig:
@@ -196,11 +196,11 @@ pitstop und trägt Statusline und Gruppen-Hook in Claudes `settings.json` neu ei
 
 ### Download-Kanäle
 
-| Kanal              | Wann gebaut                                    | Download                                                                                                                                                |
-| ------------------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Latest**         | per Hand vom Branch `main`                     | [`stellwerk-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerkide/releases/latest/download/stellwerk-macos-arm64.dmg)                         |
-| **develop-latest** | per Hand, meist vom Branch `develop`           | [`stellwerk-develop-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerkide/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg) |
-| **Versionen**      | jeder Latest-Build bleibt als Version erhalten | [Releases](https://github.com/rocketbase-io/stellwerkide/releases), z. B. `stellwerk-0.1.0-macos-arm64.dmg`                                             |
+| Kanal              | Wann gebaut                                    | Download                                                                                                                                             |
+| ------------------ | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Latest**         | per Hand vom Branch `main`                     | [`stellwerk-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerk/releases/latest/download/stellwerk-macos-arm64.dmg)                         |
+| **develop-latest** | per Hand, meist vom Branch `develop`           | [`stellwerk-develop-macos-arm64.dmg`](https://github.com/rocketbase-io/stellwerk/releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg) |
+| **Versionen**      | jeder Latest-Build bleibt als Version erhalten | [Releases](https://github.com/rocketbase-io/stellwerk/releases), z. B. `stellwerk-0.1.0-macos-arm64.dmg`                                             |
 
 ## Tastenkürzel
 
