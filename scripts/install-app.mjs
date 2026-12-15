@@ -19,7 +19,9 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const remove = (path) => rmSync(path, { recursive: true, force: true })
 
 function isRunning() {
-  const r = spawnSync('/usr/bin/pgrep', ['-f', '^/Applications/pitstop\\.app/Contents/MacOS/pitstop'])
+  // -a: macOS-pgrep lässt sonst die eigenen Elternprozesse weg – läuft der Befehl in einem pitstop-Tab, ist
+  // pitstop einer davon und würde nie gefunden.
+  const r = spawnSync('/usr/bin/pgrep', ['-a', '-f', '^/Applications/pitstop\\.app/Contents/MacOS/pitstop'])
   if (r.status === 0) return true
   if (r.status === 1) return false
   // Im Zweifel nicht tauschen: eine laufende App würde Dateien der neuen Version nachladen.
