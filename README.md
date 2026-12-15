@@ -6,18 +6,11 @@
 
 **Das Terminal für Claude Code.**<br>
 Vertikale Tabs, die wissen, was in jedem Tab passiert: Session, Branch, Tokens, Limits.<br>
-Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.<br>
-<a href="https://stellwerkide.app">stellwerkide.app</a>
+Dazu Projektgruppen, ein Editor und Zeiterfassung, alles in einem Fenster.
 
-<br>
-
-<sub>
-<a href="https://github.com/rocketbase-io/stellwerk/releases">Alle Versionen</a> ·
+<a href="https://stellwerkide.app">stellwerkide.app</a> ·
 <a href="#installation">Installation</a> ·
 <a href="#entwicklung">Entwicklung</a>
-</sub>
-
-<br><br>
 
 ![Electron](https://img.shields.io/badge/Electron-45-47848f?style=flat-square&logo=electron&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=white)
