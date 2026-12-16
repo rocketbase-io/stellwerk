@@ -30,7 +30,6 @@ import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
 import {
-  LOOK_STYLES,
   lookDef,
   IPC,
   type AppState,
@@ -39,7 +38,7 @@ import {
   type GitDiffSpec,
   type InitialState,
   type LookSettings,
-  type LookStyle,
+  LOOK_MENU,
   type ManualEntryInput,
   type FileWriteOptions,
   type MenuCommand,
@@ -802,21 +801,12 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.style'),
-          submenu: (['terminal', 'app'] as const).flatMap((family, i): MenuItemConstructorOptions[] => [
-            ...(i > 0 ? [{ type: 'separator' as const }] : []),
-            {
-              label: family === 'terminal' ? t('app:menu.familyTerminal') : t('app:menu.familyApp'),
-              enabled: false,
-            },
-            ...(Object.entries(LOOK_STYLES) as [LookStyle, (typeof LOOK_STYLES)[LookStyle]][])
-              .filter(([, l]) => l.family === family)
-              .map(([value]) => ({
-                label: t(`app:menu.styles.${value}`),
-                type: 'radio' as const,
-                checked: store.data.look === value,
-                click: () => setLook(value),
-              })),
-          ]),
+          submenu: LOOK_MENU.map((value) => ({
+            label: t(`app:menu.styles.${value}`),
+            type: 'radio' as const,
+            checked: store.data.look === value,
+            click: () => setLook(value),
+          })),
         },
         {
           label: t('app:menu.language'),

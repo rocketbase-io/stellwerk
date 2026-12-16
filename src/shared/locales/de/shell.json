@@ -5,8 +5,8 @@
   },
   "worktree": "Worktree {{name}}",
   "sidebar": {
-    "newProject": "Neues Projekt",
-    "newProjectTitle": "Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe",
+    "newProject": "Projekt öffnen",
+    "newProjectTitle": "Projekt öffnen: Ordner wählen, Tabs darin landen in einer Gruppe",
     "terminal": "Terminal",
     "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)"
   },

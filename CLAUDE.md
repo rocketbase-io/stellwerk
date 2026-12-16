@@ -89,17 +89,18 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   idle grüner Ring, pending Koralle-Ring, wartet gelb. Toasts eigene
   Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
 - Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
-  `data-look` und `data-variant` auf `<html>`. Vier Stile in zwei Familien (Terminal: Retro, Modern; Anwendung: Classic, Web-App) (`LOOK_STYLES` in `types.ts`):
-  `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
-  `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
-  Grundlage). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
-  (Terminal/Monaco-Hintergrund; Retro ohne `surface` nimmt `bg`). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
+  `data-look` und `data-variant` auf `<html>`. Drei gleichrangige Stile Classic, Modern, Web-App (`LOOK_STYLES` in `types.ts`,
+  Menü-Reihenfolge `LOOK_MENU`). `data-look` = nur interne CSS-Gruppe (`terminal` = Monospace überall: Modern; `app`
+  = Systemschrift, Block `:root[data-look='app']`, Code-Stellen per `--font-mono`), `data-variant` = einzelner Stil
+  (Blöcke „Stile im Einzelnen“ in `theme.css`; der Grundblock oben liefert Farben und Rückfallwerte). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
+  (Terminal/Monaco-Hintergrund). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
   Monaco (`CI_*_COLORS`) haben in allen Stilen dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
-  Auch die Flächen der Terminal-Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; die früheren Stile IDE `app` und macOS
+  Auch die Flächen aller Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; die früheren Stile IDE `app` und macOS
   `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
   Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
   `app-classic`, dazu beim ersten Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
-  in bestehenden Daten → keine Auswahl). Fehlender Stil in bestehenden Daten → `terminal`. Statusleiste
+  in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
+  Blöcke → `terminal-modern`. Statusleiste
   (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
   `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist

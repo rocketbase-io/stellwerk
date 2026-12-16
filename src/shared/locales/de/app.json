@@ -4,7 +4,7 @@
     "languageSystem": "Wie System",
     "shell": "Shell",
     "newTab": "Neuer Tab",
-    "newGroup": "Neue Gruppe…",
+    "newGroup": "Projekt öffnen…",
     "closeTab": "Tab schließen",
     "renameTab": "Tab umbenennen",
     "notifications": "Benachrichtigungen",
@@ -33,10 +33,7 @@
     "appearanceLight": "Hell",
     "appearanceDark": "Dunkel",
     "style": "Stil",
-    "familyTerminal": "Terminal",
-    "familyApp": "Anwendung",
     "styles": {
-      "terminal": "Retro",
       "terminal-modern": "Modern",
       "app-classic": "Classic",
       "app-web": "Web-App"

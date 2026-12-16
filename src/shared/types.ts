@@ -161,19 +161,16 @@ export interface ResumeEntry {
 export const INITIAL_PTY_SIZE = { cols: 100, rows: 30 } as const
 
 export interface LookStyleDef {
+  /** Nur für CSS (`data-look`): Schriftfamilie und gemeinsame Regeln, im Menü nicht sichtbar. */
   family: 'terminal' | 'app'
   label: string
   bg: { dark: string; light: string }
   surface: { dark: string; light: string } | null
 }
-export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES.terminal
+export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES['app-classic']
+/** Stile im Menü, gleichrangig (Classic, Modern, Web-App). `family` gruppiert nur intern die CSS-Regeln:
+ *  `terminal` = Monospace überall (Modern), `app` = Systemschrift (Classic, Web-App). */
 export const LOOK_STYLES = {
-  terminal: {
-    family: 'terminal',
-    label: 'Retro',
-    bg: { dark: '#131b2d', light: '#f4f9fc' },
-    surface: null,
-  },
   'terminal-modern': {
     family: 'terminal',
     label: 'Modern',
@@ -196,6 +193,8 @@ export const LOOK_STYLES = {
 } as const satisfies Record<string, LookStyleDef>
 export type LookStyle = keyof typeof LOOK_STYLES
 export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
+/** Reihenfolge im Menü Darstellung › Stil. */
+export const LOOK_MENU: LookStyle[] = ['app-classic', 'terminal-modern', 'app-web']
 export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
 export interface LookSettings {

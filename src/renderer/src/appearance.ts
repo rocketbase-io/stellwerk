@@ -14,7 +14,7 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
   return () => query.removeEventListener('change', fn)
 }
 
-// Stil (Terminal/Anwendung): Main schickt `LookSettings`, CSS reagiert auf `data-look`/`data-variant`. Die Farben
+// Stil (Classic, Modern, Web-App): Main schickt `LookSettings`, CSS reagiert auf `data-look`/`data-variant`. Die Farben
 // (Akzent, Signale) sind fest aus dem Erscheinungsbild und stehen nur in theme.css.
 
 let current: LookSettings | null = null
@@ -23,7 +23,7 @@ const styleListeners = new Set<() => void>()
 /** Aktueller Stil (vor dem ersten `applyLook` aus dem DOM, das main.tsx früh setzt). */
 export const lookStyle = (): LookStyle => {
   const s = current?.style ?? document.documentElement.dataset.variant
-  return isLookStyle(s) ? s : 'terminal'
+  return isLookStyle(s) ? s : 'app-classic'
 }
 
 /** Familie „Anwendung“ (Systemschrift, neutrale Flächen). */
@@ -55,7 +55,7 @@ export function applyLook(look: LookSettings): void {
   current = look
   const root = document.documentElement
   // `data-look` = Familie (gemeinsame Regeln), `data-variant` = der einzelne Stil.
-  root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'terminal'
+  root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'app'
   root.dataset.variant = look.style
   if (styleChanged) for (const cb of styleListeners) cb()
 }

@@ -60,9 +60,11 @@ Language** menu lists it automatically. Extensions will later bring their own na
 
 ## Styles
 
-Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): family, name, window and terminal backgrounds. Classic
+Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): CSS group, name, window and terminal backgrounds. Classic
 (`app-classic`) has a tab bar, explorer sidebar and status bar; the former IDE (`app`) and macOS (`app-native`) styles were merged into it. The look lives in
-`src/renderer/src/theme.css`: `data-look` carries the family (`terminal`/`app`), `data-variant` the single style.
+`src/renderer/src/theme.css`: `data-variant` carries the style (Classic, Modern, Web-App, all on the same level), `data-look` only
+groups CSS rules internally (`terminal` = monospace everywhere, `app` = system font). Removed styles (Retro, IDE, macOS)
+fall back to Classic, the default.
 
 Colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
 only for status (yellow = waiting for you), coral for pending changes and conflicts. They are defined once at the top

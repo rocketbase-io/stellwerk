@@ -5,8 +5,8 @@
   },
   "worktree": "Worktree {{name}}",
   "sidebar": {
-    "newProject": "New project",
-    "newProjectTitle": "New project: choose a folder, tabs in it land in one project",
+    "newProject": "Open project",
+    "newProjectTitle": "Open project: choose a folder, tabs in it land in one project",
     "terminal": "Terminal",
     "terminalTitle": "Start a standalone terminal (no project, listed at the top)"
   },

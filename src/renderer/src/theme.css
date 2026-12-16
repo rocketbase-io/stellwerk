@@ -170,19 +170,18 @@
 }
 
 /* ---------- Stile im Einzelnen (Menü Darstellung › Stil) ----------
-   `data-look` = Familie (Regeln oben), `data-variant` = einzelner Stil. Retro (`terminal`) ist die Grundlage
-   ganz oben. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
+   `data-look` = interne Gruppe (Regeln oben: `terminal` = Monospace, `app` = Systemschrift), `data-variant` =
+   einzelner Stil. Der Grundblock ganz oben liefert die Farben und Rückfallwerte, jeder Stil setzt seine Flächen. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
    Status- und Akzentfarben stehen nur oben im Grundblock (Erscheinungsbild) – Stile setzen sie nicht. */
 
-:root:not([data-variant='terminal']) .limit-bar {
+:root .limit-bar {
   text-shadow: none !important;
 }
-:root:not([data-variant='terminal'])
-  :is(.dot-busy, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
+:root :is(.dot-busy, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
   box-shadow: none;
 }
-/* Fertig ohne Glühen: Hof um den Punkt, damit er sich von „arbeitet“ (pulsiert) abhebt */
-:root:not([data-variant='terminal']) .dot-done {
+/* Kein Glühen. Fertig: Hof um den Punkt, damit er sich von „arbeitet“ (pulsiert) abhebt */
+:root .dot-done {
   box-shadow: 0 0 0 2px rgb(var(--green-rgb) / 0.3);
 }
 

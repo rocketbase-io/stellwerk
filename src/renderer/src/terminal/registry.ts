@@ -57,7 +57,7 @@ export const CI_LIGHT_THEME: ITheme = {
   brightWhite: '#0b1120',
 }
 
-/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils (Retro: sein Grund). */
+/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. */
 export const terminalTheme = (dark = isDark()): ITheme => {
   const style = LOOK_STYLES[lookStyle()]
   const bg = surfaceBackground(dark) ?? (dark ? style.bg.dark : style.bg.light)
