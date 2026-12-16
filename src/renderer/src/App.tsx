@@ -528,6 +528,14 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
         document.execCommand('copy')
         return
       }
+      // In HTML markierter Text (Plugin-Meldungen, Listen …) geht vor; xterm markiert nicht im DOM.
+      const dom = window.getSelection()
+      const node = dom?.anchorNode
+      const el = node instanceof Element ? node : node?.parentElement
+      if (dom && !dom.isCollapsed && dom.toString() && !el?.closest('.xterm')) {
+        void navigator.clipboard.writeText(dom.toString())
+        return
+      }
       const text = active ? selection(active) : ''
       if (text) void navigator.clipboard.writeText(text)
       return
