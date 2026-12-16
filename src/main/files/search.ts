@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { t } from '@shared/i18n'
+import { isBroadRoot } from './guard'
 
 export const MAX_HITS = 2000
 const MAX_PER_FILE = 200
@@ -173,6 +174,7 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     running.get(root)?.()
     return { hits: [], truncated: false, error: null }
   }
+  if (isBroadRoot(root)) return { hits: [], truncated: false, error: t('editor:errors.homeRoot') }
   const matcher = buildMatcher(o)
   if (!matcher) return { hits: [], truncated: false, error: t('editor:errors.invalidRegex') }
   const rg = findRg()

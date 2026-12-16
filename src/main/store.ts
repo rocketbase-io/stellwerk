@@ -1,10 +1,12 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
+import { cleanEmoji, cleanInitials, isProjectColor, pickProjectColor } from '@shared/project'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import {
   isDarkPalette,
   isLookStyle,
+  isProjectMarkKind,
   type DarkPalettes,
   type LookStyle,
   type ResumeEntry,
@@ -171,6 +173,16 @@ export function normalizeStore(raw: unknown): StoreData {
           collapsed: g.collapsed === true,
           description: typeof g.description === 'string' ? g.description : '',
           sections: normalizeSections(g.sections),
+          // Ältere Daten ohne Farbe: fest nach Reihenfolge und Name vergeben (gleiches Ergebnis bei jedem Laden).
+          color: isProjectColor(g.color)
+            ? g.color
+            : pickProjectColor(
+                groups.map((x) => x.color),
+                id,
+              ),
+          mark: isProjectMarkKind(g.mark) ? g.mark : 'logo',
+          emoji: cleanEmoji(g.emoji),
+          initials: cleanInitials(g.initials),
         })
     }
   }

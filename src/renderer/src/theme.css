@@ -1531,6 +1531,7 @@ button {
   min-height: 0;
 }
 .stage {
+  --term-footer-h: 26px;
   position: relative;
   flex: 1;
   min-width: 0;
@@ -1703,6 +1704,9 @@ button {
 }
 .term-pane.active {
   visibility: visible;
+}
+.terminals > .term-pane {
+  bottom: var(--term-footer-h);
 }
 .term-pane.drop-hover {
   box-shadow: inset 0 0 0 2px var(--accent-dim);
@@ -3916,32 +3920,7 @@ body.resizing-row * {
 
 /* ---------- Diktat (Spracheingabe ins Terminal) ---------- */
 
-.dictation-btn {
-  position: absolute;
-  right: 18px;
-  bottom: 14px;
-  z-index: 5;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--bg-pop);
-  color: var(--muted);
-  opacity: 0.55;
-  cursor: pointer;
-  transition:
-    opacity 120ms ease-out,
-    color 120ms ease-out;
-}
-.dictation-btn:hover,
-.dictation-btn:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent-soft);
-  opacity: 1;
-}
-.dictation-btn svg,
+.term-footer-mic svg,
 .dictation-mic svg {
   fill: none;
   stroke: currentColor;
@@ -3951,7 +3930,7 @@ body.resizing-row * {
 .dictation {
   position: absolute;
   right: 18px;
-  bottom: 14px;
+  bottom: calc(var(--term-footer-h) + 10px);
   left: 18px;
   z-index: 5;
   display: flex;
@@ -4000,4 +3979,316 @@ body.resizing-row * {
 }
 .dictation-error .dictation-mic {
   color: var(--red);
+}
+
+/* ---------- Projekt-Erkennung: Farbe und Symbol je Gruppe ----------
+   Farben kommen als `--project`/`--project-rgb` über `[data-pc]` (CSS aus `shared/project.ts`, eigene Palette ohne
+   Signal- und Akzentfarben). */
+
+.pmark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(var(--project-rgb) / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--project-rgb) / 0.5);
+  color: var(--project);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  user-select: none;
+}
+.pmark-md {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  font-size: 10.5px;
+}
+.pmark-lg {
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  font-size: 24px;
+  box-shadow: inset 0 0 0 1.5px rgb(var(--project-rgb) / 0.6);
+}
+.pmark-initials.long {
+  font-size: 7px;
+  letter-spacing: 0;
+}
+.pmark-lg.pmark-initials.long {
+  font-size: 19px;
+}
+.pmark-emoji {
+  font-size: 11px;
+}
+.pmark-md.pmark-emoji {
+  font-size: 14px;
+}
+.pmark-lg.pmark-emoji {
+  font-size: 36px;
+}
+.pmark-logo {
+  padding: 1.5px;
+  background: rgb(var(--project-rgb) / 0.1);
+}
+.pmark-lg.pmark-logo {
+  padding: 9px;
+}
+.pmark-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Seitenleiste: Schiene in Projektfarbe neben den Tabs der Gruppe. */
+.group[data-pc] {
+  position: relative;
+}
+.group[data-pc]:not(.collapsed) .group-body,
+.group[data-pc].collapsed > .group-tabs {
+  box-shadow: inset 2px 0 0 rgb(var(--project-rgb) / 0.55);
+  margin-left: 8px;
+}
+
+/* Terminal: nur die Leiste unten, direkt unter der Eingabezeile – kein Rahmen ringsum (zu unruhig). */
+.term-footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--term-footer-h);
+  padding: 0 6px 0 10px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.term-footer.has-project {
+  border-top: 2px solid var(--project);
+  background: linear-gradient(rgb(var(--project-rgb) / 0.12), rgb(var(--project-rgb) / 0.12)), var(--surface);
+}
+.term-footer-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.term-footer-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-footer-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-weight: 400;
+}
+.term-footer-sep {
+  color: var(--faint);
+}
+.term-footer-gleis {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(var(--project-rgb) / 0.22);
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.term-footer-tab {
+  overflow: hidden;
+  color: var(--text-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.term-footer-none {
+  color: var(--faint);
+}
+.term-footer-mic {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 8px 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-pop);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease-out,
+    color 120ms ease-out;
+}
+.term-footer-mic:hover,
+.term-footer-mic:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-soft);
+  outline: none;
+}
+.term-footer-mic.on {
+  border-color: rgb(var(--red-rgb) / 0.6);
+  color: var(--red);
+}
+.term-footer-mic kbd {
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* Schild beim Wechsel in ein anderes Projekt. */
+.project-flash {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: min(460px, 80%);
+  padding: 22px 34px 18px;
+  border: 1px solid rgb(var(--project-rgb) / 0.6);
+  border-radius: 16px;
+  background: var(--bg-pop);
+  box-shadow:
+    0 0 0 4px rgb(var(--project-rgb) / 0.14),
+    0 18px 48px rgb(0 0 0 / calc(0.5 * var(--shadow)));
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: project-flash 1100ms ease-out forwards;
+}
+.project-flash-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes project-flash {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Projekt-Einstellungen: Farbwahl und Symbol. */
+.pc-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pc-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--project);
+  cursor: pointer;
+}
+.pc-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--bg-side),
+    0 0 0 4px var(--project);
+}
+.pc-swatch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 5px;
+}
+.pmark-edit {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+.pmark-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+.pmark-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.pmark-choice:hover {
+  border-color: var(--accent-dim);
+}
+.pmark-choice.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.pmark-choice.disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.pmark-choice input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.pmark-choice:has(input[type='radio']:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pmark-choice-label {
+  color: var(--text);
+  font-size: 12px;
+}
+.pmark-choice small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.field .pmark-choice-input {
+  width: 64px;
+  padding: 3px 6px;
+  border-color: var(--line);
+  background: var(--bg-side);
+  text-align: center;
+}
 }

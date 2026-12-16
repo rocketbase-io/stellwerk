@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { run } from '../inspect/exec'
+import { isBroadRoot, isProtectedDir } from './guard'
 
 export const MAX_FILES = 50_000
 /** Ordner, die ohne git nie gelistet werden. */
@@ -21,9 +22,11 @@ export const splitZ = (out: string): string[] => out.split('\0').filter(Boolean)
 
 /**
  * Alle Dateien des Projekts, relativ und sortiert. In git-Repos über `git ls-files` (respektiert .gitignore,
- * enthält neue Dateien, ohne gelöschte), sonst ein begrenzter Durchlauf mit Standard-Ausnahmen.
+ * enthält neue Dateien, ohne gelöschte), sonst ein begrenzter Durchlauf mit Standard-Ausnahmen. Im Home und darüber
+ * leer (`isBroadRoot`).
  */
 export async function listFiles(root: string): Promise<string[]> {
+  if (isBroadRoot(root)) return []
   const listed = await run('git', ['-C', root, 'ls-files', '-co', '--exclude-standard', '-z'], 8000)
   if (listed !== null) {
     const deleted = new Set(splitZ((await run('git', ['-C', root, 'ls-files', '-d', '-z'], 8000)) ?? ''))
@@ -49,7 +52,7 @@ async function walk(root: string): Promise<string[]> {
     for (const e of entries) {
       const rel = dir ? `${dir}/${e.name}` : e.name
       if (e.isDirectory()) {
-        if (!SKIP_DIRS.has(e.name)) queue.push(rel)
+        if (!SKIP_DIRS.has(e.name) && !isProtectedDir(join(root, rel))) queue.push(rel)
       } else if (e.isFile() || e.isSymbolicLink()) {
         if (e.name !== '.DS_Store') out.push(rel)
       }

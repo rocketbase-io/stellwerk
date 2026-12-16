@@ -22,6 +22,12 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
   Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
   verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
+- Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (eigene Palette ohne Signal-
+  und Akzentfarben, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
+  `--project`/`--project-rgb`; beim Anlegen die am wenigsten benutzte Farbe) und Symbol: Logo aus dem Projekt
+  (`main/projectLogo.ts`, feste Kandidaten, nie rekursiv, data-URL) → `emoji` → `initials`/aus dem Namen
+  (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
+  auch der Diktat-Knopf), Toasts und als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`).
 - Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
   (Wochenkalender), Report, Einstellungen (Name, Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag
   unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`CORE` in `ContentHeader.tsx`), dahinter
@@ -39,6 +45,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
+  Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
+  mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
+  geht nur an api.github.com, die Weiterleitung zum Asset folgt ohne ihn (Nodes `fetch`, `net.fetch` kann kein
+  `redirect: 'manual'`).
 
 - Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python (+ Ruff), Rust, Go,
   C/C++, Swift, PHP, Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Markdown, YAML, XML,
@@ -150,6 +160,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
   Semantik (kein Projektkontext). Im Dev-Modus sind Monaco als `window.__monaco` und der Editor-Zustand als
   `window.__editor` erreichbar (für `js:`-Dev-Hooks; Seite neu laden blockiert `will-navigate` – App neu starten).
+- Geschützte Ordner (`files/guard.ts`): macOS fragt je Ordner einzeln um Zugriff (Schreibtisch, Dokumente,
+  Downloads, Library mit iCloud und Daten anderer Apps, Musik, Fotos, Filme). Ist der Gruppenordner das Home oder
+  liegt er darüber (`isBroadRoot`), wird er weder gelistet noch beobachtet, durchsucht oder per git status gelesen, und
+  es startet dort kein Sprachserver (Code `home`). Wer Ordner durchläuft, überspringt `isProtectedDir`. Neue Scans
+  brauchen beide Prüfungen.
 - Speichern nie blind: `filesWrite` bekommt den Hash des Stands, auf dem die Änderung beruht (`contentHash`, BOM und
   Kodierung aus `readTextFile`); weicht die Platte ab → `conflict`, der Banner bietet Vergleichen/Übernehmen/Behalten.
   Ungespeichertes meldet der Renderer je Gruppe (`setUnsaved`); Main fragt vor Gruppe auflösen/löschen/Ordner

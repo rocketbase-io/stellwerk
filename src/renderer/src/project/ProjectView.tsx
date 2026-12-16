@@ -1,9 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppState, TabGroup } from '@shared/types'
+import { PROJECT_COLORS, autoInitials, cleanInitials, lastEmoji } from '@shared/project'
 import { useHeaderSlot } from '../ContentHeader'
 import { shortPath } from '../format'
+import { ProjectMark, refreshLogo, useProjectLogo } from './mark'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
 type Tab = TimesMode | 'settings'
@@ -37,7 +39,19 @@ export function ProjectView({
         onChange={setTab}
       />
       {tab === 'settings' ? (
-        <ProjectSettings key={`${group.id}|${group.name}|${group.description}`} group={group} home={home} />
+        <ProjectSettings
+          key={[
+            group.id,
+            group.name,
+            group.description,
+            group.color,
+            group.mark,
+            group.emoji,
+            group.initials,
+          ].join('|')}
+          group={group}
+          home={home}
+        />
       ) : (
         <TimesPanel key={group.id} app={app} groupId={group.id} mode={tab} />
       )}
@@ -102,13 +116,31 @@ function SubTabs<T extends string>({
 function ProjectSettings({ group, home }: { group: TabGroup; home: string }): React.JSX.Element {
   const [name, setName] = useState(group.name)
   const [description, setDescription] = useState(group.description)
+  const [color, setColor] = useState(group.color)
+  const [mark, setMark] = useState(group.mark)
+  const [emoji, setEmoji] = useState(group.emoji)
+  const [initials, setInitials] = useState(group.initials)
   const [saved, setSaved] = useState(false)
   const { t } = useTranslation('time')
+  // Was im Ordner gefunden würde – auch wenn ein anderes Symbol gewählt ist.
+  const found = useProjectLogo({ ...group, mark: 'logo' })
+  useEffect(() => {
+    void refreshLogo(group, true)
+    // Nur beim Öffnen der Einstellungen neu suchen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.id, group.cwd])
 
-  const dirty = name.trim() !== group.name || description !== group.description
+  const draft = { name: name.trim() || group.name, color, emoji, initials }
+  const dirty =
+    name.trim() !== group.name ||
+    description !== group.description ||
+    color !== group.color ||
+    mark !== group.mark ||
+    emoji !== group.emoji ||
+    initials !== group.initials
   const save = (): void => {
     if (!name.trim()) return
-    window.stellwerk.updateGroup(group.id, { name: name.trim(), description })
+    window.stellwerk.updateGroup(group.id, { name: name.trim(), description, color, mark, emoji, initials })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }
@@ -137,6 +169,90 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
+        <div className="field">
+          <span>{t('project.color')}</span>
+          <div className="pc-swatches" role="radiogroup" aria-label={t('project.color')}>
+            {PROJECT_COLORS.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={color === c.id}
+                className={`pc-swatch ${color === c.id ? 'on' : ''}`}
+                data-pc={c.id}
+                title={t(`project.colors.${c.id as 'violet'}`)}
+                onClick={() => setColor(c.id)}
+              />
+            ))}
+          </div>
+          <small>{t('project.colorHint')}</small>
+        </div>
+        <div className="field">
+          <span>{t('project.mark')}</span>
+          <div className="pmark-edit">
+            <ProjectMark group={group} size="lg" preview={{ ...draft, mark }} />
+            <div className="pmark-choices" role="radiogroup" aria-label={t('project.mark')}>
+              <label className={`pmark-choice ${mark === 'logo' ? 'on' : ''} ${found ? '' : 'disabled'}`}>
+                <input
+                  type="radio"
+                  name="pmark"
+                  checked={mark === 'logo'}
+                  disabled={!found}
+                  onChange={() => setMark('logo')}
+                />
+                <ProjectMark
+                  group={group}
+                  size="md"
+                  preview={{ ...draft, mark: found ? 'logo' : 'initials' }}
+                />
+                <span className="pmark-choice-label">{t('project.markLogo')}</span>
+                <small title={found?.path}>{found ? found.path : t('project.logoMissing')}</small>
+              </label>
+              <label className={`pmark-choice ${mark === 'emoji' ? 'on' : ''}`}>
+                <input
+                  type="radio"
+                  name="pmark"
+                  checked={mark === 'emoji'}
+                  onChange={() => setMark('emoji')}
+                />
+                <ProjectMark group={group} size="md" preview={{ ...draft, mark: 'emoji' }} />
+                <span className="pmark-choice-label">{t('project.emoji')}</span>
+                <input
+                  className="pmark-choice-input"
+                  value={emoji}
+                  aria-label={t('project.emoji')}
+                  onFocus={() => setMark('emoji')}
+                  onChange={(e) => {
+                    setEmoji(lastEmoji(e.target.value))
+                    setMark('emoji')
+                  }}
+                />
+              </label>
+              <label className={`pmark-choice ${mark === 'initials' ? 'on' : ''}`}>
+                <input
+                  type="radio"
+                  name="pmark"
+                  checked={mark === 'initials'}
+                  onChange={() => setMark('initials')}
+                />
+                <ProjectMark group={group} size="md" preview={{ ...draft, mark: 'initials' }} />
+                <span className="pmark-choice-label">{t('project.initials')}</span>
+                <input
+                  className="pmark-choice-input"
+                  value={initials}
+                  aria-label={t('project.initials')}
+                  placeholder={autoInitials(draft.name)}
+                  onFocus={() => setMark('initials')}
+                  onChange={(e) => {
+                    setInitials(cleanInitials(e.target.value))
+                    setMark('initials')
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+          <small>{t('project.markHint')}</small>
+        </div>
         <div className="field">
           <span>{t('project.folder')}</span>
           <code className="settings-path" title={group.cwd}>

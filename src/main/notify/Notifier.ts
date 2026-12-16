@@ -25,10 +25,17 @@ export class Notifier {
     private onActivate: (tabId: string) => void,
   ) {}
 
-  show(kind: ToastKind, tabId: string, title: string, detail: string, where: string): void {
+  show(
+    kind: ToastKind,
+    tabId: string,
+    title: string,
+    detail: string,
+    where: string,
+    color: string | null = null,
+  ): void {
     // Pro Tab nur eine Meldung je Art – die neue ersetzt die alte.
     for (const t of this.toasts.filter((t) => t.tabId === tabId)) this.remove(t.id, false)
-    const toast: Toast = { id: randomUUID(), kind, tabId, title, detail, where }
+    const toast: Toast = { id: randomUUID(), kind, tabId, title, detail, where, color }
     this.toasts = [toast, ...this.toasts].slice(0, MAX_TOASTS)
     this.timers.set(
       toast.id,

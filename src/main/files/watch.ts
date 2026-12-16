@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 import type { FilesChanged } from '@shared/types'
+import { isBroadRoot } from './guard'
 
 const DEBOUNCE_MS = 200
 /** node_modules und Caches von Build-Werkzeugen (sonst löst jeder Build ständig git-Abfragen aus). */
@@ -34,6 +35,8 @@ export class ProjectWatcher {
   watch(groupId: string, root: string): void {
     this.wanted.add(groupId)
     if (this.watches.has(groupId)) return
+    // Home und darüber nie rekursiv beobachten (alle geschützten Ordner, Daten anderer Apps).
+    if (isBroadRoot(root)) return
     let watcher: FSWatcher
     try {
       watcher = watch(root, { recursive: true })

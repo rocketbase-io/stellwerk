@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as tar from 'tar'
 import { describe, expect, it } from 'vitest'
-import { ASSET, download, parseRepo, unpack } from '../src/main/plugins/install'
+import { ASSET, download, parseRepo, pickRelease, unpack } from '../src/main/plugins/install'
 
 const tmp = (): string => mkdtempSync(join(tmpdir(), 'stw-install-'))
 const NAME = 'stellwerk.plugin.json'
@@ -36,8 +36,45 @@ describe('Plugins installieren', () => {
   it('versteht owner/repo und Adressen', () => {
     expect(parseRepo(' acme/stellwerk-jira ')).toBe('acme/stellwerk-jira')
     expect(parseRepo('https://github.com/acme/x.git')).toBe('acme/x')
-    for (const bad of ['acme', 'a/b/c', 'https://evil.de/a/b', 'a/..', '../a', 'a/b?x=1'])
+    expect(parseRepo('acme/mono#stellwerk-plugin')).toBe('acme/mono#stellwerk-plugin')
+    expect(parseRepo('https://github.com/acme/mono.git#jira')).toBe('acme/mono#jira')
+    for (const bad of [
+      'acme',
+      'a/b/c',
+      'https://evil.de/a/b',
+      'a/..',
+      '../a',
+      'a/b?x=1',
+      'a/b#',
+      'a/b#Gross',
+      'a/b#-x',
+      'a/b#x/y',
+    ])
       expect(parseRepo(bad), bad).toBeNull()
+  })
+
+  it('wählt im Mono-Repo das neueste passende Release', () => {
+    const asset = [{ id: 1, name: ASSET }]
+    const rel = (tag: string, at: string, more: object = {}): object => ({
+      tag_name: tag,
+      published_at: at,
+      assets: asset,
+      ...more,
+    })
+    const list = [
+      rel('app-v9.0.0', '2026-12-10T00:00:00Z'),
+      rel('stellwerk-plugin-v1.2.0', '2026-12-01T00:00:00Z'),
+      rel('stellwerk-plugin-v1.3.0', '2026-12-05T00:00:00Z'),
+      rel('stellwerk-plugin-v2.0.0', '2026-12-08T00:00:00Z', { prerelease: true }),
+      rel('stellwerk-plugin-v2.1.0', '2026-12-09T00:00:00Z', { draft: true }),
+      rel('stellwerk-plugin-v3.0.0', '2026-12-09T00:00:00Z', { assets: [{ id: 2, name: 'andere.tgz' }] }),
+      rel('stellwerk-plugin-vx', '2026-12-12T00:00:00Z'),
+    ]
+    expect((pickRelease(list, 'stellwerk-plugin') as { tag_name: string }).tag_name).toBe(
+      'stellwerk-plugin-v1.3.0',
+    )
+    expect(pickRelease(list, 'stellwerk')).toBeNull()
+    expect(pickRelease({ message: 'x' }, 'stellwerk-plugin')).toBeNull()
   })
 
   it('entpackt mit und ohne umgebenden Ordner', async () => {
@@ -95,5 +132,69 @@ describe('Plugins installieren', () => {
     await expect(download('a/b', work, async () => new Response('', { status: 404 }))).rejects.toThrow(/a\/b/)
     await expect(download('a/b', work, async () => Response.json({ assets: [] }))).rejects.toThrow()
     expect(readdirSync(work)).toEqual([])
+  })
+
+  it('nimmt für private Repos den Token, aber nicht in die Weiterleitung', async () => {
+    const src = tmp()
+    writeFileSync(join(src, NAME), '{"id":"a.b"}')
+    await tar.c({ file: join(src, ASSET), gzip: true, cwd: src }, [NAME])
+    const body = new Uint8Array(await readFile(join(src, ASSET)))
+    const calls: { url: string; auth: string | null; redirect?: string }[] = []
+    const fetchUrl = async (url: string, init?: RequestInit): Promise<Response> => {
+      const auth = new Headers(init?.headers).get('authorization')
+      calls.push({ url, auth, redirect: init?.redirect })
+      if (url.startsWith('https://api.github.com/repos/acme/mono/releases?')) {
+        if (!auth) return new Response('', { status: 404 })
+        return Response.json([
+          { tag_name: 'p-v1.0.0', published_at: '2026-12-01T00:00:00Z', assets: [{ id: 7, name: ASSET }] },
+        ])
+      }
+      if (url === 'https://api.github.com/repos/acme/mono/releases/assets/7')
+        return new Response(null, { status: 302, headers: { location: 'https://objects.example/x.tgz' } })
+      if (url === 'https://objects.example/x.tgz') return new Response(body)
+      return new Response('', { status: 500 })
+    }
+    const work = tmp()
+    const r = await download('acme/mono#p', work, fetchUrl, async () => 'tok')
+    expect(readdirSync(r.dir)).toEqual([NAME])
+    r.cleanup()
+    expect(calls.map((c) => [c.url, c.auth])).toEqual([
+      ['https://api.github.com/repos/acme/mono/releases?per_page=100', null],
+      ['https://api.github.com/repos/acme/mono/releases?per_page=100', 'Bearer tok'],
+      ['https://api.github.com/repos/acme/mono/releases/assets/7', 'Bearer tok'],
+      ['https://objects.example/x.tgz', null],
+    ])
+    expect(calls[2].redirect).toBe('manual')
+
+    // Ohne Token: verständlicher Fehler, kein zweiter Versuch.
+    await expect(download('acme/mono#p', work, fetchUrl)).rejects.toThrow(/acme\/mono/)
+    // Weiterleitung auf http wird abgelehnt.
+    const insecure = async (url: string, init?: RequestInit): Promise<Response> =>
+      url.endsWith('/assets/7')
+        ? new Response(null, { status: 302, headers: { location: 'http://objects.example/x.tgz' } })
+        : fetchUrl(url, init)
+    await expect(download('acme/mono#p', work, insecure, async () => 'tok')).rejects.toThrow()
+    expect(readdirSync(work)).toEqual([])
+  })
+
+  it('schickt öffentlichen Repos nie einen Token', async () => {
+    const seen: (string | null)[] = []
+    let asked = false
+    await expect(
+      download(
+        'a/b',
+        tmp(),
+        async (_url, init) => {
+          seen.push(new Headers(init?.headers).get('authorization'))
+          return Response.json({ assets: [] })
+        },
+        async () => {
+          asked = true
+          return 'tok'
+        },
+      ),
+    ).rejects.toThrow()
+    expect(seen).toEqual([null])
+    expect(asked).toBe(false)
   })
 })

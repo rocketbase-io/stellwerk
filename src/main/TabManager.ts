@@ -12,12 +12,15 @@ import { TranscriptPool } from './claude/transcript'
 import { pruneStore, type Store } from './store'
 import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
+import { cleanEmoji, cleanInitials, isProjectColor, pickProjectColor } from '@shared/project'
+import { isProjectMarkKind } from '@shared/types'
 import type {
   AppState,
   ClaudeInfo,
   CreateTabOptions,
   FileConflict,
   FileEdit,
+  GroupPatch,
   GitInfo,
   ResumeEntry,
   TabGroup,
@@ -232,6 +235,7 @@ export class TabManager {
       collapsed: false,
       description: '',
       sections: [],
+      ...this.newMark(),
     }
     this.groups.push(group)
     this.create({ groupId: group.id })
@@ -249,6 +253,7 @@ export class TabManager {
       collapsed: false,
       description: '',
       sections: [],
+      ...this.newMark(),
     }
     this.groups.push(group)
     tab.groupId = group.id
@@ -348,13 +353,30 @@ export class TabManager {
     this.changed()
   }
 
-  updateGroup(id: string, patch: { name?: string; description?: string }): void {
+  updateGroup(id: string, patch: GroupPatch): void {
     const g = this.group(id)
     if (!g) return
     const name = patch.name?.trim()
     if (name) g.name = name
     if (typeof patch.description === 'string') g.description = patch.description.slice(0, 2000)
+    if (isProjectColor(patch.color)) g.color = patch.color
+    if (isProjectMarkKind(patch.mark)) g.mark = patch.mark
+    if (patch.emoji !== undefined) g.emoji = cleanEmoji(patch.emoji)
+    if (patch.initials !== undefined) g.initials = cleanInitials(patch.initials)
     this.changed()
+  }
+
+  /** Erkennungszeichen einer neuen Gruppe: noch wenig benutzte Farbe, Logo (sonst Kürzel aus dem Namen). */
+  private newMark(): Pick<TabGroup, 'color' | 'mark' | 'emoji' | 'initials'> {
+    return {
+      color: pickProjectColor(
+        this.groups.map((g) => g.color),
+        randomUUID(),
+      ),
+      mark: 'logo',
+      emoji: '',
+      initials: '',
+    }
   }
 
   setGroupCwd(id: string, cwd: string): void {

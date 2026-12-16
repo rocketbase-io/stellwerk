@@ -60,6 +60,31 @@ export interface TabGroup {
   description: string
   /** Eigene Untergruppen in Anzeigereihenfolge (Tabs ohne Untergruppe stehen davor). */
   sections: TabSection[]
+  /** Projektfarbe (`PROJECT_COLORS` in `shared/project.ts`), beim Anlegen automatisch vergeben. */
+  color: string
+  /** Gewähltes Symbol; fehlt das Logo bzw. Emoji, gilt das Kürzel. */
+  mark: ProjectMarkKind
+  /** Emoji für `mark: 'emoji'`; '' = keins. */
+  emoji: string
+  /** Eigenes Kürzel; '' = aus dem Namen. */
+  initials: string
+}
+
+/** Symbol eines Projekts: Logo aus dem Ordner (`main/projectLogo.ts`), eigenes Emoji oder Kürzel. */
+export type ProjectMarkKind = 'logo' | 'emoji' | 'initials'
+export const PROJECT_MARK_KINDS: readonly ProjectMarkKind[] = ['logo', 'emoji', 'initials']
+export const isProjectMarkKind = (v: unknown): v is ProjectMarkKind =>
+  typeof v === 'string' && (PROJECT_MARK_KINDS as readonly string[]).includes(v)
+
+/** Änderbare Angaben einer Gruppe (Projekt › Einstellungen). */
+export type GroupPatch = Partial<
+  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials'>
+>
+
+/** Gefundenes Logo eines Projekts: Pfad relativ zum Projektordner und Bild als data-URL. */
+export interface ProjectLogo {
+  path: string
+  src: string
 }
 
 /** Vom Nutzer angelegte, benannte Untergruppe innerhalb einer Gruppe. */
@@ -117,6 +142,8 @@ export interface Toast {
   title: string
   detail: string
   where: string
+  /** Projektfarbe der Gruppe des Tabs; null = ohne Gruppe. */
+  color: string | null
 }
 
 export interface AppState {
@@ -458,7 +485,8 @@ export type BuiltinLsp = (typeof LSP_SERVERS)[number]
 /** Eingebauter Sprachserver oder einer aus einem Plugin (`plugin:<plugin>/<id>`). */
 export type LspLang = BuiltinLsp | PluginLspKey
 
-export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing'
+/** `home`: Gruppenordner ist das Home oder liegt darüber – dort startet kein Server (er ginge durch alle Ordner). */
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home'
 
 export type LspStartResult =
   | {
@@ -849,7 +877,9 @@ export interface StellwerkApi {
   createGroup(): void
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
-  updateGroup(id: string, patch: { name?: string; description?: string }): void
+  updateGroup(id: string, patch: GroupPatch): void
+  /** Logo im Projektordner der Gruppe suchen (null = keins gefunden). */
+  projectLogo(groupId: string, fresh?: boolean): Promise<ProjectLogo | null>
   toggleGroup(id: string): void
   /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
   moveGroup(id: string, toIndex: number): void
@@ -1019,6 +1049,7 @@ export const IPC = {
   createGroup: 'group:create',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
+  projectLogo: 'group:logo',
   toggleGroup: 'group:toggle',
   moveGroup: 'group:move',
   tabMenu: 'menu:tab',

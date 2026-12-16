@@ -164,7 +164,8 @@
     "renameRoot": "Der Projektordner selbst lässt sich nicht umbenennen",
     "deleteRoot": "Der Projektordner selbst lässt sich nicht löschen",
     "readOnlySave": "Keine UTF-8-Datei – nur lesend geöffnet, Speichern würde sie verändern.",
-    "decideFirst": "Erst entscheiden: Die Datei wurde inzwischen auf der Platte geändert."
+    "decideFirst": "Erst entscheiden: Die Datei wurde inzwischen auf der Platte geändert.",
+    "homeRoot": "Im Home-Ordner durchsucht stellwerk nichts – leg die Gruppe in einen Projektordner."
   },
   "palette": {
     "empty": "Nichts gefunden",
@@ -295,7 +296,8 @@
       "download": "{{name}}: Download fehlgeschlagen",
       "install": "{{name}}: Installation fehlgeschlagen",
       "crash": "{{name}}: Sprachserver abgestürzt",
-      "missing": "{{name}}: Sprachserver nicht installiert"
+      "missing": "{{name}}: Sprachserver nicht installiert",
+      "home": "{{name}}: startet nicht im Home-Ordner (Gruppe in einen Projektordner legen)"
     },
     "start": "{{name}}-Sprachserver starten",
     "restart": "{{name}}-Sprachserver neu starten",

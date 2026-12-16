@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { t } from '@shared/i18n'
 
 /** true, wenn `p` gleich `root` ist oder darin liegt. */
@@ -37,4 +38,24 @@ export function resolveInside(root: string, rel: string): string {
   if (!isInside(realRoot, realExisting(abs)))
     throw new Error(t('editor:errors.outsideProject', { path: rel }))
   return abs
+}
+
+/**
+ * Ordner im Home, für die macOS je einzeln um Zugriff bittet (Schreibtisch, Dokumente, Downloads, iCloud Drive und
+ * Daten anderer Apps unter Library, Mediathek, Fotos). stellwerk betritt sie beim Durchsuchen nie von selbst.
+ */
+const PROTECTED = ['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures']
+
+/** true für einen der geschützten Ordner direkt im Home (`abs` absolut). */
+export function isProtectedDir(abs: string, home = homedir()): boolean {
+  const p = resolve(abs)
+  return PROTECTED.some((n) => p === join(resolve(home), n))
+}
+
+/**
+ * true, wenn `root` das Home oder ein Ordner darüber ist (`~`, `/Users`, `/`). Solche Ordner durchsucht, beobachtet
+ * und listet stellwerk nie: das ginge durch alle geschützten Ordner und löste eine Abfrage nach der anderen aus.
+ */
+export function isBroadRoot(root: string, home = homedir()): boolean {
+  return isInside(resolve(root), resolve(home)) || isInside(realExisting(root), realExisting(home))
 }

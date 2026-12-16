@@ -1,5 +1,6 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { run } from './exec'
+import { isBroadRoot } from '../files/guard'
 import type { BlameLine, FileCommit, GitInfo, GitMark } from '@shared/types'
 
 /**
@@ -73,7 +74,7 @@ export interface DirtyState {
 /** Noch nicht committete Dateien des Repos, in dem `cwd` liegt; null außerhalb von git. */
 export async function readDirty(cwd: string): Promise<DirtyState | null> {
   const root = (await run('git', ['-C', cwd, 'rev-parse', '--show-toplevel']))?.trim()
-  if (!root) return null
+  if (!root || isBroadRoot(root)) return null
   const out = await run('git', ['-C', root, 'status', '--porcelain', '-z', '--untracked-files=all'], 4000)
   return out === null ? null : { root, files: parsePorcelainZ(root, out) }
 }
@@ -129,6 +130,8 @@ export function parseStatusMarks(toplevel: string, base: string, output: string)
 
 /** Git-Markierungen für den Projektordner; leer außerhalb von git. */
 export async function readStatusMarks(base: string): Promise<Record<string, GitMark>> {
+  // Ein Dotfiles-Repo im Home: `--untracked-files=all` ginge durch alle geschützten Ordner.
+  if (isBroadRoot(base)) return {}
   const toplevel = (await run('git', ['-C', base, 'rev-parse', '--show-toplevel']))?.trim()
   if (!toplevel) return {}
   const out = await run(

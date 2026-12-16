@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import type { BuildTool, BuildTask } from '@shared/types'
+import { isBroadRoot, isProtectedDir } from './guard'
 import { detectManager, parseScripts } from './scripts'
 
 const SKIP = new Set(['node_modules', 'target', 'build', 'dist', 'out', 'vendor', 'src', 'test', 'tests'])
@@ -196,6 +197,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
 /** Alle Builder im Projekt (Wurzel zuerst, dann Unterordner bis `depth` Ebenen). */
 export function readBuilders(root: string, q: (s: string) => string, depth = 2): BuildTool[] {
   const out: BuildTool[] = []
+  if (isBroadRoot(root)) return out
   const walk = (dir: string, level: number): void => {
     out.push(...buildersIn(root, dir, q))
     if (level >= depth || out.length > 40) return
@@ -206,7 +208,13 @@ export function readBuilders(root: string, q: (s: string) => string, depth = 2):
       return
     }
     for (const e of entries.sort((a, b) => a.name.localeCompare(b.name)))
-      if (e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)) walk(join(dir, e.name), level + 1)
+      if (
+        e.isDirectory() &&
+        !e.name.startsWith('.') &&
+        !SKIP.has(e.name) &&
+        !isProtectedDir(join(dir, e.name))
+      )
+        walk(join(dir, e.name), level + 1)
   }
   walk(root, 0)
   return out

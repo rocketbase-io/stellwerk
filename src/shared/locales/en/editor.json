@@ -164,7 +164,8 @@
     "renameRoot": "The project folder itself can't be renamed",
     "deleteRoot": "The project folder itself can't be deleted",
     "readOnlySave": "Not a UTF-8 file – opened read-only, saving would change it.",
-    "decideFirst": "Decide first: the file was changed on disk in the meantime."
+    "decideFirst": "Decide first: the file was changed on disk in the meantime.",
+    "homeRoot": "stellwerk doesn’t search your home folder – put the group in a project folder."
   },
   "palette": {
     "empty": "Nothing found",
@@ -295,7 +296,8 @@
       "download": "{{name}}: download failed",
       "install": "{{name}}: installation failed",
       "crash": "{{name}}: language server crashed",
-      "missing": "{{name}}: language server not installed"
+      "missing": "{{name}}: language server not installed",
+      "home": "{{name}}: doesn’t start in the home folder (put the group in a project folder)"
     },
     "start": "Start {{name}} language server",
     "restart": "Restart {{name}} language server",

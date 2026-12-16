@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isBroadRoot, isProtectedDir } from '../files/guard'
 import { download, unzip } from './download'
 
 export const SPRING_VERSION = '2.5.0'
@@ -57,6 +58,7 @@ export function springArgs(jar: string): string[] {
 
 /** Nutzt das Projekt Spring Boot? Maven/Gradle-Dateien bis drei Ebenen tief (Monorepos: `apps/backend/pom.xml`). */
 export function isSpringProject(root: string, depth = 3): boolean {
+  if (isBroadRoot(root) || isProtectedDir(root)) return false
   const build = /^(pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml)$/
   let entries: Dirent[]
   try {

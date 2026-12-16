@@ -8,7 +8,7 @@
     "title": "Plugins",
     "lead": "Plugins ergänzen stellwerk um Ansichten, Befehle und Themes.",
     "empty": "Noch keine Plugins.",
-    "repoPlaceholder": "owner/repo",
+    "repoPlaceholder": "owner/repo oder owner/repo#plugin",
     "install": "Installieren",
     "installing": "Wird geladen …",
     "loadFolder": "Aus Ordner laden",
@@ -97,12 +97,14 @@
     "noKeychain": "Der Schlüsselbund ist nicht verfügbar, deshalb wird nichts gespeichert.",
     "noManifest": "Keine stellwerk.plugin.json in {{dir}}",
     "builtinId": "„{{id}}“ ist ein mitgeliefertes Plugin.",
-    "invalidRepo": "Bitte als „owner/repo“ angeben.",
+    "invalidRepo": "Bitte als „owner/repo“ angeben, für ein Plugin in einem Mono-Repo als „owner/repo#plugin“.",
     "noRelease": "{{repo}} hat kein Release mit der Datei {{asset}}.",
+    "noAccess": "{{repo}} ist nicht erreichbar: Das Repo hat kein Release, gibt es nicht oder ist privat. Für private Repos mit „gh auth login“ anmelden.",
     "download": "Download fehlgeschlagen ({{status}}).",
     "tooLarge": "Das Plugin ist zu groß.",
     "badArchive": "Das Archiv ist beschädigt oder enthält unzulässige Pfade.",
     "invalidManifest": "Manifest unbrauchbar: {{error}}",
-    "otherId": "Das Release enthält ein anderes Plugin ({{id}})."
+    "otherId": "Das Release enthält ein anderes Plugin ({{id}}).",
+    "mainMissing": "„{{main}}“ fehlt in {{dir}}. Erst das Plugin bauen oder den Ordner mit dem Build laden."
   }
 }

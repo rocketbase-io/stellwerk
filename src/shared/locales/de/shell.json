@@ -141,6 +141,11 @@
       "unavailable": "Spracherkennung ist gerade nicht verfügbar.",
       "no-input": "Kein Mikrofon gefunden.",
       "other": "Diktat fehlgeschlagen: {{text}}"
-    }
+    },
+    "button": "Diktieren"
+  },
+  "projectBar": {
+    "none": "Kein Projekt",
+    "track": "Gleis {{n}}"
   }
 }
