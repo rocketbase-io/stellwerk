@@ -1,0 +1,334 @@
+// Was je Language Server anders ist: welche Monaco-Sprachen er bedient, welche LSP-Sprach-ID er erwartet,
+// Einstellungen, ob er beim Öffnen des Projekts gleich startet. Startbefehle und Installation liegen in Main
+// (`src/main/lsp/servers.ts`).
+import type { LspLang } from '@shared/types'
+import { JAVA_SETTINGS, javaInitOptions } from './protocol'
+import { ESLINT_CONFIG, eslintWorkingDirectory } from './eslint'
+
+export interface ServerConfig {
+  id: LspLang
+  /** Anzeigename (Statuszeile). */
+  name: string
+  /** Monaco-Sprachen, für die der Server zuständig ist. */
+  monacoLangs: string[]
+  /** LSP-`languageId` einer Datei. */
+  languageId(path: string): string
+  /** Dateien, an denen das Projekt erkannt wird: dann startet der Server beim Öffnen im Editor. */
+  proactive?: RegExp
+  triggerCharacters: string[]
+  signatureTriggers?: string[]
+  /** Einstellungen (`workspace/configuration`); `scope` = Datei, für die der Server fragt (ESLint: je Datei). */
+  settings(root: string, files: readonly string[], scope?: string): unknown
+  /**
+   * Zusatzserver neben dem Hauptserver der Sprache (ESLint, Tailwind): liefert nur, was er kann, und erscheint nicht
+   * in der Statuszeile.
+   */
+  secondary?: boolean
+  /** Nur starten, wenn das Projekt ihn nutzt (ESLint-Konfiguration, Tailwind in package.json …). */
+  requires?(
+    files: readonly string[],
+    read: (rel: string) => Promise<string | null>,
+  ): boolean | Promise<boolean>
+  /** Großer Download: erst nach Rückfrage installieren (Größe für die Statuszeile, z. B. „~365 MB“). */
+  askBeforeInstall?: string
+  initOptions?(
+    root: string,
+    rootUri: string,
+    files: readonly string[],
+    paths: Record<string, string>,
+  ): unknown
+}
+
+const ext = (p: string): string => p.slice(p.lastIndexOf('.') + 1).toLowerCase()
+
+/** LSP-Sprach-ID für JS/TS-Dateien (auch von ESLint und Tailwind gebraucht). */
+function jsLanguageId(p: string): string {
+  const e = ext(p)
+  return e === 'tsx'
+    ? 'typescriptreact'
+    : e === 'jsx'
+      ? 'javascriptreact'
+      : ['ts', 'mts', 'cts'].includes(e)
+        ? 'typescript'
+        : 'javascript'
+}
+
+/** Nutzt das Projekt Tailwind? (Konfigurationsdatei oder `tailwindcss` in einer package.json.) */
+async function usesTailwind(
+  files: readonly string[],
+  read: (rel: string) => Promise<string | null>,
+): Promise<boolean> {
+  if (files.some((f) => /(^|\/)tailwind\.config\.[cm]?[jt]s$/.test(f))) return true
+  const pkgs = files
+    .filter((f) => /(^|\/)package\.json$/.test(f) && !f.includes('node_modules/'))
+    .slice(0, 30)
+  for (const p of pkgs) if ((await read(p))?.includes('"tailwindcss"')) return true
+  return false
+}
+
+/** Bekannte JSON-Schemata (SchemaStore) – lädt der JSON-Server selbst. */
+const JSON_SCHEMAS: [string[], string][] = [
+  [['package.json'], 'package.json'],
+  [['tsconfig*.json', 'tsconfig.*.json'], 'tsconfig.json'],
+  [['jsconfig*.json'], 'jsconfig.json'],
+  [['.eslintrc', '.eslintrc.json'], 'eslintrc.json'],
+  [['.prettierrc', '.prettierrc.json'], 'prettierrc.json'],
+  [['.babelrc', '.babelrc.json', 'babel.config.json'], 'babelrc.json'],
+  [['turbo.json'], 'turbo.json'],
+  [['lerna.json'], 'lerna.json'],
+  [['renovate.json', '.renovaterc', '.renovaterc.json'], 'renovate.json'],
+  [['composer.json'], 'composer.json'],
+  [['deno.json', 'deno.jsonc'], 'deno.json'],
+  [['biome.json', 'biome.jsonc'], 'biome.json'],
+  [['.swcrc'], 'swcrc.json'],
+  [['vercel.json'], 'vercel.json'],
+  [['nest-cli.json'], 'nest-cli.json'],
+  [['angular.json'], 'angular.json'],
+  [['.vscode/settings.json'], 'vscode-settings.json'],
+  [['.devcontainer/devcontainer.json', '.devcontainer.json'], 'devcontainer.json'],
+]
+
+/** Inlay Hints für TypeScript/JavaScript: nur Parameternamen bei Literalen (wie IntelliJ), keine Typen überall. */
+const TS_INLAY = {
+  includeInlayParameterNameHints: 'literals',
+  includeInlayParameterNameHintsWhenArgumentMatchesName: false,
+  includeInlayFunctionParameterTypeHints: false,
+  includeInlayVariableTypeHints: false,
+  includeInlayPropertyDeclarationTypeHints: false,
+  includeInlayFunctionLikeReturnTypeHints: false,
+  includeInlayEnumMemberValueHints: true,
+}
+
+/** Inlay Hints für Kotlin wie die Vorgaben von IntelliJ: Parameternamen ja, Typen überall nein. */
+const KOTLIN_HINTS = {
+  parameters: true,
+  type: { property: false, variable: false, function: { return: false, parameter: false } },
+  lambda: { return: true, receivers: { parameters: true } },
+  value: { ranges: true },
+  call: { chains: false },
+}
+
+export const SERVERS: ServerConfig[] = [
+  {
+    id: 'java',
+    name: 'Java',
+    monacoLangs: ['java'],
+    languageId: () => 'java',
+    proactive: /(^|\/)(pom\.xml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?)$/,
+    triggerCharacters: ['.', '@', '#', '*', ':'],
+    signatureTriggers: ['(', ','],
+    settings: () => JAVA_SETTINGS,
+    initOptions: (_root, rootUri) => javaInitOptions(rootUri),
+  },
+  {
+    id: 'kotlin',
+    name: 'Kotlin',
+    monacoLangs: ['kotlin'],
+    languageId: () => 'kotlin',
+    // Nur bei echten Kotlin-Quellen gleich starten (der Server braucht bis zu 2 GB). Viele Projekte haben Kotlin nur
+    // in `build.gradle.kts` – deshalb vor dem ersten Download fragen.
+    proactive: /\.kt$/,
+    askBeforeInstall: '~365 MB',
+    triggerCharacters: ['.', ':', '@'],
+    signatureTriggers: ['(', ','],
+    // kotlin-lsp fragt `jetbrains.kotlin` ab; ohne Antwort zeigt er keine Inlay Hints.
+    settings: () => ({ jetbrains: { kotlin: { hints: KOTLIN_HINTS } } }),
+  },
+  {
+    id: 'typescript',
+    name: 'TypeScript',
+    monacoLangs: ['typescript', 'javascript'],
+    languageId: jsLanguageId,
+    proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
+    triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
+    signatureTriggers: ['(', ',', '<'],
+    settings: () => ({ typescript: { inlayHints: TS_INLAY }, javascript: { inlayHints: TS_INLAY } }),
+    initOptions: (_root, _uri, _files, paths) => ({
+      hostInfo: 'stellwerk',
+      tsserver: { fallbackPath: paths.tsFallback, logVerbosity: 'off' },
+      preferences: {
+        includeCompletionsForModuleExports: true,
+        includeCompletionsForImportStatements: true,
+        includeCompletionsWithInsertText: true,
+        includeCompletionsWithSnippetText: true,
+        includeAutomaticOptionalChainCompletions: true,
+        importModuleSpecifierPreference: 'shortest',
+        quotePreference: 'auto',
+      },
+    }),
+  },
+  {
+    id: 'astro',
+    name: 'Astro',
+    monacoLangs: ['astro'],
+    languageId: () => 'astro',
+    proactive: /(^|\/)astro\.config\.[cm]?[jt]s$/,
+    triggerCharacters: ['.', '<', ':', '"', "'", '/', '@', ' '],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+    // Astros Server (Volar) braucht ein TypeScript: das des Projekts, sonst das mitinstallierte.
+    initOptions: (_root, _uri, _files, paths) => ({ typescript: { tsdk: paths.tsdk } }),
+  },
+  {
+    id: 'eslint',
+    name: 'ESLint',
+    monacoLangs: ['typescript', 'javascript'],
+    languageId: jsLanguageId,
+    secondary: true,
+    requires: (files) => files.some((f) => ESLINT_CONFIG.test(f) && !f.includes('node_modules/')),
+    triggerCharacters: [],
+    // Je Datei: ESLint des Projekts, Flat Config, Arbeitsordner = Ordner der nächsten Konfiguration.
+    settings: (root, files, scope) => ({
+      validate: 'on',
+      packageManager: 'npm',
+      useESLintClass: false,
+      // Flat Config erkennt der Server selbst. `experimental.useFlatConfig` lädt `eslint/use-at-your-own-risk` – das
+      // gibt es ab ESLint 10 so nicht mehr (dann prüft er still gar nichts).
+      useFlatConfig: true,
+      experimental: { useFlatConfig: false },
+      codeAction: {
+        disableRuleComment: { enable: true, location: 'separateLine', commentStyle: 'line' },
+        showDocumentation: { enable: false },
+      },
+      codeActionOnSave: { enable: false, mode: 'all' },
+      format: false,
+      quiet: false,
+      onIgnoredFiles: 'off',
+      options: {},
+      rulesCustomizations: [],
+      run: 'onType',
+      problems: { shortenToSingleLine: false },
+      nodePath: null,
+      workingDirectory: { directory: eslintWorkingDirectory(root, files, scope ?? root), '!cwd': false },
+      workspaceFolder: { uri: `file://${root}`, name: root.split('/').pop() },
+    }),
+  },
+  {
+    id: 'tailwind',
+    name: 'Tailwind CSS',
+    monacoLangs: ['html', 'css', 'scss', 'less', 'typescript', 'javascript', 'astro'],
+    languageId: (p) => {
+      const e = ext(p)
+      return ['html', 'css', 'scss', 'less', 'astro'].includes(e) ? e : jsLanguageId(p)
+    },
+    secondary: true,
+    requires: usesTailwind,
+    triggerCharacters: ['"', "'", '`', ' ', '.', '(', '[', ']', '!', '/', '-', ':'],
+    settings: () => ({
+      editor: { tabSize: 2 },
+      tailwindCSS: {
+        emmetCompletions: false,
+        validate: true,
+        classAttributes: ['class', 'className', 'ngClass', 'class:list'],
+        includeLanguages: { astro: 'html' },
+        lint: {
+          cssConflict: 'warning',
+          invalidApply: 'error',
+          invalidScreen: 'error',
+          invalidVariant: 'error',
+          invalidConfigPath: 'error',
+          invalidTailwindDirective: 'error',
+          recommendedVariantOrder: 'warning',
+        },
+        experimental: { classRegex: [] },
+      },
+    }),
+  },
+  {
+    id: 'python',
+    name: 'Python',
+    monacoLangs: ['python'],
+    languageId: () => 'python',
+    triggerCharacters: ['.', '[', '"', "'"],
+    signatureTriggers: ['(', ','],
+    // Die virtuelle Umgebung (.venv) findet Pyright über den PATH, den Main ihm setzt.
+    settings: () => ({
+      python: {
+        analysis: {
+          autoSearchPaths: true,
+          useLibraryCodeForTypes: true,
+          diagnosticMode: 'openFilesOnly',
+          typeCheckingMode: 'standard',
+        },
+      },
+    }),
+  },
+  {
+    id: 'yaml',
+    name: 'YAML',
+    monacoLangs: ['yaml'],
+    languageId: () => 'yaml',
+    triggerCharacters: [':', ' ', '-'],
+    settings: () => ({
+      yaml: {
+        // Schemata für GitHub Actions, docker-compose, Kubernetes, OpenAPI … aus dem SchemaStore-Katalog.
+        schemaStore: { enable: true, url: 'https://www.schemastore.org/api/json/catalog.json' },
+        validate: true,
+        hover: true,
+        completion: true,
+        format: { enable: false },
+        keyOrdering: false,
+      },
+      redhat: { telemetry: { enabled: false } },
+    }),
+  },
+  {
+    id: 'shell',
+    name: 'Shell',
+    monacoLangs: ['shell'],
+    languageId: () => 'shellscript',
+    triggerCharacters: ['$', '{', '-'],
+    settings: () => ({ bashIde: { globPattern: '**/*@(.sh|.inc|.bash|.command|.zsh)' } }),
+  },
+  {
+    id: 'docker',
+    name: 'Dockerfile',
+    monacoLangs: ['dockerfile'],
+    languageId: () => 'dockerfile',
+    triggerCharacters: [' ', '$', '-'],
+    settings: () => ({}),
+  },
+  {
+    id: 'json',
+    name: 'JSON',
+    monacoLangs: ['json'],
+    languageId: (p) => (/(tsconfig|jsconfig)[^/]*\.json$|\.jsonc$|\/\.vscode\//.test(p) ? 'jsonc' : 'json'),
+    triggerCharacters: ['"', ':'],
+    settings: () => ({
+      json: {
+        validate: { enable: true },
+        format: { enable: true },
+        schemas: JSON_SCHEMAS.map(([fileMatch, name]) => ({
+          fileMatch,
+          url: `https://json.schemastore.org/${name}`,
+        })),
+      },
+    }),
+    initOptions: () => ({ provideFormatter: false, handledSchemaProtocols: ['file', 'http', 'https'] }),
+  },
+  {
+    id: 'sql',
+    name: 'SQL',
+    monacoLangs: ['sql', 'pgsql'],
+    languageId: () => 'sql',
+    triggerCharacters: ['.', ' ', '('],
+    settings: () => ({}),
+  },
+]
+
+export const serverById = (id: LspLang): ServerConfig => SERVERS.find((s) => s.id === id)!
+
+/** Hauptserver einer Sprache (Statuszeile, Imports ordnen) – ohne Zusatzserver wie ESLint. */
+export function serverForLanguage(languageId: string): ServerConfig | null {
+  return SERVERS.find((s) => !s.secondary && s.monacoLangs.includes(languageId)) ?? null
+}
+
+/** Alle Server für eine Sprache, Hauptserver zuerst (TypeScript, dann ESLint und Tailwind). */
+export const serversForLanguage = (languageId: string): ServerConfig[] =>
+  SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
+    (a, b) => Number(!!a.secondary) - Number(!!b.secondary),
+  )
+
+/** Server, die beim Öffnen des Projekts gleich starten sollen. */
+export const projectServers = (files: readonly string[]): ServerConfig[] =>
+  SERVERS.filter((s) => s.proactive && files.some((f) => s.proactive!.test(f)))

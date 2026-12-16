@@ -1,8 +1,15 @@
 import { useEffect, useReducer } from 'react'
 import { useTranslation } from 'react-i18next'
 import { monaco } from './monaco'
+import type { LspLang } from '@shared/types'
+import { restartServer, stopServer, useLspStatus, type LspUiStatus } from './lsp/session'
+import { serverById, serverForLanguage } from './lsp/servers'
 
 interface Props {
+  groupId: string
+  root: string
+  /** Server des Projekts (Maven/Gradle, tsconfig): ihr Status steht auch bei anderen Dateien da. */
+  projectLangs: LspLang[]
   editor: monaco.editor.ICodeEditor | null
   /** Nur lesend (kein UTF-8). */
   readOnly: boolean
@@ -96,6 +103,11 @@ export function EditorStatus(p: Props): React.JSX.Element {
           {p.readOnly ? t('status.latin1') : p.bom ? t('status.utf8Bom') : 'UTF-8'}
         </span>
       )}
+      <ServerItem
+        groupId={p.groupId}
+        root={p.root}
+        lang={(model && serverForLanguage(model.getLanguageId())?.id) || p.projectLangs[0] || null}
+      />
       {model && (
         <button className="es-item" title={t('status.chooseLanguage')} onClick={p.onLanguage}>
           {lang}
@@ -108,4 +120,46 @@ export function EditorStatus(p: Props): React.JSX.Element {
 export function languageName(id: string): string {
   const l = monaco.languages.getLanguages().find((x) => x.id === id)
   return l?.aliases?.[0] ?? id
+}
+
+/** Zustand des Language Servers zur aktuellen Datei; Klick = Neu starten / Beenden. */
+function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }): React.JSX.Element | null {
+  const { t } = useTranslation('editor')
+  const s: LspUiStatus | null = useLspStatus(p.groupId, p.lang)
+  if (!p.lang || !s) return null
+  const lang = p.lang
+  const name = serverById(lang).name
+  const size = serverById(lang).askBeforeInstall ?? ''
+  const pct = s.progress !== undefined ? ` ${s.progress} %` : ''
+  const label =
+    s.state === 'error'
+      ? t(`lsp.error.${s.code ?? 'crash'}`, { name })
+      : `${t(`lsp.state.${s.state}`, { name, size })}${pct}`
+  const title = [t('lsp.title', { name }), s.note, s.message].filter(Boolean).join(' – ')
+  const menu = async (): Promise<void> => {
+    if (s.state === 'offer') {
+      const choice = await window.stellwerk.popupMenu([
+        { id: 'install', label: t('lsp.install', { name, size }) },
+        { id: 'never', label: t('lsp.notForProject') },
+      ])
+      if (choice === 'install') restartServer(p.groupId, p.root, lang)
+      else if (choice === 'never') stopServer(p.groupId, lang)
+      return
+    }
+    const off = s.state === 'stopped' || s.state === 'error'
+    const choice = await window.stellwerk.popupMenu([
+      { id: 'restart', label: off ? t('lsp.start', { name }) : t('lsp.restart', { name }) },
+      ...(s.state === 'stopped' ? [] : [{ id: 'stop', label: t('lsp.stop', { name }) }]),
+    ])
+    if (choice === 'restart') restartServer(p.groupId, p.root, lang)
+    else if (choice === 'stop') stopServer(p.groupId, lang)
+  }
+  return (
+    <button className={`es-item es-java ${s.state}`} title={title} onClick={() => void menu()}>
+      {s.state !== 'ready' && s.state !== 'error' && s.state !== 'stopped' && s.state !== 'offer' && (
+        <span className="es-spin" />
+      )}
+      {label}
+    </button>
+  )
 }

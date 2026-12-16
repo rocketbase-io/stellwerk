@@ -36,6 +36,44 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
+- Language Server im Editor (Java, TypeScript/JS, Python, YAML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+  startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
+  nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
+  `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
+  feste Versionen, beim ersten Bedarf mit dem npm des Nutzers nach `userData/lsp/npm`, laufen mit Electrons Node via
+  `ELECTRON_RUN_AS_NODE`): TypeScript über typescript-language-server mit dem tsserver des Projekts (sonst TS 5.9 –
+  nicht der native Server von TS 7, der kennt `baseUrl` nicht), SQL über den Postgres Language Server mit der
+  Verbindung aus Spring-Konfiguration bzw. `.env` (`datasource.ts`, Konfiguration in `userData/lsp/sql/`). Renderer
+  `editor/lsp/`: `servers.ts` (je Sprache: Monaco-IDs, Einstellungen, proaktiver Start bei pom.xml/tsconfig),
+  `session.ts` (Sitzungen, Push- und Pull-Diagnosen, alle Provider), `protocol.ts` (LSP ⇄ Monaco). Monacos eigene
+  TS/JSON-Dienste sind beim Start abgeschaltet (sonst doppelt; Monaco liest das nur vor dem ersten Modell).
+  Symbolsuche ⌘O (`SymbolSearch.tsx`, `workspace/symbol` aller Server der Gruppe). Semantische Färbung: Provider erst
+  anmelden, wenn die Legende des Servers bekannt ist (Monaco merkt sich die erste), Regeln je Tokenart in `monaco.ts`.
+  Mehrere Änderungen in einem Monaco-Ereignis → voller Text an den Server (Reihenfolge der Bereiche nicht verlässlich).
+  ⌃⌥O = eigener Befehl „Optimize Imports“ (TypeScript: erst unbenutzte entfernen, dann ordnen).
+  Inlay Hints (Parameternamen bei Literalen; Java `inlayHints`, TypeScript `typescript.inlayHints`, Kotlin
+  `jetbrains.kotlin.hints` über `workspace/configuration` – ohne Antwort zeigt kotlin-lsp keine), Einstellung im Editor.
+  Kotlin = JetBrains kotlin-lsp (`kotlin.ts`: Archiv mit eigenem JDK, ~365 MB, nach `userData/lsp/kotlin`, eigener
+  `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien; ist er nicht installiert, bietet
+  die Statuszeile ihn erst an (`askBeforeInstall`, Zustand `offer`) – viele Projekte haben Kotlin nur in `build.gradle.kts`.
+  Mehrere Server je Sprache: Hauptserver (Statuszeile) plus Zusatzserver (`secondary`: ESLint, Tailwind), die nur
+  starten, wenn das Projekt sie nutzt (`requires`, geprüft erst nach geladener Dateiliste). Jeder Provider fragt
+  seinen Server und prüft dessen Fähigkeit (`provide(cfg, model, cap, …)`). ESLint: nie `experimental.useFlatConfig`
+  (lädt `eslint/use-at-your-own-risk`, ab ESLint 10 prüft er dann still nichts), Arbeitsordner = Ordner der nächsten
+  Konfiguration (`lsp/eslint.ts`). Tailwind schickt den Ersetzungsbereich in `itemDefaults` (`withItemDefaults`).
+  Astro ist eine eigene Monaco-Sprache (HTML-Grammatik, `monaco.ts`), der Server bekommt `typescript.tsdk`.
+- Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
+  `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
+  `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
+  Beobachter doppelt an – nach Änderungen dort die App neu starten.
+- Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien
+  (Maven/Gradle, IDE-Hook über stdin/stdout, die Datei auf der Platte bleibt unberührt), sonst Biome, sonst Prettier.
+  Language Server formatieren nie; Monacos eigener Formatierer nur auf ausdrücklichen Befehl, wenn das Projekt keinen hat.
+- Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
+  Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
+  `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem
+  Soft-Break (ESC+CR). Die Nutzungstexte für Mikrofon/Spracherkennung stehen in `electron-builder.yml` (`extendInfo`).
+
 ## Fallstricke
 
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
@@ -129,5 +167,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. DMG ist ad-hoc signiert
-(`identity: '-'`, ohne hardened runtime), nicht notarisiert.
+`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. Die CI baut mit
+`electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
+Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
+notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).
+Lokale Builds bleiben ad-hoc (`identity: '-'`, ohne Hardened Runtime). Neue native Helfer oder Rechte → Entitlements
+prüfen, sonst startet die signierte App bzw. der Helfer nicht.

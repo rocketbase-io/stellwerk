@@ -19,6 +19,8 @@ import {
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { Dictation, helperPath } from './speech/dictation'
+import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
@@ -39,10 +41,12 @@ import {
   type InitialState,
   type LookSettings,
   LOOK_MENU,
+  LSP_SERVERS,
   type ManualEntryInput,
   type FileWriteOptions,
   type MenuCommand,
   type PopupItem,
+  type LspLang,
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
@@ -52,7 +56,7 @@ import { PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
-import { formatWithPrettier } from './files/format'
+import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
@@ -98,6 +102,10 @@ const store = new Store(join(profile.userData, STATE_NAME))
 const send = (channel: string, ...args: unknown[]): void => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
+
+const dictation = new Dictation(helperPath(app.isPackaged, app.getAppPath(), process.resourcesPath), (e) =>
+  send(IPC.dictation, e),
+)
 
 // Letzte Ausgabe je Tab, damit der Renderer nach (Neu-)Laden den Bildschirm wiederherstellen kann.
 const REPLAY_MAX = 256 * 1024
@@ -160,7 +168,15 @@ const timeTracker = new TimeTracker(
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
-const watcher = new ProjectWatcher((e) => send(IPC.filesChanged, e))
+const lsp = new LspManager({
+  dataDir: join(profile.userData, 'lsp'),
+  message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
+  status: (st) => send(IPC.lspStatus, st),
+})
+const watcher = new ProjectWatcher((e) => {
+  send(IPC.filesChanged, e)
+  if (e.paths.length) lsp.filesChanged(e.groupId, e.paths)
+})
 /** Ungespeicherte Dateien im Editor je Gruppe (meldet der Renderer) – fürs Nachfragen beim Schließen. */
 let unsavedCounts: Record<string, number> = {}
 let closeConfirmed = false
@@ -359,7 +375,7 @@ function registerFileIpc(): void {
   })
   ipcMain.handle(IPC.filesFormat, (_e, g: string, rel: string, content: string) => {
     const root = groupRoot(g)
-    return formatWithPrettier(root, resolveInside(root, rel), String(content))
+    return formatProject(root, resolveInside(root, rel), String(content))
   })
   ipcMain.handle(IPC.filesEditorConfig, (_e, g: string, rel: string) => {
     const root = groupRoot(g)
@@ -367,6 +383,11 @@ function registerFileIpc(): void {
     return editorConfigFor(root, rel)
   })
   ipcMain.handle(IPC.popupMenu, (_e, items: PopupItem[]) => popupChoice(items))
+  ipcMain.on(IPC.dictationStart, (_e, tab: string, locale: string) =>
+    dictation.start(String(tab), /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(locale) ? locale : 'en-US'),
+  )
+  ipcMain.on(IPC.dictationStop, () => dictation.stop())
+  ipcMain.on(IPC.dictationCancel, () => dictation.cancel())
   ipcMain.on(IPC.saveAllDone, (_e, id: number, ok: boolean) => {
     saveAllWaiting.get(id)?.(ok === true)
     saveAllWaiting.delete(id)
@@ -375,7 +396,18 @@ function registerFileIpc(): void {
     const info = tabs.groupInfo(g)
     if (info) watcher.watch(g, info.group.cwd)
   })
-  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => watcher.unwatch(g))
+  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
+    watcher.unwatch(g)
+    lsp.stop(g)
+  })
+  ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
+    if (!(LSP_SERVERS as readonly string[]).includes(lang))
+      return { ok: false, code: 'crash', message: `unknown language ${lang}` }
+    return lsp.start(g, groupRoot(g), lang, String(client))
+  })
+  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
+  ipcMain.on(IPC.lspStop, (_e, g: string) => lsp.stop(g))
+  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
@@ -525,6 +557,7 @@ function popupChoice(items: PopupItem[]): Promise<string | null> {
             accelerator: it.accelerator,
             registerAccelerator: false,
             enabled: it.enabled !== false,
+            ...(typeof it.checked === 'boolean' ? { type: 'checkbox' as const, checked: it.checked } : {}),
             click: () => {
               chosen = String(it.id)
             },
@@ -781,6 +814,11 @@ function buildMenu(): void {
           registerAccelerator: false,
           click: menuCmd({ type: 'clear' }),
         },
+        {
+          label: t('app:menu.dictate'),
+          accelerator: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
+          click: menuCmd({ type: 'dictate' }),
+        },
       ],
     },
     {
@@ -802,6 +840,11 @@ function buildMenu(): void {
           label: t('app:menu.gotoSymbol'),
           accelerator: isMac ? 'Cmd+Shift+O' : 'Ctrl+Shift+O',
           click: menuCmd({ type: 'goto-symbol' }),
+        },
+        {
+          label: t('app:menu.workspaceSymbol'),
+          accelerator: isMac ? 'Cmd+O' : 'Ctrl+Alt+Shift+N',
+          click: menuCmd({ type: 'workspace-symbol' }),
         },
         { label: t('app:menu.gotoLine'), accelerator: 'Ctrl+G', click: menuCmd({ type: 'goto-line' }) },
         {
@@ -1223,6 +1266,9 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
+  // Im Dev-Modus läuft das Electron-Binary – ohne das hier zeigt das Dock dessen Atom-Icon.
+  if (!app.isPackaged && process.platform === 'darwin')
+    app.dock?.setIcon(join(app.getAppPath(), 'resources/icon.png'))
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   registerIpc()
   plugins = initPlugins()
@@ -1269,6 +1315,8 @@ app.on('before-quit', (e) => {
   }
   shutdown = 'running'
   watcher.closeAll()
+  dictation.cancel()
+  lsp.stopAll()
   account.stop()
   timeTracker.stop()
   notifier.destroy()

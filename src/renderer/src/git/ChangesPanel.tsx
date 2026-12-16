@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { GitChange, GitChanges, GitDiffSpec, GitWorkdir } from '@shared/types'
 import { DiffPane } from './DiffPane'
-import { drafts, errMsg, splitPath, type Act } from './util'
+import { changeRows, drafts, errMsg, splitPath, type Act } from './util'
 
 interface Props {
   groupId: string
@@ -22,6 +22,10 @@ const kindKey = (k: string): (typeof KIND_KEY)[keyof typeof KIND_KEY] | null =>
 
 const keyOf = (c: { path: string; area: Area }): string => `${c.area}:${c.path}`
 
+type ViewMode = 'tree' | 'flat'
+const VIEW_KEY = 'stellwerk.git.changesView'
+const INDENT = 12
+
 /** Offene Änderungen eines Arbeitsordners: Liste links (stagen, verwerfen, Konflikte), Diff rechts, Commit unten. */
 export function ChangesPanel(p: Props): React.JSX.Element {
   const { groupId, wd, act } = p
@@ -31,6 +35,11 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   const [sel, setSel] = useState<string | null>(null)
   const [msg, setMsg] = useState(() => drafts.get(wd.path) ?? '')
   const [reload, setReload] = useState(0)
+  const [mode, setMode] = useState<ViewMode>(() =>
+    localStorage.getItem(VIEW_KEY) === 'flat' ? 'flat' : 'tree',
+  )
+  // Zugeklappte Ordner je Bereich (`area:pfad`).
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const lastSig = useRef('')
 
   const load = useCallback(() => {
@@ -103,6 +112,29 @@ export function ChangesPanel(p: Props): React.JSX.Element {
       setMsg('')
     }
     if (push) await run({ type: 'push', wd: wd.path }, t('action.push'))
+  }
+
+  const toggleDir = (key: string): void =>
+    setCollapsed((c) => {
+      const n = new Set(c)
+      if (!n.delete(key)) n.add(key)
+      return n
+    })
+
+  // Selten gebrauchtes (und Gefährliches) hinter „⋯“ statt als Knopf im Kopf.
+  const sectionMenu = async (area: Area, paths: string[]): Promise<void> => {
+    const canDiscard = area === 'unstaged' || area === 'untracked'
+    const choice = await window.stellwerk.popupMenu([
+      { id: 'tree', label: t('changes.viewTree'), checked: mode === 'tree' },
+      { id: 'flat', label: t('changes.viewFlat'), checked: mode === 'flat' },
+      ...(canDiscard
+        ? [{ separator: true } as const, { id: 'discard', label: t('changes.discardAll') }]
+        : []),
+    ])
+    if (choice === 'tree' || choice === 'flat') {
+      setMode(choice)
+      localStorage.setItem(VIEW_KEY, choice)
+    } else if (choice === 'discard') void run({ type: 'discard', wd: wd.path, paths }, t('action.discard'))
   }
 
   const commitLabel = merging
@@ -179,35 +211,57 @@ export function ChangesPanel(p: Props): React.JSX.Element {
                     </button>
                   )}
                   {(area === 'unstaged' || area === 'untracked') && (
-                    <>
-                      <button
-                        className="icon-btn"
-                        title={t('changes.discardAll')}
-                        onClick={() => void run({ type: 'discard', wd: wd.path, paths }, t('action.discard'))}
-                      >
-                        ↺
-                      </button>
-                      <button
-                        className="icon-btn"
-                        title={t('changes.stageAll')}
-                        onClick={() => void run({ type: 'stage', wd: wd.path, paths }, t('action.stage'))}
-                      >
-                        ＋
-                      </button>
-                    </>
+                    <button
+                      className="icon-btn"
+                      title={t('changes.stageAll')}
+                      onClick={() => void run({ type: 'stage', wd: wd.path, paths }, t('action.stage'))}
+                    >
+                      ＋
+                    </button>
                   )}
+                  <button
+                    className="icon-btn"
+                    title={t('changes.more')}
+                    onClick={() => void sectionMenu(area, paths)}
+                  >
+                    ⋯
+                  </button>
                 </div>
-                {list.map((c) => (
-                  <ChangeRow
-                    key={keyOf(c)}
-                    c={c}
-                    active={!!selected && keyOf(c) === keyOf(selected)}
-                    onSelect={() => setSel(keyOf(c))}
-                    onOpen={() => p.onOpenFile(`${wd.path}/${c.path}`)}
-                    run={run}
-                    wd={wd.path}
-                  />
-                ))}
+                {(() => {
+                  const byPath = new Map(list.map((c) => [c.path, c]))
+                  const shut = new Set(
+                    [...collapsed]
+                      .filter((k) => k.startsWith(`${area}:`))
+                      .map((k) => k.slice(area.length + 1)),
+                  )
+                  return changeRows(paths, mode, shut).map((row) =>
+                    row.kind === 'dir' ? (
+                      <DirRow
+                        key={`${area}:dir:${row.path}`}
+                        name={row.name}
+                        depth={row.depth}
+                        files={row.files}
+                        area={area}
+                        open={!shut.has(row.path)}
+                        onToggle={() => toggleDir(`${area}:${row.path}`)}
+                        run={run}
+                        wd={wd.path}
+                      />
+                    ) : (
+                      <ChangeRow
+                        key={`${area}:${row.path}`}
+                        c={byPath.get(row.path)!}
+                        depth={row.depth}
+                        showDir={mode === 'flat'}
+                        active={!!selected && `${area}:${row.path}` === keyOf(selected)}
+                        onSelect={() => setSel(`${area}:${row.path}`)}
+                        onOpen={() => p.onOpenFile(`${wd.path}/${row.path}`)}
+                        run={run}
+                        wd={wd.path}
+                      />
+                    ),
+                  )
+                })()}
               </div>
             )
           })}
@@ -254,8 +308,70 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   )
 }
 
+/** Ordner in der Baumansicht: auf-/zuklappen, alle Dateien darin stagen, verwerfen oder aus dem Index nehmen. */
+function DirRow(p: {
+  name: string
+  depth: number
+  files: string[]
+  area: Area
+  open: boolean
+  wd: string
+  onToggle(): void
+  run(a: Parameters<Act>[0], label: string): Promise<boolean>
+}): React.JSX.Element {
+  const { files, wd, run } = p
+  const { t } = useTranslation('git')
+  const stop = (fn: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation()
+    fn()
+  }
+  return (
+    <div
+      className="tree-row git-row git-change git-change-dir"
+      style={{ paddingLeft: 12 + p.depth * INDENT }}
+      onClick={p.onToggle}
+      title={p.name}
+    >
+      <span className={`chev-icon ${p.open ? 'open' : ''}`}>›</span>
+      <span className="tree-name">{p.name}</span>
+      <span className="git-dir-count">{t('changes.fileCount', { count: files.length })}</span>
+      <span className="git-row-actions">
+        {p.area === 'staged' && (
+          <button
+            className="icon-btn"
+            title={t('changes.unstage')}
+            onClick={stop(() => void run({ type: 'unstage', wd, paths: files }, t('action.unstage')))}
+          >
+            −
+          </button>
+        )}
+        {(p.area === 'unstaged' || p.area === 'untracked') && (
+          <>
+            <button
+              className="icon-btn"
+              title={t('changes.discard')}
+              onClick={stop(() => void run({ type: 'discard', wd, paths: files }, t('action.discard')))}
+            >
+              ↺
+            </button>
+            <button
+              className="icon-btn"
+              title={t('changes.stage')}
+              onClick={stop(() => void run({ type: 'stage', wd, paths: files }, t('action.stage')))}
+            >
+              ＋
+            </button>
+          </>
+        )}
+      </span>
+    </div>
+  )
+}
+
 function ChangeRow(p: {
   c: GitChange
+  depth: number
+  showDir: boolean
   wd: string
   active: boolean
   onSelect(): void
@@ -273,6 +389,7 @@ function ChangeRow(p: {
   return (
     <div
       className={`tree-row git-row git-change mark-${c.kind === '!' ? 'D' : c.kind} ${p.active ? 'active' : ''}`}
+      style={{ paddingLeft: 12 + p.depth * INDENT + (p.showDir ? 0 : 14) }}
       onClick={p.onSelect}
       onDoubleClick={() => c.kind !== 'D' && p.onOpen()}
       title={`${c.origPath ? `${c.origPath} → ` : ''}${c.path} · ${kk ? t(`changes.kind.${kk}`) : c.kind}`}
@@ -280,7 +397,7 @@ function ChangeRow(p: {
       <span className="tree-mark">{c.kind === 'U' ? 'N' : c.kind}</span>
       <span className="tree-name">
         {name}
-        {dir && <span className="git-dir"> {dir}</span>}
+        {p.showDir && dir && <span className="git-dir"> {dir}</span>}
       </span>
       <span className="git-row-actions">
         {c.kind !== 'D' && (

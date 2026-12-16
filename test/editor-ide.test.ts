@@ -14,7 +14,7 @@ import { createEntry, decodeText, readTextFile, renameEntry, writeTextFile } fro
 import { contentHash } from '../src/shared/textdiff'
 import { findFileLinks, normalizePath, resolveLinkPath } from '../src/renderer/src/terminal/fileLinks'
 import { replaceAllIn, replaceMatcher } from '../src/renderer/src/editor/replaceText'
-import { buildTree, flattenTree } from '../src/renderer/src/editor/tree'
+import { buildTree, flattenTree, parentRow } from '../src/renderer/src/editor/tree'
 
 let root: string
 
@@ -131,5 +131,26 @@ describe('Baum', () => {
       '1:src/a.ts',
       '0:README.md',
     ])
+  })
+
+  it('fasst einzelne Ordnerketten zusammen, Pakete mit Punkt', () => {
+    const t = buildTree([
+      'apps/backend/src/main/java/io/rb/fkc/config/A.java',
+      'apps/backend/src/main/java/io/rb/fkc/domain/B.java',
+      'apps/backend/pom.xml',
+    ])
+    const open = new Set(['apps/backend', 'apps/backend/src/main/java', 'apps/backend/src/main/java/io/rb/fkc'])
+    const rows = flattenTree(t, open, true)
+    expect(rows.map((r) => `${r.depth}:${r.name}`)).toEqual([
+      '0:apps/backend',
+      '1:src/main/java',
+      '2:io.rb.fkc',
+      '3:config',
+      '3:domain',
+      '1:pom.xml',
+    ])
+    expect(rows[2].path).toBe('apps/backend/src/main/java/io/rb/fkc')
+    expect(parentRow(rows, 'apps/backend/src/main/java/io/rb/fkc')).toBe('apps/backend/src/main/java')
+    expect(flattenTree(t, new Set()).map((r) => r.name)).toEqual(['apps'])
   })
 })

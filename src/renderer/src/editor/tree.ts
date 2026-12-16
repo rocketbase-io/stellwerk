@@ -78,16 +78,52 @@ export interface TreeRow {
   depth: number
 }
 
+/** Ordner unter einer Quellwurzel von Java & Co. (`src/main/java/…`): Pakete heißen dort `io.foo.bar`. */
+const PACKAGE_ROOT = /(^|\/)src\/[^/]+\/(java|kotlin|scala|groovy)\//
+export const isPackageDir = (path: string): boolean =>
+  PACKAGE_ROOT.test(`${path}/`) && !/\/(java|kotlin|scala|groovy)$/.test(path)
+
+/**
+ * Ordner, die nur genau einen Unterordner und keine Dateien haben, zu einer Zeile zusammenfassen
+ * (wie „Compact Middle Packages“ in IntelliJ): `io/rocketbase/fkc` → eine Zeile, Pfad = tiefster Ordner.
+ */
+export function compactDir(d: TreeDir, packages = true): { dir: TreeDir; name: string } {
+  let dir = d
+  const names = [d.name]
+  // Nicht über die Quellwurzel hinweg: `src/main/java` und `io.foo.bar` bleiben getrennte Zeilen.
+  const pkg = packages && isPackageDir(d.path)
+  while (
+    dir.dirs.length === 1 &&
+    dir.files.length === 0 &&
+    (packages && isPackageDir(dir.dirs[0].path)) === pkg
+  ) {
+    dir = dir.dirs[0]
+    names.push(dir.name)
+  }
+  return { dir, name: names.join(pkg ? '.' : '/') }
+}
+
 /** Sichtbare Zeilen (aufgeklappte Ordner) in Anzeigereihenfolge – für Darstellung und Tastatur. */
-export function flattenTree(root: TreeDir, expanded: Set<string>): TreeRow[] {
+export function flattenTree(root: TreeDir, expanded: Set<string>, compact = false): TreeRow[] {
   const out: TreeRow[] = []
   const walk = (d: TreeDir, depth: number): void => {
-    for (const sub of d.dirs) {
-      out.push({ kind: 'dir', path: sub.path, name: sub.name, depth })
-      if (expanded.has(sub.path)) walk(sub, depth + 1)
+    for (const s of d.dirs) {
+      const { dir, name } = compact ? compactDir(s) : { dir: s, name: s.name }
+      out.push({ kind: 'dir', path: dir.path, name, depth })
+      if (expanded.has(dir.path)) walk(dir, depth + 1)
     }
     for (const f of d.files) out.push({ kind: 'file', path: f, name: baseName(f), depth })
   }
   walk(root, 0)
   return out
+}
+
+/** Nächste sichtbare Zeile über `path` (bei zusammengefassten Ordnern ist der direkte Elternordner keine Zeile). */
+export function parentRow(rows: TreeRow[], path: string): string | null {
+  let p = dirName(path)
+  while (p) {
+    if (rows.some((r) => r.path === p)) return p
+    p = dirName(p)
+  }
+  return null
 }

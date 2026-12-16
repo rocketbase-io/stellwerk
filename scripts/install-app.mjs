@@ -75,6 +75,7 @@ function install() {
   run('pnpm', ['test'])
   run('pnpm', ['exec', 'electron-vite', 'build'])
   run('pnpm', ['build:plugins'])
+  run('pnpm', ['build:native'])
   run('pnpm', [
     ...['exec', 'electron-builder', '--mac', '--dir', '--arm64', '--publish', 'never'],
     `-c.extraMetadata.version=${version}`,

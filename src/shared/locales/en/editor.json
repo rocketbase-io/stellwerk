@@ -96,7 +96,16 @@
       "newDir": "New folder …",
       "rename": "Rename …",
       "trash": "Move to Trash",
-      "openTerminal": "Open terminal here"
+      "openTerminal": "Open terminal here",
+      "openMany_one": "Open {{count}} file",
+      "openMany_other": "Open {{count}} files",
+      "discardMany_one": "Discard changes to {{count}} file …",
+      "discardMany_other": "Discard changes to {{count}} files …",
+      "copyRelPaths": "Copy relative paths",
+      "trashMany_one": "Move {{count}} item to trash",
+      "trashMany_other": "Move {{count}} items to trash",
+      "showChanges": "Show changes",
+      "discard": "Discard changes …"
     },
     "newFile": "New file",
     "newDir": "New folder",
@@ -246,12 +255,15 @@
     "off": "Off",
     "afterDelay": "After 1 second",
     "onBlur": "When leaving the editor",
-    "formatOnSave": "Format on save (project's Prettier)",
+    "formatOnSave": "Format on save (project formatter: Spotless, Biome or Prettier)",
     "wordWrap": "Wrap lines",
     "minimap": "Minimap",
     "whitespace": "Show whitespace",
     "gitGutter": "Git changes in the gutter",
-    "done": "Done"
+    "compactFolders": "Compact empty middle folders (io.foo.bar)",
+    "done": "Done",
+    "previewTabs": "Single click opens a preview tab (the next click replaces it)",
+    "inlayHints": "Show parameter names and types in code (inlay hints)"
   },
   "sessions": {
     "justNow": "just now",
@@ -259,5 +271,42 @@
     "hoursAgo": "{{n}} h ago",
     "dot": "Claude “{{name}}” · {{when}}",
     "justChanged": "just changed"
+  },
+  "lsp": {
+    "title": "{{name}} language server",
+    "state": {
+      "installing": "{{name}}: installing …",
+      "starting": "{{name}}: starting …",
+      "importing": "{{name}}: importing project …",
+      "ready": "{{name}} ✓",
+      "stopped": "{{name}}: off",
+      "offer": "{{name}}: install ({{size}})…"
+    },
+    "error": {
+      "no-java": "{{name}}: no JDK ≥ 21 found",
+      "no-node": "{{name}}: npm missing (install Node.js)",
+      "download": "{{name}}: download failed",
+      "install": "{{name}}: installation failed",
+      "crash": "{{name}}: language server crashed"
+    },
+    "start": "Start {{name}} language server",
+    "restart": "Restart {{name}} language server",
+    "stop": "Stop {{name}} language server",
+    "install": "Install and start {{name}} language server ({{size}})",
+    "notForProject": "Not for this project"
+  },
+  "symbols": {
+    "placeholder": "Search class, method or field in the project",
+    "hint": "Type a name – searched via the language servers (Java, TypeScript, Python …).",
+    "empty": "Nothing found (is the language server running yet?)"
+  },
+  "git": {
+    "showDiff": "Git: Show changes",
+    "rollbackLines": "Git: Roll back selected lines",
+    "rollbackFile": "Git: Roll back file to last commit",
+    "stage": "Git: Stage file",
+    "nothingToRollback": "The selection has no changes against the last commit.",
+    "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
+    "staged": "Staged."
   }
 }

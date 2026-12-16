@@ -96,7 +96,16 @@
       "newDir": "Neuer Ordner …",
       "rename": "Umbenennen …",
       "trash": "In den Papierkorb",
-      "openTerminal": "Terminal hier öffnen"
+      "openTerminal": "Terminal hier öffnen",
+      "openMany_one": "{{count}} Datei öffnen",
+      "openMany_other": "{{count}} Dateien öffnen",
+      "discardMany_one": "Änderungen an {{count}} Datei verwerfen …",
+      "discardMany_other": "Änderungen an {{count}} Dateien verwerfen …",
+      "copyRelPaths": "Relative Pfade kopieren",
+      "trashMany_one": "{{count}} Eintrag in den Papierkorb",
+      "trashMany_other": "{{count}} Einträge in den Papierkorb",
+      "showChanges": "Änderungen anzeigen",
+      "discard": "Änderungen verwerfen …"
     },
     "newFile": "Neue Datei",
     "newDir": "Neuer Ordner",
@@ -246,12 +255,15 @@
     "off": "Aus",
     "afterDelay": "Nach 1 Sekunde",
     "onBlur": "Beim Verlassen des Editors",
-    "formatOnSave": "Beim Speichern formatieren (Prettier des Projekts)",
+    "formatOnSave": "Beim Speichern formatieren (Formatierer des Projekts: Spotless, Biome oder Prettier)",
     "wordWrap": "Zeilen umbrechen",
     "minimap": "Minimap",
     "whitespace": "Leerzeichen anzeigen",
     "gitGutter": "Git-Änderungen am Rand",
-    "done": "Fertig"
+    "compactFolders": "Leere Zwischenordner zusammenfassen (io.foo.bar)",
+    "done": "Fertig",
+    "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)",
+    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)"
   },
   "sessions": {
     "justNow": "gerade eben",
@@ -259,5 +271,42 @@
     "hoursAgo": "vor {{n}} Std.",
     "dot": "Claude „{{name}}“ · {{when}}",
     "justChanged": "eben geändert"
+  },
+  "lsp": {
+    "title": "{{name}}-Sprachserver",
+    "state": {
+      "installing": "{{name}}: wird installiert …",
+      "starting": "{{name}}: startet …",
+      "importing": "{{name}}: liest Projekt ein …",
+      "ready": "{{name}} ✓",
+      "stopped": "{{name}}: aus",
+      "offer": "{{name}}: installieren ({{size}})…"
+    },
+    "error": {
+      "no-java": "{{name}}: kein JDK ≥ 21 gefunden",
+      "no-node": "{{name}}: npm fehlt (Node.js installieren)",
+      "download": "{{name}}: Download fehlgeschlagen",
+      "install": "{{name}}: Installation fehlgeschlagen",
+      "crash": "{{name}}: Sprachserver abgestürzt"
+    },
+    "start": "{{name}}-Sprachserver starten",
+    "restart": "{{name}}-Sprachserver neu starten",
+    "stop": "{{name}}-Sprachserver beenden",
+    "install": "{{name}}-Sprachserver installieren und starten ({{size}})",
+    "notForProject": "Nicht für dieses Projekt"
+  },
+  "symbols": {
+    "placeholder": "Klasse, Methode oder Feld im Projekt suchen",
+    "hint": "Tippe einen Namen – gesucht wird über die Sprachserver (Java, TypeScript, Python …).",
+    "empty": "Nichts gefunden (läuft der Sprachserver schon?)"
+  },
+  "git": {
+    "showDiff": "Git: Änderungen anzeigen",
+    "rollbackLines": "Git: Ausgewählte Zeilen zurücksetzen",
+    "rollbackFile": "Git: Datei auf letzten Commit zurücksetzen",
+    "stage": "Git: Datei stagen",
+    "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
+    "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
+    "staged": "Gestaged."
   }
 }

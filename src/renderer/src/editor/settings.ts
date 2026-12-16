@@ -11,11 +11,17 @@ export interface EditorSettings {
   wordWrap: boolean
   minimap: boolean
   whitespace: boolean
-  /** Mit dem Prettier des Projekts formatieren (falls vorhanden). */
+  /** Beim Speichern mit dem Formatierer des Projekts formatieren (Spotless, Biome, Prettier – falls vorhanden). */
   formatOnSave: boolean
   autoSave: AutoSave
   /** Git-Änderungen am Rand. */
   gitGutter: boolean
+  /** Ordnerketten ohne Dateien zu einer Zeile zusammenfassen (`io.foo.bar`). */
+  compactFolders: boolean
+  /** Einfacher Klick im Baum öffnet als Vorschau-Tab (der nächste Klick ersetzt ihn); aus = immer dauerhaft. */
+  previewTabs: boolean
+  /** Inlay Hints der Sprachserver (Parameternamen bei Literalen, wie in IntelliJ). */
+  inlayHints: boolean
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -28,6 +34,9 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   formatOnSave: false,
   autoSave: 'off',
   gitGutter: true,
+  compactFolders: true,
+  previewTabs: true,
+  inlayHints: true,
 }
 
 const KEY = 'stellwerk.editor.settings'

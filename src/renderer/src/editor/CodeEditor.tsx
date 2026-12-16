@@ -1,9 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as tr } from '@shared/i18n'
-import { lineChanges } from '@shared/textdiff'
+import { lineChanges, revertLines } from '@shared/textdiff'
 import { EDITOR_OPTIONS, monaco } from './monaco'
-import { diskContentOf, getModel, recordNav, saveViewState, type DiffKind, type GroupEditor } from './state'
+import {
+  diskContentOf,
+  getGroup,
+  getModel,
+  notify,
+  recordNav,
+  saveViewState,
+  showDiff,
+  type DiffKind,
+  type GroupEditor,
+} from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
 import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
 
@@ -26,6 +36,7 @@ function settingsOptions(s: EditorSettings): monaco.editor.IEditorOptions {
     wordWrap: s.wordWrap ? 'on' : 'off',
     minimap: { ...EDITOR_OPTIONS.minimap, enabled: s.minimap },
     renderWhitespace: s.whitespace ? 'all' : 'selection',
+    inlayHints: { enabled: s.inlayHints ? 'on' : 'off', fontSize: 0, padding: true },
   }
 }
 
@@ -56,6 +67,19 @@ export function CodeEditor({
   })
   /** Gerade läuft ein Sprung aus Zurück/Vorwärts – nicht erneut merken. */
   const navigating = useRef(false)
+  const gitKeys = useRef<{
+    changed: monaco.editor.IContextKey<boolean>
+    tracked: monaco.editor.IContextKey<boolean>
+  } | null>(null)
+  // Git-Aktionen im Kontextmenü nur, wenn die Datei Änderungen hat (zurücksetzen nur bei versionierten Dateien).
+  const gitMark = g.marks[path]
+  const gitMarkRef = useRef(gitMark)
+  useEffect(() => {
+    // Vor dem Effekt, der den Editor anlegt (Reihenfolge der Effekte) – dort gilt der Startwert.
+    gitMarkRef.current = gitMark
+    gitKeys.current?.changed.set(!!gitMark)
+    gitKeys.current?.tracked.set(!!gitMark && gitMark !== 'U' && gitMark !== 'A')
+  }, [gitMark])
 
   // Editor einmal anlegen.
   useEffect(() => {
@@ -79,6 +103,81 @@ export function CodeEditor({
       contextMenuOrder: 1,
       run: () => sendRef.current(),
     })
+    // Git zur offenen Datei (wie das Git-Untermenü in IntelliJ). Zurücksetzen ändert nur den Editor (⌘Z geht),
+    // gespeichert wird wie sonst auch.
+    const gitChanged = ed.createContextKey<boolean>('stellwerkGitChanged', false)
+    const gitTracked = ed.createContextKey<boolean>('stellwerkGitTracked', false)
+    gitKeys.current = { changed: gitChanged, tracked: gitTracked }
+    const m0 = gitMarkRef.current
+    gitChanged.set(!!m0)
+    gitTracked.set(!!m0 && m0 !== 'U' && m0 !== 'A')
+    const head = async (): Promise<string | null> => {
+      const p = currentPath.current
+      return p ? window.stellwerk.gitHead(groupRef.current, p).catch(() => null) : null
+    }
+    const gitActions = [
+      ed.addAction({
+        id: 'stellwerk.git.diff',
+        label: tr('editor:git.showDiff'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 1,
+        precondition: 'stellwerkGitChanged',
+        run: () => {
+          if (currentPath.current) showDiff(groupRef.current, currentPath.current)
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.rollbackLines',
+        label: tr('editor:git.rollbackLines'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 2,
+        precondition: 'stellwerkGitChanged && stellwerkGitTracked',
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+        run: async (e) => {
+          const model = e.getModel()
+          const sel = e.getSelection()
+          const base = await head()
+          if (!model || !sel || base == null) return
+          const next = revertLines(base, model.getValue(), sel.startLineNumber, sel.endLineNumber)
+          if (next === null) return notify(groupRef.current, tr('editor:git.nothingToRollback'))
+          e.pushUndoStop()
+          e.executeEdits('git-rollback', [{ range: model.getFullModelRange(), text: next }])
+          e.pushUndoStop()
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.rollbackFile',
+        label: tr('editor:git.rollbackFile'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 3,
+        precondition: 'stellwerkGitChanged && stellwerkGitTracked',
+        run: async (e) => {
+          const model = e.getModel()
+          const base = await head()
+          if (!model || base == null) return
+          e.pushUndoStop()
+          e.executeEdits('git-rollback', [{ range: model.getFullModelRange(), text: base }])
+          e.pushUndoStop()
+          notify(groupRef.current, tr('editor:git.rolledBack'))
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.stage',
+        label: tr('editor:git.stage'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 4,
+        precondition: 'stellwerkGitChanged',
+        run: async () => {
+          const p = currentPath.current
+          const g = getGroup(groupRef.current)
+          if (!p || !g) return
+          const r = await window.stellwerk
+            .gitAction(g.groupId, { type: 'stage', wd: g.root, paths: [p] })
+            .catch((err: unknown) => ({ ok: false, message: String(err) }))
+          notify(g.groupId, r.ok ? tr('editor:git.staged') : r.message, !r.ok)
+        },
+      }),
+    ]
     // ⌥Z: Zeilenumbruch umschalten (wie VS Code).
     const wrap = ed.addAction({
       id: 'stellwerk.toggleWrap',
@@ -110,6 +209,7 @@ export function CodeEditor({
       offFont()
       offSettings()
       send.dispose()
+      gitActions.forEach((a) => a.dispose())
       wrap.dispose()
       cursor.dispose()
       modelChange.dispose()
@@ -151,6 +251,7 @@ export function CodeEditor({
     }
     let cancelled = false
     let original: monaco.editor.ITextModel | null = null
+    let unhook: monaco.IDisposable | null = null
     const load =
       diff === 'head'
         ? window.stellwerk.gitHead(g.groupId, path)
@@ -172,6 +273,10 @@ export function CodeEditor({
       const first = diffJumped.current !== `${path}|${diff}`
       diffJumped.current = `${path}|${diff}`
       original = monaco.editor.createModel(base ?? '', model.getLanguageId())
+      // Tab im Diff zu (Modell wird freigegeben, bevor dieser Effekt aufräumt): den Diff vorher lösen, sonst wirft
+      // Monaco „TextModel got disposed before DiffEditorWidget model got reset“. Vor setModel anmelden, damit
+      // dieser Hörer vor dem des Diff-Editors läuft.
+      unhook = model.onWillDispose(() => diffRef.current?.setModel(null))
       diffRef.current.setModel({ original, modified: model })
       const mod = diffRef.current.getModifiedEditor()
       onEditor(mod)
@@ -186,6 +291,7 @@ export function CodeEditor({
     })
     return () => {
       cancelled = true
+      unhook?.dispose()
       diffRef.current?.setModel(null)
       original?.dispose()
     }
@@ -298,8 +404,17 @@ export function CodeEditor({
 
   return (
     <div className="code-editor">
-      <div ref={hostRef} className="monaco-host" style={{ display: diff ? 'none' : 'block' }} />
-      <div ref={diffHostRef} className="monaco-host" style={{ display: diff ? 'block' : 'none' }} />
+      {/* `monaco-component`: Monacos Farbvariablen auch hier – das Kontextmenü hängt neben dem Editor, nicht darin. */}
+      <div
+        ref={hostRef}
+        className="monaco-host monaco-component"
+        style={{ display: diff ? 'none' : 'block' }}
+      />
+      <div
+        ref={diffHostRef}
+        className="monaco-host monaco-component"
+        style={{ display: diff ? 'block' : 'none' }}
+      />
       {diff && (
         <div className="diff-note">
           {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}

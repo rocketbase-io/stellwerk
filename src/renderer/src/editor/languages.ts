@@ -32,7 +32,8 @@ export const EXTRA_ASSOCIATIONS: Monaco.languages.ILanguageExtensionPoint[] = [
     extensions: ['.jsonc', '.json5'],
     filenames: ['.prettierrc', '.eslintrc', '.babelrc', '.swcrc'],
   },
-  { id: 'html', extensions: ['.vue', '.svelte', '.astro'] },
+  // .astro ist eine eigene Sprache (für den Astro-Sprachserver), siehe monaco.ts.
+  { id: 'html', extensions: ['.vue', '.svelte'] },
   { id: 'javascript', extensions: ['.cjs', '.mjs'] },
   { id: 'typescript', extensions: ['.mts', '.cts'] },
   { id: 'kotlin', extensions: ['.kts'] },

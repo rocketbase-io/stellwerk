@@ -258,6 +258,8 @@ export type MenuCommand =
   | { type: 'editor-settings' }
   | { type: 'goto-symbol' }
   | { type: 'goto-line' }
+  | { type: 'workspace-symbol' }
+  | { type: 'dictate' }
 
 export interface CreateTabOptions {
   cwd?: string
@@ -348,9 +350,70 @@ export interface EditorConfig {
   charset?: string
 }
 
+/** Ereignis des Diktats (Spracheingabe ins Terminal). `partial` = Zwischenstand, `final` = fertiger Text. */
+export interface DictationEvent {
+  tabId: string
+  type: 'ready' | 'partial' | 'final' | 'error' | 'cancelled'
+  text: string
+  /** Bei `error`: missing, mic-denied, speech-denied, unsupported, unavailable, killed … */
+  code?: string
+}
+
+// ---------- Language Server (Editor) ----------
+
+/** Language Server, die stellwerk kennt (einer je Sprache bzw. Sprachfamilie). */
+export const LSP_SERVERS = [
+  'java',
+  'kotlin',
+  'typescript',
+  'eslint',
+  'tailwind',
+  'astro',
+  'python',
+  'yaml',
+  'shell',
+  'docker',
+  'json',
+  'sql',
+] as const
+export type LspLang = (typeof LSP_SERVERS)[number]
+
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash'
+
+export type LspStartResult =
+  | {
+      ok: true
+      rootUri: string
+      /** Hinweis für die Statuszeile (z. B. verbundene Datenbank). */
+      note?: string
+      /** Pfade für die Startoptionen (z. B. Rückfall-TypeScript). */
+      paths?: Record<string, string>
+      /** Prozess von stellwerk: Server beenden sich, wenn er verschwindet (LSP `processId`). */
+      pid?: number
+    }
+  | { ok: false; code: LspErrorCode; message?: string }
+
+/** Zustand eines Language Servers aus Sicht von Main (bereit meldet der Server selbst über das Protokoll). */
+export interface LspStatus {
+  groupId: string
+  lang: LspLang
+  state: 'installing' | 'starting' | 'stopped' | 'error'
+  /** Download-Fortschritt in Prozent. */
+  progress?: number
+  code?: LspErrorCode
+  message?: string
+}
+
 /** Eintrag eines nativen Kontextmenüs, das der Renderer anfragt (`popupMenu`). */
 export type PopupItem =
-  { id: string; label: string; accelerator?: string; enabled?: boolean } | { separator: true }
+  | {
+      id: string
+      label: string
+      accelerator?: string
+      enabled?: boolean
+      /** Häkchen (Umschalter). */ checked?: boolean
+    }
+  | { separator: true }
 
 /** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
 export interface FilesChanged {
@@ -626,6 +689,21 @@ export interface StellwerkApi {
   filesEditorConfig(groupId: string, rel: string): Promise<EditorConfig>
   /** Natives Kontextmenü zeigen; liefert die id des gewählten Eintrags (null = abgebrochen). */
   popupMenu(items: PopupItem[]): Promise<string | null>
+  /** Diktat für einen Tab starten; Ereignisse über `onDictation`. `locale` z. B. de-DE. */
+  dictationStart(tabId: string, locale: string): void
+  /** Aufnahme beenden, das Ergebnis kommt als `final`. */
+  dictationStop(): void
+  dictationCancel(): void
+  onDictation(cb: (e: DictationEvent) => void): () => void
+  /** Language Server der Gruppe starten (lädt jdtls beim ersten Mal). `client` = Kennung dieses Fensters. */
+  lspStart(groupId: string, lang: LspLang, client: string): Promise<LspStartResult>
+  /** JSON-RPC-Nachricht an den Server. */
+  lspSend(groupId: string, lang: LspLang, msg: unknown): void
+  lspStop(groupId: string, lang: LspLang): void
+  /** Ist der Server schon heruntergeladen/installiert (dann startet er ohne Rückfrage)? */
+  lspInstalled(lang: LspLang): Promise<boolean>
+  onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
+  onLspStatus(cb: (s: LspStatus) => void): () => void
   filesWatch(groupId: string): void
   filesUnwatch(groupId: string): void
   onFilesChanged(cb: (e: FilesChanged) => void): () => void
@@ -746,6 +824,16 @@ export const IPC = {
   filesFormat: 'files:format',
   filesEditorConfig: 'files:editorconfig',
   popupMenu: 'menu:popup',
+  dictationStart: 'dictation:start',
+  dictationStop: 'dictation:stop',
+  dictationCancel: 'dictation:cancel',
+  dictation: 'dictation:event',
+  lspStart: 'lsp:start',
+  lspSend: 'lsp:send',
+  lspStop: 'lsp:stop',
+  lspInstalled: 'lsp:installed',
+  lspMessage: 'lsp:message',
+  lspStatus: 'lsp:status',
   saveAll: 'files:save-all',
   saveAllDone: 'files:save-all-done',
   filesWatch: 'files:watch',

@@ -85,6 +85,21 @@ export function SettingsDialog({ onClose }: { onClose(): void }): React.JSX.Elem
             on={s.gitGutter}
             set={(v) => updateSettings({ gitGutter: v })}
           />
+          <Check
+            label={t('settings.compactFolders')}
+            on={s.compactFolders}
+            set={(v) => updateSettings({ compactFolders: v })}
+          />
+          <Check
+            label={t('settings.previewTabs')}
+            on={s.previewTabs}
+            set={(v) => updateSettings({ previewTabs: v })}
+          />
+          <Check
+            label={t('settings.inlayHints')}
+            on={s.inlayHints}
+            set={(v) => updateSettings({ inlayHints: v })}
+          />
         </div>
         <div className="confirm-actions">
           <span className="side-spacer" />

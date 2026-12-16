@@ -124,5 +124,24 @@
     "done": "fertig",
     "question": "nachfrage",
     "close": "Schließen"
+  },
+  "dictation": {
+    "start": "Diktieren ({{key}}) – Text kommt in die Eingabezeile, ohne abzusenden",
+    "starting": "Mikrofon startet …",
+    "listening": "Sprich jetzt …",
+    "finishing": "Text wird fertig erkannt …",
+    "hint": "↩ einfügen · esc abbrechen",
+    "insert": "Einfügen",
+    "cancel": "Abbrechen",
+    "error": {
+      "missing": "Diktat-Helfer fehlt in diesem Build (nur macOS, braucht swiftc beim Bauen).",
+      "mic-denied": "Kein Zugriff aufs Mikrofon – in Systemeinstellungen › Datenschutz & Sicherheit › Mikrofon erlauben.",
+      "speech-denied": "Spracherkennung nicht erlaubt – in Systemeinstellungen › Datenschutz & Sicherheit › Spracherkennung erlauben.",
+      "killed": "macOS hat das Diktat beendet: der App fehlt die Freigabe. Im Dev-Modus fragt macOS für das Programm, aus dem du `pnpm dev` gestartet hast.",
+      "unsupported": "Für diese Sprache gibt es keine Spracherkennung.",
+      "unavailable": "Spracherkennung ist gerade nicht verfügbar.",
+      "no-input": "Kein Mikrofon gefunden.",
+      "other": "Diktat fehlgeschlagen: {{text}}"
+    }
   }
 }

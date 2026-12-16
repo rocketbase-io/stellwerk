@@ -1,0 +1,9 @@
+# Nur für die CI (release.yml): Developer-ID-Signatur und Notarisierung.
+# Lokale Builds (pnpm build, pnpm install:app) nutzen electron-builder.yml und bleiben ad-hoc signiert.
+# Notarisiert wird, wenn APPLE_API_KEY, APPLE_API_KEY_ID und APPLE_API_ISSUER gesetzt sind.
+extends: electron-builder.yml
+mac:
+  identity: rocketbase.io software productions GmbH (L998XZVF4U)
+  hardenedRuntime: true
+  entitlements: resources/entitlements.signed.plist
+  entitlementsInherit: resources/entitlements.signed.plist

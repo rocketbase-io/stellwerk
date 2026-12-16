@@ -7,6 +7,7 @@ import { CodeEditor } from './CodeEditor'
 import { EditorTabs } from './EditorTabs'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
+import { SymbolSearch } from './SymbolSearch'
 import { SearchPanel, type SearchPanelHandle } from './SearchPanel'
 import { ScriptsPanel } from './ScriptsPanel'
 import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
@@ -41,10 +42,18 @@ import {
   takeDiskVersion,
   toggleDiff,
   useGroupEditor,
+  getGroup,
   type NavLoc,
   type SidePanel,
 } from './state'
 import './editor.css'
+import { ensureProjectServers, registerLsp } from './lsp/session'
+import { projectServers } from './lsp/servers'
+import { registerSqlKeywords } from './lsp/sqlKeywords'
+
+// Language Server: Modelle beobachten, Provider anmelden (Server starten beim Projekt bzw. der ersten Datei).
+registerLsp()
+registerSqlKeywords()
 
 const SIDE_KEY = 'stellwerk.editor.sideWidth'
 const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
@@ -74,7 +83,14 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
+  // Erkanntes Projekt (Maven/Gradle, tsconfig): Server gleich beim Öffnen starten, nicht erst bei der ersten Datei.
+  const filesLoaded = !!g?.filesLoaded
+  useEffect(() => {
+    const cur = getGroup(group.id)
+    if (filesLoaded && cur) ensureProjectServers(group.id, cur.root, cur.files)
+  }, [group.id, filesLoaded])
   const [quickOpen, setQuickOpen] = useState(false)
+  const [symbolSearch, setSymbolSearch] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -277,6 +293,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         return
       case 'quick-open':
         setQuickOpen(true)
+        return
+      case 'workspace-symbol':
+        setSymbolSearch(true)
         return
       case 'search':
         openPanel('search')
@@ -732,6 +751,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         </div>
         {active && !unreadable && (
           <EditorStatus
+            groupId={group.id}
+            root={group.cwd}
+            projectLangs={projectServers(g.files).map((x) => x.id)}
             editor={editor}
             readOnly={readOnly}
             bom={entry?.bom ?? false}
@@ -769,6 +791,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       </section>
 
       {quickOpen && visible && <QuickOpen g={g} onClose={() => setQuickOpen(false)} />}
+      {symbolSearch && visible && <SymbolSearch groupId={group.id} onClose={() => setSymbolSearch(false)} />}
       {palette && visible && (
         <CommandPalette
           title={
