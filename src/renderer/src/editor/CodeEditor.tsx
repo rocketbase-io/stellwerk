@@ -304,8 +304,17 @@ export function CodeEditor({
 
   return (
     <div className="code-editor">
-      <div ref={hostRef} className="monaco-host" style={{ display: diff ? 'none' : 'block' }} />
-      <div ref={diffHostRef} className="monaco-host" style={{ display: diff ? 'block' : 'none' }} />
+      {/* `monaco-component`: Monacos Farbvariablen auch hier – das Kontextmenü hängt neben dem Editor, nicht darin. */}
+      <div
+        ref={hostRef}
+        className="monaco-host monaco-component"
+        style={{ display: diff ? 'none' : 'block' }}
+      />
+      <div
+        ref={diffHostRef}
+        className="monaco-host monaco-component"
+        style={{ display: diff ? 'block' : 'none' }}
+      />
       {diff && (
         <div className="diff-note">
           {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}
