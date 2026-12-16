@@ -93,6 +93,23 @@ function readTexts(dir: string, lang: string): Record<string, string> {
 export const viewKey = (pluginId: string, viewId: string): PluginViewKey => `plugin:${pluginId}/${viewId}`
 
 /** Kennt alle Plugins, startet ihre Prozesse und beantwortet die Fragen der Oberfläche. */
+/**
+ * Gewählter Ordner oder sein Build: Fehlt das Skript aus `main`, liegt aber ein Plugin in `dist/` oder `out/`
+ * (Quellordner einer Sub-App im Mono-Repo), wird dieses verlinkt.
+ */
+export function builtFolder(dir: string): string {
+  const hasMain = (d: string): boolean => {
+    try {
+      const m = JSON.parse(readFileSync(join(d, MANIFEST_NAME), 'utf8')) as { main?: unknown }
+      return typeof m.main !== 'string' || existsSync(join(d, m.main))
+    } catch {
+      return false
+    }
+  }
+  if (hasMain(dir)) return dir
+  return ['dist', 'out'].map((sub) => join(dir, sub)).find(hasMain) ?? dir
+}
+
 export class PluginService {
   private plugins = new Map<string, Plugin>()
   private status = new Map<string, PluginStatusItem>()
@@ -135,7 +152,11 @@ export class PluginService {
     }
     for (const [id, record] of Object.entries(this.deps.store.data.plugins)) {
       if (record.source === 'builtin' || this.plugins.has(id)) continue
-      this.read(id, record.source === 'folder' ? record.path! : join(this.installDir, id), record)
+      this.read(
+        id,
+        record.source === 'folder' ? builtFolder(record.path!) : join(this.installDir, id),
+        record,
+      )
     }
     this.deps.onChange()
   }
@@ -357,7 +378,8 @@ export class PluginService {
     const p = this.plugins.get(id)
     if (!p) return
     this.halt(p)
-    this.startIfNeeded(this.read(id, p.dir, p.record))
+    const dir = p.record.source === 'folder' && p.record.path ? builtFolder(p.record.path) : p.dir
+    this.startIfNeeded(this.read(id, dir, p.record))
     this.deps.onChange()
   }
 

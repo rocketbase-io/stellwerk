@@ -270,6 +270,27 @@ gh release create v1.0.0 stellwerk-plugin.tgz
 Users install it in the plugin management by entering `owner/repo`. stellwerk always takes the latest release, shows
 source and permissions first, and updates only on request. Archives with links or paths outside the folder are refused.
 
+### Monorepos
+
+If the repository holds more than one thing, tag each plugin release as `<name>-v<version>` and install it with
+`owner/repo#<name>`. stellwerk then takes the newest published release whose tag starts with `<name>-v` followed by a
+digit and that has `stellwerk-plugin.tgz` attached. Drafts and prereleases are skipped.
+
+```sh
+# in apps/stellwerk-plugin, after the build wrote dist/
+tar -czf stellwerk-plugin.tgz -C dist .
+gh release create stellwerk-plugin-v1.0.0 stellwerk-plugin.tgz --title "stellwerk plugin 1.0.0" --latest=false
+```
+
+Users enter `acme/mono#stellwerk-plugin`. `--latest=false` keeps the app's own release marked as the latest.
+
+### Private repositories
+
+Private repositories work for anyone who can read them and is signed in to the GitHub CLI (`gh auth login`). stellwerk
+first asks GitHub without credentials. Only if the repository is not visible does it ask again with the token from
+`gh auth token`. The token goes to `api.github.com` and nowhere else; the download it redirects to is fetched without
+it.
+
 ## Bundled plugins
 
 `plugins/<name>/` holds the plugins that ship with the app. `scripts/build-plugins.mjs` bundles `src/main.ts` and copies

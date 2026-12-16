@@ -1,14 +1,16 @@
 import { app, dialog, ipcMain, net, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { ActionRequest, LoadRequest } from '@shared/plugin-api'
 import { isPluginView, PLUGIN_SCHEME, type PluginViewKey, type ViewBounds } from '@shared/plugins'
 import { IPC } from '@shared/types'
 import type { Store } from '../store'
-import type { ApiDeps } from './api'
-import { download, parseRepo } from './install'
+import { execCommand, type ApiDeps } from './api'
+import { download, parseRepo, splitRepo, type FetchUrl } from './install'
 import type { ParsedManifest } from './manifest'
-import { PluginService } from './PluginService'
+import { builtFolder, PluginService } from './PluginService'
 import type { ForkHost } from './PluginProcess'
 import { errorMessage, type HostMessage } from './protocol'
 import { UrlViews } from './urlViews'
@@ -172,13 +174,18 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
     if (!r.canceled && r.filePaths[0]) await linkFolder(r.filePaths[0])
   }
-  const linkFolder = async (dir: string): Promise<void> => {
+  const linkFolder = async (picked: string): Promise<void> => {
+    const dir = builtFolder(picked)
     const parsed = service.manifestIn(dir)
     if (!parsed.manifest) {
       await showError(t('plugins:errors.invalidManifest', { error: parsed.error }))
       return
     }
-    const { id, permissions } = parsed.manifest
+    const { id, main, permissions } = parsed.manifest
+    if (main && !existsSync(join(dir, main))) {
+      await showError(t('plugins:errors.mainMissing', { main, dir }))
+      return
+    }
     if (!(await consent(parsed, 'enable', dir, permissions))) return
     try {
       service.add(id, dir, { source: 'folder', path: dir, repo: null })
@@ -187,12 +194,27 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     }
   }
 
+  // net.fetch bricht bei `redirect: 'manual'` ab; den Download privater Assets (Weiterleitung ohne Token) übernimmt
+  // daher Nodes fetch, alles andere geht über Chromium (Proxy, Zertifikate des Systems).
+  const fetchUrl: FetchUrl = (url, init) =>
+    init?.redirect === 'manual' ? fetch(url, init) : net.fetch(url, init)
+  /** Token der GitHub CLI für private Repos; null ohne `gh` oder Anmeldung. */
+  const ghToken = async (): Promise<string | null> => {
+    const r = await execCommand('gh', ['auth', 'token', '--hostname', 'github.com'], {
+      cwd: homedir(),
+      timeoutMs: 10_000,
+      input: '',
+    })
+    const token = r.code === 0 ? r.stdout.trim() : ''
+    return /^[\w-]+$/.test(token) ? token : null
+  }
+
   /** Aus dem neuesten Release eines Repos installieren; `update` = ID des Plugins, das aktualisiert wird. */
   const installFrom = async (input: string, update: string | null): Promise<void> => {
     const repo = parseRepo(input)
     try {
       if (!repo) throw new Error(t('plugins:errors.invalidRepo'))
-      const { dir, cleanup } = await download(repo, service.installDir, (url, init) => net.fetch(url, init))
+      const { dir, cleanup } = await download(repo, service.installDir, fetchUrl, ghToken)
       try {
         const parsed = service.manifestIn(dir)
         if (!parsed.manifest) throw new Error(t('plugins:errors.invalidManifest', { error: parsed.error }))
@@ -207,7 +229,9 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
         // Beim Aktualisieren aus derselben Quelle nur zeigen, was neu hinzukommt.
         const same = old?.source === 'github' && old.origin === repo && old.state !== 'consent'
         const asks = same ? permissions.filter((p) => !old.permissions.includes(p)) : permissions
-        if (!(await consent(parsed, same ? 'update' : 'install', `github.com/${repo}`, asks))) return
+        const { repo: path, name: sub } = splitRepo(repo)
+        const where = `github.com/${path}${sub ? ` (${sub})` : ''}`
+        if (!(await consent(parsed, same ? 'update' : 'install', where, asks))) return
         service.install(id, dir, repo)
         urls.reset(id)
       } finally {
