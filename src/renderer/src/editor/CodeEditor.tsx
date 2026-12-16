@@ -151,6 +151,7 @@ export function CodeEditor({
     }
     let cancelled = false
     let original: monaco.editor.ITextModel | null = null
+    let unhook: monaco.IDisposable | null = null
     const load =
       diff === 'head'
         ? window.stellwerk.gitHead(g.groupId, path)
@@ -172,6 +173,10 @@ export function CodeEditor({
       const first = diffJumped.current !== `${path}|${diff}`
       diffJumped.current = `${path}|${diff}`
       original = monaco.editor.createModel(base ?? '', model.getLanguageId())
+      // Tab im Diff zu (Modell wird freigegeben, bevor dieser Effekt aufräumt): den Diff vorher lösen, sonst wirft
+      // Monaco „TextModel got disposed before DiffEditorWidget model got reset“. Vor setModel anmelden, damit
+      // dieser Hörer vor dem des Diff-Editors läuft.
+      unhook = model.onWillDispose(() => diffRef.current?.setModel(null))
       diffRef.current.setModel({ original, modified: model })
       const mod = diffRef.current.getModifiedEditor()
       onEditor(mod)
@@ -186,6 +191,7 @@ export function CodeEditor({
     })
     return () => {
       cancelled = true
+      unhook?.dispose()
       diffRef.current?.setModel(null)
       original?.dispose()
     }
