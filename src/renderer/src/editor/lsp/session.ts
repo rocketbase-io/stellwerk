@@ -8,7 +8,14 @@ import { monaco } from '../monaco'
 import { getGroup, groupModels, loadModel, modelOwner, notify, openFile, revealLine } from '../state'
 import { CLIENT_ID, LspClient } from './client'
 import * as L from './protocol'
-import { projectServers, serverById, serverForLanguage, SERVERS, type ServerConfig } from './servers'
+import {
+  projectServers,
+  serverById,
+  serverForLanguage,
+  serversForLanguage,
+  SERVERS,
+  type ServerConfig,
+} from './servers'
 
 // ---------- Zustand je Gruppe und Server (für die Statuszeile) ----------
 
@@ -88,12 +95,6 @@ const absPath = (m: monaco.editor.ITextModel): string => m.uri.path
 const docUri = (abs: string): string => monaco.Uri.file(abs).toString()
 const pathOf = (uri: string): string => monaco.Uri.parse(uri).path
 const isFileModel = (m: monaco.editor.ITextModel): boolean => !m.isDisposed() && m.uri.scheme !== 'jdt'
-
-function sessionFor(model: monaco.editor.ITextModel): Session | null {
-  const owner = modelOwner(model)
-  const cfg = serverForLanguage(model.getLanguageId())
-  return owner && cfg ? (sessions.get(key(owner.groupId, cfg.id)) ?? null) : null
-}
 
 /** Zählt Neustarts: eine neue Client-Kennung lässt Main den alten Server beenden und neu starten. */
 let generation = 0
@@ -198,9 +199,14 @@ function wireClient(s: Session): void {
   ])
     client.onNotification(m, () => {})
   client.onRequest('workspace/configuration', (p) => {
-    const settings = s.cfg.settings(s.root, getGroup(groupId)?.files ?? [])
-    return (p as { items: { section?: string }[] }).items.map((i) => L.configSection(settings, i.section))
+    const files = getGroup(groupId)?.files ?? []
+    return (p as { items: { section?: string; scopeUri?: string }[] }).items.map((i) =>
+      L.configSection(s.cfg.settings(s.root, files, i.scopeUri ? pathOf(i.scopeUri) : undefined), i.section),
+    )
   })
+  // ESLint fragt nach Dingen, die nur VS Code anzeigt (Ausgabefenster, Dokumentation) – freundlich bestätigen.
+  for (const m of ['eslint/openDoc', 'eslint/confirmESLintExecution', 'eslint/noLibrary', 'eslint/noConfig'])
+    client.onRequest(m, () => ({}))
   client.onRequest('client/registerCapability', () => null)
   client.onRequest('client/unregisterCapability', () => null)
   client.onRequest('window/workDoneProgress/create', () => null)
@@ -249,6 +255,17 @@ export function ensureProjectServers(groupId: string, root: string, files: reado
   for (const cfg of projectServers(files)) startOrOffer(groupId, root, cfg)
 }
 
+const waitingForFiles = new Set<string>()
+
+/** Wartet (höchstens eine Minute), bis die Dateiliste der Gruppe geladen ist. */
+async function filesLoaded(groupId: string): Promise<void> {
+  for (let i = 0; i < 120 && !getGroup(groupId)?.filesLoaded; i++)
+    await new Promise((r) => setTimeout(r, 500))
+}
+
+/** Nutzt das Projekt den Zusatzserver (ESLint-Konfiguration, Tailwind)? Je Gruppe einmal geprüft. */
+const applicable = new Map<string, boolean | 'checking'>()
+
 /** Läuft gerade die Rückfrage „schon installiert?“ (nicht doppelt fragen). */
 const checking = new Set<string>()
 
@@ -262,6 +279,36 @@ function startOrOffer(groupId: string, root: string, cfg: ServerConfig): Session
   if (running) return running
   const st = statuses.get(k)?.state
   if (st === 'stopped' || st === 'error' || st === 'offer') return null
+  if (cfg.requires) {
+    const fits = applicable.get(k)
+    // Dateiliste noch nicht geladen (offene Dateien werden beim Start vorher wiederhergestellt): warten statt mit
+    // leerer Liste „passt nicht“ zu merken.
+    if (fits === undefined && !getGroup(groupId)?.filesLoaded) {
+      if (!waitingForFiles.has(k)) {
+        waitingForFiles.add(k)
+        void filesLoaded(groupId).then(() => {
+          waitingForFiles.delete(k)
+          startOrOffer(groupId, root, cfg)
+        })
+      }
+      return null
+    }
+    if (fits === undefined) {
+      // Einmal je Gruppe prüfen, ob das Projekt ihn nutzt; danach (wenn ja) hier weiter.
+      applicable.set(k, 'checking')
+      const files = getGroup(groupId)?.files ?? []
+      const read = async (rel: string): Promise<string | null> => {
+        const r = await window.stellwerk.filesRead(groupId, rel).catch(() => null)
+        return r?.kind === 'text' ? r.content : null
+      }
+      void Promise.resolve(cfg.requires(files, read)).then((ok) => {
+        applicable.set(k, ok)
+        if (ok) startOrOffer(groupId, root, cfg)
+      })
+      return null
+    }
+    if (fits !== true) return null
+  }
   if (!cfg.askBeforeInstall) return startSession(groupId, root, cfg)
   if (checking.has(k)) return null
   checking.add(k)
@@ -424,17 +471,19 @@ function closeDoc(s: Session, model: monaco.editor.ITextModel): void {
 }
 
 function track(model: monaco.editor.ITextModel): void {
-  if (!isFileModel(model) || !serverForLanguage(model.getLanguageId())) return
+  if (!isFileModel(model) || !serversForLanguage(model.getLanguageId()).length) return
   // Das Modell ist beim Anlegen noch nicht in `state` eingetragen – kurz warten.
   window.setTimeout(() => {
     if (!isFileModel(model)) return
-    const cfg = serverForLanguage(model.getLanguageId())
     const owner = modelOwner(model)
-    if (!cfg || !owner) return
-    const k = key(owner.groupId, cfg.id)
-    const s = startOrOffer(owner.groupId, owner.root, cfg)
-    // Ohne Sitzung (angeboten, beendet, Fehler): später öffnet `startSession` alle Modelle der Gruppe.
-    void s?.ready.then((ok) => ok && sessions.get(k) === s && openDoc(s, model))
+    if (!owner) return
+    // Alle Server der Sprache (TypeScript, dazu ESLint und Tailwind, wenn das Projekt sie nutzt).
+    for (const cfg of serversForLanguage(model.getLanguageId())) {
+      const k = key(owner.groupId, cfg.id)
+      const s = startOrOffer(owner.groupId, owner.root, cfg)
+      // Ohne Sitzung (angeboten, beendet, noch geprüft): später öffnet `startSession` alle Modelle der Gruppe.
+      void s?.ready.then((ok) => ok && sessions.get(k) === s && openDoc(s, model))
+    }
   }, 0)
 }
 
@@ -480,12 +529,20 @@ async function openTargets(s: Session, edit: L.WorkspaceEdit): Promise<boolean> 
 const EXEC = 'stellwerk.lsp.exec'
 const OPTIMIZE_IMPORTS = 'stellwerk.lsp.optimizeImports'
 
+/**
+ * Anfrage an den Server `cfg` für dieses Modell – null, wenn er für die Gruppe nicht läuft, die Datei nicht kennt
+ * oder die Fähigkeit `cap` nicht hat (mehrere Server je Sprache: TypeScript, ESLint, Tailwind).
+ */
 async function provide<T>(
+  cfg: ServerConfig,
   model: monaco.editor.ITextModel,
+  cap: string | null,
   fn: (s: Session, uri: string) => Promise<T | null>,
 ): Promise<T | null> {
-  const s = sessionFor(model)
+  const owner = modelOwner(model)
+  const s = owner ? sessions.get(key(owner.groupId, cfg.id)) : undefined
   if (!s || !(await s.ready) || !s.open.has(absPath(model))) return null
+  if (cap && !s.caps[cap]) return null
   try {
     return await fn(s, docUri(absPath(model)))
   } catch {
@@ -611,8 +668,7 @@ function ensureSemanticProvider(cfg: ServerConfig, caps: Record<string, unknown>
     monaco.languages.registerDocumentSemanticTokensProvider(language, {
       getLegend: () => sem.legend,
       provideDocumentSemanticTokens: (model, _lastResultId, token) =>
-        provide(model, async (s, uri) => {
-          if (!s.caps.semanticTokensProvider) return null
+        provide(cfg, model, 'semanticTokensProvider', async (s, uri) => {
           const r = await s.client.request<{ data: number[]; resultId?: string } | null>(
             'textDocument/semanticTokens/full',
             { textDocument: { uri } },
@@ -630,8 +686,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
   monaco.languages.registerInlayHintsProvider(language, {
     onDidChangeInlayHints: inlayChanged.event,
     provideInlayHints: async (model, range, token) => {
-      const hints = await provide(model, async (s, uri) => {
-        if (!s.caps.inlayHintProvider) return null
+      const hints = await provide(cfg, model, 'inlayHintProvider', async (s, uri) => {
         const r = await s.client.request<L.InlayHint[] | null>(
           'textDocument/inlayHint',
           { textDocument: { uri }, range: L.toLspRange(range) },
@@ -650,7 +705,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
   monaco.languages.registerCompletionItemProvider(language, {
     triggerCharacters: cfg.triggerCharacters,
     provideCompletionItems: (model, position, ctx, token) =>
-      provide(model, async (s, uri) => {
+      provide(cfg, model, 'completionProvider', async (s, uri) => {
         const res = await s.client.request<L.CompletionList | L.CompletionItem[] | null>(
           'textDocument/completion',
           {
@@ -661,7 +716,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
           token,
         )
         if (!res) return null
-        const items = Array.isArray(res) ? res : res.items
+        const items = Array.isArray(res) ? res : L.withItemDefaults(res)
         const word = model.getWordUntilPosition(position)
         const fallback = new monaco.Range(
           position.lineNumber,
@@ -703,7 +758,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
 
   monaco.languages.registerHoverProvider(language, {
     provideHover: (model, position, token) =>
-      provide(model, async (s, uri) => {
+      provide(cfg, model, 'hoverProvider', async (s, uri) => {
         const r = await s.client.request<L.Hover | null>(
           'textDocument/hover',
           { textDocument: { uri }, position: pos(position) },
@@ -717,8 +772,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
     signatureHelpTriggerCharacters: cfg.signatureTriggers ?? ['(', ','],
     signatureHelpRetriggerCharacters: [')'],
     provideSignatureHelp: (model, position, token) =>
-      provide(model, async (s, uri) => {
-        if (!s.caps.signatureHelpProvider) return null
+      provide(cfg, model, 'signatureHelpProvider', async (s, uri) => {
         const r = await s.client.request<L.SignatureHelp | null>(
           'textDocument/signatureHelp',
           { textDocument: { uri }, position: pos(position) },
@@ -729,9 +783,9 @@ function registerProviders(language: string, cfg: ServerConfig): void {
   })
 
   const locations =
-    (method: string, extra?: (ctx: never) => unknown) =>
+    (method: string, cap: string, extra?: (ctx: never) => unknown) =>
     (model: monaco.editor.ITextModel, position: monaco.Position, a: unknown, b?: unknown) =>
-      provide(model, async (s, uri) => {
+      provide(cfg, model, cap, async (s, uri) => {
         const token = (b ?? a) as monaco.CancellationToken
         const params = {
           textDocument: { uri },
@@ -742,24 +796,27 @@ function registerProviders(language: string, cfg: ServerConfig): void {
       })
 
   monaco.languages.registerDefinitionProvider(language, {
-    provideDefinition: locations('textDocument/definition'),
+    provideDefinition: locations('textDocument/definition', 'definitionProvider'),
   })
   monaco.languages.registerTypeDefinitionProvider(language, {
-    provideTypeDefinition: locations('textDocument/typeDefinition'),
+    provideTypeDefinition: locations('textDocument/typeDefinition', 'typeDefinitionProvider'),
   })
   monaco.languages.registerImplementationProvider(language, {
-    provideImplementation: locations('textDocument/implementation'),
+    provideImplementation: locations('textDocument/implementation', 'implementationProvider'),
   })
   monaco.languages.registerReferenceProvider(language, {
-    provideReferences: locations('textDocument/references', (ctx: monaco.languages.ReferenceContext) => ({
-      context: { includeDeclaration: ctx.includeDeclaration },
-    })),
+    provideReferences: locations(
+      'textDocument/references',
+      'referencesProvider',
+      (ctx: monaco.languages.ReferenceContext) => ({
+        context: { includeDeclaration: ctx.includeDeclaration },
+      }),
+    ),
   })
 
   monaco.languages.registerDocumentHighlightProvider(language, {
     provideDocumentHighlights: (model, position, token) =>
-      provide(model, async (s, uri) => {
-        if (!s.caps.documentHighlightProvider) return null
+      provide(cfg, model, 'documentHighlightProvider', async (s, uri) => {
         const r = await s.client.request<{ range: L.Range; kind?: number }[] | null>(
           'textDocument/documentHighlight',
           { textDocument: { uri }, position: pos(position) },
@@ -771,7 +828,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
 
   monaco.languages.registerDocumentSymbolProvider(language, {
     provideDocumentSymbols: (model, token) =>
-      provide(model, async (s, uri) => {
+      provide(cfg, model, 'documentSymbolProvider', async (s, uri) => {
         const r = await s.client.request<L.DocumentSymbol[] | null>(
           'textDocument/documentSymbol',
           { textDocument: { uri } },
@@ -783,8 +840,9 @@ function registerProviders(language: string, cfg: ServerConfig): void {
 
   monaco.languages.registerRenameProvider(language, {
     provideRenameEdits: async (model, position, newName, token) => {
-      const s = sessionFor(model)
-      if (!s || !(await s.ready) || !s.open.has(absPath(model))) return null
+      const owner = modelOwner(model)
+      const s = owner ? sessions.get(key(owner.groupId, cfg.id)) : undefined
+      if (!s || !(await s.ready) || !s.open.has(absPath(model)) || !s.caps.renameProvider) return null
       const edit = await s.client.request<L.WorkspaceEdit | null>(
         'textDocument/rename',
         { textDocument: { uri: docUri(absPath(model)) }, position: pos(position), newName },
@@ -796,6 +854,9 @@ function registerProviders(language: string, cfg: ServerConfig): void {
       return L.toMonacoEdit(edit, model)
     },
     resolveRenameLocation: async (model, position, token) => {
+      // Server ohne Umbenennen (ESLint, Tailwind): nicht zuständig – Monaco fragt den nächsten.
+      const owner = modelOwner(model)
+      if (!owner || !sessions.get(key(owner.groupId, cfg.id))?.caps.renameProvider) return null
       const word = model.getWordAtPosition(position)
       const fallback = word
         ? {
@@ -808,7 +869,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
             text: word.word,
           }
         : null
-      const r = await provide(model, (s, uri) =>
+      const r = await provide(cfg, model, 'renameProvider', (s, uri) =>
         (s.caps.renameProvider as { prepareProvider?: boolean } | undefined)?.prepareProvider
           ? s.client.request<L.Range | { range: L.Range; placeholder: string } | null>(
               'textDocument/prepareRename',
@@ -833,8 +894,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
     language,
     {
       provideCodeActions: async (model, range, ctx, token) => {
-        const res = await provide(model, async (s, uri) => {
-          if (!s.caps.codeActionProvider) return []
+        const res = await provide(cfg, model, 'codeActionProvider', async (s, uri) => {
           const r = await s.client.request<(L.Command | L.CodeAction)[] | null>(
             'textDocument/codeAction',
             {

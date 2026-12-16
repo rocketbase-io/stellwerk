@@ -3,6 +3,7 @@
 // (`src/main/lsp/servers.ts`).
 import type { LspLang } from '@shared/types'
 import { JAVA_SETTINGS, javaInitOptions } from './protocol'
+import { ESLINT_CONFIG, eslintWorkingDirectory } from './eslint'
 
 export interface ServerConfig {
   id: LspLang
@@ -16,7 +17,18 @@ export interface ServerConfig {
   proactive?: RegExp
   triggerCharacters: string[]
   signatureTriggers?: string[]
-  settings(root: string, files: readonly string[]): unknown
+  /** Einstellungen (`workspace/configuration`); `scope` = Datei, für die der Server fragt (ESLint: je Datei). */
+  settings(root: string, files: readonly string[], scope?: string): unknown
+  /**
+   * Zusatzserver neben dem Hauptserver der Sprache (ESLint, Tailwind): liefert nur, was er kann, und erscheint nicht
+   * in der Statuszeile.
+   */
+  secondary?: boolean
+  /** Nur starten, wenn das Projekt ihn nutzt (ESLint-Konfiguration, Tailwind in package.json …). */
+  requires?(
+    files: readonly string[],
+    read: (rel: string) => Promise<string | null>,
+  ): boolean | Promise<boolean>
   /** Großer Download: erst nach Rückfrage installieren (Größe für die Statuszeile, z. B. „~365 MB“). */
   askBeforeInstall?: string
   initOptions?(
@@ -28,6 +40,31 @@ export interface ServerConfig {
 }
 
 const ext = (p: string): string => p.slice(p.lastIndexOf('.') + 1).toLowerCase()
+
+/** LSP-Sprach-ID für JS/TS-Dateien (auch von ESLint und Tailwind gebraucht). */
+function jsLanguageId(p: string): string {
+  const e = ext(p)
+  return e === 'tsx'
+    ? 'typescriptreact'
+    : e === 'jsx'
+      ? 'javascriptreact'
+      : ['ts', 'mts', 'cts'].includes(e)
+        ? 'typescript'
+        : 'javascript'
+}
+
+/** Nutzt das Projekt Tailwind? (Konfigurationsdatei oder `tailwindcss` in einer package.json.) */
+async function usesTailwind(
+  files: readonly string[],
+  read: (rel: string) => Promise<string | null>,
+): Promise<boolean> {
+  if (files.some((f) => /(^|\/)tailwind\.config\.[cm]?[jt]s$/.test(f))) return true
+  const pkgs = files
+    .filter((f) => /(^|\/)package\.json$/.test(f) && !f.includes('node_modules/'))
+    .slice(0, 30)
+  for (const p of pkgs) if ((await read(p))?.includes('"tailwindcss"')) return true
+  return false
+}
 
 /** Bekannte JSON-Schemata (SchemaStore) – lädt der JSON-Server selbst. */
 const JSON_SCHEMAS: [string[], string][] = [
@@ -101,16 +138,7 @@ export const SERVERS: ServerConfig[] = [
     id: 'typescript',
     name: 'TypeScript',
     monacoLangs: ['typescript', 'javascript'],
-    languageId: (p) => {
-      const e = ext(p)
-      return e === 'tsx'
-        ? 'typescriptreact'
-        : e === 'jsx'
-          ? 'javascriptreact'
-          : ['ts', 'mts', 'cts'].includes(e)
-            ? 'typescript'
-            : 'javascript'
-    },
+    languageId: jsLanguageId,
     proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
     triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
     signatureTriggers: ['(', ',', '<'],
@@ -126,6 +154,83 @@ export const SERVERS: ServerConfig[] = [
         includeAutomaticOptionalChainCompletions: true,
         importModuleSpecifierPreference: 'shortest',
         quotePreference: 'auto',
+      },
+    }),
+  },
+  {
+    id: 'astro',
+    name: 'Astro',
+    monacoLangs: ['astro'],
+    languageId: () => 'astro',
+    proactive: /(^|\/)astro\.config\.[cm]?[jt]s$/,
+    triggerCharacters: ['.', '<', ':', '"', "'", '/', '@', ' '],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+    // Astros Server (Volar) braucht ein TypeScript: das des Projekts, sonst das mitinstallierte.
+    initOptions: (_root, _uri, _files, paths) => ({ typescript: { tsdk: paths.tsdk } }),
+  },
+  {
+    id: 'eslint',
+    name: 'ESLint',
+    monacoLangs: ['typescript', 'javascript'],
+    languageId: jsLanguageId,
+    secondary: true,
+    requires: (files) => files.some((f) => ESLINT_CONFIG.test(f) && !f.includes('node_modules/')),
+    triggerCharacters: [],
+    // Je Datei: ESLint des Projekts, Flat Config, Arbeitsordner = Ordner der nächsten Konfiguration.
+    settings: (root, files, scope) => ({
+      validate: 'on',
+      packageManager: 'npm',
+      useESLintClass: false,
+      // Flat Config erkennt der Server selbst. `experimental.useFlatConfig` lädt `eslint/use-at-your-own-risk` – das
+      // gibt es ab ESLint 10 so nicht mehr (dann prüft er still gar nichts).
+      useFlatConfig: true,
+      experimental: { useFlatConfig: false },
+      codeAction: {
+        disableRuleComment: { enable: true, location: 'separateLine', commentStyle: 'line' },
+        showDocumentation: { enable: false },
+      },
+      codeActionOnSave: { enable: false, mode: 'all' },
+      format: false,
+      quiet: false,
+      onIgnoredFiles: 'off',
+      options: {},
+      rulesCustomizations: [],
+      run: 'onType',
+      problems: { shortenToSingleLine: false },
+      nodePath: null,
+      workingDirectory: { directory: eslintWorkingDirectory(root, files, scope ?? root), '!cwd': false },
+      workspaceFolder: { uri: `file://${root}`, name: root.split('/').pop() },
+    }),
+  },
+  {
+    id: 'tailwind',
+    name: 'Tailwind CSS',
+    monacoLangs: ['html', 'css', 'scss', 'less', 'typescript', 'javascript', 'astro'],
+    languageId: (p) => {
+      const e = ext(p)
+      return ['html', 'css', 'scss', 'less', 'astro'].includes(e) ? e : jsLanguageId(p)
+    },
+    secondary: true,
+    requires: usesTailwind,
+    triggerCharacters: ['"', "'", '`', ' ', '.', '(', '[', ']', '!', '/', '-', ':'],
+    settings: () => ({
+      editor: { tabSize: 2 },
+      tailwindCSS: {
+        emmetCompletions: false,
+        validate: true,
+        classAttributes: ['class', 'className', 'ngClass', 'class:list'],
+        includeLanguages: { astro: 'html' },
+        lint: {
+          cssConflict: 'warning',
+          invalidApply: 'error',
+          invalidScreen: 'error',
+          invalidVariant: 'error',
+          invalidConfigPath: 'error',
+          invalidTailwindDirective: 'error',
+          recommendedVariantOrder: 'warning',
+        },
+        experimental: { classRegex: [] },
       },
     }),
   },
@@ -213,9 +318,16 @@ export const SERVERS: ServerConfig[] = [
 
 export const serverById = (id: LspLang): ServerConfig => SERVERS.find((s) => s.id === id)!
 
+/** Hauptserver einer Sprache (Statuszeile, Imports ordnen) – ohne Zusatzserver wie ESLint. */
 export function serverForLanguage(languageId: string): ServerConfig | null {
-  return SERVERS.find((s) => s.monacoLangs.includes(languageId)) ?? null
+  return SERVERS.find((s) => !s.secondary && s.monacoLangs.includes(languageId)) ?? null
 }
+
+/** Alle Server für eine Sprache, Hauptserver zuerst (TypeScript, dann ESLint und Tailwind). */
+export const serversForLanguage = (languageId: string): ServerConfig[] =>
+  SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
+    (a, b) => Number(!!a.secondary) - Number(!!b.secondary),
+  )
 
 /** Server, die beim Öffnen des Projekts gleich starten sollen. */
 export const projectServers = (files: readonly string[]): ServerConfig[] =>

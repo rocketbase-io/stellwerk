@@ -56,6 +56,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Kotlin = JetBrains kotlin-lsp (`kotlin.ts`: Archiv mit eigenem JDK, ~365 MB, nach `userData/lsp/kotlin`, eigener
   `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien; ist er nicht installiert, bietet
   die Statuszeile ihn erst an (`askBeforeInstall`, Zustand `offer`) – viele Projekte haben Kotlin nur in `build.gradle.kts`.
+  Mehrere Server je Sprache: Hauptserver (Statuszeile) plus Zusatzserver (`secondary`: ESLint, Tailwind), die nur
+  starten, wenn das Projekt sie nutzt (`requires`, geprüft erst nach geladener Dateiliste). Jeder Provider fragt
+  seinen Server und prüft dessen Fähigkeit (`provide(cfg, model, cap, …)`). ESLint: nie `experimental.useFlatConfig`
+  (lädt `eslint/use-at-your-own-risk`, ab ESLint 10 prüft er dann still nichts), Arbeitsordner = Ordner der nächsten
+  Konfiguration (`lsp/eslint.ts`). Tailwind schickt den Ersetzungsbereich in `itemDefaults` (`withItemDefaults`).
+  Astro ist eine eigene Monaco-Sprache (HTML-Grammatik, `monaco.ts`), der Server bekommt `typescript.tsdk`.
+- Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
+  `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
   Beobachter doppelt an – nach Änderungen dort die App neu starten.
 - Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien

@@ -59,10 +59,36 @@ export interface CompletionItem {
   commitCharacters?: string[]
   command?: Command
   data?: unknown
+  /** LSP 3.17: Text für den Ersetzungsbereich aus `itemDefaults.editRange`. */
+  textEditText?: string
 }
 export interface CompletionList {
   isIncomplete: boolean
   items: CompletionItem[]
+  /** LSP 3.17: Werte, die für alle Einträge gelten (Tailwind schickt den Ersetzungsbereich nur hier). */
+  itemDefaults?: {
+    editRange?: Range | { insert: Range; replace: Range }
+    insertTextFormat?: 1 | 2
+    commitCharacters?: string[]
+    data?: unknown
+  }
+}
+
+/** Einträge mit den `itemDefaults` der Liste ergänzen (eigene Werte des Eintrags gehen vor). */
+export function withItemDefaults(list: CompletionList): CompletionItem[] {
+  const d = list.itemDefaults
+  if (!d) return list.items
+  return list.items.map((it) => {
+    const out = { ...it }
+    if (!out.textEdit && d.editRange) {
+      const newText = out.textEditText ?? out.insertText ?? out.label
+      out.textEdit = 'start' in d.editRange ? { range: d.editRange, newText } : { ...d.editRange, newText }
+    }
+    out.insertTextFormat ??= d.insertTextFormat
+    out.commitCharacters ??= d.commitCharacters
+    if (out.data === undefined && d.data !== undefined) out.data = d.data
+    return out
+  })
 }
 export interface Hover {
   contents: MarkupContent | MarkedString | MarkedString[]
@@ -501,6 +527,7 @@ export function initializeParams(
             resolveSupport: { properties: ['documentation', 'detail', 'additionalTextEdits'] },
           },
           completionItemKind: { valueSet: Array.from({ length: 25 }, (_, i) => i + 1) },
+          completionList: { itemDefaults: ['editRange', 'insertTextFormat', 'commitCharacters', 'data'] },
         },
         hover: { contentFormat: ['markdown', 'plaintext'] },
         signatureHelp: {

@@ -15,6 +15,15 @@ export { monaco }
 // Makefile, TOML, .env, .zshrc, Dockerfile.* … erkennen (vor dem ersten Modell).
 registerExtraLanguages(monaco)
 
+// Astro: eigene Sprache, damit der Astro-Sprachserver zuständig ist; Färbung wie HTML (den Rest liefert der Server).
+monaco.languages.register({ id: 'astro', extensions: ['.astro'], aliases: ['Astro', 'astro'] })
+monaco.languages.onLanguage('astro', () => {
+  void import('monaco-editor/languages/definitions/html/html.js').then(({ conf, language }) => {
+    monaco.languages.setMonarchTokensProvider('astro', language)
+    monaco.languages.setLanguageConfiguration('astro', conf)
+  })
+})
+
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string): Worker {
     if (label === 'typescript' || label === 'javascript') return new TsWorker()

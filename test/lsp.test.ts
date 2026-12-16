@@ -167,3 +167,14 @@ describe('Kotlin Language Server', () => {
     expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBeNull()
   })
 })
+
+describe('ESLint im Monorepo', () => {
+  it('nimmt den Ordner der nächsten ESLint-Konfiguration als Arbeitsordner', async () => {
+    const { eslintWorkingDirectory } = await import('../src/renderer/src/editor/lsp/eslint')
+    const files = ['eslint.config.js', 'apps/web/eslint.config.js', 'packages/a/.eslintrc.json']
+    expect(eslintWorkingDirectory('/r', files, '/r/apps/web/src/x.ts')).toBe('/r/apps/web')
+    expect(eslintWorkingDirectory('/r', files, '/r/packages/a/src/y.ts')).toBe('/r/packages/a')
+    expect(eslintWorkingDirectory('/r', files, '/r/apps/server/z.ts')).toBe('/r')
+    expect(eslintWorkingDirectory('/r', [], '/r/z.ts')).toBe('/r')
+  })
+})

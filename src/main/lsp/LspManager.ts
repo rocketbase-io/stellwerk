@@ -32,6 +32,9 @@ interface Deps {
 const WATCHED: Record<LspLang, RegExp> = {
   java: /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties)$/,
   kotlin: /\.(kt|kts|gradle|java)$|(^|\/)(pom\.xml|gradle\.properties|libs\.versions\.toml)$/,
+  eslint: /\.(m|c)?[jt]sx?$|(^|\/)(eslint\.config\.[a-z]+|\.eslintrc[^/]*|package\.json)$/,
+  tailwind: /\.(css|scss|less|html|astro|[jt]sx?)$|(^|\/)(tailwind\.config\.[a-z]+|package\.json)$/,
+  astro: /\.(astro|[jt]sx?)$|(^|\/)(astro\.config\.[a-z]+|tsconfig[^/]*\.json|package\.json)$/,
   typescript: /\.(m|c)?[jt]sx?$|(^|\/)(package\.json|[jt]sconfig[^/]*\.json)$/,
   python: /\.pyi?$|(^|\/)(pyproject\.toml|pyrightconfig\.json|requirements[^/]*\.txt)$/,
   yaml: /\.ya?ml$/,

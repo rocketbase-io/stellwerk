@@ -16,6 +16,10 @@ export const NPM_PACKAGES: Record<NpmLang, Record<string, string>> = {
   // Wie VS Code: tsserver aus dem Projekt (dessen TypeScript-Version), sonst dieses TypeScript 5.9. Der native
   // Server von TypeScript 7 (`tsc --lsp`) kennt u. a. `baseUrl` nicht mehr – für bestehende Projekte zu früh.
   typescript: { 'typescript-language-server': '6.1.0', typescript: '5.9.3' },
+  // ESLint des Projekts über den Server aus VS Code (dasselbe Paket wie JSON).
+  eslint: { 'vscode-langservers-extracted': '4.10.0' },
+  tailwind: { '@tailwindcss/language-server': '0.16.0' },
+  astro: { '@astrojs/language-server': '2.17.4', typescript: '5.9.3' },
   python: { pyright: '1.1.414' },
   yaml: { 'yaml-language-server': '2.0.0' },
   shell: { 'bash-language-server': '5.8.1' },
@@ -101,6 +105,26 @@ export async function launch(
         ...electronNode(mod('typescript-language-server/lib/cli.mjs'), ['--stdio'], ctx.env),
         paths: { tsFallback: mod('typescript/lib') },
       }
+    case 'eslint':
+      return electronNode(
+        mod('vscode-langservers-extracted/bin/vscode-eslint-language-server'),
+        ['--stdio'],
+        ctx.env,
+      )
+    case 'tailwind':
+      return electronNode(
+        mod('@tailwindcss/language-server/bin/tailwindcss-language-server'),
+        ['--stdio'],
+        ctx.env,
+      )
+    case 'astro': {
+      // TypeScript des Projekts (wie bei VS Code), sonst das mitinstallierte.
+      const own = join(ctx.root, 'node_modules', 'typescript', 'lib')
+      return {
+        ...electronNode(mod('@astrojs/language-server/bin/nodeServer.js'), ['--stdio'], ctx.env),
+        paths: { tsdk: existsSync(own) ? own : mod('typescript/lib') },
+      }
+    }
     case 'python': {
       // Virtuelle Umgebung des Projekts vorne in den PATH: Pyright fragt `python` nach den Suchpfaden.
       const venv = ['.venv', 'venv', 'env']
