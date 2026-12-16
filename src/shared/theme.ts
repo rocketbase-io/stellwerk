@@ -1,5 +1,5 @@
 import { contrast, hexRgb, mixHex } from './contrast'
-import { isLookStyle, type LookStyle } from './types'
+import { toLookStyle, type LookStyle } from './types'
 
 // Themes aus Plugins. Ein Theme setzt auf einem eingebauten Stil auf (`extends`: Aufbau, Schrift, Abstände) und tauscht
 // Farben. Signalfarben bleiben überall die aus theme.css – sonst bedeutet „Gelb“ je Theme etwas anderes.
@@ -178,12 +178,12 @@ export function parseTheme(raw: unknown, pluginId: string): { theme: ThemeDef | 
   if (!isObj(raw) || typeof raw.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(raw.id))
     return { theme: null, warnings: ['theme: invalid "id"'] }
   const at = `theme ${raw.id}`
-  if (raw.extends !== undefined && !isLookStyle(raw.extends))
+  if (raw.extends !== undefined && !toLookStyle(raw.extends))
     warnings.push(`${at}: unknown "extends", using app-classic`)
   const theme: ThemeDef = {
     id: `${pluginId}/${raw.id}`,
     label: typeof raw.label === 'string' && raw.label.trim() ? raw.label.trim().slice(0, 60) : raw.id,
-    extends: isLookStyle(raw.extends) ? raw.extends : 'app-classic',
+    extends: toLookStyle(raw.extends) ?? 'app-classic',
     dark: parseMode(raw.dark, 'dark', `${at}.dark`, warnings),
     light: parseMode(raw.light, 'light', `${at}.light`, warnings),
   }

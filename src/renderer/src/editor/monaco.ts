@@ -7,7 +7,16 @@ import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
 import type { ThemeMode } from '@shared/theme'
-import { isDark, lookStyle, onSchemeChange, onStyleChange, themeId, themeMode } from '../appearance'
+import {
+  darkPalette,
+  ideScheme,
+  isDark,
+  lookStyle,
+  onSchemeChange,
+  onStyleChange,
+  themeId,
+  themeMode,
+} from '../appearance'
 import { registerExtraLanguages } from './languages'
 
 export { monaco }
@@ -186,6 +195,212 @@ const CI_LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#d5e3ee66',
 }
 
+/** Editorfarben des Stils IDE: Schema „Dark“ von IntelliJ (New UI). Den Grund setzt `themeData`. */
+const IDE_DARK_COLORS: monaco.editor.IColors = {
+  'editor.foreground': '#bcbec4',
+  'editorCursor.foreground': '#ced0d6',
+  'editor.lineHighlightBackground': '#26282e',
+  'editor.selectionBackground': '#214283',
+  'editor.inactiveSelectionBackground': '#21428399',
+  'editor.selectionHighlightBackground': '#373b39',
+  'editor.wordHighlightBackground': '#373b39',
+  'editor.wordHighlightStrongBackground': '#402f33',
+  'editor.findMatchBackground': '#2d543f',
+  'editor.findMatchHighlightBackground': '#2d543f80',
+  'editor.rangeHighlightBackground': '#3574f01f',
+  'list.activeSelectionBackground': '#2e436e',
+  'list.hoverBackground': '#393b40',
+  'list.focusOutline': '#3574f0',
+  'editorBracketHighlight.foreground1': '#bcbec4',
+  'editorBracketHighlight.foreground2': '#bcbec4',
+  'editorBracketHighlight.foreground3': '#bcbec4',
+  'editorBracketHighlight.unexpectedBracket.foreground': '#f75464',
+  'editorLineNumber.foreground': '#4b5059',
+  'editorLineNumber.activeForeground': '#a1a3ab',
+  'editorIndentGuide.background1': '#313438',
+  'editorIndentGuide.activeBackground1': '#4e5157',
+  'editorWhitespace.foreground': '#6f737a',
+  'editorBracketMatch.background': '#43454a',
+  'editorBracketMatch.border': '#00000000',
+  'editorGutter.modifiedBackground': '#375fad',
+  'editorGutter.addedBackground': '#549159',
+  'editorGutter.deletedBackground': '#868a91',
+  'editorWidget.background': '#2b2d30',
+  'editorWidget.border': '#43454a',
+  'menu.background': '#2b2d30',
+  'menu.foreground': '#dfe1e5',
+  'menu.selectionBackground': '#2e436e',
+  'menu.selectionForeground': '#dfe1e5',
+  'menu.separatorBackground': '#43454a',
+  'menu.border': '#43454a',
+  'editorInlayHint.foreground': '#868a91',
+  'editorInlayHint.background': '#393b40',
+  'editorSuggestWidget.background': '#2b2d30',
+  'editorSuggestWidget.border': '#43454a',
+  'editorSuggestWidget.selectedBackground': '#2e436e',
+  'editorSuggestWidget.highlightForeground': '#548af7',
+  'editorSuggestWidget.focusHighlightForeground': '#6b9bfa',
+  'editorHoverWidget.background': '#2b2d30',
+  'editorHoverWidget.border': '#43454a',
+  'editorError.foreground': '#fa6675',
+  'editorWarning.foreground': '#f2c55c',
+  'editorLink.activeForeground': '#548af7',
+  'input.background': '#1e1f22',
+  'input.border': '#4e5157',
+  focusBorder: '#3574f0',
+  'scrollbarSlider.background': '#ffffff26',
+  'scrollbarSlider.hoverBackground': '#ffffff40',
+  'scrollbarSlider.activeBackground': '#ffffff59',
+  'minimapSlider.background': '#ffffff1a',
+  'diffEditor.insertedTextBackground': '#57965c59',
+  'diffEditor.removedTextBackground': '#bd575759',
+  'diffEditor.insertedLineBackground': '#294436',
+  'diffEditor.removedLineBackground': '#45302b',
+  'diffEditor.diagonalFill': '#393b4066',
+}
+
+/** Editorfarben des Stils IDE, hell: Schema „Light“ von IntelliJ. */
+const IDE_LIGHT_COLORS: monaco.editor.IColors = {
+  'editor.foreground': '#080808',
+  'editorCursor.foreground': '#000000',
+  'editor.lineHighlightBackground': '#f5f8fe',
+  'editor.selectionBackground': '#a6d2ff',
+  'editor.inactiveSelectionBackground': '#a6d2ff99',
+  'editor.selectionHighlightBackground': '#edebfc',
+  'editor.wordHighlightBackground': '#edebfc',
+  'editor.wordHighlightStrongBackground': '#fce8f4',
+  'editor.findMatchBackground': '#a6d2ff',
+  'editor.findMatchHighlightBackground': '#fcd47e',
+  'editor.rangeHighlightBackground': '#3574f014',
+  'list.activeSelectionBackground': '#d4e2ff',
+  'list.activeSelectionForeground': '#000000',
+  'list.hoverBackground': '#edf3ff',
+  'list.focusOutline': '#3574f0',
+  'editorBracketHighlight.foreground1': '#080808',
+  'editorBracketHighlight.foreground2': '#080808',
+  'editorBracketHighlight.foreground3': '#080808',
+  'editorBracketHighlight.unexpectedBracket.foreground': '#f50000',
+  'editorLineNumber.foreground': '#aeb3c2',
+  'editorLineNumber.activeForeground': '#767a8a',
+  'editorIndentGuide.background1': '#ebecf0',
+  'editorIndentGuide.activeBackground1': '#c9ccd6',
+  'editorWhitespace.foreground': '#c9ccd6',
+  'editorBracketMatch.background': '#93d9d9',
+  'editorBracketMatch.border': '#00000000',
+  'editorGutter.modifiedBackground': '#3574f0',
+  'editorGutter.addedBackground': '#55a76a',
+  'editorGutter.deletedBackground': '#a8adbd',
+  'editorWidget.background': '#ffffff',
+  'editorWidget.border': '#c9ccd6',
+  'menu.background': '#ffffff',
+  'menu.foreground': '#000000',
+  'menu.selectionBackground': '#d4e2ff',
+  'menu.selectionForeground': '#000000',
+  'menu.separatorBackground': '#ebecf0',
+  'menu.border': '#c9ccd6',
+  'editorInlayHint.foreground': '#6c707e',
+  'editorInlayHint.background': '#ebecf0',
+  'editorSuggestWidget.background': '#ffffff',
+  'editorSuggestWidget.border': '#c9ccd6',
+  'editorSuggestWidget.selectedBackground': '#d4e2ff',
+  'editorSuggestWidget.selectedForeground': '#000000',
+  'editorSuggestWidget.highlightForeground': '#315fbd',
+  'editorSuggestWidget.focusHighlightForeground': '#315fbd',
+  'editorHoverWidget.background': '#ffffff',
+  'editorHoverWidget.border': '#c9ccd6',
+  'editorError.foreground': '#f50000',
+  'editorWarning.foreground': '#c27d04',
+  'editorLink.activeForeground': '#315fbd',
+  'input.background': '#ffffff',
+  'input.border': '#c9ccd6',
+  focusBorder: '#3574f0',
+  'scrollbarSlider.background': '#00000026',
+  'scrollbarSlider.hoverBackground': '#00000040',
+  'scrollbarSlider.activeBackground': '#00000059',
+  'minimapSlider.background': '#0000001a',
+  'diffEditor.insertedTextBackground': '#55a76a59',
+  'diffEditor.removedTextBackground': '#e46a7659',
+  'diffEditor.insertedLineBackground': '#e3f7e7',
+  'diffEditor.removedLineBackground': '#ffebec',
+  'diffEditor.diagonalFill': '#ebecf066',
+}
+
+/** Farben der Sprachelemente im Editor (ohne `#`). */
+interface Syntax {
+  text: string
+  comment: string
+  /** IntelliJ setzt Zeilenkommentare gerade. */
+  commentStyle: string
+  keyword: string
+  string: string
+  escape: string
+  regexp: string
+  number: string
+  constant: string
+  type: string
+  typeParameter: string
+  func: string
+  field: string
+  annotation: string
+  delimiter: string
+  bracket: string
+  tag: string
+  attribute: string
+  key: string
+  predefined: string
+  heading: string
+}
+
+/** Schema „Dark“ von IntelliJ: Schlüsselwörter orange, Zeichenketten grün, Zahlen türkis, Felder violett. */
+const IDE_DARK_SYNTAX: Syntax = {
+  text: 'bcbec4',
+  comment: '7a7e85',
+  commentStyle: '',
+  keyword: 'cf8e6d',
+  string: '6aab73',
+  escape: 'cf8e6d',
+  regexp: '42c3d4',
+  number: '2aacb8',
+  constant: 'c77dbb',
+  type: 'bcbec4',
+  typeParameter: '16baac',
+  func: '56a8f5',
+  field: 'c77dbb',
+  annotation: 'b3ae60',
+  delimiter: 'bcbec4',
+  bracket: 'bcbec4',
+  tag: 'd5b778',
+  attribute: 'bababa',
+  key: 'c77dbb',
+  predefined: 'cf8e6d',
+  heading: 'cf8e6d',
+}
+
+/** Schema „Light“ von IntelliJ: Schlüsselwörter dunkelblau, Zeichenketten grün, Zahlen blau, Felder violett. */
+const IDE_LIGHT_SYNTAX: Syntax = {
+  text: '080808',
+  comment: '8c8c8c',
+  commentStyle: 'italic',
+  keyword: '0033b3',
+  string: '067d17',
+  escape: '0037a6',
+  regexp: '264eff',
+  number: '1750eb',
+  constant: '871094',
+  type: '080808',
+  typeParameter: '007e8a',
+  func: '00627a',
+  field: '871094',
+  annotation: '9e880d',
+  delimiter: '080808',
+  bracket: '080808',
+  tag: '0033b3',
+  attribute: '174ad4',
+  key: '871094',
+  predefined: '0033b3',
+  heading: '0033b3',
+}
+
 /** Monaco-Farben eines Plugin-Themes: aus seinen Flächen abgeleitet, einzelne darf es selbst setzen. */
 function pluginColors({ colors: c, editor }: ThemeMode): monaco.editor.IColors {
   return {
@@ -236,14 +451,17 @@ function pluginColors({ colors: c, editor }: ThemeMode): monaco.editor.IColors {
   }
 }
 
-/** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
+/** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. Im Stil IDE das Schema
+ *  von IntelliJ (`ideScheme`). */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
   // Grund wie das Terminal (Fläche des Stils), sonst überall dieselben Farben.
   const bg = t.background!
   const plugin = themeMode(dark)
+  const ide = ideScheme(dark)
+  const base = ide ? (dark ? IDE_DARK_COLORS : IDE_LIGHT_COLORS) : dark ? CI_DARK_COLORS : CI_LIGHT_COLORS
   const colors = {
-    ...(dark ? CI_DARK_COLORS : CI_LIGHT_COLORS),
+    ...base,
     ...(plugin ? pluginColors(plugin) : {}),
     'editor.lineHighlightBorder': '#00000000',
     'scrollbar.shadow': '#00000000',
@@ -251,62 +469,88 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
     'editorGutter.background': bg,
     'minimap.background': bg,
   }
+  // Ohne eigenes Schema: Sprachelemente in den Farben des Terminals.
+  const s: Syntax = ide
+    ? dark
+      ? IDE_DARK_SYNTAX
+      : IDE_LIGHT_SYNTAX
+    : {
+        text: hex(t.foreground),
+        comment: hex(t.brightBlack),
+        commentStyle: 'italic',
+        keyword: hex(t.magenta),
+        string: hex(t.brightYellow),
+        escape: hex(t.yellow),
+        regexp: hex(t.red),
+        number: hex(t.yellow),
+        constant: hex(t.yellow),
+        type: hex(t.cyan),
+        typeParameter: hex(t.cyan),
+        func: hex(t.brightBlue),
+        field: hex(t.brightMagenta),
+        annotation: hex(t.yellow),
+        delimiter: plugin ? hex(plugin.colors.muted) : dark ? '7b8aa6' : '46567a',
+        bracket: plugin ? hex(plugin.colors['text-soft']) : dark ? '9fb0cc' : '2b3650',
+        tag: hex(t.blue),
+        attribute: hex(t.cyan),
+        key: hex(t.brightBlue),
+        predefined: hex(t.cyan),
+        heading: hex(t.brightBlue),
+      }
   return {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
     rules: [
-      { token: '', foreground: hex(t.foreground) },
-      { token: 'comment', foreground: hex(t.brightBlack), fontStyle: 'italic' },
-      { token: 'keyword', foreground: hex(t.magenta) },
-      { token: 'keyword.flow', foreground: hex(t.magenta) },
-      { token: 'storage', foreground: hex(t.magenta) },
-      { token: 'string', foreground: hex(t.brightYellow) },
-      { token: 'string.escape', foreground: hex(t.yellow) },
-      { token: 'regexp', foreground: hex(t.red) },
-      { token: 'number', foreground: hex(t.yellow) },
-      { token: 'number.hex', foreground: hex(t.yellow) },
-      { token: 'number.float', foreground: hex(t.yellow) },
-      { token: 'constant', foreground: hex(t.yellow) },
-      { token: 'type', foreground: hex(t.cyan) },
-      { token: 'type.identifier', foreground: hex(t.cyan) },
-      { token: 'identifier', foreground: hex(t.foreground) },
-      { token: 'function', foreground: hex(t.brightBlue) },
+      { token: '', foreground: s.text },
+      { token: 'comment', foreground: s.comment, fontStyle: s.commentStyle },
+      { token: 'keyword', foreground: s.keyword },
+      { token: 'keyword.flow', foreground: s.keyword },
+      { token: 'storage', foreground: s.keyword },
+      { token: 'string', foreground: s.string },
+      { token: 'string.escape', foreground: s.escape },
+      { token: 'regexp', foreground: s.regexp },
+      { token: 'number', foreground: s.number },
+      { token: 'number.hex', foreground: s.number },
+      { token: 'number.float', foreground: s.number },
+      { token: 'constant', foreground: s.constant },
+      { token: 'type', foreground: s.type },
+      { token: 'type.identifier', foreground: s.type },
+      { token: 'identifier', foreground: s.text },
+      { token: 'function', foreground: s.func },
       // Semantische Tokens der Sprachserver (Typ des Bezeichners, nicht nur seine Schreibweise) – wie in IntelliJ:
-      // Typen türkis, Methoden blau, Felder violett, Konstanten/Enum-Werte gelb, Annotationen gelb.
-      { token: 'class', foreground: hex(t.cyan) },
-      { token: 'interface', foreground: hex(t.cyan) },
-      { token: 'enum', foreground: hex(t.cyan) },
-      { token: 'struct', foreground: hex(t.cyan) },
-      { token: 'record', foreground: hex(t.cyan) },
-      { token: 'recordComponent', foreground: hex(t.brightMagenta) },
-      { token: 'annotationMember', foreground: hex(t.foreground) },
-      { token: 'modifier', foreground: hex(t.magenta) },
-      { token: 'typeParameter', foreground: hex(t.cyan) },
-      { token: 'namespace', foreground: hex(t.foreground) },
-      { token: 'method', foreground: hex(t.brightBlue) },
-      { token: 'property', foreground: hex(t.brightMagenta) },
-      { token: 'enumMember', foreground: hex(t.yellow) },
-      { token: 'parameter', foreground: hex(t.foreground) },
-      { token: 'annotation', foreground: hex(t.yellow) },
-      { token: 'decorator', foreground: hex(t.yellow) },
-      { token: 'delimiter', foreground: plugin ? hex(plugin.colors.muted) : dark ? '7b8aa6' : '46567a' },
-      {
-        token: 'delimiter.bracket',
-        foreground: plugin ? hex(plugin.colors['text-soft']) : dark ? '9fb0cc' : '2b3650',
-      },
-      { token: 'tag', foreground: hex(t.blue) },
-      { token: 'attribute.name', foreground: hex(t.cyan) },
-      { token: 'attribute.value', foreground: hex(t.brightYellow) },
-      { token: 'attribute.value.number', foreground: hex(t.yellow) },
-      { token: 'attribute.value.unit', foreground: hex(t.yellow) },
-      { token: 'keyword.json', foreground: hex(t.yellow) },
-      { token: 'key', foreground: hex(t.brightBlue) },
-      { token: 'string.key.json', foreground: hex(t.brightBlue) },
-      { token: 'string.value.json', foreground: hex(t.brightYellow) },
-      { token: 'variable', foreground: hex(t.foreground) },
-      { token: 'variable.predefined', foreground: hex(t.cyan) },
-      { token: 'markup.heading', foreground: hex(t.brightBlue), fontStyle: 'bold' },
-      { token: 'keyword.md', foreground: hex(t.brightBlue), fontStyle: 'bold' },
+      // Methoden blau, Felder violett, Konstanten/Enum-Werte und Annotationen eigens gefärbt; Typen im Schema von
+      // IntelliJ wie Text, sonst türkis.
+      { token: 'class', foreground: s.type },
+      { token: 'interface', foreground: s.type },
+      { token: 'enum', foreground: s.type },
+      { token: 'struct', foreground: s.type },
+      { token: 'record', foreground: s.type },
+      { token: 'recordComponent', foreground: s.field },
+      { token: 'annotationMember', foreground: s.text },
+      { token: 'modifier', foreground: s.keyword },
+      { token: 'typeParameter', foreground: s.typeParameter },
+      { token: 'namespace', foreground: s.text },
+      { token: 'method', foreground: s.func },
+      { token: 'property', foreground: s.field },
+      { token: 'enumMember', foreground: s.constant },
+      { token: 'parameter', foreground: s.text },
+      { token: 'annotation', foreground: s.annotation },
+      { token: 'decorator', foreground: s.annotation },
+      { token: 'delimiter', foreground: s.delimiter },
+      { token: 'delimiter.bracket', foreground: s.bracket },
+      { token: 'tag', foreground: s.tag },
+      { token: 'attribute.name', foreground: s.attribute },
+      { token: 'attribute.value', foreground: s.string },
+      { token: 'attribute.value.number', foreground: s.number },
+      { token: 'attribute.value.unit', foreground: s.number },
+      { token: 'keyword.json', foreground: s.constant },
+      { token: 'key', foreground: s.key },
+      { token: 'string.key.json', foreground: s.key },
+      { token: 'string.value.json', foreground: s.string },
+      { token: 'variable', foreground: s.text },
+      { token: 'variable.predefined', foreground: s.predefined },
+      { token: 'markup.heading', foreground: s.heading, fontStyle: 'bold' },
+      { token: 'keyword.md', foreground: s.heading, fontStyle: 'bold' },
       { token: 'emphasis', fontStyle: 'italic' },
       { token: 'strong', fontStyle: 'bold' },
     ],
@@ -319,7 +563,7 @@ const defined = new Set<string>()
 const themeName = (dark = isDark()): string => {
   // Monaco erlaubt in Namen nur Buchstaben, Ziffern und Bindestriche.
   const theme = themeId()?.replace(/[^a-z0-9]+/gi, '-')
-  const name = `stellwerk-${lookStyle()}${theme ? `-${theme}` : ''}${dark ? '' : '-light'}`
+  const name = `stellwerk-${lookStyle()}-${darkPalette()}${theme ? `-${theme}` : ''}${dark ? '' : '-light'}`
   if (!defined.has(name)) {
     monaco.editor.defineTheme(name, themeData(dark))
     defined.add(name)

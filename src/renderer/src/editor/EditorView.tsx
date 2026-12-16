@@ -5,6 +5,7 @@ import type { TabGroup, TabState } from '@shared/types'
 import { monaco } from './monaco'
 import { CodeEditor } from './CodeEditor'
 import { EditorTabs } from './EditorTabs'
+import { EditorPath } from './EditorPath'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
 import { SymbolSearch } from './SymbolSearch'
@@ -677,6 +678,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         {g.open.length > 0 && (
           <EditorTabs g={g} onClose={(p) => void requestClose(p)} conflicts={conflicts} sessions={sessions} />
         )}
+        {g.active && <EditorPath groupId={group.id} name={group.name} path={g.active} />}
         {active && (diskChanged || deleted) && (
           <div className="editor-banner warn">
             <span className="banner-icon">↻</span>

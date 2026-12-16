@@ -1,6 +1,15 @@
 import { language, setLanguage } from '@shared/i18n'
 import { themeCss, type ThemeMode } from '@shared/theme'
-import { LOOK_STYLES, isLookStyle, type LookSettings, type LookStyle } from '@shared/types'
+import {
+  LOOK_STYLES,
+  defaultPalette,
+  isDarkPalette,
+  isLookStyle,
+  lookGround,
+  type DarkPalette,
+  type LookSettings,
+  type LookStyle,
+} from '@shared/types'
 
 // Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Menü Darstellung › Erscheinungsbild), CSS folgt per
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
@@ -15,9 +24,11 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
   return () => query.removeEventListener('change', fn)
 }
 
-// Stil (Classic, Modern, Web-App): Main schickt `LookSettings`, CSS reagiert auf `data-look`/`data-variant`. Die Farben
-// der Stile (Akzent, Signale) sind fest aus dem Erscheinungsbild und stehen nur in theme.css. Ein Theme aus einem Plugin
-// legt sich als eigenes <style> darüber (`shared/theme.ts`), Signalfarben bleiben auch dann fest.
+// Stil (Classic, IDE, Web-App): Main schickt `LookSettings`, CSS reagiert auf `data-look`/`data-variant`. Akzent und
+// Signale sind fest aus dem Erscheinungsbild und stehen nur in theme.css; allein der Stil IDE bringt das Blau von
+// IntelliJ mit. Im Dunkelmodus hat jeder Stil zwei Farbschemata (`data-palette`): `ide` = Grau wie IntelliJ, `blue` =
+// Nacht aus dem Erscheinungsbild. Ein Theme aus einem Plugin legt sich als eigenes <style> darüber
+// (`shared/theme.ts`), Signalfarben bleiben auch dann fest.
 
 let current: LookSettings | null = null
 const styleListeners = new Set<() => void>()
@@ -27,6 +38,20 @@ export const lookStyle = (): LookStyle => {
   const s = current?.style ?? document.documentElement.dataset.variant
   return isLookStyle(s) ? s : 'app-classic'
 }
+
+/** Farbschema des Stils im Dunkelmodus (vor dem ersten `applyLook` aus dem DOM, sonst der Standard des Stils). */
+export const darkPalette = (): DarkPalette => {
+  if (current) return current.palette
+  const set = document.documentElement.dataset.palette
+  return isDarkPalette(set) ? set : defaultPalette(lookStyle())
+}
+
+/**
+ * Gilt das Farbschema von IntelliJ für Terminal und Editor? Dunkel in jedem Stil mit dem grauen Farbschema (mit
+ * `blue` gelten die Farben aus dem Erscheinungsbild), hell nur im Stil IDE. Ein Plugin-Theme hat eigene Farben.
+ */
+export const ideScheme = (dark = isDark()): boolean =>
+  !themeMode(dark) && (dark ? darkPalette() === 'ide' : lookStyle() === 'app-ide')
 
 /** Familie „Anwendung“ (Systemschrift, neutrale Flächen). */
 export const isAppLook = (): boolean => LOOK_STYLES[lookStyle()].family === 'app'
@@ -38,12 +63,11 @@ export const themeMode = (dark = isDark()): ThemeMode | null =>
 /** ID des gewählten Plugin-Themes. */
 export const themeId = (): string | null => current?.theme?.id ?? null
 
-/** Hintergrund von Terminal und Editor je Stil – wie `--surface` in theme.css (null = Farben des Themes). */
-export const surfaceBackground = (dark = isDark()): string | null => {
+/** Hintergrund von Terminal und Editor je Stil – wie `--surface` in theme.css (bzw. die Fläche des Plugin-Themes). */
+export const surfaceBackground = (dark = isDark()): string => {
   const theme = themeMode(dark)
   if (theme) return theme.colors.surface
-  const s = LOOK_STYLES[lookStyle()].surface
-  return s ? (dark ? s.dark : s.light) : null
+  return lookGround(lookStyle(), dark ? 'dark' : 'light', darkPalette()).surface
 }
 
 /** Stilwechsel (für xterm und Monaco, die nicht in CSS leben). */
@@ -81,12 +105,15 @@ export function applyLook(look: LookSettings): void {
     return
   }
   const styleChanged =
-    current?.style !== look.style || JSON.stringify(current.theme) !== JSON.stringify(look.theme)
+    current?.style !== look.style ||
+    current.palette !== look.palette ||
+    JSON.stringify(current.theme) !== JSON.stringify(look.theme)
   current = look
   const root = document.documentElement
   // `data-look` = Familie (gemeinsame Regeln), `data-variant` = der einzelne Stil.
   root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'app'
   root.dataset.variant = look.style
+  root.dataset.palette = look.palette
   applyTheme(look)
   if (styleChanged) for (const cb of styleListeners) cb()
 }

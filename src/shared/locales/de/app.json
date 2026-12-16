@@ -35,10 +35,13 @@
     "appearanceDark": "Dunkel",
     "style": "Stil",
     "styles": {
-      "terminal-modern": "Modern",
+      "app-ide": "IDE",
       "app-classic": "Classic",
       "app-web": "Web-App"
     },
+    "darkColors": "Farbschema",
+    "darkColorsIde": "Grau (IntelliJ)",
+    "darkColorsBlue": "Blau (stellwerk)",
     "fontBigger": "Schrift größer",
     "fontSmaller": "Schrift kleiner",
     "fontReset": "Originalgröße",

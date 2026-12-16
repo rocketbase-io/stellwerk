@@ -40,7 +40,6 @@
     },
     "labelTitle": "Claude sessions in the project “{{name}}” know about each other and can coordinate.",
     "connected": "Connected sessions",
-    "noPeers": "no other active",
     "hideMessages": "Hide messages",
     "showMessages": "Show the sessions' messages and agreements",
     "messages": "Messages",

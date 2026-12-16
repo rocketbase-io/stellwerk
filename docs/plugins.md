@@ -1,7 +1,7 @@
 # Writing plugins
 
-A plugin adds views, commands, status items or themes to stellwerk. It is a folder with a manifest,
-`stellwerk.plugin.json`, and, if it needs code, a JavaScript module.
+A plugin adds views, commands, status items, themes or language servers to stellwerk. It is a folder with a manifest,
+`stellwerk.plugin.json`, and, if it needs code, a JavaScript module. Themes and language servers need no code.
 
 Load a folder under **Plugins › Load from Folder…** and use _Reload_ in the plugin management after a change. The log
 there shows `ctx.log()`, output and errors.
@@ -249,7 +249,8 @@ required per mode; everything else is derived from them.
 }
 ```
 
-- `extends`: `app-classic`, `terminal-modern` or `app-web`. A missing mode falls back to that style.
+- `extends`: `app-classic`, `app-ide` or `app-web` (`terminal-modern`, the former name of `app-ide`, still works). A
+  missing mode falls back to that style.
 - `colors`: `bg`, `text`, `accent`, `surface` (terminal and editor), `bg-side`, `bg-hover`, `bg-active`, `bg-deep`,
   `bg-pop`, `line`, `text-strong`, `text-soft`, `muted`, `faint`, `blue`, `cyan`, `magenta`, `seg-track`, `seg-on`,
   `seg-on-line`.

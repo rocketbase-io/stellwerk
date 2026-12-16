@@ -40,7 +40,6 @@
     },
     "labelTitle": "Claude-Sessions in der Gruppe „{{name}}“ wissen voneinander und können sich abstimmen.",
     "connected": "Verbundene Sessions",
-    "noPeers": "keine weitere aktiv",
     "hideMessages": "Nachrichten ausblenden",
     "showMessages": "Nachrichten und Absprachen der Sessions anzeigen",
     "messages": "Nachrichten",

@@ -80,6 +80,47 @@
     --t-faint: #58688a;
   }
 }
+/* Farbschema Grau in Classic und Web-App: Grautöne von IntelliJ wie im Stil IDE */
+@media (prefers-color-scheme: dark) {
+  :root:is([data-variant='app-classic'], [data-variant='app-web'])[data-palette='ide'] {
+    --t-bg: rgba(43, 45, 48, 0.96);
+    --t-bg-hover: rgba(57, 59, 64, 0.98);
+    --t-text: #dfe1e5;
+    --t-strong: #f0f1f2;
+    --t-muted: #b4b8bf;
+    --t-faint: #9da0a8;
+  }
+}
+/* IDE: Grautöne von IntelliJ; dunkel mit der Farbwelt „Blau“ wie Classic, hell IntelliJ Light */
+:root[data-variant='app-ide'] {
+  --t-bg: rgba(43, 45, 48, 0.96);
+  --t-bg-hover: rgba(57, 59, 64, 0.98);
+  --t-text: #dfe1e5;
+  --t-strong: #f0f1f2;
+  --t-muted: #b4b8bf;
+  --t-faint: #9da0a8;
+  --t-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-variant='app-ide'][data-palette='blue'] {
+    --t-bg: rgba(24, 32, 58, 0.95);
+    --t-bg-hover: rgba(31, 40, 64, 0.97);
+    --t-text: #d9e6f2;
+    --t-strong: #eef8fd;
+    --t-muted: #9fb0cc;
+    --t-faint: #7b8aa6;
+  }
+}
+@media (prefers-color-scheme: light) {
+  :root[data-variant='app-ide'] {
+    --t-bg: rgba(255, 255, 255, 0.97);
+    --t-bg-hover: rgba(247, 248, 250, 0.99);
+    --t-text: #000000;
+    --t-strong: #000000;
+    --t-muted: #5a5d6b;
+    --t-faint: #6c707e;
+  }
+}
 [data-look='app'] .label {
   font-size: 10px;
   letter-spacing: normal;

@@ -20,6 +20,8 @@ Node runs as x64 under Rosetta on some machines; the build script targets arm64 
 - `src/preload/` – typed IPC bridge. `src/shared/types.ts` – all shared types and IPC channels.
 - `src/renderer/` – React. xterm instances live outside React in `terminal/registry.ts`; hidden tabs are kept, not
   destroyed.
+- `src/main/lsp/`, `src/main/debug/`, `src/renderer/src/editor/` – the editor with language servers and debugger, see
+  below. What it can do and what is next: [ide-roadmap.md](ide-roadmap.md).
 - `plugins/` – plugins that ship with the app. How plugins work: [plugins.md](plugins.md).
 
 `CLAUDE.md` in the repository root has the details and the pitfalls.
@@ -64,14 +66,57 @@ Language** menu lists it automatically. Plugins bring their own texts, see [plug
 
 Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): CSS group, name, window and terminal backgrounds. Classic
 (`app-classic`) has a tab bar, explorer sidebar and status bar; the former IDE (`app`) and macOS (`app-native`) styles were merged into it. The look lives in
-`src/renderer/src/theme.css`: `data-variant` carries the style (Classic, Modern, Web-App, all on the same level), `data-look` only
-groups CSS rules internally (`terminal` = monospace everywhere, `app` = system font). Removed styles (Retro, IDE, macOS)
-fall back to Classic, the default.
+`src/renderer/src/theme.css`: `data-variant` carries the style (Classic, IDE, Web-App, all on the same level), `data-look` only
+groups CSS rules internally (`app` = system font). Removed styles (Retro, macOS) fall back to Classic, the default;
+the former Modern (`terminal-modern`) is now IDE.
 
-Colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
+IDE (`app-ide`) follows IntelliJ's New UI and is the only style with its own colors: the gray surfaces and blue of
+IntelliJ's Dark and Light themes, plus IntelliJ's editor and console schemes for Monaco and xterm (`IDE_*` in
+`editor/monaco.ts` and `terminal/registry.ts`, chosen by `ideScheme()` in `appearance.ts`). Light is always IntelliJ
+Light. Signal colors stay the brand's in every case.
+
+In dark mode every style has two color schemes (View › Color scheme, stored per style in `darkPalette`,
+`data-palette` on `<html>`): `ide` = IntelliJ's grays with its editor and console schemes, `blue` = the brand's night
+blue with the brand's editor and terminal colors. Without a choice IDE is gray, Classic and Web-App are blue
+(`defaultPalette`). Only IDE swaps the accent for IntelliJ's blue; gray Classic and Web-App keep Gleisblau.
+
+Apart from IDE, colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
 only for status (yellow = waiting for you), coral for pending changes and conflicts. They are defined once at the top
 of `theme.css`; styles change surfaces and fonts, never these colors. `test/colors.test.ts` checks the values and a
-contrast of at least 3:1 on every style's background. There is no accent setting.
+contrast of at least 3:1 on every style's background in both color schemes. There is no accent setting.
+
+## Language servers and debugger
+
+The editor talks LSP to one server per project and language. Main only starts the server and passes messages through.
+The renderer speaks the protocol (`src/renderer/src/editor/lsp/`). `CLAUDE.md` describes the details and pitfalls of
+every server.
+
+To add a built-in language server:
+
+1. Add its name to `LSP_SERVERS` in `src/shared/types.ts`.
+2. Tell Main how to start it:
+   - **npm package:** `NPM_PACKAGES` and `launch()` in `src/main/lsp/servers.ts`. It runs with Electron's Node.
+   - **Program:** `SPECS` in `src/main/lsp/system.ts`. stellwerk looks it up in the login shell's `PATH`, in fixed
+     places and through `xcrun`. Optionally it downloads it with a pinned version and SHA-256.
+   - **Something else:** its own file next to `jdtls.ts` or `kotlin.ts`.
+3. Add which files it must hear about when they change on disk: `WATCHED` in `src/main/lsp/LspManager.ts`.
+4. Describe it for the editor: an entry in `SERVERS` in `src/renderer/src/editor/lsp/servers.ts`.
+   - Monaco languages, trigger characters and settings.
+   - `proactive`: start when the project has a matching file.
+   - `secondary` and `requires`: only as an extra server, only when the project uses it.
+   - `askBeforeInstall`: for large downloads.
+5. If Monaco does not know the language, register it in `src/renderer/src/editor/monaco.ts`.
+
+Never let a server write into the project. Workspaces, indexes and generated config belong under `userData/lsp/`.
+Servers that are not proactive for the project stop after 10 minutes without an open file.
+
+The debugger speaks DAP (`src/renderer/src/editor/debug/`). For Java, java-debug runs inside jdtls and opens a port on
+127.0.0.1. Main (`src/main/debug/DebugManager.ts`) only connects to that port and passes the messages through. Another
+debug adapter needs a start command and a launch configuration. Breakpoints, stepping, variables and the Debug tab can
+stay as they are.
+
+Builders in the scripts panel come from `src/main/files/builders.ts`. Main builds every command itself, and the
+renderer only names the builder and the task.
 
 ## Releases and CI
 
@@ -88,13 +133,13 @@ The CI signs with the Developer ID of rocketbase GmbH and notarizes the app: `el
 `electron-builder.yml` with the identity, the hardened runtime and `resources/entitlements.signed.plist`. The secrets
 live in the GitHub environment `signing`, which only `main` and `develop` may use:
 
-| Secret | Content |
-|---|---|
+| Secret                | Content                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------- |
 | `MAC_CERT_P12_BASE64` | certificate "Developer ID Application" with its private key, exported as `.p12`, base64 |
-| `MAC_CERT_PASSWORD` | password of the `.p12` |
-| `APPLE_API_KEY_P8` | App Store Connect API key (`.p8` file content) |
-| `APPLE_API_KEY_ID` | its key ID |
-| `APPLE_API_ISSUER` | its issuer ID |
+| `MAC_CERT_PASSWORD`   | password of the `.p12`                                                                  |
+| `APPLE_API_KEY_P8`    | App Store Connect API key (`.p8` file content)                                          |
+| `APPLE_API_KEY_ID`    | its key ID                                                                              |
+| `APPLE_API_ISSUER`    | its issuer ID                                                                           |
 
 Local builds (`pnpm build`, `pnpm install:app`) use `electron-builder.yml` and stay ad-hoc signed.
 

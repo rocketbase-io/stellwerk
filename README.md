@@ -44,8 +44,8 @@ your sessions:
 stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac. Only
 plugins talk to other services, for example the GitHub plugin when you open its view.
 
-**Plugins** add views, commands and themes without a fork: lists of CI runs, your own interfaces, embedded web apps.
-GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
+**Plugins** add views, commands, themes and language servers without a fork: lists of CI runs, your own interfaces,
+embedded web apps. GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
 
 <table>
 <tr>
@@ -54,9 +54,24 @@ GitHub Actions and memory use per tab are included. [How to write one](docs/plug
 </tr>
 </table>
 
-Classic, light or dark, is the default style; Modern and Web-App as further styles and English or German are in the
+Classic, light or dark, is the default style; IDE (the look of IntelliJ) and Web-App as
+further styles, a gray or blue color scheme for dark mode and English or German are in the
 **View** menu. The [documentation](https://stellwerkide.app/docs/) covers every feature, the keyboard shortcuts and
 exactly which files stellwerk reads.
+
+## Editor and languages
+
+The editor (⌘E) offers what you expect from an IDE:
+
+- Completion, navigation, refactoring and quick fixes for about 30 languages: Java with Spring Boot, Kotlin,
+  TypeScript, Vue, Python, Rust, Go, PHP, C/C++, Swift and more.
+- Test runs and a panel with the tasks of npm, Maven, Gradle, Make and Cargo.
+- A Java debugger.
+- Git blame, file history and local history.
+
+The language servers are open source. stellwerk uses the one you have installed, or downloads it the first time you
+need it, in a fixed version with a checksum. The [documentation](https://stellwerkide.app/docs/editor/) lists every
+language and its server. Plugins can add more ([docs/plugins.md](docs/plugins.md#language-servers)).
 
 ## Getting started
 

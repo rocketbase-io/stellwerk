@@ -2,8 +2,8 @@ import { Terminal, type ILink, type ILinkProvider, type ITheme } from '@xterm/xt
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
-import { INITIAL_PTY_SIZE, LOOK_STYLES } from '@shared/types'
-import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
+import { INITIAL_PTY_SIZE } from '@shared/types'
+import { ideScheme, isDark, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
 import { findFileLinks } from './fileLinks'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
@@ -57,11 +57,59 @@ export const CI_LIGHT_THEME: ITheme = {
   brightWhite: '#0b1120',
 }
 
-/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. Ein Plugin-Theme
- *  ersetzt die Farben, die es nennt. */
+/** Terminalfarben des Stils IDE: Konsolenfarben von IntelliJ (New UI, Schemata Dark und Light). */
+export const IDE_DARK_THEME: ITheme = {
+  background: '#1e1f22',
+  foreground: '#bcbec4',
+  cursor: '#ced0d6',
+  cursorAccent: '#1e1f22',
+  selectionBackground: '#214283',
+  black: '#000000',
+  red: '#f0524f',
+  green: '#5c962c',
+  yellow: '#a68a0d',
+  blue: '#3993d4',
+  magenta: '#a771bf',
+  cyan: '#00a3a3',
+  white: '#808080',
+  brightBlack: '#595959',
+  brightRed: '#ff4050',
+  brightGreen: '#4fc414',
+  brightYellow: '#e5bf00',
+  brightBlue: '#1fb0ff',
+  brightMagenta: '#ed7eed',
+  brightCyan: '#00e5e5',
+  brightWhite: '#ffffff',
+}
+
+export const IDE_LIGHT_THEME: ITheme = {
+  background: '#ffffff',
+  foreground: '#080808',
+  cursor: '#000000',
+  cursorAccent: '#ffffff',
+  selectionBackground: '#a6d2ff',
+  black: '#000000',
+  red: '#cd3131',
+  green: '#067d17',
+  yellow: '#8a6a00',
+  blue: '#0451a5',
+  magenta: '#871094',
+  cyan: '#00627a',
+  white: '#6c707e',
+  brightBlack: '#818594',
+  brightRed: '#db3b4b',
+  brightGreen: '#208a3c',
+  brightYellow: '#a46704',
+  brightBlue: '#3574f0',
+  brightMagenta: '#a626a4',
+  brightCyan: '#007e8a',
+  brightWhite: '#27282e',
+}
+
+/** Terminalfarben aus dem Erscheinungsbild (im Stil IDE die von IntelliJ, siehe `ideScheme`); Grund = Fläche des
+ *  Stils. Ein Plugin-Theme ersetzt die Farben, die es nennt. */
 export const terminalTheme = (dark = isDark()): ITheme => {
-  const style = LOOK_STYLES[lookStyle()]
-  const bg = surfaceBackground(dark) ?? (dark ? style.bg.dark : style.bg.light)
+  const bg = surfaceBackground(dark)
   const theme = themeMode(dark)
   const own = theme
     ? {
@@ -71,11 +119,15 @@ export const terminalTheme = (dark = isDark()): ITheme => {
         ...theme.terminal,
       }
     : {}
-  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), ...own, background: bg, cursorAccent: bg }
+  const base = ideScheme(dark)
+    ? dark
+      ? IDE_DARK_THEME
+      : IDE_LIGHT_THEME
+    : dark
+      ? CI_DARK_THEME
+      : CI_LIGHT_THEME
+  return { ...base, ...own, background: bg, cursorAccent: bg }
 }
-
-/** Modern wie ein klassisches Terminal mit Block-Cursor, sonst Strich. */
-const cursorStyle = (): 'block' | 'bar' => (lookStyle() === 'terminal-modern' ? 'block' : 'bar')
 
 export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
 const DEFAULT_FONT_SIZE = 13
@@ -113,7 +165,6 @@ onSchemeChange((dark) => {
 onStyleChange(() => {
   for (const e of entries.values()) {
     e.term.options.theme = terminalTheme()
-    e.term.options.cursorStyle = cursorStyle()
   }
 })
 let fontSize = Number(localStorage.getItem('stellwerk.fontSize')) || DEFAULT_FONT_SIZE
@@ -189,7 +240,7 @@ function create(id: string): Entry {
     fontSize,
     lineHeight: 1.15,
     cursorBlink: true,
-    cursorStyle: cursorStyle(),
+    cursorStyle: 'bar',
     allowProposedApi: true,
     macOptionIsMeta: false, // Option bleibt für @, € usw. auf deutscher Tastatur
     macOptionClickForcesSelection: true,
