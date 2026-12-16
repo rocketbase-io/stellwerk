@@ -100,6 +100,11 @@ export function SettingsDialog({ onClose }: { onClose(): void }): React.JSX.Elem
             on={s.inlayHints}
             set={(v) => updateSettings({ inlayHints: v })}
           />
+          <Check
+            label={t('settings.codeLens')}
+            on={s.codeLens}
+            set={(v) => updateSettings({ codeLens: v })}
+          />
         </div>
         <div className="confirm-actions">
           <span className="side-spacer" />

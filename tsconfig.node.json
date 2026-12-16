@@ -28,6 +28,7 @@
     "src/renderer/src/editor/tree.ts",
     "src/renderer/src/git/util.ts",
     "src/renderer/src/editor/lsp/eslint.ts",
+    "src/renderer/src/editor/testLens.ts",
     "src/renderer/src/editor/fuzzy.ts",
     "src/renderer/src/editor/replaceText.ts",
     "src/renderer/src/terminal/fileLinks.ts"

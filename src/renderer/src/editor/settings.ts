@@ -22,6 +22,8 @@ export interface EditorSettings {
   previewTabs: boolean
   /** Inlay Hints der Sprachserver (Parameternamen bei Literalen, wie in IntelliJ). */
   inlayHints: boolean
+  /** Code Lenses: Verwendungen über Deklarationen, „▶ Ausführen“ über Tests. */
+  codeLens: boolean
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   compactFolders: true,
   previewTabs: true,
   inlayHints: true,
+  codeLens: true,
 }
 
 const KEY = 'stellwerk.editor.settings'

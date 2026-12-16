@@ -52,19 +52,31 @@ import {
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
+  type TestRun,
 } from '@shared/types'
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
-import { PLUGIN_SCHEME } from '@shared/plugins'
+import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
-import { readProjectScripts, scriptCommand } from './files/scripts'
+import { testCommand } from './files/tests'
+import { readBuilders } from './files/builders'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
-import { readHeadFile, readStatusMarks } from './inspect/git'
+import {
+  blameFile,
+  fileLog,
+  listBranches,
+  readFileAt,
+  readHeadFile,
+  readRepoFileAt,
+  readStatusMarks,
+} from './inspect/git'
+import { LocalHistory } from './files/history'
+import { DebugManager } from './debug/DebugManager'
 import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
 import { setupPlugins, type Plugins } from './plugins/setup'
@@ -174,6 +186,11 @@ const lsp = new LspManager({
   dataDir: join(profile.userData, 'lsp'),
   message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
   status: (st) => send(IPC.lspStatus, st),
+  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
+})
+const debug = new DebugManager({
+  message: (id, msg) => send(IPC.debugMessage, id, msg),
+  closed: (id) => send(IPC.debugClosed, id),
 })
 const watcher = new ProjectWatcher((e) => {
   send(IPC.filesChanged, e)
@@ -349,17 +366,64 @@ function registerGitIpc(): void {
   ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitService.action(g, a))
 }
 
+const localHistory = new LocalHistory(join(profile.userData, 'history'))
+
 function registerFileIpc(): void {
+  void localHistory.prune().catch(() => {})
   ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
   )
-  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string, o: FileWriteOptions) =>
-    writeTextFile(resolveInside(groupRoot(g), rel), String(content), {
+  ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    // Lokaler Verlauf: beim ersten Speichern auch den Stand davor, dann jeden gespeicherten.
+    if (!(await localHistory.list(root, rel)).length) {
+      const before = await readTextFile(abs).catch(() => null)
+      if (before?.kind === 'text')
+        await localHistory.record(root, rel, before.content, 'save', Date.now() - 1)
+    }
+    const r = await writeTextFile(abs, String(content), {
       expectedHash: typeof o?.expectedHash === 'string' ? o.expectedHash : null,
       bom: o?.bom === true,
-    }),
-  )
+    })
+    if (r.ok) void localHistory.record(root, rel, String(content), 'save').catch(() => {})
+    return r
+  })
+  ipcMain.handle(IPC.historyList, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return localHistory.list(root, rel)
+  })
+  ipcMain.handle(IPC.historyRead, (_e, g: string, rel: string, id: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return localHistory.read(root, rel, String(id))
+  })
+  ipcMain.handle(IPC.historyRecord, (_e, g: string, rel: string, content: string, reason: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    const r = reason === 'external' || reason === 'revert' ? reason : 'save'
+    return localHistory.record(root, rel, String(content), r)
+  })
+  ipcMain.handle(IPC.gitBlame, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return blameFile(root, rel)
+  })
+  ipcMain.handle(IPC.gitFileLog, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return fileLog(root, rel)
+  })
+  ipcMain.handle(IPC.gitFileAt, (_e, g: string, rel: string, rev: string, repoPath?: string | null) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return typeof repoPath === 'string' && repoPath
+      ? readRepoFileAt(root, repoPath, String(rev))
+      : readFileAt(root, rel, String(rev))
+  })
+  ipcMain.handle(IPC.gitBranches, (_e, g: string) => listBranches(groupRoot(g)))
   ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') =>
     createEntry(resolveInside(groupRoot(g), rel), kind === 'dir' ? 'dir' : 'file'),
   )
@@ -403,13 +467,16 @@ function registerFileIpc(): void {
     lsp.stop(g)
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
-    if (!(LSP_SERVERS as readonly string[]).includes(lang))
+    if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
       return { ok: false, code: 'crash', message: `unknown language ${lang}` }
     return lsp.start(g, groupRoot(g), lang, String(client))
   })
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
-  ipcMain.on(IPC.lspStop, (_e, g: string) => lsp.stop(g))
+  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
   ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
+  ipcMain.handle(IPC.debugConnect, (_e, id: string, port: number) => debug.connect(String(id), Number(port)))
+  ipcMain.on(IPC.debugSend, (_e, id: string, msg: unknown) => debug.send(String(id), msg))
+  ipcMain.on(IPC.debugClose, (_e, id: string) => debug.close(String(id)))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
@@ -417,18 +484,25 @@ function registerFileIpc(): void {
     resolveInside(root, rel)
     return readHeadFile(root, rel)
   })
-  ipcMain.handle(IPC.projectScripts, (_e, g: string) => readProjectScripts(groupRoot(g)))
-  ipcMain.handle(IPC.runScript, async (_e, g: string, name: string) => {
+  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g), shQuote))
+  ipcMain.handle(IPC.runTask, (_e, g: string, toolId: string, task: string) => {
     const root = groupRoot(g)
-    const scripts = await readProjectScripts(root)
-    if (!scripts?.scripts.some((s) => s.name === name)) return null
+    const tool = readBuilders(root, shQuote).find((b) => b.id === toolId)
+    const t = tool?.tasks.find((x) => x.name === task)
+    if (!tool || !t) return null
     return tabs.create({
       groupId: g,
-      cwd: root,
-      command: scriptCommand(scripts.manager, name, shQuote),
-      name: `${scripts.manager} ${name}`,
+      cwd: resolveInside(root, tool.dir || '.'),
+      command: t.command,
+      name: `${tool.label} ${t.name}${tool.dir ? ` (${tool.dir})` : ''}`,
       activate: false,
     })
+  })
+  ipcMain.handle(IPC.runTest, (_e, g: string, rel: string, run: TestRun) => {
+    const root = groupRoot(g)
+    const cmd = testCommand(root, resolveInside(root, rel), run ?? {}, shQuote)
+    if (!cmd) return null
+    return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
   })
   ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
     shell.showItemInFolder(resolveInside(groupRoot(g), rel))
@@ -1343,6 +1417,7 @@ app.on('before-quit', (e) => {
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()
+  debug.closeAll()
   account.stop()
   timeTracker.stop()
   notifier.destroy()

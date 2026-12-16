@@ -486,3 +486,276 @@
 .editor-path .crumb.link {
   padding: 1px 3px;
 }
+
+/* ---------- Aufruf- und Typhierarchie (unteres Panel) ---------- */
+.hierarchy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.hier-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.hier-title {
+  margin-right: 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+.hier-dir {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.hier-dir.active {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--text);
+}
+.hier-spacer {
+  flex: 1;
+}
+.hier-list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0 10px;
+  scrollbar-width: thin;
+}
+.hier-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding-right: 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hier-row:hover {
+  background: var(--bg-hover);
+}
+.hier-row.lib {
+  cursor: default;
+  opacity: 0.7;
+}
+.hier-twisty {
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--faint);
+  text-align: center;
+}
+.hier-name {
+  color: var(--text);
+}
+.hier-detail,
+.hier-file {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+.hier-file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.hist-row {
+  padding-left: 12px;
+}
+.hist-row.sel {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.hist-hash {
+  flex-shrink: 0;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.hist-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Git-Annotation (Blame) in der Zeilennummern-Spalte */
+.monaco-editor .line-numbers.blame-on {
+  color: var(--faint);
+  font-size: 11px;
+  text-align: left;
+  padding-left: 6px;
+}
+.diff-note .diff-close {
+  margin-left: 8px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--text-soft);
+  font-size: 13px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.diff-note .diff-close:hover {
+  color: var(--text);
+}
+
+/* ---------- Debugger ---------- */
+.monaco-editor .bp-glyph::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 4px 0 0 4px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.monaco-editor .dbg-arrow::after {
+  content: '➜';
+  position: absolute;
+  left: 3px;
+  color: var(--wait);
+  font-size: 12px;
+}
+.monaco-editor .dbg-line {
+  background: rgb(var(--wait-rgb) / 0.16);
+}
+.dbg-state {
+  margin-right: 8px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.dbg-state.stopped {
+  color: var(--wait);
+}
+.dbg-state.running {
+  color: var(--green);
+}
+.dbg-btn {
+  min-width: 22px;
+  font-size: 12px;
+}
+.dbg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.dbg-error {
+  color: var(--red);
+}
+.dbg-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dbg-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.dbg-console-col {
+  flex: 1.4;
+  border-right: none;
+}
+.dbg-title {
+  padding: 4px 12px;
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dbg-scroll {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dbg-frame,
+.dbg-var {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dbg-frame:hover,
+.dbg-var:hover {
+  background: var(--bg-hover);
+}
+.dbg-frame.sel {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.dbg-frame.lib {
+  opacity: 0.6;
+}
+.dbg-frame-name,
+.dbg-var-name {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.dbg-var-value {
+  overflow: hidden;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+.dbg-console {
+  flex: 1;
+  overflow: auto;
+  padding: 2px 12px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+}
+.dbg-out.stderr {
+  color: var(--red);
+}
+.dbg-out.input {
+  color: var(--faint);
+}
+.dbg-out.result {
+  color: var(--accent-soft);
+}
+.dbg-eval {
+  margin: 0 8px 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Builder im Scripts-Panel */
+.builder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.builder-head:hover {
+  background: var(--bg-hover);
+}
+.builder-dir {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,6 +1,7 @@
 import { API_VERSION } from '@shared/plugin-api'
 import {
   PLUGIN_ICONS,
+  type ManifestLanguageServer,
   type ManifestSetting,
   type ManifestView,
   type PluginIcon,
@@ -13,7 +14,9 @@ const ID = /^[a-z0-9][a-z0-9-]*\.[a-z0-9][a-z0-9-]*$/
 const PART = /^[a-z0-9][a-z0-9-]{0,40}$/
 const KEY = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/
 const HOST = /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)*$/
+const PROGRAM = /^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,40}$/
 const PERMISSION = /^(project:read|tabs:read|terminal:create|secrets|exec:[a-zA-Z0-9][a-zA-Z0-9._+-]{0,40})$/
+const LANG = /^[a-z0-9][a-z0-9.+#-]{0,40}$/
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -148,6 +151,33 @@ export function parseManifest(raw: unknown): ParsedManifest {
     return { id: o.id, view: views.some((v) => v.id === o.view) ? (o.view as string) : null }
   })
 
+  // Sprachserver: nur Programme, denen der Nutzer über `exec:<programm>` zustimmt.
+  const languageServers = each('languageServers', (o): ManifestLanguageServer | string => {
+    if (typeof o.id !== 'string' || !PART.test(o.id)) return 'invalid "id"'
+    const command = str(o.command, 60)
+    if (!PROGRAM.test(command)) return '"command" must be a program name (found in PATH)'
+    if (!permissions.includes(`exec:${command}`)) return `needs the permission exec:${command}`
+    const languages = list(o.languages).filter((x): x is string => typeof x === 'string' && LANG.test(x))
+    if (!languages.length) return 'needs "languages"'
+    const strings = (v: unknown, re: RegExp): string[] =>
+      list(v).filter((x): x is string => typeof x === 'string' && re.test(x))
+    return {
+      id: o.id,
+      name: str(o.name, 40) || o.id,
+      languages,
+      extensions: strings(o.extensions, /^\.[\w.+-]{1,20}$/),
+      filenames: strings(o.filenames, /^[\w.+-]{1,60}$/),
+      command,
+      args: list(o.args)
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => x.slice(0, 200))
+        .slice(0, 40),
+      rootPatterns: strings(o.rootPatterns, /^[\w.+-]{1,60}$/),
+      settings: isObj(o.settings) ? o.settings : {},
+      initializationOptions: isObj(o.initializationOptions) ? o.initializationOptions : undefined,
+    }
+  })
+
   const homepage = str(raw.homepage, 300)
   return {
     manifest: {
@@ -165,6 +195,7 @@ export function parseManifest(raw: unknown): ParsedManifest {
       statusItems,
       settings,
       themes: list(c.themes),
+      languageServers,
     },
     error: null,
     warnings,

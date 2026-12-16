@@ -267,7 +267,24 @@ export class PluginService {
         p.manifest.commands.map((c) => ({ pluginId: p.id, pluginName: p.manifest.name, ...c })),
       ),
       status: [...this.status.values()],
+      languageServers: on.flatMap((p) =>
+        p.manifest.languageServers.map(({ command: _c, args: _a, id, ...rest }) => ({
+          ...rest,
+          key: `plugin:${p.id}/${id}` as const,
+          pluginId: p.id,
+        })),
+      ),
     }
+  }
+
+  /** Startbefehl eines Plugin-Sprachservers – nur bei eingeschaltetem Plugin mit Zustimmung zu `exec:<command>`. */
+  languageServer(key: string): { command: string; args: string[]; extensions: string[] } | null {
+    const m = /^plugin:([a-z0-9.-]+)\/([a-z0-9-]+)$/.exec(key)
+    const p = m ? this.plugins.get(m[1]) : undefined
+    if (!p || !this.active(p)) return null
+    const ls = p.manifest.languageServers.find((x) => x.id === m![2])
+    if (!ls || !p.record.permissions.includes(`exec:${ls.command}`)) return null
+    return { command: ls.command, args: ls.args, extensions: ls.extensions }
   }
 
   themes(): ThemeDef[] {

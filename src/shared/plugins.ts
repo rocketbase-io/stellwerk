@@ -36,6 +36,35 @@ export interface ManifestSetting {
   options: { value: string; label: string }[]
 }
 
+/**
+ * Sprachserver aus einem Plugin: ein Programm im PATH (Recht `exec:<command>`), das LSP über stdin/stdout spricht.
+ * Kein Plugin-Code nötig; stellwerk startet ihn je Gruppe wie die eingebauten.
+ */
+export interface ManifestLanguageServer {
+  id: string
+  name: string
+  /** Monaco-Sprachen, die er bedient (gibt es eine nicht, legt stellwerk sie mit `extensions` an). */
+  languages: string[]
+  extensions: string[]
+  filenames: string[]
+  command: string
+  args: string[]
+  /** Dateien, an denen das Projekt erkannt wird (Start beim Öffnen im Editor), z. B. `build.zig`. */
+  rootPatterns: string[]
+  settings: unknown
+  initializationOptions: unknown
+}
+
+/** Schlüssel eines Plugin-Sprachservers (anstelle der eingebauten Namen wie `java`). */
+export type PluginLspKey = `plugin:${string}/${string}`
+export const isPluginLspKey = (v: unknown): v is PluginLspKey =>
+  typeof v === 'string' && /^plugin:[a-z0-9.-]+\/[a-z0-9-]+$/.test(v)
+
+export interface PluginLanguageServer extends Omit<ManifestLanguageServer, 'command' | 'args' | 'id'> {
+  key: PluginLspKey
+  pluginId: string
+}
+
 export interface PluginManifest {
   id: string
   version: string
@@ -53,6 +82,7 @@ export interface PluginManifest {
   settings: ManifestSetting[]
   /** Ungeprüft – `parseTheme` in `theme.ts` prüft. */
   themes: unknown[]
+  languageServers: ManifestLanguageServer[]
 }
 
 export type PluginSource = 'builtin' | 'folder' | 'github'
@@ -127,6 +157,8 @@ export interface PluginsState {
   views: PluginViewInfo[]
   commands: { pluginId: string; pluginName: string; id: string; title: string }[]
   status: PluginStatusItem[]
+  /** Sprachserver eingeschalteter Plugins (mit Zustimmung zu `exec:<command>`). */
+  languageServers: PluginLanguageServer[]
 }
 
 /** Fläche einer `url`-Ansicht im Fenster (CSS-Pixel). */

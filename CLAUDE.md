@@ -26,7 +26,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
-  Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
+  Watcher, Suche (`rg`, sonst `git grep`), Builder (`files/builders.ts`: npm & Co., Maven, Gradle, Make, just, Cargo, Go,
+  Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
@@ -36,7 +37,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
-- Language Server im Editor (Java, TypeScript/JS, Python, YAML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python (+ Ruff), Rust, Go,
+  C/C++, Swift, PHP, Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Markdown, YAML, XML,
+  Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
   startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
   nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
   `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
@@ -62,6 +65,50 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (lädt `eslint/use-at-your-own-risk`, ab ESLint 10 prüft er dann still nichts), Arbeitsordner = Ordner der nächsten
   Konfiguration (`lsp/eslint.ts`). Tailwind schickt den Ersetzungsbereich in `itemDefaults` (`withItemDefaults`).
   Astro ist eine eigene Monaco-Sprache (HTML-Grammatik, `monaco.ts`), der Server bekommt `typescript.tsdk`.
+  Spring Boot Tools (`lsp/spring.ts`, Zusatzserver für Java, `application*.yml`/`.properties`): Server und
+  jdtls-Erweiterungen aus der VS-Code-Erweiterung (Open VSX, feste Version + SHA-256, nach `userData/lsp/spring`).
+  Bei Spring-Projekten installiert Main sie vor dem Start von jdtls (die Erweiterungen gehen als `bundles` hinein).
+  Der Spring-Server fragt Typen/Classpath als `sts/java…` an → Renderer reicht sie als `workspace/executeCommand`
+  an jdtls weiter, Rückrufe von jdtls (`workspace/executeClientCommand`) an den Spring-Server (`wireSpring`).
+  Erst wenn jdtls das Projekt kennt: `sts.vscode-spring-boot.enableClasspathListening` (`linkSpring`).
+  `accepts` begrenzt, welche Dateien ein Server bekommt; Zusatzserver färben nie semantisch.
+  XML = Eclipse LemMinX mit lemminx-maven (`lsp/xml.ts`, Jars aus repo.eclipse.org mit SHA-256, Classpath-Start):
+  pom.xml-Vervollständigung (Abhängigkeiten, Versionen, Plugins), Hover, Prüfung; formatiert nie.
+  Aufruf-/Typhierarchie (⌃⌥H/⌃H, Kontextmenü): `Hierarchy.tsx` (Baum, Kinder erst beim Aufklappen) über
+  `prepareHierarchy`/`hierarchyChildren` in `session.ts`. Werkzeug-Reiter im unteren Panel (`BottomPanel` `panes`):
+  ein Werkzeug ruft `requestPane(groupId, id)` (`toolPanes.ts`), die Editor-Sicht öffnet Panel und Reiter.
+  Code Lenses: Verwendungen/Implementierungen der Hauptserver (jdtls, TypeScript – braucht die Client-Fähigkeit
+  `textDocument.codeLens`), Titel übersetzt (`lensTitle`); „▶ Ausführen“ über Tests (`testLens.ts` findet JUnit,
+  Vitest/Jest, pytest im Text). Den Befehl baut nur Main (`files/tests.ts`: Maven/Gradle mit Wrapper, Vitest/Jest über
+  den Paketmanager, pytest aus `.venv`; Namen geprüft) und startet ein Terminal der Gruppe. Einstellung „Code Lens“.
+  Git im Editor-Kontextmenü außerdem: Annotieren (`git blame` → Text in der Zeilennummern-Spalte, aus beim
+  Bearbeiten), Verlauf der Datei (`History.tsx`, Reiter „Verlauf“: Git-Commits mit `--follow` und lokale Stände),
+  Mit Branch vergleichen. Diff gegen beliebige Stände: `DiffKind` `rev:<ref>`/`local:<id>` + `diffSource`
+  (`showDiffAgainst`), Revisionen nur über `isSafeRev`. Lokaler Verlauf (`files/history.ts`, `userData/history`):
+  beim Speichern, vor dem Zurücksetzen und wenn eine Änderung von außen den Editor ersetzt (`syncFromDisk`).
+  Eigenständige Server (`lsp/system.ts`): rust-analyzer, gopls, clangd, sourcekit-lsp, marksman – zuerst aus PATH der
+  Login-Shell/`xcrun`/`~/go/bin`, sonst rust-analyzer und marksman als feste Version mit SHA-256 nach `userData/lsp/bin`;
+  fehlt einer und ist nicht ladbar → Fehler `missing` mit Installationshinweis. TOML hat keinen Server (die npm-Version
+  von taplo enthält ihn nicht). Vue 3: `@vue/typescript-plugin` im tsserver (`paths.vuePlugin` → `plugins` von
+  typescript-language-server, .vue auch beim TypeScript-Server); `tsserver/request` des Vue-Servers →
+  `typescript.tsserverRequest` → `tsserver/response` (`wireVue`, Parameter doppelt verpackt: `[[id, Befehl, Arg.]]`).
+  PHP = Phpactor-Phar (Download nur, wenn `php` da ist; Start `php phpactor.phar language-server`). Ruby, C#, Dart, Zig,
+  Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Ruff nur mit vorhandener Toolchain (`alternatives` z. B.
+  solargraph), sonst Hinweis in der Statuszeile. Speicher: Server, die nicht proaktiv zum Projekt gehören, werden 10 Min.
+  nach der letzten geschlossenen Datei beendet (Zustand `idle`, startet beim nächsten Öffnen; `scheduleIdle`).
+  Ohne Plugin wird der TypeScript-Server nach dem Start von Vue neu gestartet. Hauptserver einer Sprache =
+  `serverForLanguage` (eigene Sprache zuerst, `.vue` → Vue). Vue/Svelte/Astro sind eigene Monaco-Sprachen (HTML-Grammatik).
+  Sprachserver aus Plugins: Manifest `contributes.languageServers` (Programm aus PATH, Recht `exec:<programm>`),
+  Schlüssel `plugin:<plugin>/<id>` statt eines eingebauten Namens (`LspLang`); Main fragt den Startbefehl beim
+  PluginService (`languageServer`, nur eingeschaltet + Zustimmung), der Renderer ergänzt/entfernt die Konfiguration
+  aus dem Plugin-Stand (`syncPluginServers`). `lspStop` beendet nur den genannten Server.
+- Debugger (Java): java-debug (`lsp/javaDebug.ts`, Jar aus vscode-java-debug, Open VSX + SHA-256) geht als `bundles` in
+  jdtls. Main `debug/DebugManager.ts` verbindet sich nur mit dem Debug-Server auf 127.0.0.1 (Port von
+  `vscode.java.startDebugSession`) und reicht DAP durch; Renderer `editor/debug/debug.ts` spricht DAP (initialize →
+  launch → nach `initialized` setBreakpoints → configurationDone), `DebugView.tsx` = Reiter „Debug“. Start über Code
+  Lens „▶ Ausführen | 🐞 Debuggen“ über `main` (`vscode.java.resolveMainMethod`), Classpath/JDK über jdtls.
+  Breakpoints je Projektordner in localStorage, Klick in die Glyph-Spalte bzw. ⌘F8, wandern beim Bearbeiten mit.
+  Tasten wie IntelliJ (F9/F8/F7/⇧F8/⌘F2) nur mit Kontext `stellwerkDebugging`.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

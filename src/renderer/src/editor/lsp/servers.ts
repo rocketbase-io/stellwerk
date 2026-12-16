@@ -29,6 +29,8 @@ export interface ServerConfig {
     files: readonly string[],
     read: (rel: string) => Promise<string | null>,
   ): boolean | Promise<boolean>
+  /** Nur diese Dateien der Sprachen bekommt der Server (Spring: Java und application*.yml/.properties). */
+  accepts?(path: string): boolean
   /** Großer Download: erst nach Rückfrage installieren (Größe für die Statuszeile, z. B. „~365 MB“). */
   askBeforeInstall?: string
   initOptions?(
@@ -66,6 +68,52 @@ async function usesTailwind(
   return false
 }
 
+/** Spring-Konfigurationsdateien (auch Profile: application-dev.yml, bootstrap.properties …). */
+export const SPRING_CONFIG = /(^|\/)(application|bootstrap)(-[^/]*)?\.(ya?ml|properties)$/
+
+/** Nutzt das Projekt Spring Boot? (Maven- oder Gradle-Datei mit Spring Boot.) */
+async function usesSpringBoot(
+  files: readonly string[],
+  read: (rel: string) => Promise<string | null>,
+): Promise<boolean> {
+  const builds = files
+    .filter((f) => /(^|\/)(pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml)$/.test(f))
+    .filter((f) => !f.includes('node_modules/') && f.split('/').length <= 3)
+    .slice(0, 20)
+  for (const f of builds)
+    if (/spring-boot|org\.springframework\.boot/.test((await read(f)) ?? '')) return true
+  return false
+}
+
+/** Einstellungen der Spring Tools (`boot-java`, `spring-boot`): Vorgaben der Erweiterung, ohne Live-Daten. */
+const SPRING_SETTINGS = {
+  'boot-java': {
+    'live-information': { 'automatic-connection': { on: false } },
+    'highlight-codelens': { on: false },
+    'change-detection': { on: false },
+    validation: { java: { reconcilers: true }, spel: { on: true } },
+    'java-code-actions': { on: true },
+  },
+  'spring-boot': { ls: { problem: {} } },
+}
+
+/** LemMinX: Schemata (XSD der pom.xml) laden und prüfen, nicht formatieren, keine Code Lenses. */
+const XML_SETTINGS = {
+  format: { enabled: false },
+  validation: {
+    enabled: true,
+    schema: { enabled: 'always' },
+    noGrammar: 'ignore',
+    resolveExternalEntities: false,
+  },
+  downloadExternalResources: { enabled: true },
+  completion: { autoCloseTags: true, autoCloseRemovesContent: true },
+  symbols: { enabled: true, maxItemsComputed: 5000 },
+  codeLens: { enabled: false },
+  preferences: { showSchemaDocumentationType: 'all', quoteStyle: 'double' },
+  telemetry: { enabled: false },
+}
+
 /** Bekannte JSON-Schemata (SchemaStore) – lädt der JSON-Server selbst. */
 const JSON_SCHEMAS: [string[], string][] = [
   [['package.json'], 'package.json'],
@@ -99,6 +147,12 @@ const TS_INLAY = {
   includeInlayEnumMemberValueHints: true,
 }
 
+/** Code Lenses für TypeScript: Verwendungen und Implementierungen (wie in VS Code abschaltbar). */
+const TS_LENS = {
+  referencesCodeLens: { enabled: true, showOnAllFunctions: false },
+  implementationsCodeLens: { enabled: true },
+}
+
 /** Inlay Hints für Kotlin wie die Vorgaben von IntelliJ: Parameternamen ja, Typen überall nein. */
 const KOTLIN_HINTS = {
   parameters: true,
@@ -118,7 +172,27 @@ export const SERVERS: ServerConfig[] = [
     triggerCharacters: ['.', '@', '#', '*', ':'],
     signatureTriggers: ['(', ','],
     settings: () => JAVA_SETTINGS,
-    initOptions: (_root, rootUri) => javaInitOptions(rootUri),
+    initOptions: (_root, rootUri, _files, paths) =>
+      javaInitOptions(rootUri, paths.bundles ? paths.bundles.split('\n') : []),
+  },
+  {
+    // Spring Boot Tools: application*.yml/.properties (Schlüssel aus den Metadaten der Abhängigkeiten) und Spring in
+    // Java (@Value, Beans, Request-Mappings in ⌘O). Typen und Classpath fragt er über uns bei jdtls an.
+    id: 'spring',
+    name: 'Spring Boot',
+    monacoLangs: ['java', 'yaml', 'ini'],
+    accepts: (p) => p.endsWith('.java') || SPRING_CONFIG.test(p),
+    languageId: (p) =>
+      p.endsWith('.java')
+        ? 'java'
+        : /\.ya?ml$/.test(p)
+          ? 'spring-boot-properties-yaml'
+          : 'spring-boot-properties',
+    secondary: true,
+    requires: usesSpringBoot,
+    triggerCharacters: ['.', '@', '$', '{', ':', '=', '"', '/', ' '],
+    settings: () => SPRING_SETTINGS,
+    initOptions: (_root, rootUri) => ({ workspaceFolders: [rootUri], enableJdtClasspath: false }),
   },
   {
     id: 'kotlin',
@@ -137,14 +211,28 @@ export const SERVERS: ServerConfig[] = [
   {
     id: 'typescript',
     name: 'TypeScript',
-    monacoLangs: ['typescript', 'javascript'],
-    languageId: jsLanguageId,
+    // .vue nur mit dem Vue-Plugin im tsserver (Projekt nutzt Vue, Vue-Server installiert) – siehe `accepts`.
+    monacoLangs: ['typescript', 'javascript', 'vue'],
+    languageId: (p) => (p.endsWith('.vue') ? 'vue' : jsLanguageId(p)),
     proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
     triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
     signatureTriggers: ['(', ',', '<'],
-    settings: () => ({ typescript: { inlayHints: TS_INLAY }, javascript: { inlayHints: TS_INLAY } }),
+    settings: () => ({
+      typescript: { inlayHints: TS_INLAY, ...TS_LENS },
+      javascript: { inlayHints: TS_INLAY, ...TS_LENS },
+    }),
     initOptions: (_root, _uri, _files, paths) => ({
       hostInfo: 'stellwerk',
+      plugins: paths.vuePlugin
+        ? [
+            {
+              name: '@vue/typescript-plugin',
+              location: paths.vuePlugin,
+              languages: ['vue'],
+              configNamespace: 'typescript',
+            },
+          ]
+        : [],
       tsserver: { fallbackPath: paths.tsFallback, logVerbosity: 'off' },
       preferences: {
         includeCompletionsForModuleExports: true,
@@ -307,6 +395,243 @@ export const SERVERS: ServerConfig[] = [
     initOptions: () => ({ provideFormatter: false, handledSchemaProtocols: ['file', 'http', 'https'] }),
   },
   {
+    // LemMinX mit Maven-Erweiterung: pom.xml (Abhängigkeiten, Versionen, Plugins, Properties, Parent-POM) und jedes
+    // XML mit Schema. Formatieren nie (das macht der Formatierer des Projekts).
+    id: 'xml',
+    name: 'XML',
+    monacoLangs: ['xml'],
+    languageId: () => 'xml',
+    triggerCharacters: ['<', '/', ' ', '"', "'", ':', '.', '$', '{', '-'],
+    settings: () => ({ xml: XML_SETTINGS }),
+    initOptions: () => ({
+      settings: { xml: XML_SETTINGS },
+      extendedClientCapabilities: {
+        actionableNotificationSupport: false,
+        openSettingsCommandSupport: false,
+        bindingWizardSupport: false,
+        shouldLanguageServerExitOnShutdown: true,
+      },
+    }),
+  },
+  {
+    id: 'rust',
+    name: 'Rust',
+    monacoLangs: ['rust'],
+    languageId: () => 'rust',
+    proactive: /(^|\/)Cargo\.toml$/,
+    triggerCharacters: ['.', ':', '<', "'", '"'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({
+      'rust-analyzer': {
+        checkOnSave: true,
+        inlayHints: {
+          parameterHints: { enable: true },
+          typeHints: { enable: false },
+          chainingHints: { enable: false },
+          closingBraceHints: { enable: false },
+        },
+      },
+    }),
+  },
+  {
+    id: 'go',
+    name: 'Go',
+    monacoLangs: ['go'],
+    languageId: () => 'go',
+    proactive: /(^|\/)go\.(mod|work)$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({ gopls: { hints: { parameterNames: true }, semanticTokens: true } }),
+  },
+  {
+    id: 'cpp',
+    name: 'C/C++',
+    monacoLangs: ['c', 'cpp', 'objective-c'],
+    languageId: (p) => {
+      const e = ext(p)
+      return e === 'c' ? 'c' : e === 'm' ? 'objective-c' : e === 'mm' ? 'objective-cpp' : 'cpp'
+    },
+    proactive: /(^|\/)(compile_commands\.json|CMakeLists\.txt|\.clangd)$/,
+    triggerCharacters: ['.', '>', ':', '"', '<', '/'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'swift',
+    name: 'Swift',
+    monacoLangs: ['swift'],
+    languageId: () => 'swift',
+    proactive: /(^|\/)Package\.swift$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    // marksman: Links und Überschriften-Verweise vervollständigen, kaputte Links finden, Gliederung.
+    id: 'markdown',
+    name: 'Markdown',
+    monacoLangs: ['markdown'],
+    languageId: () => 'markdown',
+    triggerCharacters: ['[', '(', '#', '/'],
+    settings: () => ({}),
+  },
+  {
+    id: 'svelte',
+    name: 'Svelte',
+    monacoLangs: ['svelte'],
+    languageId: () => 'svelte',
+    proactive: /(^|\/)svelte\.config\.[cm]?[jt]s$/,
+    triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ':', ' '],
+    signatureTriggers: ['(', ','],
+    settings: () => ({ svelte: { plugin: { svelte: { format: { enable: false } } } } }),
+    initOptions: () => ({ configuration: { svelte: { plugin: { svelte: { format: { enable: false } } } } } }),
+  },
+  {
+    // Vue 3 (Volar): Vorlagen und Komponenten; TypeScript in .vue liefert der TypeScript-Server mit dem Vue-Plugin –
+    // Anfragen dafür (`tsserver/request`) reicht der Renderer an ihn weiter.
+    id: 'vue',
+    name: 'Vue',
+    monacoLangs: ['vue'],
+    languageId: () => 'vue',
+    triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ':', ' ', '-'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+    initOptions: (_root, _uri, _files, paths) => ({ typescript: { tsdk: paths.tsdk } }),
+  },
+  {
+    // Phpactor: Vervollständigung, Navigation, Umbenennen, Imports; braucht `php`.
+
+    id: 'php',
+    name: 'PHP',
+    monacoLangs: ['php'],
+    languageId: () => 'php',
+    proactive: /(^|\/)composer\.json$/,
+    triggerCharacters: ['$', '>', ':', '\\', '(', "'", '"', '@'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'ruby',
+    name: 'Ruby',
+    monacoLangs: ['ruby'],
+    languageId: () => 'ruby',
+    proactive: /(^|\/)Gemfile$/,
+    triggerCharacters: ['.', ':', '@'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'csharp',
+    name: 'C#',
+    monacoLangs: ['csharp'],
+    languageId: () => 'csharp',
+    proactive: /\.(sln|csproj)$/,
+    triggerCharacters: ['.', ' ', '(', '<'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'dart',
+    name: 'Dart',
+    monacoLangs: ['dart'],
+    languageId: () => 'dart',
+    proactive: /(^|\/)pubspec\.yaml$/,
+    triggerCharacters: ['.', '(', '$', "'"],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'zig',
+    name: 'Zig',
+    monacoLangs: ['zig'],
+    languageId: () => 'zig',
+    proactive: /(^|\/)build\.zig$/,
+    triggerCharacters: ['.', ':', '@'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'lua',
+    name: 'Lua',
+    monacoLangs: ['lua'],
+    languageId: () => 'lua',
+    triggerCharacters: ['.', ':', '"', "'"],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'elixir',
+    name: 'Elixir',
+    monacoLangs: ['elixir'],
+    languageId: () => 'elixir',
+    proactive: /(^|\/)mix\.exs$/,
+    triggerCharacters: ['.', '@', ':'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'haskell',
+    name: 'Haskell',
+    monacoLangs: ['haskell'],
+    languageId: () => 'haskell',
+    proactive: /(^|\/)(stack\.yaml|[^/]+\.cabal)$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'scala',
+    name: 'Scala',
+    monacoLangs: ['scala'],
+    languageId: () => 'scala',
+    proactive: /(^|\/)build\.sbt$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'terraform',
+    name: 'Terraform',
+    monacoLangs: ['hcl'],
+    languageId: () => 'terraform',
+    triggerCharacters: ['.', '"', '='],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'ocaml',
+    name: 'OCaml',
+    monacoLangs: ['ocaml'],
+    languageId: () => 'ocaml',
+    proactive: /(^|\/)dune-project$/,
+    triggerCharacters: ['.', '#'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'clojure',
+    name: 'Clojure',
+    monacoLangs: ['clojure'],
+    languageId: () => 'clojure',
+    triggerCharacters: ['(', ':', '/'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    // Ruff (Lint, Quick Fixes) neben Pyright – nur wenn installiert und konfiguriert.
+    id: 'ruff',
+    name: 'Ruff',
+    monacoLangs: ['python'],
+    languageId: () => 'python',
+    secondary: true,
+    requires: async (files, read) =>
+      files.some((f) => /(^|\/)(ruff|\.ruff)\.toml$/.test(f)) ||
+      /\[tool\.ruff/.test((await read('pyproject.toml')) ?? ''),
+    triggerCharacters: [],
+    settings: () => ({}),
+    initOptions: () => ({ settings: { lint: { enable: true }, format: { preview: false } } }),
+  },
+  {
     id: 'sql',
     name: 'SQL',
     monacoLangs: ['sql', 'pgsql'],
@@ -320,14 +645,18 @@ export const serverById = (id: LspLang): ServerConfig => SERVERS.find((s) => s.i
 
 /** Hauptserver einer Sprache (Statuszeile, Imports ordnen) – ohne Zusatzserver wie ESLint. */
 export function serverForLanguage(languageId: string): ServerConfig | null {
-  return SERVERS.find((s) => !s.secondary && s.monacoLangs.includes(languageId)) ?? null
+  const main = SERVERS.filter((s) => !s.secondary && s.monacoLangs.includes(languageId))
+  // Eigene Sprache zuerst (.vue → Vue, nicht der TypeScript-Server, der dort nur mithilft).
+  return main.find((s) => s.monacoLangs[0] === languageId) ?? main[0] ?? null
 }
 
 /** Alle Server für eine Sprache, Hauptserver zuerst (TypeScript, dann ESLint und Tailwind). */
-export const serversForLanguage = (languageId: string): ServerConfig[] =>
-  SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
-    (a, b) => Number(!!a.secondary) - Number(!!b.secondary),
+export function serversForLanguage(languageId: string): ServerConfig[] {
+  const main = serverForLanguage(languageId)
+  return SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
+    (a, b) => Number(a !== main) - Number(b !== main) || Number(!!a.secondary) - Number(!!b.secondary),
   )
+}
 
 /** Server, die beim Öffnen des Projekts gleich starten sollen. */
 export const projectServers = (files: readonly string[]): ServerConfig[] =>
