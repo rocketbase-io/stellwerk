@@ -28,7 +28,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
   Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
-  (versteckt, nicht zerstört).
+  (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
+  (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 
 ## Fallstricke
 
@@ -54,7 +55,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
-  Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+  Semantik (kein Projektkontext). Im Dev-Modus sind Monaco als `window.__monaco` und der Editor-Zustand als
+  `window.__editor` erreichbar (für `js:`-Dev-Hooks; Seite neu laden blockiert `will-navigate` – App neu starten).
+- Speichern nie blind: `filesWrite` bekommt den Hash des Stands, auf dem die Änderung beruht (`contentHash`, BOM und
+  Kodierung aus `readTextFile`); weicht die Platte ab → `conflict`, der Banner bietet Vergleichen/Übernehmen/Behalten.
+  Ungespeichertes meldet der Renderer je Gruppe (`setUnsaved`); Main fragt vor Gruppe auflösen/löschen/Ordner
+  wechseln/Beenden und lässt über `saveAll` speichern. ⌘K registriert das Menü nicht (Monaco-Akkorde), das Terminal
+  fängt es selbst ab. Native Kontextmenüs aus dem Renderer über `popupMenu`. `TabState.edits` = zuletzt von der
+  Session geänderte Dateien (Markierungen im Editor).
 - Git-Sicht je Gruppe (`⌘⇧G`, Renderer `git/`): Main `src/main/git/` ist der **einzige** Ort, der dafür git ausführt
   (`run.ts`: feste Argumente ohne Shell, PATH der Login-Shell für Hooks, `GIT_TERMINAL_PROMPT=0`, ohne Terminal).
   Arbeitsordner = Worktrees des Repos im Gruppenordner + Klone aus Tab-Ordnern der Gruppe; jeder `wd` aus dem

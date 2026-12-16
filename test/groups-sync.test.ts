@@ -109,6 +109,7 @@ const tab = (id: string, over: Partial<TabState>): TabState => ({
   pendingResume: null,
   unseen: null,
   conflicts: [],
+  edits: [],
   ...over,
 })
 

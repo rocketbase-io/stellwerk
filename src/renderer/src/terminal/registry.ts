@@ -1,9 +1,10 @@
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { Terminal, type ILink, type ILinkProvider, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { findFileLinks } from './fileLinks'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
@@ -210,6 +211,59 @@ export function onFontSize(cb: (size: number) => void): () => void {
   return () => fontListeners.delete(cb)
 }
 
+const isClearKey = (e: KeyboardEvent): boolean =>
+  e.key.toLowerCase() === 'k' &&
+  !e.altKey &&
+  (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey)
+
+// ---------- Datei:Zeile-Links → Editor ----------
+
+/** Ein Pfad in der Terminal-Ausgabe, den die App im Editor öffnen kann. */
+export interface FileLinkTarget {
+  /** Prüft (synchron), ob es die Datei im Projekt gibt – liefert sonst null. */
+  resolve(tabId: string, path: string): string | null
+  open(tabId: string, rel: string, line: number, col: number): void
+}
+
+let fileLinks: FileLinkTarget | null = null
+export function setFileLinkTarget(t: FileLinkTarget | null): void {
+  fileLinks = t
+}
+
+function fileLinkProvider(id: string, term: Terminal): ILinkProvider {
+  return {
+    provideLinks(y, callback) {
+      const target = fileLinks
+      const line = term.buffer.active.getLine(y - 1)
+      if (!target || !line) return callback(undefined)
+      const text = line.translateToString(true)
+      const links: ILink[] = []
+      for (const f of findFileLinks(text)) {
+        const rel = target.resolve(id, f.path)
+        if (!rel) continue
+        links.push({
+          range: { start: { x: f.start + 1, y }, end: { x: f.end, y } },
+          text: text.slice(f.start, f.end),
+          decorations: { pointerCursor: true, underline: true },
+          activate: (e) => {
+            // Nur mit ⌘ (wie iTerm), damit ein Klick zum Markieren nicht den Editor öffnet.
+            if (!(e.metaKey || e.ctrlKey)) return
+            target.open(id, rel, f.line, f.col)
+          },
+        })
+      }
+      callback(links.length ? links : undefined)
+    },
+  }
+}
+
+/** Text wie eingefügt in das Terminal schreiben (bracketed paste, falls das Programm es will). */
+export function pasteText(id: string, text: string): void {
+  const e = entries.get(id)
+  if (!e) return window.stellwerk.ptyWrite(id, text)
+  e.term.paste(text)
+}
+
 function create(id: string): Entry {
   const term = new Terminal({
     // Wie die Shell starten (bis zum ersten fit), sonst bleibt zsh' `%` stehen.
@@ -232,7 +286,13 @@ function create(id: string): Entry {
   term.loadAddon(fit)
   term.loadAddon(new WebLinksAddon((_e, uri) => window.stellwerk.openExternal(uri)))
   term.onData((data) => window.stellwerk.ptyWrite(id, data))
+  term.registerLinkProvider(fileLinkProvider(id, term))
   term.attachCustomKeyEventHandler((e) => {
+    // ⌘K = Terminal leeren (das Menü registriert das Kürzel nicht, damit Monaco ⌘K-Akkorde bekommt).
+    if (isClearKey(e)) {
+      if (e.type === 'keydown') term.clear()
+      return false
+    }
     // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown') window.stellwerk.ptyWrite(id, '\x1b\r')

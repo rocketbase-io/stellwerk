@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
-import { revealLine, type GroupEditor } from './state'
+import { notify, revealLine, type GroupEditor } from './state'
+import { replaceInFiles } from './replace'
 
 export interface SearchPanelHandle {
   focus(text?: string): void
@@ -26,6 +27,12 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const inputRef = useRef<HTMLInputElement>(null)
   const seq = useRef(0)
+  const [replaceOpen, setReplaceOpen] = useState(false)
+  const [replacement, setReplacement] = useState('')
+  /** Zweiter Klick bestätigt „Alle ersetzen“ (Datei oder alle). */
+  const [armed, setArmed] = useState<string | null>(null)
+  const [replacing, setReplacing] = useState(false)
+  const [rerun, setRerun] = useState(0)
 
   useImperativeHandle(ref, () => ({
     focus(text) {
@@ -54,7 +61,31 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
       })
     }, 220)
     return () => window.clearTimeout(t)
-  }, [opts, g.groupId])
+  }, [opts, g.groupId, rerun])
+
+  useEffect(() => setArmed(null), [opts, replacement])
+
+  const runReplace = async (files: string[], scope: string): Promise<void> => {
+    if (armed !== scope) {
+      setArmed(scope)
+      return
+    }
+    setArmed(null)
+    setReplacing(true)
+    const r = await replaceInFiles(g.groupId, files, opts, replacement)
+    setReplacing(false)
+    setRerun((n) => n + 1)
+    if (r.failed.length)
+      notify(g.groupId, tr('replace.partial', { count: r.count, files: r.failed.join(', ') }), true)
+    else
+      notify(
+        g.groupId,
+        tr('replace.done', {
+          matches: tr('search.matches', { count: r.count, plus: '' }),
+          files: tr('search.inFiles', { count: r.files }),
+        }),
+      )
+  }
 
   const byFile = useMemo(() => {
     const m = new Map<string, SearchHit[]>()
@@ -75,6 +106,13 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
         {busy && <span className="spinner" />}
       </div>
       <div className="search-box">
+        <button
+          className={`replace-toggle chev-icon ${replaceOpen ? 'open' : ''}`}
+          title={tr('replace.toggle')}
+          onClick={() => setReplaceOpen((v) => !v)}
+        >
+          ›
+        </button>
         <input
           ref={inputRef}
           className="search-input"
@@ -114,6 +152,30 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           </button>
         </div>
       </div>
+      {replaceOpen && (
+        <div className="search-box replace-box">
+          <input
+            className="search-input"
+            placeholder={opts.regex ? tr('replace.withRegex') : tr('replace.with')}
+            spellCheck={false}
+            value={replacement}
+            onChange={(e) => setReplacement(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void runReplace([...byFile.keys()], '*')
+            }}
+          />
+          <button
+            className={`pill-btn ${armed === '*' ? 'danger' : ''}`}
+            disabled={!result?.hits.length || replacing}
+            title={tr('replace.allTitle')}
+            onClick={() => void runReplace([...byFile.keys()], '*')}
+          >
+            {armed === '*'
+              ? tr('replace.confirmCount', { count: result?.hits.length ?? 0 })
+              : tr('replace.all')}
+          </button>
+        </div>
+      )}
       <div className="search-summary">
         {result?.error ? (
           <span className="err">{result.error}</span>
@@ -155,6 +217,19 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
                 <span className="tree-name">{baseName(file)}</span>
                 <span className="search-dir">{dirName(file)}</span>
                 <span className="search-count">{hits.length}</span>
+                {replaceOpen && (
+                  <button
+                    className={`search-replace-file ${armed === file ? 'danger' : ''}`}
+                    title={tr('replace.inFile')}
+                    disabled={replacing}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void runReplace([file], file)
+                    }}
+                  >
+                    {armed === file ? tr('replace.confirm') : '⇄'}
+                  </button>
+                )}
               </div>
               {!closed &&
                 hits.map((h, i) => (
@@ -166,7 +241,8 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
                     <span className="search-line">{h.line}</span>
                     <span className="search-text">
                       {h.text.slice(0, h.start)}
-                      <mark>{h.text.slice(h.start, h.end)}</mark>
+                      <mark className={replaceOpen ? 'replaced' : ''}>{h.text.slice(h.start, h.end)}</mark>
+                      {replaceOpen && <ins>{previewReplacement(h, opts, replacement)}</ins>}
                       {h.text.slice(h.end)}
                     </span>
                   </div>
@@ -178,3 +254,14 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
     </div>
   )
 })
+
+/** Vorschau der Ersetzung eines Treffers (mit $1 … bei Regex). */
+function previewReplacement(h: SearchHit, o: SearchOptions, replacement: string): string {
+  if (!o.regex) return replacement
+  try {
+    const re = new RegExp(o.query, o.caseSensitive ? '' : 'i')
+    return h.text.slice(h.start, h.end).replace(re, replacement)
+  } catch {
+    return replacement
+  }
+}

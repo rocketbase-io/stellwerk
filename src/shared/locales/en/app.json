@@ -64,7 +64,19 @@
     "minimizeDock": "Minimize",
     "minimize": "Minimize",
     "zoom": "Zoom",
-    "quit": "Quit"
+    "quit": "Quit",
+    "undo": "Undo",
+    "redo": "Redo",
+    "cut": "Cut",
+    "commandPalette": "Command palette…",
+    "gotoSymbol": "Go to symbol…",
+    "gotoLine": "Go to line…",
+    "goBack": "Back",
+    "goForward": "Forward",
+    "saveAll": "Save all",
+    "formatDocument": "Format document",
+    "sendToClaude": "Send selection to Claude",
+    "editorSettings": "Editor settings…"
   },
   "groupMenu": {
     "newTerminal": "New terminal in project",
@@ -96,12 +108,21 @@
     "choose": "Choose",
     "unsaved_one": "One file in the editor is not saved.",
     "unsaved_other": "{{count}} files in the editor are not saved.",
-    "unsavedDetail": "The changes will be lost.",
     "newGroupFolder": "Project folder for the new project",
     "groupFolder": "Project folder",
     "deleteGroup": "Delete project “{{name}}”?",
     "deleteGroupDetail_one": "The project's terminal will be closed. Running Claude sessions can be continued under “Resume”.",
-    "deleteGroupDetail_other": "All {{count}} terminals of the project will be closed. Running Claude sessions can be continued under “Resume”."
+    "deleteGroupDetail_other": "All {{count}} terminals of the project will be closed. Running Claude sessions can be continued under “Resume”.",
+    "saveAll": "Save all",
+    "unsavedBefore": {
+      "deleteGroup": "Save before deleting the project? Otherwise the changes will be lost.",
+      "changeFolder": "Save before changing the project folder? Otherwise the changes will be lost.",
+      "dissolveGroup": "Save before ungrouping? Otherwise the changes will be lost.",
+      "close": "Save before closing? Otherwise the changes will be lost.",
+      "quit": "Save before quitting? Otherwise the changes will be lost."
+    },
+    "saveFailed": "Not all files could be saved.",
+    "saveFailedDetail": "The affected files are marked in the editor (e.g. changed on disk in the meantime)."
   },
   "errors": {
     "groupGone": "This project no longer exists"
