@@ -101,8 +101,7 @@
     "amendMessage": "Change message",
     "stashTitle": "Put all open changes aside (including new files) – the working folder is clean afterwards",
     "stashes": "Stashed",
-    "stashNote": "Applies to the whole repository, not just this working folder",
-    "stashTitleOf": "Stash: {{name}}"
+    "stashNote": "Applies to the whole repository, not just this working folder"
   },
   "commits": {
     "none": "No commits yet",
@@ -147,9 +146,9 @@
     "behindTitle_one": "{{count}} commit on the remote not pulled yet",
     "behindTitle_other": "{{count}} commits on the remote not pulled yet",
     "workdirs": "Working folders",
-    "branches": "Branches",
+    "branches": "Local branches",
     "noBranches": "No branches yet",
-    "remote": "Remote",
+    "remote": "Remote branches",
     "noRemoteBranches": "No remote branches",
     "noRemote": "No remote set up",
     "detached": "detached @ {{hash}}",
@@ -167,15 +166,11 @@
     "localOnly": "local",
     "checkedOutIn": "checked out in {{name}}",
     "newBranch": "＋ New branch",
-    "branchesNote": "Click a branch to see at the top right what you can do with it in {{wd}} – or right-click.",
     "fetch": "Fetch",
     "fetchFailed": "Fetch failed",
     "rebasing": "Rebase in progress",
     "current": "current",
-    "tags": "Tags",
-    "branchTitle": "Branch {{name}}",
-    "remoteBranchTitle": "Remote branch {{name}}",
-    "tagTitle": "Tag {{name}}"
+    "tags": "Tags"
   },
   "view": {
     "fetchInfo": "Fetch (all remotes)",

@@ -101,8 +101,7 @@
     "amendMessage": "Nachricht ändern",
     "stashTitle": "Alle offenen Änderungen beiseitelegen (auch neue Dateien) – der Arbeitsordner ist danach sauber",
     "stashes": "Beiseitegelegt (Stash)",
-    "stashNote": "Gilt für das ganze Repo, nicht nur diesen Arbeitsordner",
-    "stashTitleOf": "Stash: {{name}}"
+    "stashNote": "Gilt für das ganze Repo, nicht nur diesen Arbeitsordner"
   },
   "commits": {
     "none": "Noch keine Commits",
@@ -147,9 +146,9 @@
     "behindTitle_one": "{{count}} Commit auf dem Remote noch nicht geholt",
     "behindTitle_other": "{{count}} Commits auf dem Remote noch nicht geholt",
     "workdirs": "Arbeitsordner",
-    "branches": "Branches",
+    "branches": "Lokale Branches",
     "noBranches": "Noch keine Branches",
-    "remote": "Remote",
+    "remote": "Remote-Branches",
     "noRemoteBranches": "Keine Remote-Branches",
     "noRemote": "Kein Remote eingerichtet",
     "detached": "losgelöst @ {{hash}}",
@@ -167,15 +166,11 @@
     "localOnly": "lokal",
     "checkedOutIn": "ausgecheckt in {{name}}",
     "newBranch": "＋ Neuer Branch",
-    "branchesNote": "Anklicken zeigt rechts oben, was sich mit dem Branch in {{wd}} tun lässt – oder Rechtsklick.",
     "fetch": "Abrufen",
     "fetchFailed": "Abrufen fehlgeschlagen",
     "rebasing": "Rebase läuft",
     "current": "aktuell",
-    "tags": "Tags",
-    "branchTitle": "Branch {{name}}",
-    "remoteBranchTitle": "Remote-Branch {{name}}",
-    "tagTitle": "Tag {{name}}"
+    "tags": "Tags"
   },
   "view": {
     "fetchInfo": "Fetch (alle Remotes)",

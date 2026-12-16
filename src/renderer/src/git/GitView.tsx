@@ -40,7 +40,6 @@ export function GitView(p: Props): React.JSX.Element {
   const [running, setRunning] = useState<string | null>(null)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
-  const [panel, setPanel] = useState<HTMLElement | null>(null)
   const [tick, setTick] = useState(0)
   const [fetching, setFetching] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -218,7 +217,6 @@ export function GitView(p: Props): React.JSX.Element {
             onNewBranch={(from) => setDialog({ type: 'branch', from })}
             onMerge={(source) => setDialog({ type: 'merge', source })}
             act={act}
-            panel={panel}
           />
         ) : (
           <div className="side-empty">{loadError ?? t('view.loading')}</div>
@@ -315,7 +313,6 @@ export function GitView(p: Props): React.JSX.Element {
             )}
           </header>
         )}
-        <div ref={setPanel} />
         {wd && diverged && wd.upstream && (
           <div className="git-sync">
             <div>
@@ -353,7 +350,6 @@ export function GitView(p: Props): React.JSX.Element {
         {wd && !wd.error ? (
           tab === 'changes' ? (
             <ChangesPanel
-              panel={panel}
               key={wd.path}
               groupId={group.id}
               wd={wd}

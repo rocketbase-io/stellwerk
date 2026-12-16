@@ -163,8 +163,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   nach außen muss sich stagen lassen). Aktionen je Gruppe nacheinander (nur Fetch läuft daneben); nie `--force`,
   nie `reset --hard`; Verwerfen/Löschen/Abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
   Branches/Remotes gehören zum Repo des gewählten Arbeitsordners (`ctx()`: Klon hat eigene, `GitOverview.main`).
-  Seitenleiste ohne Symbol-Knöpfe: Klick auf Branch/Tag/Stash zeigt die Aktionen ausgeschrieben als Leiste
-  unter der Kopfzeile (`Choices.tsx`, Portal in den Hauptbereich; Liste aus `git/actions.ts`, dieselbe als Kontextmenü). Neue Branches immer `--no-track` (sonst folgt einer von `origin/main` eben
+  Seitenleiste ohne Symbol-Knöpfe: Klick auf einen Branch/Tag zeigt nur dessen Verlauf, Aktionen stehen ausgeschrieben
+  im Kontextmenü (Rechtsklick; Liste aus `git/actions.ts`, beim Stash auch per Klick). Neue Branches immer `--no-track` (sonst folgt einer von `origin/main` eben
   `origin/main` und Push scheitert). Angefangene Vorgänge (`GitOp`: Merge, Rebase, Cherry-pick, Revert) erkennt
   `opState()` am git-Verzeichnis; im Rebase sind ours/theirs vertauscht (Renderer rechnet „meine/eingehende“ um).
   Verlauf = Graph: `log()` liefert Commits in Datumsfolge mit Eltern, `shared/gitgraph.ts` (`layoutGraph`) ordnet

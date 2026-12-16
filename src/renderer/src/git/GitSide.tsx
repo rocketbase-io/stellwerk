@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitBranch, GitOverview, GitRemoteBranch, GitWorkdir, TabState } from '@shared/types'
 import { dotState, relativeTime } from '../format'
@@ -10,7 +10,6 @@ import {
   workdirChoices,
   type ChoiceDeps,
 } from './actions'
-import { Choices } from './Choices'
 import { tabsIn, wdLabel, type Act } from './util'
 
 interface Props {
@@ -28,8 +27,6 @@ interface Props {
   onFetch(): void
   onNewBranch(from: string | null): void
   onMerge(source: string): void
-  /** Fläche im Hauptbereich für das Aktionsfeld des gewählten Eintrags. */
-  panel: HTMLElement | null
   act: Act
 }
 
@@ -74,8 +71,6 @@ function ClaudeDots({ tabs }: { tabs: TabState[] }): React.JSX.Element | null {
 export function GitSide(p: Props): React.JSX.Element {
   const { overview, wd } = p
   const { t } = useTranslation('git')
-  // Aufgeklappte Zeile: `l:<branch>` oder `r:<remote/branch>`.
-  const [open, setOpen] = useState<string | null>(null)
   const [tagsOpen, setTagsOpen] = useState(false)
   const byRemote = new Map<string, GitRemoteBranch[]>()
   for (const r of overview.remoteBranches) {
@@ -93,8 +88,6 @@ export function GitSide(p: Props): React.JSX.Element {
     onNewBranch: p.onNewBranch,
     onMerge: p.onMerge,
   }
-  const toggle = (key: string): void => setOpen((o) => (o === key ? null : key))
-  const close = useCallback(() => setOpen(null), [])
 
   return (
     <div className="git-side-scroll">
@@ -121,12 +114,8 @@ export function GitSide(p: Props): React.JSX.Element {
           {t('side.newBranch')}
         </button>
       </div>
-      {wd && overview.branches.length > 0 && (
-        <div className="git-side-note">{t('side.branchesNote', { wd: wd.name })}</div>
-      )}
       {overview.branches.length === 0 && <div className="side-empty">{t('side.noBranches')}</div>}
       {overview.branches.map((b) => {
-        const key = `l:${b.name}`
         const choices = branchChoices(b, deps)
         return (
           <div key={b.name}>
@@ -135,26 +124,10 @@ export function GitSide(p: Props): React.JSX.Element {
               checkedOut={wdOf(b.worktree)}
               here={!!b.worktree && b.worktree === wd?.path}
               hasRemote={overview.remotes.length > 0}
-              open={open === key}
               shown={p.logRef === b.name}
-              onClick={() => toggle(key)}
+              onClick={() => p.onShowLog(b.name)}
               onMenu={() => void popupChoices(choices)}
             />
-            {open === key && (
-              <Choices
-                slot={p.panel}
-                title={t('side.branchTitle', { name: b.name })}
-                onClose={close}
-                choices={choices}
-                info={[
-                  b.subject,
-                  b.upstream ? t('view.upstreamTitle', { upstream: b.upstream }) : null,
-                  b.worktree && b.worktree !== wd?.path
-                    ? t('side.checkedOutIn', { name: wdOf(b.worktree)?.name ?? b.worktree })
-                    : null,
-                ]}
-              />
-            )}
           </div>
         )
       })}
@@ -182,13 +155,12 @@ export function GitSide(p: Props): React.JSX.Element {
           <div key={remote}>
             <div className="git-remote-name">{remote}</div>
             {list.map((r) => {
-              const key = `r:${r.name}`
               const choices = remoteChoices(r, deps)
               return (
                 <div key={r.name}>
                   <div
-                    className={`tree-row git-row ${open === key ? 'active' : ''} ${p.logRef === r.name ? 'git-shown' : ''}`}
-                    onClick={() => toggle(key)}
+                    className={`tree-row git-row ${p.logRef === r.name ? 'git-shown' : ''}`}
+                    onClick={() => p.onShowLog(r.name)}
                     onContextMenu={(e) => {
                       e.preventDefault()
                       void popupChoices(choices)
@@ -197,17 +169,7 @@ export function GitSide(p: Props): React.JSX.Element {
                     <span className="git-icon">⎇</span>
                     <span className="tree-name">{r.name.slice(remote.length + 1)}</span>
                     <span className="git-date">{relativeTime(r.date)}</span>
-                    <span className="chev-icon">›</span>
                   </div>
-                  {open === key && (
-                    <Choices
-                      slot={p.panel}
-                      title={t('side.remoteBranchTitle', { name: r.name })}
-                      onClose={close}
-                      choices={choices}
-                      info={[r.subject]}
-                    />
-                  )}
                 </div>
               )
             })}
@@ -230,13 +192,12 @@ export function GitSide(p: Props): React.JSX.Element {
       )}
       {tagsOpen &&
         overview.tags.map((tag) => {
-          const key = `t:${tag.name}`
           const choices = tagChoices(tag, deps)
           return (
             <div key={tag.name}>
               <div
-                className={`tree-row git-row ${open === key ? 'active' : ''} ${p.logRef === tag.name ? 'git-shown' : ''}`}
-                onClick={() => toggle(key)}
+                className={`tree-row git-row ${p.logRef === tag.name ? 'git-shown' : ''}`}
+                onClick={() => p.onShowLog(tag.name)}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   void popupChoices(choices)
@@ -245,17 +206,7 @@ export function GitSide(p: Props): React.JSX.Element {
                 <span className="git-icon">◇</span>
                 <span className="tree-name">{tag.name}</span>
                 <span className="git-date">{relativeTime(tag.date)}</span>
-                <span className="chev-icon">›</span>
               </div>
-              {open === key && (
-                <Choices
-                  slot={p.panel}
-                  title={t('side.tagTitle', { name: tag.name })}
-                  onClose={close}
-                  choices={choices}
-                  info={[tag.subject, tag.hash]}
-                />
-              )}
             </div>
           )
         })}
@@ -320,7 +271,6 @@ function BranchRow(p: {
   checkedOut: GitWorkdir | undefined
   here: boolean
   hasRemote: boolean
-  open: boolean
   /** Der Verlauf zeigt gerade nur diesen Branch. */
   shown: boolean
   onClick(): void
@@ -347,7 +297,7 @@ function BranchRow(p: {
   ) : null
   return (
     <div
-      className={`tree-row git-row ${p.open ? 'active' : ''} ${here ? 'git-here' : ''} ${p.shown ? 'git-shown' : ''}`}
+      className={`tree-row git-row ${here ? 'git-here' : ''} ${p.shown ? 'git-shown' : ''}`}
       onClick={p.onClick}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -364,7 +314,6 @@ function BranchRow(p: {
       )}
       {state}
       <span className="git-date">{relativeTime(b.date)}</span>
-      <span className="chev-icon">›</span>
     </div>
   )
 }

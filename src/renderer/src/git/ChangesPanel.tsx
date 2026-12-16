@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import type { GitChange, GitChanges, GitDiffSpec, GitWorkdir } from '@shared/types'
-import { stashChoices } from './actions'
-import { Choices } from './Choices'
+import { popupChoices, stashChoices } from './actions'
 import { DiffPane } from './DiffPane'
 import { HunkBar } from './HunkBar'
 import { relativeTime } from '../format'
 import { changeRows, drafts, errMsg, splitPath, type Act } from './util'
 
 interface Props {
-  /** Fläche im Hauptbereich für das Aktionsfeld (Stash-Einträge). */
-  panel: HTMLElement | null
   groupId: string
   wd: GitWorkdir
   visible: boolean
@@ -49,8 +46,6 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   const lastSig = useRef('')
   // „Commit ändern“: Nachricht des letzten Commits als Vorlage, der eigene Entwurf bleibt aufgehoben.
   const [amend, setAmend] = useState(false)
-  const [stashOpen, setStashOpen] = useState<string | null>(null)
-  const closeStash = useCallback(() => setStashOpen(null), [])
   const [reveal, setReveal] = useState<{ line: number; n: number } | undefined>(undefined)
 
   const load = useCallback(() => {
@@ -306,25 +301,19 @@ export function ChangesPanel(p: Props): React.JSX.Element {
                 <span className="side-badge git-plain">{data?.stashes.length}</span>
               </div>
               {data?.stashes.map((s) => (
-                <div key={s.hash}>
-                  <div
-                    className={`tree-row git-row ${stashOpen === s.hash ? 'active' : ''}`}
-                    onClick={() => setStashOpen((o) => (o === s.hash ? null : s.hash))}
-                    title={s.message}
-                  >
-                    <span className="git-icon">▤</span>
-                    <span className="tree-name">{s.message}</span>
-                    <span className="git-date">{relativeTime(s.date)}</span>
-                    <span className="chev-icon">›</span>
-                  </div>
-                  {stashOpen === s.hash && (
-                    <Choices
-                      slot={p.panel}
-                      title={t('changes.stashTitleOf', { name: s.message })}
-                      onClose={closeStash}
-                      choices={stashChoices(s, wd.path, act)}
-                    />
-                  )}
+                <div
+                  key={s.hash}
+                  className="tree-row git-row"
+                  onClick={() => void popupChoices(stashChoices(s, wd.path, act))}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    void popupChoices(stashChoices(s, wd.path, act))
+                  }}
+                  title={s.message}
+                >
+                  <span className="git-icon">▤</span>
+                  <span className="tree-name">{s.message}</span>
+                  <span className="git-date">{relativeTime(s.date)}</span>
                 </div>
               ))}
             </div>
