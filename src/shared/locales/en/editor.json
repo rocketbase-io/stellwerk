@@ -263,7 +263,8 @@
     "compactFolders": "Compact empty middle folders (io.foo.bar)",
     "done": "Done",
     "previewTabs": "Single click opens a preview tab (the next click replaces it)",
-    "inlayHints": "Show parameter names and types in code (inlay hints)"
+    "inlayHints": "Show parameter names and types in code (inlay hints)",
+    "codeLens": "Usages above declarations and “▶ Run” above tests (code lens)"
   },
   "sessions": {
     "justNow": "just now",
@@ -321,5 +322,16 @@
     "showCall": "Call Hierarchy",
     "showType": "Type Hierarchy",
     "none": "No hierarchy here (or the language server is still starting)."
+  },
+  "tests": {
+    "run": "Run",
+    "runAll": "Run all",
+    "noTool": "No test tool found (Maven, Gradle, Vitest, Jest or pytest)."
+  },
+  "lens": {
+    "usages_one": "1 usage",
+    "usages_other": "{{count}} usages",
+    "implementations_one": "1 implementation",
+    "implementations_other": "{{count}} implementations"
   }
 }

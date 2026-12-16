@@ -22,6 +22,12 @@ export interface LocationLink {
   targetRange: Range
   targetSelectionRange: Range
 }
+export interface CodeLens {
+  range: Range
+  command?: Command
+  data?: unknown
+}
+
 export interface Command {
   title: string
   command: string
@@ -477,8 +483,10 @@ export const JAVA_SETTINGS = {
     contentProvider: { preferred: 'fernflower' },
     sources: { organizeImports: { starThreshold: 99, staticStarThreshold: 99 } },
     references: { includeDecompiledSources: true },
-    implementationsCodeLens: { enabled: false },
-    referencesCodeLens: { enabled: false },
+    // „N Verwendungen“ / „N Implementierungen“ über Deklarationen (abschaltbar in den Editor-Einstellungen).
+    implementationsCodeLens: { enabled: true },
+    implementationCodeLens: 'types',
+    referencesCodeLens: { enabled: true },
     // Parameternamen bei Literalen (`convert(true, 3)` → `enabled: true, count: 3`), wie IntelliJ.
     inlayHints: { parameterNames: { enabled: 'literals' } },
   },
@@ -516,6 +524,7 @@ export function initializeParams(
         executeCommand: { dynamicRegistration: false },
         symbol: { dynamicRegistration: false },
         diagnostics: { refreshSupport: true },
+        codeLens: { refreshSupport: true },
       },
       textDocument: {
         synchronization: { didSave: true, willSave: false, dynamicRegistration: false },
@@ -575,6 +584,7 @@ export function initializeParams(
         rename: { prepareSupport: true },
         documentHighlight: {},
         typeDefinition: { linkSupport: true },
+        codeLens: { dynamicRegistration: false },
         callHierarchy: { dynamicRegistration: false },
         typeHierarchy: { dynamicRegistration: false },
         inlayHint: { dynamicRegistration: false },

@@ -362,6 +362,13 @@ export interface DictationEvent {
 // ---------- Language Server (Editor) ----------
 
 /** Language Server, die stellwerk kennt (einer je Sprache bzw. Sprachfamilie). */
+/** Ein Testlauf aus dem Editor: Klasse (Java/Kotlin/Python), Methode bzw. Name des Tests (Vitest/Jest/pytest). */
+export interface TestRun {
+  className?: string
+  method?: string
+  test?: string
+}
+
 export const LSP_SERVERS = [
   'java',
   'kotlin',
@@ -716,6 +723,8 @@ export interface StellwerkApi {
   projectScripts(groupId: string): Promise<ProjectScripts | null>
   /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
   runScript(groupId: string, name: string): Promise<string | null>
+  /** Test aus dem Editor starten (Terminal der Gruppe); id des Terminals, null ohne bekanntes Testwerkzeug. */
+  runTest(groupId: string, rel: string, run: TestRun): Promise<string | null>
   revealFile(groupId: string, rel: string): void
   /** Ungespeicherte Dateien je Gruppe (für Rückfragen beim Schließen, Beenden, Gruppe auflösen). */
   setUnsaved(counts: Record<string, number>): void
@@ -846,6 +855,7 @@ export const IPC = {
   gitHead: 'files:git-head',
   projectScripts: 'files:scripts',
   runScript: 'files:run-script',
+  runTest: 'files:run-test',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
   gitOverview: 'git:overview',

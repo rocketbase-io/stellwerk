@@ -62,6 +62,7 @@ const api: StellwerkApi = {
   gitHead: (g, rel) => ipcRenderer.invoke(IPC.gitHead, g, rel),
   projectScripts: (g) => ipcRenderer.invoke(IPC.projectScripts, g),
   runScript: (g, name) => ipcRenderer.invoke(IPC.runScript, g, name),
+  runTest: (g, rel, run) => ipcRenderer.invoke(IPC.runTest, g, rel, run),
   revealFile: (g, rel) => ipcRenderer.send(IPC.revealFile, g, rel),
   setUnsaved: (counts) => ipcRenderer.send(IPC.setUnsaved, counts),
   onSaveAll: (cb) => listen(IPC.saveAll, cb),

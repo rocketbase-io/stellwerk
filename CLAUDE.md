@@ -74,6 +74,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Aufruf-/Typhierarchie (⌃⌥H/⌃H, Kontextmenü): `Hierarchy.tsx` (Baum, Kinder erst beim Aufklappen) über
   `prepareHierarchy`/`hierarchyChildren` in `session.ts`. Werkzeug-Reiter im unteren Panel (`BottomPanel` `panes`):
   ein Werkzeug ruft `requestPane(groupId, id)` (`toolPanes.ts`), die Editor-Sicht öffnet Panel und Reiter.
+  Code Lenses: Verwendungen/Implementierungen der Hauptserver (jdtls, TypeScript – braucht die Client-Fähigkeit
+  `textDocument.codeLens`), Titel übersetzt (`lensTitle`); „▶ Ausführen“ über Tests (`testLens.ts` findet JUnit,
+  Vitest/Jest, pytest im Text). Den Befehl baut nur Main (`files/tests.ts`: Maven/Gradle mit Wrapper, Vitest/Jest über
+  den Paketmanager, pytest aus `.venv`; Namen geprüft) und startet ein Terminal der Gruppe. Einstellung „Code Lens“.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

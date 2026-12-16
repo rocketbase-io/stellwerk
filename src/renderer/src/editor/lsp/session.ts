@@ -3,10 +3,13 @@
 // Referenzen, Umbenennen, Gliederung, Quick Fixes (⌥↩), Imports ordnen (⌃⌥O) und Fehler. Main reicht die
 // Nachrichten nur durch (`src/main/lsp/`).
 import { useSyncExternalStore } from 'react'
-import type { LspErrorCode, LspLang } from '@shared/types'
+import type { LspErrorCode, LspLang, TestRun } from '@shared/types'
+import { t as tr } from '@shared/i18n'
 import { monaco } from '../monaco'
 import { getGroup, groupModels, loadModel, modelOwner, notify, openFile, revealLine } from '../state'
 import { CLIENT_ID, LspClient } from './client'
+import { findTests } from '../testLens'
+import { requestPane } from '../toolPanes'
 import * as L from './protocol'
 import {
   projectServers,
@@ -84,6 +87,8 @@ const legends = new Map<LspLang, monaco.languages.SemanticTokensLegend>()
 const semanticChanged = new monaco.Emitter<void>()
 /** Dasselbe für Inlay Hints. */
 const inlayChanged = new monaco.Emitter<void>()
+/** Und für Code Lenses (Server meldet geänderte Verwendungen). */
+const lensChanged = new monaco.Emitter<monaco.languages.CodeLensProvider>()
 // Nur in der Entwicklung: Sitzungen für Tests über die Dev-Hooks (`js:`-Befehle).
 if (import.meta.env.DEV) (window as unknown as { __lsp: unknown }).__lsp = { sessions, statuses, legends }
 /** Letzte Diagnosen je Server und Datei (absoluter Pfad), auch für noch nicht offene Modelle. */
@@ -241,8 +246,10 @@ function wireClient(s: Session): void {
     refreshSemantic()
     return null
   })
-  for (const m of ['workspace/inlayHint/refresh', 'workspace/codeLens/refresh'])
-    client.onRequest(m, () => null)
+  client.onRequest('workspace/codeLens/refresh', () => {
+    lensChanged.fire(undefined as unknown as monaco.languages.CodeLensProvider)
+    return null
+  })
 }
 
 // ---------- Spring Boot ⇄ jdtls ----------
@@ -604,6 +611,8 @@ async function openTargets(s: Session, edit: L.WorkspaceEdit): Promise<boolean> 
 
 const EXEC = 'stellwerk.lsp.exec'
 const OPTIMIZE_IMPORTS = 'stellwerk.lsp.optimizeImports'
+const RUN_TEST = 'stellwerk.runTest'
+const SHOW_REFS = 'stellwerk.lsp.showReferences'
 
 /**
  * Anfrage an den Server `cfg` für dieses Modell – null, wenn er für die Gruppe nicht läuft, die Datei nicht kennt
@@ -728,6 +737,44 @@ export function registerLsp(): void {
   ])
 
   for (const cfg of SERVERS) for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
+  registerTestLens()
+
+  // „3 Verwendungen“ über Deklarationen (jdtls, TypeScript): Klick zeigt die Fundstellen wie ⇧F12.
+  monaco.editor.registerCommand(SHOW_REFS, (_acc, uri: string, at: L.Position) => {
+    const ed = monaco.editor.getEditors().find((e) => e.getModel()?.uri.path === pathOf(uri))
+    if (!ed) return
+    const p = L.toRange({ start: at, end: at })
+    ed.setPosition({ lineNumber: p.startLineNumber, column: p.startColumn })
+    void ed.getAction('editor.action.referenceSearch.trigger')?.run()
+  })
+}
+
+/** „▶ Ausführen“ über Testklassen und -methoden (JUnit, Vitest/Jest, pytest) – startet ein Terminal der Gruppe. */
+function registerTestLens(): void {
+  monaco.editor.registerCommand(RUN_TEST, async (_acc, groupId: string, rel: string, run: TestRun) => {
+    const id = await window.stellwerk.runTest(groupId, rel, run).catch(() => null)
+    if (id) requestPane(groupId, id)
+    else notify(groupId, tr('editor:tests.noTool'), true)
+  })
+  for (const language of ['java', 'kotlin', 'typescript', 'javascript', 'python'])
+    monaco.languages.registerCodeLensProvider(language, {
+      provideCodeLenses: (model) => {
+        const owner = modelOwner(model)
+        const abs = absPath(model)
+        if (!owner || !abs.startsWith(`${owner.root}/`)) return { lenses: [], dispose: () => {} }
+        const rel = abs.slice(owner.root.length + 1)
+        const lenses = findTests(abs, model.getValue()).map((t, i) => ({
+          id: `test-${i}`,
+          range: new monaco.Range(t.line, 1, t.line, 1),
+          command: {
+            id: RUN_TEST,
+            title: t.group ? `▶ ${tr('editor:tests.runAll')}` : `▶ ${tr('editor:tests.run')}`,
+            arguments: [owner.groupId, rel, t.run],
+          },
+        }))
+        return { lenses, dispose: () => {} }
+      },
+    })
 }
 
 /**
@@ -759,6 +806,34 @@ function ensureSemanticProvider(cfg: ServerConfig, caps: Record<string, unknown>
 }
 
 function registerProviders(language: string, cfg: ServerConfig): void {
+  // Code Lenses der Hauptserver (Verwendungen, Implementierungen); Zusatzserver nicht (Spring würde Live-Daten zeigen).
+  if (!cfg.secondary)
+    monaco.languages.registerCodeLensProvider(language, {
+      onDidChange: lensChanged.event,
+      provideCodeLenses: async (model, token) => {
+        const r = await provide(cfg, model, 'codeLensProvider', (s, uri) =>
+          s.client.request<L.CodeLens[] | null>('textDocument/codeLens', { textDocument: { uri } }, token),
+        )
+        const lenses = (r ?? []).map((l, i) => ({
+          id: `lsp-${i}`,
+          range: L.toRange(l.range),
+          command: l.command ? lensCommand(l.command) : undefined,
+          lsp: l,
+        }))
+        return { lenses, dispose: () => {} }
+      },
+      resolveCodeLens: async (model, lens, token) => {
+        const raw = (lens as typeof lens & { lsp?: L.CodeLens }).lsp
+        if (!raw || raw.command) return lens
+        const r = await provide(cfg, model, 'codeLensProvider', (s) =>
+          (s.caps.codeLensProvider as { resolveProvider?: boolean } | undefined)?.resolveProvider
+            ? s.client.request<L.CodeLens | null>('codeLens/resolve', raw, token)
+            : Promise.resolve(null),
+        )
+        if (r?.command) lens.command = lensCommand(r.command)
+        return lens
+      },
+    })
   // Inlay Hints (Parameternamen bei Literalen u. a.), wo der Server sie liefert.
   monaco.languages.registerInlayHintsProvider(language, {
     onDidChangeInlayHints: inlayChanged.event,
@@ -1001,6 +1076,33 @@ function registerProviders(language: string, cfg: ServerConfig): void {
     },
     { providedCodeActionKinds: ['quickfix', 'refactor', 'source', 'source.organizeImports'] },
   )
+}
+
+/** „3 references | 1 implementation“ (jdtls, TypeScript) in der Sprache der Oberfläche. */
+function lensTitle(title: string): string {
+  return title
+    .split(' | ')
+    .map((part) => {
+      const m = /^(\d+) (references?|implementations?)$/.exec(part.trim())
+      if (!m) return part
+      return tr(m[2].startsWith('ref') ? 'editor:lens.usages' : 'editor:lens.implementations', {
+        count: Number(m[1]),
+      })
+    })
+    .join(' · ')
+}
+
+/** Befehl einer Code Lens: „Verwendungen“ öffnen die Referenzsuche, unbekannte Befehle zeigen nur den Text. */
+function lensCommand(c: L.Command): monaco.languages.Command {
+  const [uri, at] = (c.arguments ?? []) as [unknown, unknown]
+  c = { ...c, title: lensTitle(c.title) }
+  if (
+    /show\.?references|show\.?implementations|showReferences/i.test(c.command) &&
+    typeof uri === 'string' &&
+    at
+  )
+    return { id: SHOW_REFS, title: c.title, arguments: [uri, at] }
+  return { id: '', title: c.title }
 }
 
 // ---------- Symbolsuche im Projekt (⌘O) ----------

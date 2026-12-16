@@ -38,6 +38,7 @@ function settingsOptions(s: EditorSettings): monaco.editor.IEditorOptions {
     minimap: { ...EDITOR_OPTIONS.minimap, enabled: s.minimap },
     renderWhitespace: s.whitespace ? 'all' : 'selection',
     inlayHints: { enabled: s.inlayHints ? 'on' : 'off', fontSize: 0, padding: true },
+    codeLens: s.codeLens,
   }
 }
 

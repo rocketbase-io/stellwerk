@@ -263,7 +263,8 @@
     "compactFolders": "Leere Zwischenordner zusammenfassen (io.foo.bar)",
     "done": "Fertig",
     "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)",
-    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)"
+    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)",
+    "codeLens": "Verwendungen über Deklarationen und „▶ Ausführen“ über Tests (Code Lens)"
   },
   "sessions": {
     "justNow": "gerade eben",
@@ -321,5 +322,16 @@
     "showCall": "Aufrufhierarchie",
     "showType": "Typhierarchie",
     "none": "Hier gibt es keine Hierarchie (oder der Sprachserver läuft noch nicht)."
+  },
+  "tests": {
+    "run": "Ausführen",
+    "runAll": "Alle ausführen",
+    "noTool": "Kein Testwerkzeug gefunden (Maven, Gradle, Vitest, Jest oder pytest)."
+  },
+  "lens": {
+    "usages_one": "1 Verwendung",
+    "usages_other": "{{count}} Verwendungen",
+    "implementations_one": "1 Implementierung",
+    "implementations_other": "{{count}} Implementierungen"
   }
 }

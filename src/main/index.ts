@@ -50,6 +50,7 @@ import {
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
+  type TestRun,
 } from '@shared/types'
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { PLUGIN_SCHEME } from '@shared/plugins'
@@ -60,6 +61,7 @@ import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
+import { testCommand } from './files/tests'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import { readHeadFile, readStatusMarks } from './inspect/git'
@@ -427,6 +429,12 @@ function registerFileIpc(): void {
       name: `${scripts.manager} ${name}`,
       activate: false,
     })
+  })
+  ipcMain.handle(IPC.runTest, (_e, g: string, rel: string, run: TestRun) => {
+    const root = groupRoot(g)
+    const cmd = testCommand(root, resolveInside(root, rel), run ?? {}, shQuote)
+    if (!cmd) return null
+    return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
   })
   ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
     shell.showItemInFolder(resolveInside(groupRoot(g), rel))

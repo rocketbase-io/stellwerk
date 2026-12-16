@@ -147,6 +147,12 @@ const TS_INLAY = {
   includeInlayEnumMemberValueHints: true,
 }
 
+/** Code Lenses für TypeScript: Verwendungen und Implementierungen (wie in VS Code abschaltbar). */
+const TS_LENS = {
+  referencesCodeLens: { enabled: true, showOnAllFunctions: false },
+  implementationsCodeLens: { enabled: true },
+}
+
 /** Inlay Hints für Kotlin wie die Vorgaben von IntelliJ: Parameternamen ja, Typen überall nein. */
 const KOTLIN_HINTS = {
   parameters: true,
@@ -210,7 +216,10 @@ export const SERVERS: ServerConfig[] = [
     proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
     triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
     signatureTriggers: ['(', ',', '<'],
-    settings: () => ({ typescript: { inlayHints: TS_INLAY }, javascript: { inlayHints: TS_INLAY } }),
+    settings: () => ({
+      typescript: { inlayHints: TS_INLAY, ...TS_LENS },
+      javascript: { inlayHints: TS_INLAY, ...TS_LENS },
+    }),
     initOptions: (_root, _uri, _files, paths) => ({
       hostInfo: 'stellwerk',
       tsserver: { fallbackPath: paths.tsFallback, logVerbosity: 'off' },
