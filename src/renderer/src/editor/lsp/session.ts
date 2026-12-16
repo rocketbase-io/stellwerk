@@ -74,6 +74,8 @@ const legends = new Map<LspLang, monaco.languages.SemanticTokensLegend>()
  * Dieses Ereignis lässt Monaco neu fragen, sobald er sie kennt (oder selbst ein Refresh verlangt).
  */
 const semanticChanged = new monaco.Emitter<void>()
+/** Dasselbe für Inlay Hints. */
+const inlayChanged = new monaco.Emitter<void>()
 // Nur in der Entwicklung: Sitzungen für Tests über die Dev-Hooks (`js:`-Befehle).
 if (import.meta.env.DEV) (window as unknown as { __lsp: unknown }).__lsp = { sessions, statuses, legends }
 /** Letzte Diagnosen je Server und Datei (absoluter Pfad), auch für noch nicht offene Modelle. */
@@ -213,6 +215,10 @@ function wireClient(s: Session): void {
     return null
   })
   client.onRequest('workspace/semanticTokens/refresh', () => {
+    refreshSemantic()
+    return null
+  })
+  client.onRequest('workspace/inlayHint/refresh', () => {
     refreshSemantic()
     return null
   })
@@ -357,7 +363,7 @@ function openDoc(s: Session, model: monaco.editor.ITextModel): void {
   })
   const prev = diagnostics.get(diagKey(s.cfg.id, abs))
   if (prev) applyDiagnostics(s.cfg.id, model, prev)
-  if (s.caps.semanticTokensProvider) refreshSemantic()
+  if (s.caps.semanticTokensProvider || s.caps.inlayHintProvider) refreshSemantic()
   schedulePull(s, abs, 100)
   s.subs.get(abs)?.dispose()
   s.subs.set(
@@ -598,6 +604,23 @@ function ensureSemanticProvider(cfg: ServerConfig, caps: Record<string, unknown>
 }
 
 function registerProviders(language: string, cfg: ServerConfig): void {
+  // Inlay Hints (Parameternamen bei Literalen u. a.), wo der Server sie liefert.
+  monaco.languages.registerInlayHintsProvider(language, {
+    onDidChangeInlayHints: inlayChanged.event,
+    provideInlayHints: async (model, range, token) => {
+      const hints = await provide(model, async (s, uri) => {
+        if (!s.caps.inlayHintProvider) return null
+        const r = await s.client.request<L.InlayHint[] | null>(
+          'textDocument/inlayHint',
+          { textDocument: { uri }, range: L.toLspRange(range) },
+          token,
+        )
+        return (r ?? []).map(L.toInlayHint)
+      })
+      return { hints: hints ?? [], dispose: () => {} }
+    },
+  })
+
   const origin = new WeakMap<monaco.languages.CompletionItem, { item: L.CompletionItem; s: Session }>()
   const cmd = (c: monaco.languages.Command | undefined, s: Session): monaco.languages.Command | undefined =>
     c ? L.mapCommand(c, [s.groupId, s.cfg.id], EXEC) : undefined
@@ -866,8 +889,11 @@ export const openSymbol = (groupId: string, hit: SymbolHit): void =>
   revealLine(groupId, hit.path, hit.line, '', hit.col)
 
 let semanticTimer = 0
-/** Monaco neu nach semantischen Tokens fragen lassen (gebündelt, z. B. beim Öffnen vieler Dateien). */
+/** Monaco neu nach semantischen Tokens und Inlay Hints fragen lassen (gebündelt, z. B. beim Öffnen vieler Dateien). */
 function refreshSemantic(): void {
   window.clearTimeout(semanticTimer)
-  semanticTimer = window.setTimeout(() => semanticChanged.fire(), 300)
+  semanticTimer = window.setTimeout(() => {
+    semanticChanged.fire()
+    inlayChanged.fire()
+  }, 300)
 }

@@ -51,6 +51,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   anmelden, wenn die Legende des Servers bekannt ist (Monaco merkt sich die erste), Regeln je Tokenart in `monaco.ts`.
   Mehrere Änderungen in einem Monaco-Ereignis → voller Text an den Server (Reihenfolge der Bereiche nicht verlässlich).
   ⌃⌥O = eigener Befehl „Optimize Imports“ (TypeScript: erst unbenutzte entfernen, dann ordnen).
+  Inlay Hints (Parameternamen bei Literalen; Java `inlayHints`, TypeScript `typescript.inlayHints`, Kotlin
+  `jetbrains.kotlin.hints` über `workspace/configuration` – ohne Antwort zeigt kotlin-lsp keine), Einstellung im Editor.
+  Kotlin = JetBrains kotlin-lsp (`kotlin.ts`: Archiv mit eigenem JDK, ~365 MB, nach `userData/lsp/kotlin`, eigener
+  `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
   Beobachter doppelt an – nach Änderungen dort die App neu starten.
 - Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien

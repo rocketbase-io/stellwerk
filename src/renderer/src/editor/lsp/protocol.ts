@@ -132,6 +132,31 @@ export const SEMANTIC_MODIFIERS = [
   'defaultLibrary',
 ]
 
+export interface InlayHint {
+  position: Position
+  label: string | { value: string; tooltip?: string | MarkupContent }[]
+  kind?: 1 | 2
+  tooltip?: string | MarkupContent
+  paddingLeft?: boolean
+  paddingRight?: boolean
+}
+
+export function toInlayHint(h: InlayHint): monaco.languages.InlayHint {
+  return {
+    position: { lineNumber: h.position.line + 1, column: h.position.character + 1 },
+    label: typeof h.label === 'string' ? h.label : h.label.map((p) => ({ label: p.value })),
+    kind:
+      h.kind === 1
+        ? monaco.languages.InlayHintKind.Type
+        : h.kind === 2
+          ? monaco.languages.InlayHintKind.Parameter
+          : undefined,
+    tooltip: h.tooltip ? toDoc(h.tooltip) : undefined,
+    paddingLeft: h.paddingLeft,
+    paddingRight: h.paddingRight,
+  }
+}
+
 export interface WorkspaceSymbol {
   name: string
   kind: number
@@ -422,7 +447,8 @@ export const JAVA_SETTINGS = {
     references: { includeDecompiledSources: true },
     implementationsCodeLens: { enabled: false },
     referencesCodeLens: { enabled: false },
-    inlayHints: { parameterNames: { enabled: 'none' } },
+    // Parameternamen bei Literalen (`convert(true, 3)` → `enabled: true, count: 3`), wie IntelliJ.
+    inlayHints: { parameterNames: { enabled: 'literals' } },
   },
 }
 
@@ -516,6 +542,7 @@ export function initializeParams(
         rename: { prepareSupport: true },
         documentHighlight: {},
         typeDefinition: { linkSupport: true },
+        inlayHint: { dynamicRegistration: false },
         semanticTokens: {
           requests: { full: { delta: false }, range: false },
           tokenTypes: SEMANTIC_TYPES,

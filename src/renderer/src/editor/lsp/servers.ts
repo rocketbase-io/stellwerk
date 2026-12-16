@@ -49,6 +49,26 @@ const JSON_SCHEMAS: [string[], string][] = [
   [['.devcontainer/devcontainer.json', '.devcontainer.json'], 'devcontainer.json'],
 ]
 
+/** Inlay Hints für TypeScript/JavaScript: nur Parameternamen bei Literalen (wie IntelliJ), keine Typen überall. */
+const TS_INLAY = {
+  includeInlayParameterNameHints: 'literals',
+  includeInlayParameterNameHintsWhenArgumentMatchesName: false,
+  includeInlayFunctionParameterTypeHints: false,
+  includeInlayVariableTypeHints: false,
+  includeInlayPropertyDeclarationTypeHints: false,
+  includeInlayFunctionLikeReturnTypeHints: false,
+  includeInlayEnumMemberValueHints: true,
+}
+
+/** Inlay Hints für Kotlin wie die Vorgaben von IntelliJ: Parameternamen ja, Typen überall nein. */
+const KOTLIN_HINTS = {
+  parameters: true,
+  type: { property: false, variable: false, function: { return: false, parameter: false } },
+  lambda: { return: true, receivers: { parameters: true } },
+  value: { ranges: true },
+  call: { chains: false },
+}
+
 export const SERVERS: ServerConfig[] = [
   {
     id: 'java',
@@ -60,6 +80,18 @@ export const SERVERS: ServerConfig[] = [
     signatureTriggers: ['(', ','],
     settings: () => JAVA_SETTINGS,
     initOptions: (_root, rootUri) => javaInitOptions(rootUri),
+  },
+  {
+    id: 'kotlin',
+    name: 'Kotlin',
+    monacoLangs: ['kotlin'],
+    languageId: () => 'kotlin',
+    // Nur bei echten Kotlin-Quellen gleich starten (der Server braucht bis zu 2 GB).
+    proactive: /\.kt$/,
+    triggerCharacters: ['.', ':', '@'],
+    signatureTriggers: ['(', ','],
+    // kotlin-lsp fragt `jetbrains.kotlin` ab; ohne Antwort zeigt er keine Inlay Hints.
+    settings: () => ({ jetbrains: { kotlin: { hints: KOTLIN_HINTS } } }),
   },
   {
     id: 'typescript',
@@ -78,7 +110,7 @@ export const SERVERS: ServerConfig[] = [
     proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
     triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
     signatureTriggers: ['(', ',', '<'],
-    settings: () => ({}),
+    settings: () => ({ typescript: { inlayHints: TS_INLAY }, javascript: { inlayHints: TS_INLAY } }),
     initOptions: (_root, _uri, _files, paths) => ({
       hostInfo: 'stellwerk',
       tsserver: { fallbackPath: paths.tsFallback, logVerbosity: 'off' },

@@ -155,3 +155,15 @@ describe('Formatierer des Projekts erkennen', () => {
     rmSync(root, { recursive: true, force: true })
   })
 })
+
+describe('Kotlin Language Server', () => {
+  it('liest die Version aus dem Release-Tag und wählt das Archiv je Plattform', async () => {
+    const { versionFromTag, kotlinArchive } = await import('../src/main/lsp/kotlin')
+    expect(versionFromTag('kotlin-lsp/v271.3588.0')).toBe('271.3588.0')
+    expect(versionFromTag('nix')).toBeNull()
+    expect(kotlinArchive('271.3588.0', 'darwin', 'arm64')).toBe('kotlin-server-271.3588.0-aarch64.sit')
+    expect(kotlinArchive('271.3588.0', 'darwin', 'x64')).toBe('kotlin-server-271.3588.0.sit')
+    expect(kotlinArchive('271.3588.0', 'linux', 'x64')).toBe('kotlin-server-271.3588.0.tar.gz')
+    expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBeNull()
+  })
+})

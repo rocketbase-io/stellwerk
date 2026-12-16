@@ -362,7 +362,17 @@ export interface DictationEvent {
 // ---------- Language Server (Editor) ----------
 
 /** Language Server, die stellwerk kennt (einer je Sprache bzw. Sprachfamilie). */
-export const LSP_SERVERS = ['java', 'typescript', 'python', 'yaml', 'shell', 'docker', 'json', 'sql'] as const
+export const LSP_SERVERS = [
+  'java',
+  'kotlin',
+  'typescript',
+  'python',
+  'yaml',
+  'shell',
+  'docker',
+  'json',
+  'sql',
+] as const
 export type LspLang = (typeof LSP_SERVERS)[number]
 
 export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash'

@@ -262,7 +262,8 @@
     "gitGutter": "Git changes in the gutter",
     "compactFolders": "Compact empty middle folders (io.foo.bar)",
     "done": "Done",
-    "previewTabs": "Single click opens a preview tab (the next click replaces it)"
+    "previewTabs": "Single click opens a preview tab (the next click replaces it)",
+    "inlayHints": "Show parameter names and types in code (inlay hints)"
   },
   "sessions": {
     "justNow": "just now",

@@ -20,6 +20,8 @@ export interface EditorSettings {
   compactFolders: boolean
   /** Einfacher Klick im Baum öffnet als Vorschau-Tab (der nächste Klick ersetzt ihn); aus = immer dauerhaft. */
   previewTabs: boolean
+  /** Inlay Hints der Sprachserver (Parameternamen bei Literalen, wie in IntelliJ). */
+  inlayHints: boolean
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   gitGutter: true,
   compactFolders: true,
   previewTabs: true,
+  inlayHints: true,
 }
 
 const KEY = 'stellwerk.editor.settings'

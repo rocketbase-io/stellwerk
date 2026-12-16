@@ -12,6 +12,7 @@ import { userShell } from '../pty/env'
 import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
+import { installKotlin, installedKotlin } from './kotlin'
 
 interface Server {
   groupId: string
@@ -30,6 +31,7 @@ interface Deps {
 /** Dateien, deren Änderung auf der Platte ein Server wissen muss (Claude ändert sie, ohne dass sie offen sind). */
 const WATCHED: Record<LspLang, RegExp> = {
   java: /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties)$/,
+  kotlin: /\.(kt|kts|gradle|java)$|(^|\/)(pom\.xml|gradle\.properties|libs\.versions\.toml)$/,
   typescript: /\.(m|c)?[jt]sx?$|(^|\/)(package\.json|[jt]sconfig[^/]*\.json)$/,
   python: /\.pyi?$|(^|\/)(pyproject\.toml|pyrightconfig\.json|requirements[^/]*\.txt)$/,
   yaml: /\.ya?ml$/,
@@ -83,6 +85,7 @@ export class LspManager {
 
     const status = (state: LspStatus['state'], extra: Partial<LspStatus> = {}): void =>
       this.deps.status({ groupId, lang, state, ...extra })
+    if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
     if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
@@ -128,6 +131,46 @@ export class LspManager {
       return { ok: false, code: 'download', message }
     }
     this.run(groupId, root, lang, client, join(java.home, 'bin/java'), args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+  }
+
+  private installingKotlin: Promise<string> | null = null
+
+  /** Kotlin (JetBrains kotlin-lsp, eigenes JDK im Archiv): beim ersten Mal laden, dann starten. */
+  private async startKotlin(
+    groupId: string,
+    root: string,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const base = join(this.deps.dataDir, 'kotlin')
+    let bin = installedKotlin(base)
+    if (!bin) {
+      status('installing', { progress: 0 })
+      try {
+        this.installingKotlin ??= installKotlin(base, (p) => status('installing', { progress: p })).finally(
+          () => {
+            this.installingKotlin = null
+          },
+        )
+        bin = await this.installingKotlin
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code: 'download', message })
+        return { ok: false, code: 'download', message }
+      }
+    }
+    // Eigener Systemordner je Projekt: „ein Server besitzt ihn“ (Index, Konfiguration, Sperre).
+    const system = join(
+      this.deps.dataDir,
+      'kotlin-data',
+      createHash('sha1').update(root).digest('hex').slice(0, 16),
+    )
+    await mkdir(system, { recursive: true })
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, 'kotlin', client, bin, ['--stdio', `--system-path=${system}`], env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 

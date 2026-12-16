@@ -262,7 +262,8 @@
     "gitGutter": "Git-Änderungen am Rand",
     "compactFolders": "Leere Zwischenordner zusammenfassen (io.foo.bar)",
     "done": "Fertig",
-    "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)"
+    "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)",
+    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)"
   },
   "sessions": {
     "justNow": "gerade eben",
