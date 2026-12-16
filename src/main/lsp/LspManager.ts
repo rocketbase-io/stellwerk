@@ -1,5 +1,5 @@
-// Language Server je Gruppe (bisher nur Java/jdtls). Main reicht JSON-RPC nur durch; das Protokoll
-// (initialize, didOpen …) spricht der Renderer (`editor/lsp/`).
+// Language Server je Gruppe und Sprache (Java über jdtls, die übrigen aus `servers.ts`). Main reicht JSON-RPC nur
+// durch; das Protokoll (initialize, didOpen …) spricht der Renderer (`editor/lsp/`).
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -11,6 +11,7 @@ import { loginPath } from '../git/run'
 import { userShell } from '../pty/env'
 import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
+import { installed, launch, npmInstall, type NpmLang } from './servers'
 
 interface Server {
   groupId: string
@@ -26,12 +27,23 @@ interface Deps {
   status(s: LspStatus): void
 }
 
-/** Dateien, deren Änderung auf der Platte jdtls wissen muss (Claude ändert sie, ohne dass sie offen sind). */
-const WATCHED = /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties|\.classpath|\.project)$/
+/** Dateien, deren Änderung auf der Platte ein Server wissen muss (Claude ändert sie, ohne dass sie offen sind). */
+const WATCHED: Record<LspLang, RegExp> = {
+  java: /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties)$/,
+  typescript: /\.(m|c)?[jt]sx?$|(^|\/)(package\.json|[jt]sconfig[^/]*\.json)$/,
+  python: /\.pyi?$|(^|\/)(pyproject\.toml|pyrightconfig\.json|requirements[^/]*\.txt)$/,
+  yaml: /\.ya?ml$/,
+  shell: /\.(sh|bash|zsh)$/,
+  docker: /Dockerfile[^/]*$/,
+  json: /\.jsonc?$/,
+  sql: /\.sql$/,
+}
 
 export class LspManager {
   private servers = new Map<string, Server>()
   private installing: Promise<string> | null = null
+  /** npm-Installationen nacheinander (gleicher Ordner). */
+  private npmQueue: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly deps: Deps) {}
 
@@ -41,16 +53,37 @@ export class LspManager {
    * Startet den Server einer Gruppe. `client` = Kennung der Renderer-Seite: läuft schon ein Server für einen
    * anderen Client (Fenster neu geladen), wird er neu gestartet – ein zweites `initialize` wäre ungültig.
    */
-  async start(groupId: string, root: string, lang: LspLang, client: string): Promise<LspStartResult> {
+  /** Laufende Starts je Server: ein zweiter Aufruf wartet, sonst liefen zwei Prozesse und einer verwaiste. */
+  private starting = new Map<string, Promise<LspStartResult>>()
+
+  start(groupId: string, root: string, lang: LspLang, client: string): Promise<LspStartResult> {
+    const k = this.key(groupId, lang)
+    const job = (this.starting.get(k) ?? Promise.resolve(null))
+      .catch(() => null)
+      .then(() => this.doStart(groupId, root, lang, client))
+    this.starting.set(k, job)
+    void job.finally(() => {
+      if (this.starting.get(k) === job) this.starting.delete(k)
+    })
+    return job
+  }
+
+  private async doStart(
+    groupId: string,
+    root: string,
+    lang: LspLang,
+    client: string,
+  ): Promise<LspStartResult> {
     const k = this.key(groupId, lang)
     const cur = this.servers.get(k)
     if (cur && cur.client === client && cur.root === root)
-      return { ok: true, rootUri: pathToFileURL(root).href }
+      return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
     // Neustart: kein „stopped“ melden, sonst räumt der Renderer die eben begonnene Sitzung ab.
     if (cur) this.kill(cur, true)
 
     const status = (state: LspStatus['state'], extra: Partial<LspStatus> = {}): void =>
       this.deps.status({ groupId, lang, state, ...extra })
+    if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
     if (!java) {
@@ -94,23 +127,79 @@ export class LspManager {
       status('error', { code: 'download', message })
       return { ok: false, code: 'download', message }
     }
-    const proc = spawn(join(java.home, 'bin/java'), args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    this.run(groupId, root, lang, client, join(java.home, 'bin/java'), args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+  }
+
+  /** Server aus npm (TypeScript, Python, YAML …): beim ersten Mal installieren, dann starten. */
+  private async startNpm(
+    groupId: string,
+    root: string,
+    lang: NpmLang,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const npmDir = join(this.deps.dataDir, 'npm')
+    const path = await loginPath()
+    if (!installed(npmDir, lang)) {
+      status('installing')
+      const job = this.npmQueue.then(() =>
+        installed(npmDir, lang) ? undefined : npmInstall(npmDir, lang, path),
+      )
+      this.npmQueue = job.catch(() => {})
+      try {
+        await job
+      } catch (e) {
+        const code = (e as { code?: string }).code === 'no-node' ? 'no-node' : 'install'
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code, message })
+        return { ok: false, code, message }
+      }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    // Ein Neustart kann zwischen Installation und Start passiert sein.
+    if (this.servers.get(this.key(groupId, lang))?.client === client)
+      return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+    status('starting')
+    const l = await launch(lang, { npmDir, dataDir: this.deps.dataDir, root, env })
+    this.run(groupId, root, lang, client, l.command, l.args, l.env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, note: l.note, paths: l.paths, pid: process.pid }
+  }
+
+  private run(
+    groupId: string,
+    root: string,
+    lang: LspLang,
+    client: string,
+    command: string,
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): void {
+    const k = this.key(groupId, lang)
+    const proc = spawn(command, args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] })
     const server: Server = { groupId, root, lang, client, proc }
     this.servers.set(k, server)
     const reader = new MessageReader((msg) => {
       if (this.servers.get(k) === server) this.deps.message(groupId, lang, msg)
     })
     proc.stdout!.on('data', (b: Buffer) => reader.push(b))
-    proc.stderr!.on('data', () => {
-      // jdtls meldet über window/logMessage; stderr ist nur Rauschen der JVM.
+    let stderr = ''
+    proc.stderr!.on('data', (b: Buffer) => {
+      // Server melden über window/logMessage; stderr nur für die Fehlermeldung beim Absturz merken.
+      stderr = (stderr + b.toString()).slice(-2000)
     })
     proc.on('error', (e) => status('error', { code: 'crash', message: e.message }))
     proc.on('exit', (code) => {
       if (this.servers.get(k) !== server) return
       this.servers.delete(k)
-      status(code === 0 ? 'stopped' : 'error', code === 0 ? {} : { code: 'crash', message: `exit ${code}` })
+      const last = stderr.trim().split('\n').at(-1)
+      status(
+        code === 0 ? 'stopped' : 'error',
+        code === 0 ? {} : { code: 'crash', message: `exit ${code}${last ? ` – ${last}` : ''}` },
+      )
     })
-    return { ok: true, rootUri: pathToFileURL(root).href }
   }
 
   send(groupId: string, lang: LspLang, msg: unknown): void {
@@ -123,7 +212,7 @@ export class LspManager {
     for (const s of this.servers.values()) {
       if (s.groupId !== groupId) continue
       const changes = paths
-        .filter((p) => WATCHED.test(p))
+        .filter((p) => WATCHED[s.lang].test(p))
         .map((p) => {
           const abs = join(s.root, p)
           // 2 = geändert (auch neu angelegt: Eclipse liest die Datei dann neu ein), 3 = gelöscht

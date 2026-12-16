@@ -297,6 +297,11 @@ export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions 
   overviewRulerBorder: false,
   // Kürzel wie ⌘P/⌘E/⌘S gehören stellwerk (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
   contextmenu: true,
+  // Vervollständigung wie in IntelliJ: Member zuerst, Vorlagen (Postfix `for`, `null` …) unten, Auswahl in der
+  // Liste mit Vorschau im Text, nahe Bezeichner bevorzugt.
+  snippetSuggestions: 'bottom',
+  suggestSelection: 'first',
+  suggest: { preview: true, localityBonus: true, showStatusBar: true, insertMode: 'insert' },
 }
 
 // Nur in der Entwicklung: Zugriff für Tests über die Dev-Hooks (`js:`-Befehle).

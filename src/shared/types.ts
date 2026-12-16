@@ -360,10 +360,24 @@ export interface DictationEvent {
 
 // ---------- Language Server (Editor) ----------
 
-export type LspLang = 'java'
+/** Language Server, die stellwerk kennt (einer je Sprache bzw. Sprachfamilie). */
+export const LSP_SERVERS = ['java', 'typescript', 'python', 'yaml', 'shell', 'docker', 'json', 'sql'] as const
+export type LspLang = (typeof LSP_SERVERS)[number]
+
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash'
 
 export type LspStartResult =
-  { ok: true; rootUri: string } | { ok: false; code: 'no-java' | 'download' | 'crash'; message?: string }
+  | {
+      ok: true
+      rootUri: string
+      /** Hinweis für die Statuszeile (z. B. verbundene Datenbank). */
+      note?: string
+      /** Pfade für die Startoptionen (z. B. Rückfall-TypeScript). */
+      paths?: Record<string, string>
+      /** Prozess von stellwerk: Server beenden sich, wenn er verschwindet (LSP `processId`). */
+      pid?: number
+    }
+  | { ok: false; code: LspErrorCode; message?: string }
 
 /** Zustand eines Language Servers aus Sicht von Main (bereit meldet der Server selbst über das Protokoll). */
 export interface LspStatus {
@@ -372,7 +386,7 @@ export interface LspStatus {
   state: 'installing' | 'starting' | 'stopped' | 'error'
   /** Download-Fortschritt in Prozent. */
   progress?: number
-  code?: 'no-java' | 'download' | 'crash'
+  code?: LspErrorCode
   message?: string
 }
 

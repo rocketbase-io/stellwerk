@@ -1,0 +1,761 @@
+// Language Server im Editor: eine Sitzung je Gruppe und Server (Java, TypeScript, Python, YAML, Shell, Dockerfile,
+// JSON, SQL – siehe `servers.ts`). Vervollständigung (mit Auto-Import), Hover, Parameterhilfe, Definition,
+// Referenzen, Umbenennen, Gliederung, Quick Fixes (⌥↩), Imports ordnen (⌃⌥O) und Fehler. Main reicht die
+// Nachrichten nur durch (`src/main/lsp/`).
+import { useSyncExternalStore } from 'react'
+import type { LspErrorCode, LspLang } from '@shared/types'
+import { monaco } from '../monaco'
+import { getGroup, groupModels, loadModel, modelOwner, notify, openFile, revealLine } from '../state'
+import { CLIENT_ID, LspClient } from './client'
+import * as L from './protocol'
+import { projectServers, serverById, serverForLanguage, SERVERS, type ServerConfig } from './servers'
+
+// ---------- Zustand je Gruppe und Server (für die Statuszeile) ----------
+
+export type LspState = 'installing' | 'starting' | 'importing' | 'ready' | 'error' | 'stopped'
+export interface LspUiStatus {
+  state: LspState
+  message?: string
+  progress?: number
+  code?: LspErrorCode
+  /** Z. B. die verbundene Datenbank. */
+  note?: string
+}
+
+const key = (groupId: string, lang: LspLang): string => `${groupId}:${lang}`
+const statuses = new Map<string, LspUiStatus>()
+const statusListeners = new Set<() => void>()
+let statusVersion = 0
+
+function setStatus(groupId: string, lang: LspLang, s: LspUiStatus): void {
+  const prev = statuses.get(key(groupId, lang))
+  statuses.set(key(groupId, lang), { ...s, note: s.note ?? (s.state === 'ready' ? prev?.note : undefined) })
+  statusVersion++
+  for (const l of statusListeners) l()
+}
+
+export function useLspStatus(groupId: string | null, lang: LspLang | null): LspUiStatus | null {
+  useSyncExternalStore(
+    (cb) => {
+      statusListeners.add(cb)
+      return () => statusListeners.delete(cb)
+    },
+    () => statusVersion,
+  )
+  return groupId && lang ? (statuses.get(key(groupId, lang)) ?? null) : null
+}
+
+// ---------- Sitzungen ----------
+
+interface Doc {
+  version: number
+  /** Letzte Pull-Diagnose (TypeScript 7). */
+  resultId?: string
+  timer?: number
+}
+
+interface Session {
+  groupId: string
+  root: string
+  cfg: ServerConfig
+  client: LspClient
+  ready: Promise<boolean>
+  caps: Record<string, unknown>
+  /** Beim Server geöffnete Dokumente (absoluter Pfad). */
+  open: Map<string, Doc>
+  subs: Map<string, monaco.IDisposable>
+}
+
+const sessions = new Map<string, Session>()
+/** Letzte Diagnosen je Server und Datei (absoluter Pfad), auch für noch nicht offene Modelle. */
+const diagnostics = new Map<string, L.Diagnostic[]>()
+const diagKey = (lang: LspLang, path: string): string => `${lang}\0${path}`
+
+const markerOwner = (lang: LspLang): string => `lsp-${lang}`
+const absPath = (m: monaco.editor.ITextModel): string => m.uri.path
+const docUri = (abs: string): string => monaco.Uri.file(abs).toString()
+const pathOf = (uri: string): string => monaco.Uri.parse(uri).path
+const isFileModel = (m: monaco.editor.ITextModel): boolean => !m.isDisposed() && m.uri.scheme !== 'jdt'
+
+function sessionFor(model: monaco.editor.ITextModel): Session | null {
+  const owner = modelOwner(model)
+  const cfg = serverForLanguage(model.getLanguageId())
+  return owner && cfg ? (sessions.get(key(owner.groupId, cfg.id)) ?? null) : null
+}
+
+/** Zählt Neustarts: eine neue Client-Kennung lässt Main den alten Server beenden und neu starten. */
+let generation = 0
+
+function startSession(groupId: string, root: string, cfg: ServerConfig): Session {
+  const lang = cfg.id
+  const clientId = `${CLIENT_ID}-${++generation}`
+  const client = new LspClient(groupId, lang)
+  const s: Session = {
+    groupId,
+    root,
+    cfg,
+    client,
+    ready: Promise.resolve(false),
+    caps: {},
+    open: new Map(),
+    subs: new Map(),
+  }
+  sessions.set(key(groupId, lang), s)
+  wireClient(s)
+  const files = getGroup(groupId)?.files ?? []
+  s.ready = (async () => {
+    setStatus(groupId, lang, { state: 'starting' })
+    const r = await window.stellwerk.lspStart(groupId, lang, clientId)
+    if (sessions.get(key(groupId, lang)) !== s) return false
+    if (!r.ok) {
+      setStatus(groupId, lang, { state: 'error', code: r.code, message: r.message })
+      return false
+    }
+    try {
+      const init = await client.request<{ capabilities?: Record<string, unknown> }>(
+        'initialize',
+        L.initializeParams(
+          root,
+          r.rootUri,
+          cfg.initOptions?.(root, r.rootUri, files, r.paths ?? {}),
+          r.pid ?? null,
+        ),
+      )
+      s.caps = init?.capabilities ?? {}
+    } catch (e) {
+      setStatus(groupId, lang, { state: 'error', code: 'crash', message: String(e) })
+      return false
+    }
+    client.notify('initialized', {})
+    client.notify('workspace/didChangeConfiguration', { settings: cfg.settings(root, files) })
+    // Java meldet „bereit“ selbst, sobald das Projekt eingelesen ist.
+    if (lang === 'java') {
+      if (statuses.get(key(groupId, lang))?.state === 'starting')
+        setStatus(groupId, lang, { state: 'importing', note: r.note })
+    } else setStatus(groupId, lang, { state: 'ready', note: r.note })
+    return true
+  })()
+  void s.ready.then((ok) => {
+    if (!ok) return
+    for (const { model } of groupModels(groupId))
+      if (isFileModel(model) && cfg.monacoLangs.includes(model.getLanguageId())) openDoc(s, model)
+  })
+  return s
+}
+
+function wireClient(s: Session): void {
+  const { client, groupId } = s
+  const lang = s.cfg.id
+  client.onNotification('textDocument/publishDiagnostics', (p) => {
+    const { uri, diagnostics: list } = p as { uri: string; diagnostics: L.Diagnostic[] }
+    storeDiagnostics(s, pathOf(uri), list)
+  })
+  if (lang === 'java') {
+    client.onNotification('language/status', (p) => {
+      const { type, message } = p as { type: string; message: string }
+      if (type === 'Started') setStatus(groupId, lang, { state: 'ready' })
+      else if (type === 'Error') setStatus(groupId, lang, { state: 'error', code: 'crash', message })
+      else if (statuses.get(key(groupId, lang))?.state !== 'ready' && type === 'Starting')
+        setStatus(groupId, lang, { state: 'importing', message })
+    })
+    client.onNotification('language/progressReport', (p) => {
+      const r = p as {
+        task?: string
+        status?: string
+        workDone?: number
+        totalWork?: number
+        complete?: boolean
+      }
+      if (statuses.get(key(groupId, lang))?.state === 'ready' || r.complete) return
+      setStatus(groupId, lang, {
+        state: 'importing',
+        message: [r.task, r.status].filter(Boolean).join(' – '),
+        progress: r.totalWork ? Math.round(((r.workDone ?? 0) / r.totalWork) * 100) : undefined,
+      })
+    })
+  }
+  for (const m of [
+    'window/logMessage',
+    'window/showMessage',
+    'language/eventNotification',
+    'language/actionableNotification',
+    '$/progress',
+    'telemetry/event',
+    '$/logTrace',
+  ])
+    client.onNotification(m, () => {})
+  client.onRequest('workspace/configuration', (p) => {
+    const settings = s.cfg.settings(s.root, getGroup(groupId)?.files ?? [])
+    return (p as { items: { section?: string }[] }).items.map((i) => L.configSection(settings, i.section))
+  })
+  client.onRequest('client/registerCapability', () => null)
+  client.onRequest('client/unregisterCapability', () => null)
+  client.onRequest('window/workDoneProgress/create', () => null)
+  client.onRequest('window/showMessageRequest', () => null)
+  client.onRequest('workspace/workspaceFolders', () => [
+    { uri: docUri(s.root), name: s.root.split('/').pop() },
+  ])
+  client.onRequest('workspace/applyEdit', (p) => ({
+    applied: applyWorkspaceEdit((p as { edit: L.WorkspaceEdit }).edit),
+  }))
+  client.onRequest('workspace/diagnostic/refresh', () => {
+    for (const abs of s.open.keys()) schedulePull(s, abs, 50)
+    return null
+  })
+  for (const m of [
+    'workspace/semanticTokens/refresh',
+    'workspace/inlayHint/refresh',
+    'workspace/codeLens/refresh',
+  ])
+    client.onRequest(m, () => null)
+}
+
+window.stellwerk.onLspStatus((st) => {
+  const k = key(st.groupId, st.lang)
+  if (st.state === 'installing')
+    setStatus(st.groupId, st.lang, { state: 'installing', progress: st.progress })
+  else if (st.state === 'starting') setStatus(st.groupId, st.lang, { state: 'starting', message: st.message })
+  else if (st.state === 'error') {
+    setStatus(st.groupId, st.lang, { state: 'error', code: st.code, message: st.message })
+    const s = sessions.get(k)
+    if (s) closeSession(s)
+  } else if (st.state === 'stopped') {
+    // Absichtlich beendet (Gruppe zu): Sitzung verwerfen.
+    const s = sessions.get(k)
+    if (s) closeSession(s)
+    setStatus(st.groupId, st.lang, { state: 'stopped' })
+  }
+})
+
+/** Beim Öffnen des Projekts im Editor: Server mit erkanntem Projekt (Maven/Gradle, tsconfig) gleich starten. */
+export function ensureProjectServers(groupId: string, root: string, files: readonly string[]): void {
+  for (const cfg of projectServers(files)) {
+    const st = statuses.get(key(groupId, cfg.id))?.state
+    if (!sessions.has(key(groupId, cfg.id)) && st !== 'stopped' && st !== 'error')
+      startSession(groupId, root, cfg)
+  }
+}
+
+/** Neu starten (z. B. nach geänderter pom.xml, oder wenn er hängt). */
+export function restartServer(groupId: string, root: string, lang: LspLang): void {
+  const s = sessions.get(key(groupId, lang))
+  if (s) closeSession(s)
+  startSession(groupId, root, serverById(lang))
+}
+
+/** Beenden; startet erst wieder über „Starten“. */
+export function stopServer(groupId: string, lang: LspLang): void {
+  const s = sessions.get(key(groupId, lang))
+  if (s) closeSession(s)
+  window.stellwerk.lspStop(groupId, lang)
+  setStatus(groupId, lang, { state: 'stopped' })
+}
+
+function closeSession(s: Session): void {
+  if (sessions.get(key(s.groupId, s.cfg.id)) === s) sessions.delete(key(s.groupId, s.cfg.id))
+  for (const d of s.subs.values()) d.dispose()
+  for (const d of s.open.values()) window.clearTimeout(d.timer)
+  s.client.dispose()
+}
+
+// ---------- Eingebaute Monaco-Dienste ----------
+
+/**
+ * TypeScript/JavaScript und JSON kommen vom Language Server; Monacos eigene Dienste dafür liefern nur
+ * Vorschläge, Hover und Fehler ohne Projektkontext (und zeigten alles doppelt). Monaco liest diese Einstellung
+ * nur, wenn das erste Modell der Sprache entsteht – deshalb hier, vor dem ersten Modell. Färbung, Faltung und
+ * Formatierung bleiben eingebaut.
+ */
+function quietBuiltins(): void {
+  const tsMode = {
+    completionItems: false,
+    hovers: false,
+    documentSymbols: false,
+    definitions: false,
+    references: false,
+    documentHighlights: false,
+    rename: false,
+    diagnostics: false,
+    documentRangeFormattingEdits: true,
+    signatureHelp: false,
+    onTypeFormattingEdits: true,
+    codeActions: false,
+    inlayHints: false,
+  }
+  monaco.typescript.typescriptDefaults.setModeConfiguration(tsMode)
+  monaco.typescript.javascriptDefaults.setModeConfiguration(tsMode)
+  monaco.json.jsonDefaults.setModeConfiguration({
+    documentFormattingEdits: true,
+    documentRangeFormattingEdits: true,
+    completionItems: false,
+    hovers: false,
+    documentSymbols: false,
+    tokens: true,
+    colors: true,
+    foldingRanges: true,
+    diagnostics: false,
+    selectionRanges: true,
+  })
+}
+
+// ---------- Dokumente ----------
+
+function storeDiagnostics(s: Session, path: string, list: L.Diagnostic[]): void {
+  diagnostics.set(diagKey(s.cfg.id, path), list)
+  for (const { model } of groupModels(s.groupId))
+    if (absPath(model) === path) applyDiagnostics(s.cfg.id, model, list)
+}
+
+function applyDiagnostics(lang: LspLang, model: monaco.editor.ITextModel, list: L.Diagnostic[]): void {
+  if (model.isDisposed()) return
+  monaco.editor.setModelMarkers(model, markerOwner(lang), list.map(L.toMarker))
+}
+
+/** Pull-Diagnosen (Server mit `diagnosticProvider`, z. B. TypeScript 7): kurz nach Öffnen/Tippen abfragen. */
+function schedulePull(s: Session, abs: string, delay = 300): void {
+  if (!s.caps.diagnosticProvider) return
+  const doc = s.open.get(abs)
+  if (!doc) return
+  window.clearTimeout(doc.timer)
+  doc.timer = window.setTimeout(() => {
+    void s.client
+      .request<L.DocumentDiagnosticReport | null>('textDocument/diagnostic', {
+        textDocument: { uri: docUri(abs) },
+        previousResultId: doc.resultId,
+      })
+      .then((r) => {
+        if (!r || !s.open.has(abs)) return
+        doc.resultId = r.resultId
+        if (r.kind === 'full') storeDiagnostics(s, abs, r.items)
+      })
+      .catch(() => {})
+  }, delay)
+}
+
+function openDoc(s: Session, model: monaco.editor.ITextModel): void {
+  const abs = absPath(model)
+  if (s.open.has(abs) || model.isDisposed()) return
+  const doc: Doc = { version: 1 }
+  s.open.set(abs, doc)
+  s.client.notify('textDocument/didOpen', {
+    textDocument: {
+      uri: docUri(abs),
+      languageId: s.cfg.languageId(abs),
+      version: doc.version,
+      text: model.getValue(),
+    },
+  })
+  const prev = diagnostics.get(diagKey(s.cfg.id, abs))
+  if (prev) applyDiagnostics(s.cfg.id, model, prev)
+  schedulePull(s, abs, 100)
+  s.subs.get(abs)?.dispose()
+  s.subs.set(
+    abs,
+    model.onDidChangeContent((e) => {
+      if (s.open.get(abs) !== doc) return
+      doc.version++
+      s.client.notify('textDocument/didChange', {
+        textDocument: { uri: docUri(abs), version: doc.version },
+        // Monaco liefert die Änderungen vom Dokumentende her – in dieser Reihenfolge anwendbar.
+        contentChanges: e.changes.map((c) => ({ range: L.toLspRange(c.range), text: c.text })),
+      })
+      schedulePull(s, abs)
+    }),
+  )
+}
+
+function closeDoc(s: Session, model: monaco.editor.ITextModel): void {
+  const abs = absPath(model)
+  // Dieselbe Datei kann (zweite Gruppe, Umbenennen) noch in einem anderen Modell offen sein.
+  if (groupModels(s.groupId).some((x) => x.model !== model && absPath(x.model) === abs)) return
+  s.subs.get(abs)?.dispose()
+  s.subs.delete(abs)
+  const doc = s.open.get(abs)
+  if (!doc) return
+  window.clearTimeout(doc.timer)
+  s.open.delete(abs)
+  s.client.notify('textDocument/didClose', { textDocument: { uri: docUri(abs) } })
+}
+
+function track(model: monaco.editor.ITextModel): void {
+  if (!isFileModel(model) || !serverForLanguage(model.getLanguageId())) return
+  // Das Modell ist beim Anlegen noch nicht in `state` eingetragen – kurz warten.
+  window.setTimeout(() => {
+    if (!isFileModel(model)) return
+    const cfg = serverForLanguage(model.getLanguageId())
+    const owner = modelOwner(model)
+    if (!cfg || !owner) return
+    const k = key(owner.groupId, cfg.id)
+    const st = statuses.get(k)?.state
+    // Vom Nutzer beendet oder nicht startbar (kein Node, kein JDK): nicht bei jeder Datei neu versuchen.
+    if (!sessions.has(k) && (st === 'stopped' || st === 'error')) return
+    const s = sessions.get(k) ?? startSession(owner.groupId, owner.root, cfg)
+    void s.ready.then((ok) => ok && sessions.get(k) === s && openDoc(s, model))
+  }, 0)
+}
+
+// ---------- Bearbeitungen vom Server ----------
+
+/** Wendet eine WorkspaceEdit auf offene Modelle an; nicht offene Dateien bleiben unberührt (dann false). */
+function applyWorkspaceEdit(edit: L.WorkspaceEdit): boolean {
+  let all = true
+  for (const [uri, edits] of L.editsByUri(edit)) {
+    const path = pathOf(uri)
+    const model = monaco.editor.getModels().find((m) => m.uri.path === path && m.uri.scheme !== 'jdt')
+    if (!model) {
+      all = false
+      continue
+    }
+    model.pushEditOperations(
+      [],
+      edits.map((e) => ({ range: L.toRange(e.range), text: e.newText })),
+      () => null,
+    )
+  }
+  return all
+}
+
+/**
+ * Vor einer Änderung über mehrere Dateien (Umbenennen): betroffene Dateien des Projekts als Tabs öffnen, damit
+ * Monaco sie bearbeiten kann – die Änderungen sind dann sichtbar und werden wie gewohnt gespeichert.
+ */
+async function openTargets(s: Session, edit: L.WorkspaceEdit): Promise<boolean> {
+  for (const uri of L.editsByUri(edit).keys()) {
+    const path = pathOf(uri)
+    if (monaco.editor.getModels().some((m) => m.uri.path === path)) continue
+    if (!path.startsWith(`${s.root}/`)) return false
+    const rel = path.slice(s.root.length + 1)
+    openFile(s.groupId, rel, true)
+    await loadModel(s.groupId, rel, true)
+  }
+  return true
+}
+
+// ---------- Monaco-Anbindung ----------
+
+const EXEC = 'stellwerk.lsp.exec'
+
+async function provide<T>(
+  model: monaco.editor.ITextModel,
+  fn: (s: Session, uri: string) => Promise<T | null>,
+): Promise<T | null> {
+  const s = sessionFor(model)
+  if (!s || !(await s.ready) || !s.open.has(absPath(model))) return null
+  try {
+    return await fn(s, docUri(absPath(model)))
+  } catch {
+    return null
+  }
+}
+
+/** Quelltext einer Java-Bibliotheksklasse (jdt://…) als nur lesbares Modell – für Vorschau (⌥F12) und Hover. */
+async function libraryModel(s: Session, uri: string): Promise<monaco.Uri> {
+  const u = monaco.Uri.parse(uri)
+  if (u.scheme !== 'jdt' || monaco.editor.getModel(u)) return u
+  const text = await s.client.request<string | null>('java/classFileContents', { uri })
+  if (text && !monaco.editor.getModel(u)) monaco.editor.createModel(text, 'java', u)
+  return u
+}
+
+async function toLocations(
+  s: Session,
+  res: L.Location | L.Location[] | L.LocationLink[] | null,
+): Promise<monaco.languages.Location[]> {
+  const list = !res ? [] : Array.isArray(res) ? res : [res]
+  const out: monaco.languages.Location[] = []
+  for (const l of list) {
+    const uri = 'targetUri' in l ? l.targetUri : l.uri
+    const range = 'targetUri' in l ? l.targetSelectionRange : l.range
+    out.push({ uri: await libraryModel(s, uri), range: L.toRange(range) })
+  }
+  return out
+}
+
+const pos = (p: monaco.IPosition): L.Position => L.toLspPosition(p)
+
+let registered = false
+
+/** Einmal beim Start: Modelle beobachten und die Provider aller Server anmelden. */
+export function registerLsp(): void {
+  if (registered) return
+  registered = true
+  quietBuiltins()
+  monaco.editor.getModels().forEach(track)
+  monaco.editor.onDidCreateModel(track)
+  monaco.editor.onDidChangeModelLanguage(({ model }) => track(model))
+  monaco.editor.onWillDisposeModel((model) => {
+    for (const s of sessions.values()) if (s.open.has(absPath(model))) closeDoc(s, model)
+  })
+
+  // Andere Datei des Projekts aus „Gehe zu Definition“ (⌘-Klick): als Tab öffnen.
+  monaco.editor.registerEditorOpener({
+    openCodeEditor(_source, resource, selection) {
+      if (resource.scheme === 'jdt') return false
+      for (const s of sessions.values()) {
+        if (!resource.path.startsWith(`${s.root}/`)) continue
+        const at =
+          selection && 'startLineNumber' in selection
+            ? { line: selection.startLineNumber, col: selection.startColumn }
+            : selection
+              ? { line: selection.lineNumber, col: selection.column }
+              : { line: 1, col: 1 }
+        revealLine(s.groupId, resource.path.slice(s.root.length + 1), at.line, '', at.col)
+        return true
+      }
+      return false
+    },
+  })
+
+  monaco.editor.registerCommand(EXEC, (_acc, groupId: string, lang: LspLang, cmd: L.Command) => {
+    const s = sessions.get(key(groupId, lang))
+    if (!s) return
+    if (cmd.command === 'java.apply.workspaceEdit' && cmd.arguments?.[0]) {
+      applyWorkspaceEdit(cmd.arguments[0] as L.WorkspaceEdit)
+      return
+    }
+    void s.client
+      .request('workspace/executeCommand', { command: cmd.command, arguments: cmd.arguments ?? [] })
+      .catch((e: unknown) => notify(groupId, String(e), true))
+  })
+
+  // IntelliJ-Gewohnheiten: ⌥↩ Quick Fix, ⌃⌥O Imports ordnen, ⇧F6 Umbenennen.
+  monaco.editor.addKeybindingRules([
+    {
+      keybinding: monaco.KeyMod.Alt | monaco.KeyCode.Enter,
+      command: 'editor.action.quickFix',
+      when: 'textInputFocus && !editorReadonly && editorHasCodeActionsProvider',
+    },
+    {
+      keybinding: monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyO,
+      command: 'editor.action.organizeImports',
+      when: 'textInputFocus && !editorReadonly',
+    },
+    {
+      keybinding: monaco.KeyMod.Shift | monaco.KeyCode.F6,
+      command: 'editor.action.rename',
+      when: 'editorHasRenameProvider && editorTextFocus && !editorReadonly',
+    },
+  ])
+
+  for (const cfg of SERVERS) for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
+}
+
+function registerProviders(language: string, cfg: ServerConfig): void {
+  const origin = new WeakMap<monaco.languages.CompletionItem, { item: L.CompletionItem; s: Session }>()
+  const cmd = (c: monaco.languages.Command | undefined, s: Session): monaco.languages.Command | undefined =>
+    c ? L.mapCommand(c, [s.groupId, s.cfg.id], EXEC) : undefined
+
+  monaco.languages.registerCompletionItemProvider(language, {
+    triggerCharacters: cfg.triggerCharacters,
+    provideCompletionItems: (model, position, ctx, token) =>
+      provide(model, async (s, uri) => {
+        const res = await s.client.request<L.CompletionList | L.CompletionItem[] | null>(
+          'textDocument/completion',
+          {
+            textDocument: { uri },
+            position: pos(position),
+            context: { triggerKind: ctx.triggerKind + 1, triggerCharacter: ctx.triggerCharacter },
+          },
+          token,
+        )
+        if (!res) return null
+        const items = Array.isArray(res) ? res : res.items
+        const word = model.getWordUntilPosition(position)
+        const fallback = new monaco.Range(
+          position.lineNumber,
+          word.startColumn,
+          position.lineNumber,
+          position.column,
+        )
+        const suggestions = items.map((it) => {
+          const m = L.toCompletion(it, fallback)
+          m.command = cmd(m.command, s)
+          origin.set(m, { item: it, s })
+          return m
+        })
+        return { suggestions, incomplete: !Array.isArray(res) && res.isIncomplete }
+      }),
+    resolveCompletionItem: async (item, token) => {
+      const src = origin.get(item)
+      if (
+        !src ||
+        !(src.s.caps.completionProvider as { resolveProvider?: boolean } | undefined)?.resolveProvider
+      )
+        return item
+      try {
+        const r = await src.s.client.request<L.CompletionItem>('completionItem/resolve', src.item, token)
+        if (!r) return item
+        if (r.documentation) item.documentation = L.toDoc(r.documentation)
+        if (r.detail) item.detail = r.detail
+        if (r.additionalTextEdits)
+          item.additionalTextEdits = r.additionalTextEdits.map((e) => ({
+            range: L.toRange(e.range),
+            text: e.newText,
+          }))
+      } catch {
+        // ohne Details weiter
+      }
+      return item
+    },
+  })
+
+  monaco.languages.registerHoverProvider(language, {
+    provideHover: (model, position, token) =>
+      provide(model, async (s, uri) => {
+        const r = await s.client.request<L.Hover | null>(
+          'textDocument/hover',
+          { textDocument: { uri }, position: pos(position) },
+          token,
+        )
+        return r ? L.toHover(r) : null
+      }),
+  })
+
+  monaco.languages.registerSignatureHelpProvider(language, {
+    signatureHelpTriggerCharacters: cfg.signatureTriggers ?? ['(', ','],
+    signatureHelpRetriggerCharacters: [')'],
+    provideSignatureHelp: (model, position, token) =>
+      provide(model, async (s, uri) => {
+        if (!s.caps.signatureHelpProvider) return null
+        const r = await s.client.request<L.SignatureHelp | null>(
+          'textDocument/signatureHelp',
+          { textDocument: { uri }, position: pos(position) },
+          token,
+        )
+        return r?.signatures.length ? { value: L.toSignatureHelp(r), dispose: () => {} } : null
+      }),
+  })
+
+  const locations =
+    (method: string, extra?: (ctx: never) => unknown) =>
+    (model: monaco.editor.ITextModel, position: monaco.Position, a: unknown, b?: unknown) =>
+      provide(model, async (s, uri) => {
+        const token = (b ?? a) as monaco.CancellationToken
+        const params = {
+          textDocument: { uri },
+          position: pos(position),
+          ...(extra && b ? (extra(a as never) as object) : {}),
+        }
+        return toLocations(s, await s.client.request(method, params, token))
+      })
+
+  monaco.languages.registerDefinitionProvider(language, {
+    provideDefinition: locations('textDocument/definition'),
+  })
+  monaco.languages.registerTypeDefinitionProvider(language, {
+    provideTypeDefinition: locations('textDocument/typeDefinition'),
+  })
+  monaco.languages.registerImplementationProvider(language, {
+    provideImplementation: locations('textDocument/implementation'),
+  })
+  monaco.languages.registerReferenceProvider(language, {
+    provideReferences: locations('textDocument/references', (ctx: monaco.languages.ReferenceContext) => ({
+      context: { includeDeclaration: ctx.includeDeclaration },
+    })),
+  })
+
+  monaco.languages.registerDocumentHighlightProvider(language, {
+    provideDocumentHighlights: (model, position, token) =>
+      provide(model, async (s, uri) => {
+        if (!s.caps.documentHighlightProvider) return null
+        const r = await s.client.request<{ range: L.Range; kind?: number }[] | null>(
+          'textDocument/documentHighlight',
+          { textDocument: { uri }, position: pos(position) },
+          token,
+        )
+        return (r ?? []).map((h) => ({ range: L.toRange(h.range), kind: (h.kind ?? 1) - 1 }))
+      }),
+  })
+
+  monaco.languages.registerDocumentSymbolProvider(language, {
+    provideDocumentSymbols: (model, token) =>
+      provide(model, async (s, uri) => {
+        const r = await s.client.request<L.DocumentSymbol[] | null>(
+          'textDocument/documentSymbol',
+          { textDocument: { uri } },
+          token,
+        )
+        return r ? r.filter((x) => 'range' in x).map(L.toSymbol) : null
+      }),
+  })
+
+  monaco.languages.registerRenameProvider(language, {
+    provideRenameEdits: async (model, position, newName, token) => {
+      const s = sessionFor(model)
+      if (!s || !(await s.ready) || !s.open.has(absPath(model))) return null
+      const edit = await s.client.request<L.WorkspaceEdit | null>(
+        'textDocument/rename',
+        { textDocument: { uri: docUri(absPath(model)) }, position: pos(position), newName },
+        token,
+      )
+      if (!edit) return null
+      if (!(await openTargets(s, edit)))
+        return { edits: [], rejectReason: 'Umbenennen würde Dateien außerhalb des Projekts ändern.' }
+      return L.toMonacoEdit(edit, model)
+    },
+    resolveRenameLocation: async (model, position, token) => {
+      const word = model.getWordAtPosition(position)
+      const fallback = word
+        ? {
+            range: new monaco.Range(
+              position.lineNumber,
+              word.startColumn,
+              position.lineNumber,
+              word.endColumn,
+            ),
+            text: word.word,
+          }
+        : null
+      const r = await provide(model, (s, uri) =>
+        (s.caps.renameProvider as { prepareProvider?: boolean } | undefined)?.prepareProvider
+          ? s.client.request<L.Range | { range: L.Range; placeholder: string } | null>(
+              'textDocument/prepareRename',
+              { textDocument: { uri }, position: pos(position) },
+              token,
+            )
+          : Promise.resolve(null),
+      )
+      if (r && 'start' in r) return { range: L.toRange(r), text: model.getValueInRange(L.toRange(r)) }
+      if (r && 'range' in r) return { range: L.toRange(r.range), text: r.placeholder }
+      return (
+        fallback ?? {
+          range: new monaco.Range(1, 1, 1, 1),
+          text: '',
+          rejectReason: 'Hier gibt es nichts umzubenennen.',
+        }
+      )
+    },
+  })
+
+  monaco.languages.registerCodeActionProvider(
+    language,
+    {
+      provideCodeActions: async (model, range, ctx, token) => {
+        const res = await provide(model, async (s, uri) => {
+          if (!s.caps.codeActionProvider) return []
+          const r = await s.client.request<(L.Command | L.CodeAction)[] | null>(
+            'textDocument/codeAction',
+            {
+              textDocument: { uri },
+              range: L.toLspRange(range),
+              context: {
+                // Originale Diagnosen zurückgeben: Server brauchen `code`/`data` für ihre Quick Fixes.
+                diagnostics: ctx.markers
+                  .map((m) =>
+                    diagnostics.get(diagKey(s.cfg.id, absPath(model)))?.find((d) => L.sameDiagnostic(d, m)),
+                  )
+                  .filter((d): d is L.Diagnostic => !!d),
+                only: ctx.only ? [ctx.only] : undefined,
+                triggerKind: ctx.trigger,
+              },
+            },
+            token,
+          )
+          return (r ?? []).map((a) => L.toCodeAction(a, [s.groupId, s.cfg.id], EXEC, model))
+        })
+        return { actions: res ?? [], dispose: () => {} }
+      },
+    },
+    { providedCodeActionKinds: ['quickfix', 'refactor', 'source', 'source.organizeImports'] },
+  )
+}

@@ -271,22 +271,24 @@
     "dot": "Claude „{{name}}“ · {{when}}",
     "justChanged": "eben geändert"
   },
-  "java": {
-    "title": "Java-Sprachserver (Eclipse jdtls)",
+  "lsp": {
+    "title": "{{name}}-Sprachserver",
     "state": {
-      "installing": "Java: lade jdtls …",
-      "starting": "Java: startet …",
-      "importing": "Java: liest Projekt ein …",
-      "ready": "Java ✓",
-      "stopped": "Java: aus"
+      "installing": "{{name}}: wird installiert …",
+      "starting": "{{name}}: startet …",
+      "importing": "{{name}}: liest Projekt ein …",
+      "ready": "{{name}} ✓",
+      "stopped": "{{name}}: aus"
     },
     "error": {
-      "no-java": "Java: kein JDK ≥ 21 gefunden",
-      "download": "Java: jdtls-Download fehlgeschlagen",
-      "crash": "Java: Sprachserver abgestürzt"
+      "no-java": "{{name}}: kein JDK ≥ 21 gefunden",
+      "no-node": "{{name}}: npm fehlt (Node.js installieren)",
+      "download": "{{name}}: Download fehlgeschlagen",
+      "install": "{{name}}: Installation fehlgeschlagen",
+      "crash": "{{name}}: Sprachserver abgestürzt"
     },
-    "start": "Java-Sprachserver starten",
-    "restart": "Java-Sprachserver neu starten",
-    "stop": "Java-Sprachserver beenden"
+    "start": "{{name}}-Sprachserver starten",
+    "restart": "{{name}}-Sprachserver neu starten",
+    "stop": "{{name}}-Sprachserver beenden"
   }
 }

@@ -46,10 +46,13 @@ import {
   type SidePanel,
 } from './state'
 import './editor.css'
-import { ensureJava, isJavaProject, registerJava } from './lsp/java'
+import { ensureProjectServers, registerLsp } from './lsp/session'
+import { projectServers } from './lsp/servers'
+import { registerSqlKeywords } from './lsp/sqlKeywords'
 
-// Java über jdtls: Modelle beobachten, Provider anmelden (startet erst beim ersten offenen .java).
-registerJava()
+// Language Server: Modelle beobachten, Provider anmelden (Server starten beim Projekt bzw. der ersten Datei).
+registerLsp()
+registerSqlKeywords()
 
 const SIDE_KEY = 'stellwerk.editor.sideWidth'
 const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
@@ -79,11 +82,11 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
-  // Java-Projekt (Maven/Gradle): jdtls gleich beim Öffnen des Projekts starten, nicht erst beim ersten .java.
+  // Erkanntes Projekt (Maven/Gradle, tsconfig): Server gleich beim Öffnen starten, nicht erst bei der ersten Datei.
   const filesLoaded = !!g?.filesLoaded
   useEffect(() => {
     const cur = getGroup(group.id)
-    if (filesLoaded && cur) ensureJava(group.id, cur.root, cur.files)
+    if (filesLoaded && cur) ensureProjectServers(group.id, cur.root, cur.files)
   }, [group.id, filesLoaded])
   const [quickOpen, setQuickOpen] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
@@ -745,7 +748,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           <EditorStatus
             groupId={group.id}
             root={group.cwd}
-            javaProject={isJavaProject(g.files)}
+            projectLangs={projectServers(g.files).map((x) => x.id)}
             editor={editor}
             readOnly={readOnly}
             bom={entry?.bom ?? false}

@@ -41,6 +41,7 @@ import {
   type InitialState,
   type LookSettings,
   LOOK_MENU,
+  LSP_SERVERS,
   type ManualEntryInput,
   type FileWriteOptions,
   type MenuCommand,
@@ -400,7 +401,8 @@ function registerFileIpc(): void {
     lsp.stop(g)
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
-    if (lang !== 'java') return { ok: false, code: 'crash', message: `unknown language ${lang}` }
+    if (!(LSP_SERVERS as readonly string[]).includes(lang))
+      return { ok: false, code: 'crash', message: `unknown language ${lang}` }
     return lsp.start(g, groupRoot(g), lang, String(client))
   })
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))

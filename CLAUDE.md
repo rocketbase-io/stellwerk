@@ -36,10 +36,19 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
-- Java im Editor: Main `src/main/lsp/` startet je Gruppe Eclipse jdtls (JDK ≥ 21 aus Login-Shell/SDKMAN/Homebrew,
-  jdtls beim ersten `.java` nach `userData/lsp/jdtls` geladen, Lombok aus `~/.m2` als Agent) und reicht JSON-RPC nur
-  durch; das Protokoll spricht der Renderer (`editor/lsp/`: `client.ts`, Umrechnung in `protocol.ts`, Provider in
-  `java.ts`). Dateiänderungen auf der Platte gehen als `didChangeWatchedFiles` an den Server.
+- Language Server im Editor (Java, TypeScript/JS, Python, YAML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+  startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
+  nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
+  `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
+  feste Versionen, beim ersten Bedarf mit dem npm des Nutzers nach `userData/lsp/npm`, laufen mit Electrons Node via
+  `ELECTRON_RUN_AS_NODE`): TypeScript über typescript-language-server mit dem tsserver des Projekts (sonst TS 5.9 –
+  nicht der native Server von TS 7, der kennt `baseUrl` nicht), SQL über den Postgres Language Server mit der
+  Verbindung aus Spring-Konfiguration bzw. `.env` (`datasource.ts`, Konfiguration in `userData/lsp/sql/`). Renderer
+  `editor/lsp/`: `servers.ts` (je Sprache: Monaco-IDs, Einstellungen, proaktiver Start bei pom.xml/tsconfig),
+  `session.ts` (Sitzungen, Push- und Pull-Diagnosen, alle Provider), `protocol.ts` (LSP ⇄ Monaco). Monacos eigene
+  TS/JSON-Dienste sind beim Start abgeschaltet (sonst doppelt; Monaco liest das nur vor dem ersten Modell).
+  `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
+  Beobachter doppelt an – nach Änderungen dort die App neu starten.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
   `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem

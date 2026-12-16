@@ -92,6 +92,9 @@ export interface WorkspaceEdit {
   changes?: Record<string, TextEdit[]>
   documentChanges?: ({ textDocument: { uri: string }; edits: TextEdit[] } | { kind: string })[]
 }
+export type DocumentDiagnosticReport =
+  { kind: 'full'; resultId?: string; items: Diagnostic[] } | { kind: 'unchanged'; resultId: string }
+
 export interface CodeAction {
   title: string
   kind?: string
@@ -224,16 +227,16 @@ export function toCompletion(it: CompletionItem, fallback: monaco.IRange): monac
 /** Editor-Befehle unverändert, Server-Befehle über unseren Ausführer (schickt `workspace/executeCommand`). */
 export function mapCommand(
   c: monaco.languages.Command,
-  groupId: string,
+  target: unknown[],
   exec: string,
 ): monaco.languages.Command | undefined {
   if (c.id.startsWith('editor.')) return c
   // Rückmeldungen an den Server („Auswahl getroffen“) ohne sichtbare Wirkung: weglassen.
-  if (c.id === 'java.completion.onDidSelect') return undefined
+  if (c.id === 'java.completion.onDidSelect' || c.id === '_typescript.didOrganizeImports') return undefined
   return {
     id: exec,
     title: c.title,
-    arguments: [groupId, { title: c.title, command: c.id, arguments: c.arguments }],
+    arguments: [...target, { title: c.title, command: c.id, arguments: c.arguments }],
   }
 }
 
@@ -290,7 +293,10 @@ export function editsByUri(e: WorkspaceEdit): Map<string, TextEdit[]> {
   return out
 }
 
-function toMonacoEdit(e: WorkspaceEdit, model: monaco.editor.ITextModel): monaco.languages.WorkspaceEdit {
+export function toMonacoEdit(
+  e: WorkspaceEdit,
+  model: monaco.editor.ITextModel,
+): monaco.languages.WorkspaceEdit {
   const edits: monaco.languages.IWorkspaceTextEdit[] = []
   for (const [uri, list] of editsByUri(e)) {
     const path = monaco.Uri.parse(uri).path
@@ -307,14 +313,14 @@ function toMonacoEdit(e: WorkspaceEdit, model: monaco.editor.ITextModel): monaco
 
 export function toCodeAction(
   a: Command | CodeAction,
-  groupId: string,
+  target: unknown[],
   exec: string,
   model: monaco.editor.ITextModel,
 ): monaco.languages.CodeAction {
   const run = (c: Command): monaco.languages.Command => ({
     id: exec,
     title: c.title,
-    arguments: [groupId, c],
+    arguments: [...target, c],
   })
   if (typeof (a as Command).command === 'string') return { title: a.title, command: run(a as Command) }
   const ca = a as CodeAction
@@ -331,7 +337,7 @@ export function toCodeAction(
 // ---------- Start ----------
 
 /** Einstellungen für jdtls (`java.*`), angelehnt an die Vorgaben der VS-Code-Erweiterung. */
-export const SETTINGS = {
+export const JAVA_SETTINGS = {
   java: {
     import: {
       maven: { enabled: true },
@@ -373,16 +379,23 @@ export const SETTINGS = {
   },
 }
 
-export function configSection(section: string | undefined): unknown {
-  if (!section) return SETTINGS
-  let cur: unknown = SETTINGS
+/** Antwort auf `workspace/configuration`: Abschnitt (`java.import`) aus den Einstellungen des Servers. */
+export function configSection(settings: unknown, section: string | undefined): unknown {
+  if (!section) return settings
+  let cur: unknown = settings
   for (const part of section.split('.')) cur = (cur as Record<string, unknown> | undefined)?.[part]
   return cur ?? null
 }
 
-export function initializeParams(root: string, rootUri: string): unknown {
+/** `initialize` für jeden Server; `initializationOptions` je Server (Java: `javaInitOptions`). */
+export function initializeParams(
+  root: string,
+  rootUri: string,
+  initializationOptions: unknown,
+  processId: number | null = null,
+): unknown {
   return {
-    processId: null,
+    processId,
     clientInfo: { name: 'stellwerk' },
     rootPath: root,
     rootUri,
@@ -397,6 +410,7 @@ export function initializeParams(root: string, rootUri: string): unknown {
         didChangeWatchedFiles: { dynamicRegistration: true },
         executeCommand: { dynamicRegistration: false },
         symbol: { dynamicRegistration: false },
+        diagnostics: { refreshSupport: true },
       },
       textDocument: {
         synchronization: { didSave: true, willSave: false, dynamicRegistration: false },
@@ -450,32 +464,42 @@ export function initializeParams(root: string, rootUri: string): unknown {
           disabledSupport: true,
         },
         publishDiagnostics: { relatedInformation: false, tagSupport: { valueSet: [1, 2] } },
+        // Pull-Diagnosen (TypeScript 7 meldet Fehler nur auf Anfrage).
+        diagnostic: { dynamicRegistration: false, relatedDocumentSupport: false },
+        rename: { prepareSupport: true },
+        documentHighlight: {},
+        typeDefinition: { linkSupport: true },
       },
       window: { workDoneProgress: true },
     },
-    initializationOptions: {
-      bundles: [],
-      workspaceFolders: [rootUri],
-      settings: SETTINGS,
-      extendedClientCapabilities: {
-        progressReportProvider: true,
-        classFileContentsSupport: true,
-        resolveAdditionalTextEditsSupport: true,
-        overrideMethodsPromptSupport: false,
-        hashCodeEqualsPromptSupport: false,
-        advancedOrganizeImportsSupport: false,
-        generateToStringPromptSupport: false,
-        advancedGenerateAccessorsSupport: false,
-        generateConstructorsPromptSupport: false,
-        generateDelegateMethodsPromptSupport: false,
-        advancedExtractRefactoringSupport: false,
-        moveRefactoringSupport: false,
-        clientHoverProvider: false,
-        clientDocumentSymbolProvider: false,
-        gradleChecksumWrapperPromptSupport: false,
-        executeClientCommandSupport: false,
-        snippetEditSupport: false,
-      },
+    initializationOptions,
+  }
+}
+
+/** Startoptionen für jdtls (Einstellungen und Fähigkeiten, die über LSP hinausgehen). */
+export function javaInitOptions(rootUri: string): unknown {
+  return {
+    bundles: [],
+    workspaceFolders: [rootUri],
+    settings: JAVA_SETTINGS,
+    extendedClientCapabilities: {
+      progressReportProvider: true,
+      classFileContentsSupport: true,
+      resolveAdditionalTextEditsSupport: true,
+      overrideMethodsPromptSupport: false,
+      hashCodeEqualsPromptSupport: false,
+      advancedOrganizeImportsSupport: false,
+      generateToStringPromptSupport: false,
+      advancedGenerateAccessorsSupport: false,
+      generateConstructorsPromptSupport: false,
+      generateDelegateMethodsPromptSupport: false,
+      advancedExtractRefactoringSupport: false,
+      moveRefactoringSupport: false,
+      clientHoverProvider: false,
+      clientDocumentSymbolProvider: false,
+      gradleChecksumWrapperPromptSupport: false,
+      executeClientCommandSupport: false,
+      snippetEditSupport: false,
     },
   }
 }

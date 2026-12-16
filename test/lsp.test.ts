@@ -21,7 +21,8 @@ describe('jdtls', () => {
   })
 
   it('findet den höchsten Meilenstein', () => {
-    const html = '<a href="milestones/1.9.0/">1.9.0</a><a href="milestones/1.64.0/">x</a><a href="milestones/1.63.0">'
+    const html =
+      '<a href="milestones/1.9.0/">1.9.0</a><a href="milestones/1.64.0/">x</a><a href="milestones/1.63.0">'
     expect(latestMilestone(html)).toBe('1.64.0')
     expect(latestMilestone('')).toBeNull()
   })
@@ -47,7 +48,9 @@ describe('Git-Änderungen als Baum', () => {
     const { changeRows } = await import('../src/renderer/src/git/util')
     const paths = ['apps/backend/sql/a.sql', 'apps/backend/sql/b.sql', 'apps/backend/docs/x.md', '.sdkmanrc']
     const rows = changeRows(paths, 'tree', new Set())
-    expect(rows.map((r) => `${r.depth}:${r.kind === 'dir' ? `${r.name}(${r.files.length})` : r.path}`)).toEqual([
+    expect(
+      rows.map((r) => `${r.depth}:${r.kind === 'dir' ? `${r.name}(${r.files.length})` : r.path}`),
+    ).toEqual([
       '0:apps/backend(3)',
       '1:docs(1)',
       '2:apps/backend/docs/x.md',
@@ -61,5 +64,63 @@ describe('Git-Änderungen als Baum', () => {
       '.sdkmanrc',
     ])
     expect(changeRows(paths, 'flat', new Set()).map((r) => r.path)[0]).toBe('.sdkmanrc')
+  })
+})
+
+describe('Datenbank für SQL erkennen', () => {
+  it('liest Spring-YAML samt Platzhaltern und nimmt das local-Profil zuerst', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { findDatasource, parseSpringDatasource, parsePgUrl, parseDotEnv } =
+      await import('../src/main/lsp/datasource')
+    expect(parsePgUrl('jdbc:postgresql://localhost:5444/nova?ssl=false')).toEqual({
+      host: 'localhost',
+      port: 5444,
+      database: 'nova',
+    })
+    expect(parseDotEnv('DATABASE_URL="postgres://u:p%40ss@db:5433/app"\n')).toMatchObject({
+      username: 'u',
+      password: 'p@ss',
+      host: 'db',
+      port: 5433,
+      database: 'app',
+    })
+    const yaml = [
+      'spring:',
+      '  datasource:',
+      '    url: ${DB_URL:jdbc:postgresql://localhost:5444/nova}',
+      '    username: postgres',
+      "    password: '${DB_PASS:geheim}'",
+      '  jpa:',
+      '    password: falsch',
+    ].join('\n')
+    expect(parseSpringDatasource(yaml)).toMatchObject({
+      database: 'nova',
+      username: 'postgres',
+      password: 'geheim',
+    })
+    expect(
+      parseSpringDatasource('spring.datasource.url=jdbc:postgresql://h/db\nspring.datasource.username=x'),
+    ).toMatchObject({
+      host: 'h',
+      port: 5432,
+      database: 'db',
+      username: 'x',
+    })
+
+    const root = mkdtempSync(join(tmpdir(), 'stellwerk-ds-'))
+    const res = join(root, 'apps/backend/src/main/resources')
+    mkdirSync(res, { recursive: true })
+    writeFileSync(join(res, 'application.yaml'), yaml)
+    writeFileSync(
+      join(res, 'application-local.yaml'),
+      'spring:\n  datasource:\n    url: jdbc:postgresql://localhost:6000/lokal\n',
+    )
+    const db = findDatasource(root, {})
+    // local-Profil gewinnt; Benutzer und Passwort kommen aus der Grundkonfiguration.
+    expect(db).toMatchObject({ port: 6000, database: 'lokal', username: 'postgres', password: 'geheim' })
+    expect(db?.source).toBe('apps/backend/src/main/resources/application-local.yaml')
+    rmSync(root, { recursive: true, force: true })
   })
 })
