@@ -1,0 +1,34 @@
+{
+  "id": "rocketbase.resources",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "%name%",
+  "description": "%description%",
+  "author": "rocketbase",
+  "homepage": "https://stellwerkide.app",
+  "main": "main.mjs",
+  "activation": "startup",
+  "permissions": ["exec:ps", "tabs:read"],
+  "contributes": {
+    "views": [
+      {
+        "id": "usage",
+        "type": "webview",
+        "scope": "app",
+        "title": "%name%",
+        "icon": "chart",
+        "entry": "ui/index.html"
+      }
+    ],
+    "statusItems": [{ "id": "total", "view": "usage" }],
+    "settings": [
+      {
+        "key": "seconds",
+        "type": "select",
+        "title": "%setting.seconds%",
+        "default": "5",
+        "options": ["2", "5", "15"]
+      }
+    ]
+  }
+}

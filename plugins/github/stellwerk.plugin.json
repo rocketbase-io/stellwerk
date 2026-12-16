@@ -1,0 +1,25 @@
+{
+  "id": "rocketbase.github",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "GitHub",
+  "description": "%description%",
+  "author": "rocketbase",
+  "homepage": "https://stellwerkide.app",
+  "main": "main.mjs",
+  "permissions": ["exec:gh", "project:read", "terminal:create"],
+  "contributes": {
+    "views": [
+      {
+        "id": "actions",
+        "type": "list",
+        "scope": "project",
+        "title": "%view.actions%",
+        "icon": "ci",
+        "when": { "remoteHosts": ["github.com"] }
+      }
+    ],
+    "commands": [{ "id": "refresh", "title": "%command.refresh%" }],
+    "settings": [{ "key": "limit", "type": "number", "title": "%setting.limit%", "default": 30 }]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "description": "Shows the GitHub Actions of your projects. Uses the login of the gh program.",
+  "view.actions": "Actions",
+  "command.refresh": "Reload Actions",
+  "setting.limit": "Number of runs",
+  "filter.branch": "Branch",
+  "filter.all": "All branches",
+  "none": "No runs found.",
+  "noRemote": "This project has no remote on github.com.",
+  "noGh": "The program gh is missing.",
+  "noGhHint": "Install it with “brew install gh” and log in with “gh auth login”.",
+  "noAuth": "gh is not logged in to GitHub.",
+  "noAuthHint": "Run “gh auth login” in the terminal.",
+  "failed": "GitHub did not respond.",
+  "rerun": "Re-run all jobs",
+  "rerunFailed": "Re-run failed jobs",
+  "cancel": "Cancel run",
+  "cancelAsk": "Cancel the run “{title}”?",
+  "cancelOk": "Cancel Run",
+  "log": "Log in terminal",
+  "watch": "Follow in terminal"
+}

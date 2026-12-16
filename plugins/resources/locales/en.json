@@ -1,0 +1,15 @@
+{
+  "name": "Resources",
+  "description": "Shows memory and CPU per tab, including everything running in it.",
+  "setting.seconds": "Measure every … seconds",
+  "tooltip": "All tabs together, including their processes",
+  "memory": "Memory",
+  "cpu": "CPU",
+  "cpuHint": "100 % = one core",
+  "tabs": "Tabs by memory",
+  "tab": "Tab",
+  "top": "Largest process",
+  "processes": "Processes",
+  "empty": "No running tabs.",
+  "waiting": "First measurement is running…"
+}
