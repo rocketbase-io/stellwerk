@@ -104,11 +104,68 @@ export const NEUTRAL_LIGHT_THEME: ITheme = {
   brightWhite: '#111418',
 }
 
-/** Terminalfarben je Stil: Retro grün auf eigenem Grund, alle anderen neutral auf der Fläche des Stils. */
+/** Classic: Signal- und Grundfarben aus dem Erscheinungsbild (Nacht bzw. Weiß als Grund kommt vom Stil). */
+export const CLASSIC_DARK_THEME: ITheme = {
+  background: '#18203a',
+  foreground: '#d9e6f2',
+  cursor: '#84d7f7',
+  cursorAccent: '#18203a',
+  selectionBackground: 'rgba(63, 121, 214, 0.38)',
+  black: '#27324a',
+  red: '#ff4b4b',
+  green: '#3ee06b',
+  yellow: '#ffc531',
+  blue: '#6b9bea',
+  magenta: '#b48cf0',
+  cyan: '#84d7f7',
+  white: '#d9e6f2',
+  brightBlack: '#7b8aa6',
+  brightRed: '#ff7a7a',
+  brightGreen: '#7beb97',
+  brightYellow: '#ffd76a',
+  brightBlue: '#9bbcf2',
+  brightMagenta: '#cdb0f6',
+  brightCyan: '#b5e8fb',
+  brightWhite: '#eef8fd',
+}
+
+export const CLASSIC_LIGHT_THEME: ITheme = {
+  background: '#ffffff',
+  foreground: '#131b2d',
+  cursor: '#3f79d6',
+  cursorAccent: '#ffffff',
+  selectionBackground: 'rgba(63, 121, 214, 0.2)',
+  black: '#27324a',
+  red: '#d92d2d',
+  green: '#12924a',
+  yellow: '#a86a00',
+  blue: '#2f66c0',
+  magenta: '#7d3fc7',
+  cyan: '#1b7fa6',
+  white: '#46567a',
+  brightBlack: '#7b8aa6',
+  brightRed: '#b52323',
+  brightGreen: '#0d7a3d',
+  brightYellow: '#875500',
+  brightBlue: '#24529c',
+  brightMagenta: '#6431a3',
+  brightCyan: '#14678a',
+  brightWhite: '#0b1120',
+}
+
+/** Terminalfarben je Stil: Retro grün auf eigenem Grund, Classic in CI-Farben, alle anderen neutral auf der Fläche
+ *  des Stils. */
 export const terminalTheme = (dark = isDark()): ITheme => {
   const bg = surfaceBackground(dark)
   if (!bg) return dark ? DARK_THEME : LIGHT_THEME
-  const base = dark ? NEUTRAL_DARK_THEME : NEUTRAL_LIGHT_THEME
+  const classic = lookStyle() === 'app'
+  const base = classic
+    ? dark
+      ? CLASSIC_DARK_THEME
+      : CLASSIC_LIGHT_THEME
+    : dark
+      ? NEUTRAL_DARK_THEME
+      : NEUTRAL_LIGHT_THEME
   return { ...base, background: bg, cursorAccent: bg }
 }
 

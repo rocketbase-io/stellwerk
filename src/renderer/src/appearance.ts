@@ -1,4 +1,11 @@
-import { ACCENT_PRESETS, LOOK_STYLES, isLookStyle, type LookSettings, type LookStyle } from '@shared/types'
+import {
+  ACCENT_PRESETS,
+  LOOK_STYLES,
+  isLookStyle,
+  lookDef,
+  type LookSettings,
+  type LookStyle,
+} from '@shared/types'
 
 // Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Menü Darstellung › Erscheinungsbild), CSS folgt per
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
@@ -83,12 +90,16 @@ function cssRgb(name: string): Rgb | null {
 function applyAccent(): void {
   const root = document.documentElement
   const accent = current?.accent
+  // Das Preset „Stellwerk“ ist die Hausfarbe – in Classic Gleisblau statt Cyan.
+  const house = current ? lookDef(current.style).houseAccent : undefined
   const hex =
     accent === 'system'
       ? current?.systemAccent
-      : accent && accent !== 'green'
-        ? ACCENT_PRESETS[accent]?.color
-        : undefined
+      : accent === 'stellwerk' && house
+        ? house
+        : accent && accent !== 'green'
+          ? ACCENT_PRESETS[accent]?.color
+          : undefined
   const base = hex ? parseHex(hex) : null
   for (const n of ['--accent', '--accent-rgb', '--accent-dim', '--accent-soft']) root.style.removeProperty(n)
   if (!base) return

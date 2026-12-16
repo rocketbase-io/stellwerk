@@ -11,6 +11,7 @@ import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { StatusBar } from './StatusBar'
 import { editorCommand } from './editor/commands'
+import { LookPicker } from './LookPicker'
 import { closeGroup, ensureGroup, openFile } from './editor/state'
 import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
 
@@ -54,6 +55,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [account, setAccount] = useState<AccountInfo>(initial.account)
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
+  const [picking, setPicking] = useState(!initial.lookChosen)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renamingSectionId, setRenamingSectionId] = useState<string | null>(null)
@@ -335,6 +337,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         </div>
         <StatusBar app={app} home={initial.home} />
       </main>
+      {picking && <LookPicker onDone={() => setPicking(false)} />}
     </div>
   )
 }

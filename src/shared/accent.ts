@@ -1,4 +1,4 @@
-// Akzentfarben dürfen nicht wie ein Tab-Status aussehen: Grün (läuft/fertig), Blau (wartet auf dich), Amber
+// Akzentfarben dürfen nicht wie ein Tab-Status aussehen: Grün (läuft/fertig), Blau (wartet auf dich; in Classic Gelb), Amber
 // (ausstehend, Konflikt, Limit-Warnung), Rot (Limit kritisch). Grün ist trotzdem der Standard-Akzent (`green`,
 // kein Preset) – eine andere Akzentfarbe soll sich davon und von den übrigen Status klar abheben.
 // Verglichen wird der Farbton in OKLCH; `test/accent.test.ts` prüft die Werte gegen `theme.css`.
@@ -35,11 +35,10 @@ export const hueDistance = (a: number, b: number): number => {
   return Math.min(d, 360 - d)
 }
 
-/** Status, dem die Farbe zu ähnlich ist, sonst `null`. */
-export function statusClash(hex: string): keyof typeof STATUS_HUES | null {
+/** Status, dem die Farbe zu ähnlich ist, sonst `null`. `hues` = Status-Farbtöne des Stils (Classic hat eigene). */
+export function statusClash(hex: string, hues: Record<string, number> = STATUS_HUES): string | null {
   const c = oklch(hex)
   if (!c || c.c < GRAY_CHROMA) return null
-  for (const [name, h] of Object.entries(STATUS_HUES) as [keyof typeof STATUS_HUES, number][])
-    if (hueDistance(c.h, h) < MIN_HUE_DISTANCE) return name
+  for (const [name, h] of Object.entries(hues)) if (hueDistance(c.h, h) < MIN_HUE_DISTANCE) return name
   return null
 }

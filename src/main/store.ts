@@ -64,6 +64,8 @@ export interface StoreData {
   look: LookStyle
   /** Akzentfarbe der Bedienelemente. */
   accent: AccentChoice
+  /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
+  lookChosen: boolean
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -83,9 +85,11 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'system',
-  // Neue Installationen: Web-App mit Hausfarbe. Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
-  look: 'app-web',
+  // Neue Installationen: Classic mit Hausfarbe (Gleisblau) und Auswahl hell/dunkel beim ersten Start.
+  // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
+  look: 'app',
   accent: 'stellwerk',
+  lookChosen: false,
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -197,6 +201,8 @@ export function normalizeStore(raw: unknown): StoreData {
     look: isLookStyle(raw.look) ? raw.look : 'terminal',
     // „Türkis“ (teal) ist in der Hausfarbe aufgegangen.
     accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
+    // Bestehende Nutzer sehen die Auswahl nicht.
+    lookChosen: raw.lookChosen !== false,
   }
   pruneStore(data)
   return data

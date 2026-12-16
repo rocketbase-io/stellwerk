@@ -81,8 +81,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
   `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
   Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
-  xterm-Farben. Standard für neue Installationen: `app-web` + Akzent `stellwerk` (Cyan, Landingpage-nah); fehlende Werte in
-  bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  xterm-Farben. Classic (`app`, früher „IDE“) trägt das Erscheinungsbild der Website (Repo `stellwerk.astro`, Ordner `brand/`):
+  Nacht/Papier, Inter, Barlow Semi Condensed (`--font-display`) für Rubriken, „wartet auf dich“ Gelb statt Blau
+  (Variable `--wait`, sonst `var(--blue)`), `--amber` = Koralle. Abweichende Status-Farbtöne stehen in
+  `LOOK_STYLES.app.statusHues` (Akzent-Check im Main und in `accent.test.ts`), `houseAccent` = Gleisblau ersetzt dort
+  das Preset `stellwerk`. Standard für neue Installationen: `app` + Akzent `stellwerk`, dazu beim ersten Start die
+  Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert in bestehenden Daten → keine Auswahl).
+  Fehlende Werte in bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI sind Deutsch.
 
 ## Releases

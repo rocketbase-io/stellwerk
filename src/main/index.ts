@@ -26,6 +26,7 @@ import { folderName } from '@shared/names'
 import {
   ACCENT_PRESETS,
   LOOK_STYLES,
+  lookDef,
   IPC,
   type AccentChoice,
   type AccentPreset,
@@ -728,6 +729,7 @@ function registerIpc(): void {
     account: account.account,
     history: tabs.history(),
     look: lookSettings(),
+    lookChosen: store.data.lookChosen,
     sidebarWidth: store.data.sidebarWidth,
     home: homedir(),
     notifications: store.data.notifications,
@@ -746,6 +748,15 @@ function registerIpc(): void {
   ipcMain.on(IPC.toastDismiss, (_e, id: string) => notifier.remove(id))
   ipcMain.on(IPC.toastReady, () => notifier.markReady())
   ipcMain.handle(IPC.getLook, () => lookSettings())
+  ipcMain.on(IPC.chooseLook, (_e, a: unknown, done: unknown) => {
+    if (a !== 'light' && a !== 'dark') return
+    setAppearance(a)
+    buildMenu()
+    if (done === true)
+      store.update((d) => {
+        d.lookChosen = true
+      })
+  })
   ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null, sectionId: string | null) =>
     tabs.move(id, to, groupId, sectionId),
   )
@@ -797,7 +808,7 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 
 /** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
 const windowBackground = (): string => {
-  const bg = (LOOK_STYLES[store.data.look] ?? LOOK_STYLES.terminal).bg
+  const bg = lookDef(store.data.look).bg
   return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
 }
 
@@ -811,10 +822,11 @@ function rawSystemAccent(): string {
   }
 }
 
-/** Systemfarbe nur, wenn sie sich von den Tab-Status abhebt (macOS-Blau sähe aus wie „wartet“) – sonst Grün. */
+/** Systemfarbe nur, wenn sie sich von den Tab-Status des Stils abhebt (macOS-Blau sähe sonst aus wie „wartet“;
+ *  in Classic ist „wartet“ Gelb, dort passt Blau) – sonst Grün. */
 function systemAccent(): string {
   const c = rawSystemAccent()
-  return c && !statusClash(c) ? c : ''
+  return c && !statusClash(c, lookDef(store.data.look).statusHues) ? c : ''
 }
 
 /** Systemfarbe geändert: Menübeschriftung und Fenster aktualisieren. */

@@ -62,6 +62,7 @@ const api: StellwerkApi = {
   onTimeChanged: (cb) => listen(IPC.timeChanged, cb),
   onLook: (cb) => listen(IPC.look, cb),
   getLook: () => ipcRenderer.invoke(IPC.getLook),
+  chooseLook: (appearance, done) => ipcRenderer.send(IPC.chooseLook, appearance, done),
   onFullScreen: (cb) => listen(IPC.fullScreen, cb),
   onToasts: (cb) => listen(IPC.toasts, cb),
   toastClick: (id) => ipcRenderer.send(IPC.toastClick, id),

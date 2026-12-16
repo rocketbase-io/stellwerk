@@ -134,10 +134,96 @@ const LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#c3ccc466',
 }
 
+/** Classic: Bedienfarben aus dem Erscheinungsbild (Gleisblau, Schiefer, Stahl) statt Grün. */
+const CLASSIC_DARK_COLORS: monaco.editor.IColors = {
+  'editor.foreground': '#d9e6f2',
+  'editorCursor.foreground': '#84d7f7',
+  'editor.lineHighlightBackground': '#1f2840',
+  'editor.selectionBackground': '#3f79d655',
+  'editor.inactiveSelectionBackground': '#3f79d62a',
+  'editor.selectionHighlightBackground': '#3f79d61f',
+  'editor.wordHighlightBackground': '#3f79d61f',
+  'editor.findMatchBackground': '#ffc53150',
+  'editor.findMatchHighlightBackground': '#ffc53122',
+  'editorLineNumber.foreground': '#3a4866',
+  'editorLineNumber.activeForeground': '#9fb0cc',
+  'editorIndentGuide.background1': '#222b46',
+  'editorIndentGuide.activeBackground1': '#3a4866',
+  'editorWhitespace.foreground': '#2c3753',
+  'editorBracketMatch.background': '#3f79d62a',
+  'editorBracketMatch.border': '#6b9bea',
+  'editorGutter.modifiedBackground': '#ff7a3d',
+  'editorGutter.addedBackground': '#1f8a43',
+  'editorGutter.deletedBackground': '#ff4b4b',
+  'editorWidget.background': '#1f2840',
+  'editorWidget.border': '#2c3753',
+  'editorSuggestWidget.background': '#1f2840',
+  'editorSuggestWidget.border': '#2c3753',
+  'editorSuggestWidget.selectedBackground': '#27324a',
+  'editorHoverWidget.background': '#1f2840',
+  'editorHoverWidget.border': '#2c3753',
+  'input.background': '#18203a',
+  'input.border': '#2c3753',
+  focusBorder: '#3f79d6',
+  'scrollbarSlider.background': '#3a486699',
+  'scrollbarSlider.hoverBackground': '#46567a',
+  'scrollbarSlider.activeBackground': '#5f6f8f',
+  'minimapSlider.background': '#3a486666',
+  'diffEditor.insertedTextBackground': '#3ee06b1f',
+  'diffEditor.removedTextBackground': '#ff4b4b24',
+  'diffEditor.insertedLineBackground': '#3ee06b0f',
+  'diffEditor.removedLineBackground': '#ff4b4b12',
+  'diffEditor.diagonalFill': '#2c375366',
+}
+
+const CLASSIC_LIGHT_COLORS: monaco.editor.IColors = {
+  'editor.foreground': '#131b2d',
+  'editorCursor.foreground': '#3f79d6',
+  'editor.lineHighlightBackground': '#f4f9fc',
+  'editor.selectionBackground': '#3f79d633',
+  'editor.inactiveSelectionBackground': '#3f79d61a',
+  'editor.selectionHighlightBackground': '#3f79d614',
+  'editor.wordHighlightBackground': '#3f79d614',
+  'editor.findMatchBackground': '#ffc53166',
+  'editor.findMatchHighlightBackground': '#ffc5312e',
+  'editorLineNumber.foreground': '#b8c4d4',
+  'editorLineNumber.activeForeground': '#46567a',
+  'editorIndentGuide.background1': '#e8f1f7',
+  'editorIndentGuide.activeBackground1': '#d5e3ee',
+  'editorWhitespace.foreground': '#d5e3ee',
+  'editorBracketMatch.background': '#3f79d61a',
+  'editorBracketMatch.border': '#3f79d6',
+  'editorGutter.modifiedBackground': '#c4501a',
+  'editorGutter.addedBackground': '#7fc79b',
+  'editorGutter.deletedBackground': '#d92d2d',
+  'editorWidget.background': '#ffffff',
+  'editorWidget.border': '#d5e3ee',
+  'editorSuggestWidget.background': '#ffffff',
+  'editorSuggestWidget.border': '#d5e3ee',
+  'editorSuggestWidget.selectedBackground': '#d2f0f6',
+  'editorHoverWidget.background': '#ffffff',
+  'editorHoverWidget.border': '#d5e3ee',
+  'input.background': '#ffffff',
+  'input.border': '#d5e3ee',
+  focusBorder: '#3f79d6',
+  'scrollbarSlider.background': '#d5e3ee99',
+  'scrollbarSlider.hoverBackground': '#b8c4d4',
+  'scrollbarSlider.activeBackground': '#7b8aa6',
+  'minimapSlider.background': '#d5e3ee66',
+  'diffEditor.insertedTextBackground': '#12924a1f',
+  'diffEditor.removedTextBackground': '#d92d2d24',
+  'diffEditor.insertedLineBackground': '#12924a0f',
+  'diffEditor.removedLineBackground': '#d92d2d12',
+  'diffEditor.diagonalFill': '#d5e3ee66',
+}
+
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
-  const base = dark ? DARK_COLORS : LIGHT_COLORS
+  const base = {
+    ...(dark ? DARK_COLORS : LIGHT_COLORS),
+    ...(lookStyle() === 'app' ? (dark ? CLASSIC_DARK_COLORS : CLASSIC_LIGHT_COLORS) : {}),
+  }
   // Stile mit eigener Fläche (alle außer Retro): Hintergrund wie Terminal und Oberfläche.
   const bg = surfaceBackground(dark)
   const colors = bg

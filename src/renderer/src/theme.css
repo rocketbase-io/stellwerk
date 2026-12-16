@@ -25,6 +25,9 @@
   --amber-rgb: 255 195 90;
   --red-rgb: 255 107 94;
   --blue-rgb: 108 182 255;
+  /* Bedeutung „wartet auf dich“ (Rückfrage). Standard Blau; Classic nimmt Gelb wie im Erscheinungsbild. */
+  --wait: var(--blue);
+  --wait-rgb: var(--blue-rgb);
   /* Helle Überlagerung auf dunklem Grund (im hellen Modus dunkel) */
   --fg-rgb: 255 255 255;
   /* Stärke der Schatten */
@@ -436,39 +439,100 @@
   padding: 12px 6px 6px 14px;
 }
 
-/* ===== Anwendung · IDE: Reiterleiste, Explorer-Seitenleiste, Statusleiste ===== */
+/* ===== Anwendung · Classic (IDE): Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
+   Farben und Schrift aus dem Erscheinungsbild (brand/README): Nacht/Schiefer dunkel, Papier/Stahl hell,
+   Gleisblau als Akzent (`houseAccent` in LOOK_STYLES). Status wie die Signale: Grün läuft/fertig, Gelb wartet auf
+   dich (--wait), Rot blockiert; --amber (ausstehend, Konflikt, geändert) ist hier Koralle. Farbtöne → `statusHues`. */
 
 :root[data-variant='app'] {
-  --bg: #1f1f1f;
-  --surface: #1f1f1f;
-  --bg-side: #181818;
-  --bg-hover: #2a2d2e;
-  --bg-active: #37373d;
-  --bg-deep: #181818;
-  --bg-pop: #252526;
-  --line: #2b2b2b;
-  --text: #cccccc;
-  --text-strong: #ffffff;
-  --text-soft: #bbbbbb;
-  --muted: #9d9d9d;
-  --faint: #6b6b6b;
+  --bg: #18203a;
+  --surface: #18203a;
+  --bg-side: #131b2d;
+  --bg-hover: #222b46;
+  --bg-active: #27324a;
+  --bg-deep: #141b30;
+  --bg-pop: #1f2840;
+  --line: #2c3753;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #5f6f8f;
+  --green: #3ee06b;
+  --green-dim: #1f8a43;
+  --green-soft: #9be8b2;
+  --amber: #ff7a3d;
+  --orange: #ff9466;
+  --red: #ff4b4b;
+  --blue: #6b9bea;
+  --cyan: #84d7f7;
+  --magenta: #b48cf0;
+  --green-rgb: 62 224 107;
+  --amber-rgb: 255 122 61;
+  --red-rgb: 255 75 75;
+  --blue-rgb: 107 155 234;
+  --wait: #ffc531;
+  --wait-rgb: 255 197 49;
+  --scrim: rgba(10, 14, 26, 0.55);
+  --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app'] {
     --bg: #ffffff;
     --surface: #ffffff;
-    --bg-side: #f8f8f8;
-    --bg-hover: #ececec;
-    --bg-active: #e4e6ee;
-    --bg-deep: #f3f3f3;
+    --bg-side: #f4f9fc;
+    --bg-hover: #e8f1f7;
+    --bg-active: #d2f0f6;
+    --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
-    --line: #e5e5e5;
-    --text: #3b3b3b;
-    --text-strong: #1e1e1e;
-    --text-soft: #4a4a4a;
-    --muted: #6e6e6e;
-    --faint: #a0a0a0;
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #7b8aa6;
+    --green: #12924a;
+    --green-dim: #7fc79b;
+    --green-soft: #1d6b3d;
+    --amber: #c4501a;
+    --orange: #c4501a;
+    --red: #d92d2d;
+    --blue: #2f66c0;
+    --cyan: #1b7fa6;
+    --magenta: #7d3fc7;
+    --green-rgb: 18 146 74;
+    --amber-rgb: 196 80 26;
+    --red-rgb: 217 45 45;
+    --blue-rgb: 47 102 192;
+    --wait: #a86a00;
+    --wait-rgb: 168 106 0;
+    --scrim: rgba(19, 27, 45, 0.22);
   }
+}
+[data-variant='app'] .brand {
+  font-family: var(--font-display);
+  font-size: 17px;
+  letter-spacing: 0.01em;
+}
+/* Rubriken in Barlow Semi Condensed, Versalien – wie Schilder im Erscheinungsbild */
+[data-variant='app']
+  :is(
+    .group-header,
+    .section-title,
+    .account-plan,
+    .group-msgs h4,
+    .side-head,
+    .qo-section,
+    .td-kind,
+    .td-commits h4,
+    .kpi-label
+  ) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
 [data-variant='app'] :is(.tab-list, .resume ul) {
   padding: 0;
@@ -488,10 +552,6 @@
 [data-variant='app'] .group-header {
   margin: 0;
   border-radius: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 11px;
-  font-weight: 700;
 }
 [data-variant='app'] :is(.group-tabs, .subgroup-tabs) {
   margin-left: 0;
@@ -1088,8 +1148,8 @@ button {
   background: var(--green-dim);
 }
 .dot-question {
-  background: var(--blue);
-  box-shadow: 0 0 7px var(--blue);
+  background: var(--wait);
+  box-shadow: 0 0 7px var(--wait);
   animation: pulse 0.8s ease-in-out infinite;
 }
 .dot-done {
@@ -1097,7 +1157,7 @@ button {
   box-shadow: 0 0 8px var(--green);
 }
 .asks {
-  color: var(--blue);
+  color: var(--wait);
 }
 .done-badge {
   color: var(--green);
@@ -1172,7 +1232,7 @@ button {
   background: rgb(var(--green-rgb) / 0.08);
 }
 .group-stat.asks {
-  background: rgb(var(--blue-rgb) / 0.14);
+  background: rgb(var(--wait-rgb) / 0.14);
 }
 .group-stat.done {
   color: var(--green);
@@ -2824,6 +2884,140 @@ body.resizing-row * {
   display: flex;
   gap: 8px;
   margin-top: 18px;
+}
+
+/* Erster Start: Auswahl Classic hell/dunkel (LookPicker.tsx). Die Vorschau zeigt den jeweiligen Modus unabhängig vom
+   aktuellen, daher feste Werte aus dem Classic-Block oben. */
+.look-picker {
+  align-items: center;
+  padding-top: 0;
+}
+.look-dialog {
+  width: min(520px, 92vw);
+  margin-top: 0;
+  padding: 22px 22px 16px;
+}
+.look-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.look-mark {
+  width: 20px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.look-title {
+  color: var(--text-strong);
+  font-family: var(--font-display, var(--font));
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.look-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+.look-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+.look-card:hover {
+  border-color: rgb(var(--accent-rgb) / 0.5);
+}
+.look-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.look-card.dark {
+  --p-bg: #18203a;
+  --p-tab: #27324a;
+  --p-line: #9fb0cc;
+  --p-green: #3ee06b;
+  --p-wait: #ffc531;
+  --p-red: #ff4b4b;
+  --p-code: #131b2d;
+}
+.look-card.light {
+  --p-bg: #f4f9fc;
+  --p-tab: #ffffff;
+  --p-line: #b8c4d4;
+  --p-green: #12924a;
+  --p-wait: #a86a00;
+  --p-red: #d92d2d;
+  --p-code: #d2f0f6;
+}
+.look-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--p-bg);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.06);
+}
+.lp-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--p-tab);
+}
+.lp-name {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--p-line);
+}
+.lp-signal {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+}
+.lp-signal.busy {
+  background: var(--p-green);
+}
+.lp-signal.wait {
+  background: var(--p-wait);
+}
+.lp-signal.blocked {
+  background: var(--p-red);
+}
+.lp-code {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 8px 7px;
+  border-radius: 4px;
+  background: var(--p-code);
+}
+.lp-code span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--p-line);
+  opacity: 0.7;
+}
+.look-card-title {
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.look-card-sub {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 /* Monaco an stellwerk anpassen */

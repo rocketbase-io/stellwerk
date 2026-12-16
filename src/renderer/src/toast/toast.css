@@ -56,6 +56,30 @@
     --t-green: #1f7a35;
   }
 }
+/* Classic: Farben und Schrift aus dem Erscheinungsbild, Nachfrage in Gelb (wie --wait in theme.css) */
+:root[data-variant='app'] {
+  --t-bg: rgba(24, 32, 58, 0.95);
+  --t-bg-hover: rgba(31, 40, 64, 0.97);
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #9fb0cc;
+  --t-faint: #5f6f8f;
+  --t-green: #3ee06b;
+  --t-blue: #ffc531;
+  --t-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-variant='app'] {
+    --t-bg: rgba(244, 249, 252, 0.96);
+    --t-bg-hover: rgba(255, 255, 255, 0.99);
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #7b8aa6;
+    --t-green: #12924a;
+    --t-blue: #a86a00;
+  }
+}
 [data-look='app'] .label {
   font-size: 10px;
   letter-spacing: normal;

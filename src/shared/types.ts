@@ -148,6 +148,17 @@ export interface ResumeEntry {
  * `bg` = Fensterhintergrund (wie `--bg` in theme.css), `surface` = Fläche von Terminal und Editor
  * (wie `--surface`; null = eigene Farben des Terminal-Themes). `terminal` und `app` sind die alten Werte.
  */
+export interface LookStyleDef {
+  family: 'terminal' | 'app'
+  label: string
+  bg: { dark: string; light: string }
+  surface: { dark: string; light: string } | null
+  /** Hausfarbe des Stils (statt Cyan beim Akzent „Stellwerk“). */
+  houseAccent?: string
+  /** Farbtöne (OKLCH, Grad) der Status, wenn sie vom Standard (`STATUS_HUES` in accent.ts) abweichen. */
+  statusHues?: Record<string, number>
+}
+export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES.terminal
 export const LOOK_STYLES = {
   terminal: {
     family: 'terminal',
@@ -167,11 +178,16 @@ export const LOOK_STYLES = {
     bg: { dark: '#101117', light: '#eef0f4' },
     surface: { dark: '#181a22', light: '#ffffff' },
   },
+  /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
   app: {
     family: 'app',
-    label: 'IDE',
-    bg: { dark: '#1f1f1f', light: '#ffffff' },
-    surface: { dark: '#1f1f1f', light: '#ffffff' },
+    label: 'Classic',
+    bg: { dark: '#18203a', light: '#ffffff' },
+    surface: { dark: '#18203a', light: '#ffffff' },
+    /** Gleisblau – das Preset `stellwerk` nimmt in diesem Stil diese Farbe. */
+    houseAccent: '#3f79d6',
+    /** Farbtöne der Status in diesem Stil (Grün, Gelb = wartet, Koralle = ausstehend, Rot). */
+    statusHues: { green: 148, wait: 78, amber: 42, red: 26 },
   },
   'app-web': {
     family: 'app',
@@ -185,14 +201,15 @@ export const LOOK_STYLES = {
     bg: { dark: '#1e1e1e', light: '#ffffff' },
     surface: { dark: '#1e1e1e', light: '#ffffff' },
   },
-} as const
+} as const satisfies Record<string, LookStyleDef>
 export type LookStyle = keyof typeof LOOK_STYLES
 export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
 export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
 /** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css.
  *  Nur Farbtöne, die sich von den Status-Farben abheben (`statusClash` in accent.ts, geprüft in accent.test.ts):
- *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft). Ein gespeicherter
+ *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft) – in Classic gelten
+ *  `statusHues`, dort ist Blau frei. Ein gespeicherter
  *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
 export const ACCENT_PRESETS = {
   /** Hausfarbe (Cyan wie auf stellwerkide.app, dort ist Blau die Marke – Blau heißt hier aber „wartet“). Standard. */
@@ -217,6 +234,8 @@ export interface LookSettings {
 export interface InitialState {
   app: AppState
   look: LookSettings
+  /** false = erster Start: Auswahl Classic hell/dunkel zeigen. */
+  lookChosen: boolean
   account: AccountInfo
   history: ResumeEntry[]
   sidebarWidth: number
@@ -605,6 +624,8 @@ export interface StellwerkApi {
   onLook(cb: (look: LookSettings) => void): () => void
   /** Nur Toast-Fenster: aktuellen Stil holen. */
   getLook(): Promise<LookSettings>
+  /** Erster Start: Erscheinungsbild wählen (sofort sichtbar); `done` schließt die Auswahl dauerhaft. */
+  chooseLook(appearance: 'light' | 'dark', done: boolean): void
   /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
   onFullScreen(cb: (on: boolean) => void): () => void
 
@@ -673,5 +694,6 @@ export const IPC = {
   toastReady: 'toast:ready',
   look: 'ui:look',
   getLook: 'ui:get-look',
+  chooseLook: 'ui:choose-look',
   fullScreen: 'ui:full-screen',
 } as const
