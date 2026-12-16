@@ -207,7 +207,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `appearance.ts`); hell immer IntelliJ Light. Dunkel hat jeder Stil zwei Farbschemata (Menü Darstellung ›
   Farbschema, Store `darkPalette` je Stil, aufgelöst als `data-palette`): `ide` = Grautöne von IntelliJ samt dessen
   Editor- und Terminalschema, `blue` = Nacht samt CI-Farben in Terminal und Editor. Ohne Wahl IDE grau, Classic und
-  Web-App blau (`defaultPalette`); Blöcke `[data-palette='ide']` je Stil in `theme.css`. Das Blau von IntelliJ als
+  Web-App blau (`defaultPalette`); der Wechsel auf einen anderen Stil verwirft dessen frühere Wahl (`setLook`), er
+  beginnt also immer mit seinem Standard. Seitenleiste im Stil IDE = Baum wie in IntelliJ (Einrückung statt
+  Führungslinie, Trennlinie je Projekt, Branch/Tokens grau), Tabs bleiben zweizeilig; Blöcke `[data-palette='ide']` je Stil in `theme.css`. Das Blau von IntelliJ als
   Akzent bringt nur der Stil IDE mit, Signale bleiben überall die aus dem Erscheinungsbild. Fenstergrund/Fläche je
   Stil, Modus und Farbschema: `lookGround()`. Classic (`app-classic`; die früheren Stile IDE `app` und macOS
   `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen

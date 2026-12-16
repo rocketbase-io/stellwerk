@@ -272,24 +272,152 @@
 :root[data-theme][data-variant='app-ide'] {
   --ide-edge: var(--line);
 }
-/* Werkzeugfenster links: Zeilen mit abgerundeter Auswahl, ohne Rahmen und Trennlinien */
+/* Werkzeugfenster links als Baum wie in IntelliJ: 24 px hohe Zeilen in 13 px, Auswahl über die ganze Breite mit
+   kleinem Radius, Einrückung statt Führungslinie, Nebenangaben grau in der zweiten Zeile. Farbe tragen nur die Signale. */
 [data-variant='app-ide'] .sidebar {
   border-right-color: var(--ide-edge);
 }
+/* Kopf auf der Höhe der Hauptleiste, die Kante läuft über das ganze Fenster */
+[data-variant='app-ide'] .sidebar-header {
+  height: 40px;
+  border-bottom: 1px solid var(--ide-edge);
+}
+[data-variant='app-ide'] .brand {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+[data-variant='app-ide'] .sidebar-actions {
+  padding: 6px 8px;
+}
+[data-variant='app-ide'] .sidebar-action {
+  height: 26px;
+  border-radius: 4px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+[data-variant='app-ide'] .sidebar-action:hover {
+  color: var(--text-strong);
+}
+[data-variant='app-ide'] :is(.tab-list, .resume ul) {
+  padding: 0 8px;
+}
 [data-variant='app-ide'] .tab {
-  padding-left: 10px;
-  border-radius: 6px;
+  margin-bottom: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+[data-variant='app-ide'] .tab-row {
+  height: 20px;
+}
+/* Ebenen: Projekt → Tabs → Untergruppe → Tabs, je 18 px eingerückt (Pfeil + Abstand) */
+[data-variant='app-ide'] :is(.group-tabs, .subgroup-tabs) {
+  margin-left: 0;
+  border-left: 0;
+}
+[data-variant='app-ide'] .group-tabs .tab {
+  padding-left: 26px;
+}
+[data-variant='app-ide'] .subgroup-tabs .tab {
+  padding-left: 44px;
 }
 [data-variant='app-ide'] .tab.active,
 [data-variant='app-ide'] .tree-row.active {
   background: var(--bg-active);
 }
-[data-variant='app-ide'] .group {
-  border-top-color: transparent;
+/* Auswahl ohne Fokus (offen ist eine Sicht ohne Bezug zum Tab): grau statt blau */
+[data-variant='app-ide'] .sidebar.view-away .tab.active {
+  background: var(--bg-hover);
+  box-shadow: none;
 }
-[data-variant='app-ide'] .group-header {
+[data-variant='app-ide'] .tab-key {
+  font-size: 11px;
+}
+[data-variant='app-ide'] .tab-meta {
   font-size: 12px;
-  color: var(--text-soft);
+  line-height: 16px;
+  color: var(--faint);
+}
+[data-variant='app-ide'] .tab-meta :is(.branch, .tokens, .path) {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--faint);
+}
+[data-variant='app-ide'] .tab-meta .tokens {
+  font-variant-numeric: tabular-nums;
+}
+/* Trennlinie zwischen den Projekten (vor dem ersten keine, siehe `.ungrouped.empty + .group`) */
+[data-variant='app-ide'] .group {
+  margin-top: 6px;
+  padding-top: 6px;
+}
+/* `.sidebar` davor: die Rubriken-Regel von `data-look='app'` wiegt sonst schwerer */
+[data-variant='app-ide'] .sidebar .group-header {
+  height: 24px;
+  margin: 0 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+[data-variant='app-ide'] .group-caret {
+  width: 12px;
+  height: 12px;
+  stroke: var(--muted);
+}
+[data-variant='app-ide'] :is(.group-header, .subgroup-header) .count {
+  font-size: 12px;
+  font-weight: 400;
+}
+[data-variant='app-ide'] .group-stat {
+  font-size: 11px;
+  font-weight: 400;
+}
+[data-variant='app-ide'] .group-empty {
+  margin-left: 34px;
+  font-size: 12px;
+}
+[data-variant='app-ide'] .subgroup {
+  margin: 0;
+}
+[data-variant='app-ide'] .subgroup-header {
+  height: 24px;
+  margin: 0 8px;
+  padding-left: 26px;
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--text);
+}
+[data-variant='app-ide'] .subgroup-header .rename {
+  font-size: 13px;
+}
+[data-variant='app-ide'] .subgroup-empty {
+  margin: 0 8px 2px 52px;
+  font-size: 12px;
+}
+/* Einträge unten: gleiche Schriftgrößen wie der Baum, Konto ohne Verlauf */
+[data-variant='app-ide'] :is(.te-label, .plugin-entry, .resume-toggle) {
+  font-size: 13px;
+}
+[data-variant='app-ide'] :is(.te-total, .pe-status) {
+  font-size: 12px;
+}
+[data-variant='app-ide'] :is(.time-entry, .plugin-entry) {
+  padding: 6px 16px;
+}
+[data-variant='app-ide'] .resume-toggle {
+  color: var(--muted);
+}
+[data-variant='app-ide'] .account {
+  background: var(--bg-side);
+  font-size: 12px;
+}
+[data-variant='app-ide'] .limit-label {
+  width: 42px;
+}
+[data-variant='app-ide'] .limit-pct {
+  width: 40px;
+}
+[data-variant='app-ide'] .limit-reset {
+  font-size: 11px;
 }
 [data-variant='app-ide'] .side-head {
   font-size: 12px;

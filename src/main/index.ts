@@ -1273,6 +1273,11 @@ function broadcastLook(): void {
 /** Eingebauten Stil wählen oder ein Plugin-Theme (`look` bleibt dann der Stil für den Fall, dass es fehlt). */
 function setLook(look: LookSettings['style'], theme: string | null = null): void {
   store.update((d) => {
+    // Wechsel auf einen anderen Stil beginnt mit dessen Standard-Farbschema (IDE grau, Classic und Web-App blau):
+    // eine frühere Wahl für diesen Stil gilt nur, solange man bei ihm bleibt.
+    if (look !== d.look) {
+      d.darkPalette = Object.fromEntries(Object.entries(d.darkPalette).filter(([style]) => style !== look))
+    }
     d.look = look
     d.theme = theme
   })
