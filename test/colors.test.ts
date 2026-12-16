@@ -65,6 +65,34 @@ describe('Farben aus dem Erscheinungsbild', () => {
       }
   })
 
+  it('Farbschema Grau in Classic und Web-App: Flächen wie in LOOK_STYLES, alles darauf lesbar', () => {
+    for (const style of ['app-classic', 'app-web'] as const) {
+      const own = new RegExp(`:root\\[data-variant='${style}'\\]\\[data-palette='ide'\\] \\{([^}]*)\\}`).exec(
+        css,
+      )![1]
+      const v = (name: string): string => (get(own, name) ?? get(dark, name))!
+      const def = LOOK_STYLES[style]
+      expect([v('bg'), v('surface')]).toEqual([def.gray.bg, def.gray.surface])
+      for (const ground of ['bg', 'bg-side', 'bg-hover', 'bg-active', 'surface']) {
+        const at = `${style} grau ${ground}`
+        expect(contrast(v('text'), v(ground)), `${at} text`).toBeGreaterThanOrEqual(7)
+        expect(contrast(v('muted'), v(ground)), `${at} muted`).toBeGreaterThanOrEqual(4.5)
+        expect(contrast(v('faint'), v(ground)), `${at} faint`).toBeGreaterThanOrEqual(3)
+        for (const sig of ['green', 'wait', 'red', 'amber'])
+          expect(contrast(v(sig), v(ground)), `${at} ${sig}`).toBeGreaterThanOrEqual(3)
+      }
+      for (const ground of ['bg', 'surface']) {
+        expect(contrast(v('accent'), v(ground)), `${style} grau accent/${ground}`).toBeGreaterThanOrEqual(3)
+        for (let i = 1; i <= 7; i++)
+          expect(
+            contrast(v(`viz-${i}`), v(ground)),
+            `${style} grau viz-${i}/${ground}`,
+          ).toBeGreaterThanOrEqual(3)
+      }
+      expect(contrast(v('bg-hover'), v('bg-side')), `${style} grau hover/side`).toBeGreaterThanOrEqual(1.05)
+    }
+  })
+
   it('Linienfarben für Projekte in Reihenfolge des Erscheinungsbilds, mit mindestens 3:1 auf jedem Grund', () => {
     // Violett, Koralle, Indigo, Türkis, Pink, Graphit, Silber – wo nötig je Modus heller bzw. dunkler.
     expect(get(dark, 'viz-1')).toBe('#9b5de5')

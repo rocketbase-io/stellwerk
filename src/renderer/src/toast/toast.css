@@ -80,6 +80,17 @@
     --t-faint: #58688a;
   }
 }
+/* Farbschema Grau in Classic und Web-App: Grautöne von IntelliJ wie im Stil IDE */
+@media (prefers-color-scheme: dark) {
+  :root:is([data-variant='app-classic'], [data-variant='app-web'])[data-palette='ide'] {
+    --t-bg: rgba(43, 45, 48, 0.96);
+    --t-bg-hover: rgba(57, 59, 64, 0.98);
+    --t-text: #dfe1e5;
+    --t-strong: #f0f1f2;
+    --t-muted: #b4b8bf;
+    --t-faint: #9da0a8;
+  }
+}
 /* IDE: Grautöne von IntelliJ; dunkel mit der Farbwelt „Blau“ wie Classic, hell IntelliJ Light */
 :root[data-variant='app-ide'] {
   --t-bg: rgba(43, 45, 48, 0.96);

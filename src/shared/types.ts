@@ -170,12 +170,21 @@ export interface LookStyleDef {
   label: string
   bg: { dark: string; light: string }
   surface: { dark: string; light: string } | null
-  /** Zweite Farbwelt im Dunkelmodus (`DarkPalette` = `blue`): Fenster und Fläche in Nacht statt Grau. */
+  /** Zweite Farbwelt im Dunkelmodus, wenn `bg`/`surface` Grau sind (`DarkPalette` = `blue`): Nacht statt Grau. */
   blue?: { bg: string; surface: string }
+  /** Zweite Farbwelt im Dunkelmodus, wenn `bg`/`surface` Nacht sind (`DarkPalette` = `ide`): Grau statt Nacht. */
+  gray?: { bg: string; surface: string }
 }
-/** Farben des Stils IDE im Dunkelmodus: `ide` = Grau wie IntelliJ, `blue` = Nacht und Gleisblau wie Classic. */
+/** Farbschema im Dunkelmodus, in jedem Stil wählbar: `ide` = Grau wie IntelliJ (samt dessen Editor- und
+ *  Terminalschema), `blue` = Nacht und Gleisblau aus dem Erscheinungsbild. */
 export type DarkPalette = 'ide' | 'blue'
 export const isDarkPalette = (v: unknown): v is DarkPalette => v === 'ide' || v === 'blue'
+/** Gewähltes Farbschema je Stil; ohne Eintrag gilt `defaultPalette`. */
+export type DarkPalettes = Partial<Record<LookStyle, DarkPalette>>
+/** Ohne eigene Wahl: IDE in Grau wie IntelliJ, Classic und Web-App in den Farben des Erscheinungsbilds. */
+export const defaultPalette = (style: LookStyle): DarkPalette => (style === 'app-ide' ? 'ide' : 'blue')
+export const paletteOf = (chosen: DarkPalettes, style: LookStyle): DarkPalette =>
+  chosen[style] ?? defaultPalette(style)
 export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES['app-classic']
 /** Stile im Menü, gleichrangig (Classic, IDE, Web-App). `family` gruppiert nur intern die CSS-Regeln
  *  (`app` = Systemschrift; `terminal` = Monospace überall, nutzt derzeit kein Stil). */
@@ -195,12 +204,14 @@ export const LOOK_STYLES = {
     label: 'Classic',
     bg: { dark: '#18203a', light: '#f4f9fc' },
     surface: { dark: '#18203a', light: '#f4f9fc' },
+    gray: { bg: '#2b2d30', surface: '#1e1f22' },
   },
   'app-web': {
     family: 'app',
     label: 'Web-App',
     bg: { dark: '#0f1626', light: '#eef4f9' },
     surface: { dark: '#18203a', light: '#ffffff' },
+    gray: { bg: '#2b2d30', surface: '#1e1f22' },
   },
 } as const satisfies Record<string, LookStyleDef>
 export type LookStyle = keyof typeof LOOK_STYLES
@@ -221,12 +232,13 @@ export function lookGround(
   palette: DarkPalette,
 ): { bg: string; surface: string } {
   const def = lookDef(style)
-  if (mode === 'dark' && palette === 'blue' && def.blue) return def.blue
+  const other = mode === 'dark' ? (palette === 'blue' ? def.blue : def.gray) : undefined
+  if (other) return other
   return { bg: def.bg[mode], surface: def.surface?.[mode] ?? def.bg[mode] }
 }
 export interface LookSettings {
   style: LookStyle
-  /** Farben im Dunkelmodus (wirkt nur im Stil IDE). */
+  /** Farbschema im Dunkelmodus für diesen Stil (aufgelöst, siehe `paletteOf`). */
   palette: DarkPalette
   /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
   theme: ThemeDef | null

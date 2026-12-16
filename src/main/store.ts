@@ -4,8 +4,9 @@ import { dirname } from 'node:path'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import {
   isDarkPalette,
+  isLookStyle,
   toLookStyle,
-  type DarkPalette,
+  type DarkPalettes,
   type LookStyle,
   type ResumeEntry,
   type TabGroup,
@@ -100,8 +101,8 @@ export interface StoreData {
   appearance: Appearance
   /** Stil der Oberfläche (Classic, IDE, Web-App). */
   look: LookStyle
-  /** Farben des Stils IDE im Dunkelmodus: Grau wie IntelliJ oder Blau wie Classic. */
-  darkPalette: DarkPalette
+  /** Farbschema im Dunkelmodus je Stil (Grau wie IntelliJ oder Blau); ohne Eintrag gilt `defaultPalette`. */
+  darkPalette: DarkPalettes
   /** Theme aus einem Plugin (`<plugin>/<theme>`), null = nur der Stil. Bleibt stehen, wenn das Plugin gerade fehlt. */
   theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
@@ -133,7 +134,7 @@ export const DEFAULT_STORE: StoreData = {
   // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
-  darkPalette: 'ide',
+  darkPalette: {},
   theme: null,
   lookChosen: false,
   language: 'system',
@@ -250,7 +251,7 @@ export function normalizeStore(raw: unknown): StoreData {
     appearance: raw.appearance === 'light' || raw.appearance === 'system' ? raw.appearance : 'dark',
     // Modern und Blöcke → IDE; frühere Stile (macOS, Retro) und fehlende/unbekannte → Standard Classic.
     look: toLookStyle(raw.look) ?? 'app-classic',
-    darkPalette: isDarkPalette(raw.darkPalette) ? raw.darkPalette : 'ide',
+    darkPalette: normalizePalettes(raw.darkPalette),
     theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
@@ -260,6 +261,16 @@ export function normalizeStore(raw: unknown): StoreData {
   }
   pruneStore(data)
   return data
+}
+
+/** Farbschema je Stil; ein einzelner Wert stammt aus der Zeit, als nur der Stil IDE eine Wahl hatte. */
+function normalizePalettes(raw: unknown): DarkPalettes {
+  if (isDarkPalette(raw)) return { 'app-ide': raw }
+  const out: DarkPalettes = {}
+  if (raw && typeof raw === 'object')
+    for (const [style, value] of Object.entries(raw))
+      if (isLookStyle(style) && isDarkPalette(value)) out[style] = value
+  return out
 }
 
 /**

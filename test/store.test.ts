@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_STORE, normalizeStore, pruneStore } from '../src/main/store'
 import { resumeCommand, shQuote } from '../src/main/pty/env'
+import { paletteOf } from '../src/shared/types'
 
 describe('normalizeStore', () => {
   it('liefert Standardwerte für Unbrauchbares', () => {
@@ -20,11 +21,23 @@ describe('normalizeStore', () => {
     expect(normalizeStore({ look: 'terminal' })).toMatchObject({ look: 'app-classic' })
     expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
     expect(normalizeStore({ look: 'app-native' })).toMatchObject({ look: 'app-classic' })
-    // Modern heißt jetzt IDE; die Farben im Dunkelmodus sind wählbar (Standard: Grau wie IntelliJ).
+    // Modern heißt jetzt IDE.
     expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'app-ide' })
-    expect(normalizeStore({ look: 'terminal-modern' })).toMatchObject({ look: 'app-ide', darkPalette: 'ide' })
-    expect(normalizeStore({ darkPalette: 'blue' })).toMatchObject({ darkPalette: 'blue' })
-    expect(normalizeStore({ darkPalette: 'pink' })).toMatchObject({ darkPalette: 'ide' })
+    expect(normalizeStore({ look: 'terminal-modern' })).toMatchObject({ look: 'app-ide' })
+  })
+
+  it('Farbschema je Stil: ohne Wahl IDE grau, Classic und Web-App blau', () => {
+    const none = normalizeStore({}).darkPalette
+    expect(none).toEqual({})
+    expect(paletteOf(none, 'app-ide')).toBe('ide')
+    expect(paletteOf(none, 'app-classic')).toBe('blue')
+    expect(paletteOf(none, 'app-web')).toBe('blue')
+    const chosen = normalizeStore({ darkPalette: { 'app-classic': 'ide', 'app-web': 'pink', weg: 'blue' } })
+    expect(chosen.darkPalette).toEqual({ 'app-classic': 'ide' })
+    expect(paletteOf(chosen.darkPalette, 'app-classic')).toBe('ide')
+    // Früher ein einzelner Wert, der nur im Stil IDE galt.
+    expect(normalizeStore({ darkPalette: 'blue' }).darkPalette).toEqual({ 'app-ide': 'blue' })
+    expect(normalizeStore({ darkPalette: 'pink' }).darkPalette).toEqual({})
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {

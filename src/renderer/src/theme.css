@@ -190,8 +190,9 @@
    Einziger Stil mit eigenen Farben: Grautöne und Blau aus den Themes „Dark“ und „Light“ von IntelliJ. Signale
    (Grün, Gelb, Rot, Koralle) bleiben die aus dem Erscheinungsbild. Abweichungen für den Kontrast (test/colors.test.ts):
    Auswahl dunkel #2d416b statt #2e436e, Nebentext je eine Stufe kräftiger als im Original.
-   Dunkel gibt es zwei Farbwelten (`data-palette`, Menü Darstellung › Farben im Dunkelmodus): `ide` = Grau,
-   `blue` = Nacht und Gleisblau wie in den anderen Stilen. Hell gilt immer IntelliJ Light. */
+   Dunkel gibt es wie in jedem Stil zwei Farbschemata (`data-palette`, Menü Darstellung › Farbschema, Wahl je Stil):
+   `ide` = Grau (hier der Standard), `blue` = Nacht und Gleisblau aus dem Erscheinungsbild. Hell gilt immer
+   IntelliJ Light. */
 
 :root[data-variant='app-ide'] {
   --bg: #2b2d30;
@@ -382,6 +383,28 @@
   --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
 }
+/* Farbschema Grau (`data-palette='ide'`, Menü Darstellung › Farbschema): Flächen und Text in den Grautönen von
+   IntelliJ, Editor und Terminal in dessen Schema. Akzent und Signale bleiben die aus dem Erscheinungsbild. */
+@media (prefers-color-scheme: dark) {
+  :root[data-variant='app-classic'][data-palette='ide'] {
+    --bg: #2b2d30;
+    --surface: #1e1f22;
+    --bg-side: #2b2d30;
+    --bg-hover: #35373b;
+    --bg-active: #3d3f45;
+    --bg-deep: #1e1f22;
+    --bg-pop: #2b2d30;
+    --line: #393b40;
+    --text: #dfe1e5;
+    --text-strong: #f0f1f2;
+    --text-soft: #ced0d6;
+    --muted: #b4b8bf;
+    --faint: #9da0a8;
+    --scrim: rgba(0, 0, 0, 0.45);
+    /* Graphit auf Grau sonst unter 3:1 */
+    --viz-6: #707d9b;
+  }
+}
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-classic'] {
     --bg: #f4f9fc;
@@ -558,6 +581,30 @@
   --seg-track: #0c1220;
   --seg-on: #27324a;
   --seg-on-line: #34405c;
+}
+/* Farbschema Grau: wie in Classic die Grautöne von IntelliJ, die Karte trägt den Grund des Editors. */
+@media (prefers-color-scheme: dark) {
+  :root[data-variant='app-web'][data-palette='ide'] {
+    --bg: #2b2d30;
+    --surface: #1e1f22;
+    --bg-side: #2b2d30;
+    --bg-hover: #35373b;
+    --bg-active: #3d3f45;
+    --bg-deep: #1e1f22;
+    --bg-pop: #2b2d30;
+    --line: #393b40;
+    --text: #dfe1e5;
+    --text-strong: #f0f1f2;
+    --text-soft: #ced0d6;
+    --muted: #b4b8bf;
+    --faint: #9da0a8;
+    --scrim: rgba(0, 0, 0, 0.45);
+    /* Graphit auf Grau sonst unter 3:1 */
+    --viz-6: #707d9b;
+    --seg-track: #1e1f22;
+    --seg-on: #393b40;
+    --seg-on-line: #4e5157;
+  }
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-web'] {

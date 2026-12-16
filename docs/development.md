@@ -70,15 +70,18 @@ the former Modern (`terminal-modern`) is now IDE.
 
 IDE (`app-ide`) follows IntelliJ's New UI and is the only style with its own colors: the gray surfaces and blue of
 IntelliJ's Dark and Light themes, plus IntelliJ's editor and console schemes for Monaco and xterm (`IDE_*` in
-`editor/monaco.ts` and `terminal/registry.ts`, chosen by `ideScheme()` in `appearance.ts`). In dark mode the user picks
-between two palettes (View › Color scheme, store `darkPalette`, `data-palette` on `<html>`): `ide` = gray,
-`blue` = the brand's night blue and Gleisblau with the brand's editor and terminal colors. Light is always IntelliJ
+`editor/monaco.ts` and `terminal/registry.ts`, chosen by `ideScheme()` in `appearance.ts`). Light is always IntelliJ
 Light. Signal colors stay the brand's in every case.
+
+In dark mode every style has two color schemes (View › Color scheme, stored per style in `darkPalette`,
+`data-palette` on `<html>`): `ide` = IntelliJ's grays with its editor and console schemes, `blue` = the brand's night
+blue with the brand's editor and terminal colors. Without a choice IDE is gray, Classic and Web-App are blue
+(`defaultPalette`). Only IDE swaps the accent for IntelliJ's blue; gray Classic and Web-App keep Gleisblau.
 
 Apart from IDE, colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
 only for status (yellow = waiting for you), coral for pending changes and conflicts. They are defined once at the top
 of `theme.css`; styles change surfaces and fonts, never these colors. `test/colors.test.ts` checks the values and a
-contrast of at least 3:1 on every style's background, including both IDE palettes. There is no accent setting.
+contrast of at least 3:1 on every style's background in both color schemes. There is no accent setting.
 
 ## Releases and CI
 

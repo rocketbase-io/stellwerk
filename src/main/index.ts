@@ -33,6 +33,7 @@ import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
 import {
   lookGround,
+  paletteOf,
   IPC,
   type DarkPalette,
   type AppState,
@@ -961,8 +962,8 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.darkColors'),
-          // Nur der Stil IDE hat zwei dunkle Farbwelten; ein Plugin-Theme bringt seine eigenen Farben mit.
-          enabled: !activeTheme() && store.data.look === 'app-ide',
+          // Jeder Stil hat zwei dunkle Farbwelten (Wahl je Stil); ein Plugin-Theme bringt seine eigenen Farben mit.
+          enabled: !activeTheme(),
           submenu: (
             [
               ['ide', t('app:menu.darkColorsIde')],
@@ -971,7 +972,7 @@ function buildMenu(): void {
           ).map(([value, label]) => ({
             label,
             type: 'radio' as const,
-            checked: store.data.darkPalette === value,
+            checked: paletteOf(store.data.darkPalette, store.data.look) === value,
             click: () => setDarkPalette(value),
           })),
         },
@@ -1155,9 +1156,8 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 const windowBackground = (): string => {
   const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
   const theme = activeTheme()
-  return (
-    theme?.[mode]?.colors.bg ?? lookGround(theme?.extends ?? store.data.look, mode, store.data.darkPalette).bg
-  )
+  const style = theme?.extends ?? store.data.look
+  return theme?.[mode]?.colors.bg ?? lookGround(style, mode, paletteOf(store.data.darkPalette, style)).bg
 }
 
 /** Themes der eingeschalteten Plugins. */
@@ -1169,12 +1169,10 @@ const activeTheme = (): ThemeDef | null =>
 /** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
-const lookSettings = (): LookSettings => ({
-  style: activeTheme()?.extends ?? store.data.look,
-  palette: store.data.darkPalette,
-  theme: activeTheme(),
-  lang: uiLang(),
-})
+const lookSettings = (): LookSettings => {
+  const style = activeTheme()?.extends ?? store.data.look
+  return { style, palette: paletteOf(store.data.darkPalette, style), theme: activeTheme(), lang: uiLang() }
+}
 
 /** Sprache wechseln: Main sofort, die Fenster laden sich neu, sobald sie die neue Sprache sehen. */
 function setLanguageChoice(choice: LanguageChoice): void {
@@ -1207,10 +1205,10 @@ function setLook(look: LookSettings['style'], theme: string | null = null): void
   buildMenu()
 }
 
-/** Farben des Stils IDE im Dunkelmodus (Grau wie IntelliJ oder Blau wie Classic). */
+/** Farbschema des gewählten Stils im Dunkelmodus (Grau wie IntelliJ oder Blau aus dem Erscheinungsbild). */
 function setDarkPalette(palette: DarkPalette): void {
   store.update((d) => {
-    d.darkPalette = palette
+    d.darkPalette = { ...d.darkPalette, [d.look]: palette }
   })
   broadcastLook()
 }

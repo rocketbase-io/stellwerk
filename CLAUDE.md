@@ -137,15 +137,17 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   = Systemschrift, Block `:root[data-look='app']`, Code-Stellen per `--font-mono`), `data-variant` = einzelner Stil
   (Blöcke „Stile im Einzelnen“ in `theme.css`; der Grundblock oben liefert Farben und Rückfallwerte). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
   (Terminal/Monaco-Hintergrund). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
-  Monaco (`CI_*_COLORS`) haben in Classic und Web-App dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
+  Monaco (`CI_*_COLORS`) haben im Farbschema Blau in allen Stilen dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
   Auch die Flächen dieser Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). IDE (`app-ide`, früher
   Modern `terminal-modern`, gespeichert und in Plugin-Themes → `app-ide` über `toLookStyle`) = Aussehen von IntelliJ
   (New UI) und einziger Stil mit eigenen Farben: Grautöne und Blau `#3574f0` als `--accent` aus IntelliJs Themes Dark/Light,
   dazu IntelliJs Editor- und Konsolenschema (`IDE_*` in `monaco.ts`/`registry.ts`, gewählt über `ideScheme()` in
-  `appearance.ts`). Dunkel zwei Farbwelten (Menü Darstellung › Farbschema, Store `darkPalette`,
-  `data-palette`): `ide` = Grau, `blue` = Nacht/Gleisblau samt CI-Farben in Terminal und Editor; hell immer IntelliJ
-  Light. Signale bleiben auch dort die aus dem Erscheinungsbild. Fenstergrund/Fläche je Stil, Modus und Farbwelt:
-  `lookGround()`. Classic (`app-classic`; die früheren Stile IDE `app` und macOS
+  `appearance.ts`); hell immer IntelliJ Light. Dunkel hat jeder Stil zwei Farbschemata (Menü Darstellung ›
+  Farbschema, Store `darkPalette` je Stil, aufgelöst als `data-palette`): `ide` = Grautöne von IntelliJ samt dessen
+  Editor- und Terminalschema, `blue` = Nacht samt CI-Farben in Terminal und Editor. Ohne Wahl IDE grau, Classic und
+  Web-App blau (`defaultPalette`); Blöcke `[data-palette='ide']` je Stil in `theme.css`. Das Blau von IntelliJ als
+  Akzent bringt nur der Stil IDE mit, Signale bleiben überall die aus dem Erscheinungsbild. Fenstergrund/Fläche je
+  Stil, Modus und Farbschema: `lookGround()`. Classic (`app-classic`; die früheren Stile IDE `app` und macOS
   `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
   Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
   `app-classic` und dunkel (`appearance: 'dark'`, fehlender Wert ebenso; `system` nur, wenn gewählt), dazu beim ersten

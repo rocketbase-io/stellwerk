@@ -2,6 +2,8 @@ import { language, setLanguage } from '@shared/i18n'
 import { themeCss, type ThemeMode } from '@shared/theme'
 import {
   LOOK_STYLES,
+  defaultPalette,
+  isDarkPalette,
   isLookStyle,
   lookGround,
   type DarkPalette,
@@ -23,9 +25,10 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
 }
 
 // Stil (Classic, IDE, Web-App): Main schickt `LookSettings`, CSS reagiert auf `data-look`/`data-variant`. Akzent und
-// Signale sind fest aus dem Erscheinungsbild und stehen nur in theme.css; allein der Stil IDE bringt die Farben von
-// IntelliJ mit (im Dunkelmodus wählbar: `data-palette` = `ide` Grau oder `blue` wie Classic). Ein Theme aus einem
-// Plugin legt sich als eigenes <style> darüber (`shared/theme.ts`), Signalfarben bleiben auch dann fest.
+// Signale sind fest aus dem Erscheinungsbild und stehen nur in theme.css; allein der Stil IDE bringt das Blau von
+// IntelliJ mit. Im Dunkelmodus hat jeder Stil zwei Farbschemata (`data-palette`): `ide` = Grau wie IntelliJ, `blue` =
+// Nacht aus dem Erscheinungsbild. Ein Theme aus einem Plugin legt sich als eigenes <style> darüber
+// (`shared/theme.ts`), Signalfarben bleiben auch dann fest.
 
 let current: LookSettings | null = null
 const styleListeners = new Set<() => void>()
@@ -36,16 +39,19 @@ export const lookStyle = (): LookStyle => {
   return isLookStyle(s) ? s : 'app-classic'
 }
 
-/** Farben des Stils IDE im Dunkelmodus (vor dem ersten `applyLook` aus dem DOM). */
-export const darkPalette = (): DarkPalette =>
-  current?.palette ?? (document.documentElement.dataset.palette === 'blue' ? 'blue' : 'ide')
+/** Farbschema des Stils im Dunkelmodus (vor dem ersten `applyLook` aus dem DOM, sonst der Standard des Stils). */
+export const darkPalette = (): DarkPalette => {
+  if (current) return current.palette
+  const set = document.documentElement.dataset.palette
+  return isDarkPalette(set) ? set : defaultPalette(lookStyle())
+}
 
 /**
- * Gilt das Farbschema von IntelliJ für Terminal und Editor? Im Stil IDE: hell immer, dunkel nur mit der grauen
- * Farbwelt (mit `blue` gelten die Farben aus dem Erscheinungsbild). Ein Plugin-Theme hat eigene Farben.
+ * Gilt das Farbschema von IntelliJ für Terminal und Editor? Dunkel in jedem Stil mit dem grauen Farbschema (mit
+ * `blue` gelten die Farben aus dem Erscheinungsbild), hell nur im Stil IDE. Ein Plugin-Theme hat eigene Farben.
  */
 export const ideScheme = (dark = isDark()): boolean =>
-  lookStyle() === 'app-ide' && !themeMode(dark) && (!dark || darkPalette() === 'ide')
+  !themeMode(dark) && (dark ? darkPalette() === 'ide' : lookStyle() === 'app-ide')
 
 /** Familie „Anwendung“ (Systemschrift, neutrale Flächen). */
 export const isAppLook = (): boolean => LOOK_STYLES[lookStyle()].family === 'app'
