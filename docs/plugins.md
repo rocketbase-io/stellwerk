@@ -211,7 +211,8 @@ required per mode; everything else is derived from them.
 }
 ```
 
-- `extends`: `app-classic`, `terminal-modern` or `app-web`. A missing mode falls back to that style.
+- `extends`: `app-classic`, `app-ide` or `app-web` (`terminal-modern`, the former name of `app-ide`, still works). A
+  missing mode falls back to that style.
 - `colors`: `bg`, `text`, `accent`, `surface` (terminal and editor), `bg-side`, `bg-hover`, `bg-active`, `bg-deep`,
   `bg-pop`, `line`, `text-strong`, `text-soft`, `muted`, `faint`, `blue`, `cyan`, `magenta`, `seg-track`, `seg-on`,
   `seg-on-line`.

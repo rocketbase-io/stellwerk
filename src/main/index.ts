@@ -32,8 +32,9 @@ import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
 import {
-  lookDef,
+  lookGround,
   IPC,
+  type DarkPalette,
   type AppState,
   type CreateTabOptions,
   type GitAction,
@@ -959,6 +960,22 @@ function buildMenu(): void {
           ],
         },
         {
+          label: t('app:menu.darkColors'),
+          // Nur der Stil IDE hat zwei dunkle Farbwelten; ein Plugin-Theme bringt seine eigenen Farben mit.
+          enabled: !activeTheme() && store.data.look === 'app-ide',
+          submenu: (
+            [
+              ['ide', t('app:menu.darkColorsIde')],
+              ['blue', t('app:menu.darkColorsBlue')],
+            ] as const
+          ).map(([value, label]) => ({
+            label,
+            type: 'radio' as const,
+            checked: store.data.darkPalette === value,
+            click: () => setDarkPalette(value),
+          })),
+        },
+        {
           label: t('app:menu.language'),
           submenu: [
             {
@@ -1138,7 +1155,9 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 const windowBackground = (): string => {
   const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
   const theme = activeTheme()
-  return theme?.[mode]?.colors.bg ?? lookDef(theme?.extends ?? store.data.look).bg[mode]
+  return (
+    theme?.[mode]?.colors.bg ?? lookGround(theme?.extends ?? store.data.look, mode, store.data.darkPalette).bg
+  )
 }
 
 /** Themes der eingeschalteten Plugins. */
@@ -1152,6 +1171,7 @@ const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSy
 
 const lookSettings = (): LookSettings => ({
   style: activeTheme()?.extends ?? store.data.look,
+  palette: store.data.darkPalette,
   theme: activeTheme(),
   lang: uiLang(),
 })
@@ -1185,6 +1205,14 @@ function setLook(look: LookSettings['style'], theme: string | null = null): void
   broadcastLook()
   // Stile und Themes stehen in zwei Radio-Gruppen: Häkchen der anderen Gruppe neu setzen.
   buildMenu()
+}
+
+/** Farben des Stils IDE im Dunkelmodus (Grau wie IntelliJ oder Blau wie Classic). */
+function setDarkPalette(palette: DarkPalette): void {
+  store.update((d) => {
+    d.darkPalette = palette
+  })
+  broadcastLook()
 }
 
 function setAppearance(a: Appearance): void {

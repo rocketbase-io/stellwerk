@@ -64,14 +64,21 @@ Language** menu lists it automatically. Plugins bring their own texts, see [plug
 
 Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): CSS group, name, window and terminal backgrounds. Classic
 (`app-classic`) has a tab bar, explorer sidebar and status bar; the former IDE (`app`) and macOS (`app-native`) styles were merged into it. The look lives in
-`src/renderer/src/theme.css`: `data-variant` carries the style (Classic, Modern, Web-App, all on the same level), `data-look` only
-groups CSS rules internally (`terminal` = monospace everywhere, `app` = system font). Removed styles (Retro, IDE, macOS)
-fall back to Classic, the default.
+`src/renderer/src/theme.css`: `data-variant` carries the style (Classic, IDE, Web-App, all on the same level), `data-look` only
+groups CSS rules internally (`app` = system font). Removed styles (Retro, macOS) fall back to Classic, the default;
+the former Modern (`terminal-modern`) is now IDE.
 
-Colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
+IDE (`app-ide`) follows IntelliJ's New UI and is the only style with its own colors: the gray surfaces and blue of
+IntelliJ's Dark and Light themes, plus IntelliJ's editor and console schemes for Monaco and xterm (`IDE_*` in
+`editor/monaco.ts` and `terminal/registry.ts`, chosen by `ideScheme()` in `appearance.ts`). In dark mode the user picks
+between two palettes (View › Dark mode colors, store `darkPalette`, `data-palette` on `<html>`): `ide` = gray,
+`blue` = the brand's night blue and Gleisblau with the brand's editor and terminal colors. Light is always IntelliJ
+Light. Signal colors stay the brand's in every case.
+
+Apart from IDE, colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
 only for status (yellow = waiting for you), coral for pending changes and conflicts. They are defined once at the top
 of `theme.css`; styles change surfaces and fonts, never these colors. `test/colors.test.ts` checks the values and a
-contrast of at least 3:1 on every style's background. There is no accent setting.
+contrast of at least 3:1 on every style's background, including both IDE palettes. There is no accent setting.
 
 ## Releases and CI
 
@@ -88,13 +95,13 @@ The CI signs with the Developer ID of rocketbase GmbH and notarizes the app: `el
 `electron-builder.yml` with the identity, the hardened runtime and `resources/entitlements.signed.plist`. The secrets
 live in the GitHub environment `signing`, which only `main` and `develop` may use:
 
-| Secret | Content |
-|---|---|
+| Secret                | Content                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------- |
 | `MAC_CERT_P12_BASE64` | certificate "Developer ID Application" with its private key, exported as `.p12`, base64 |
-| `MAC_CERT_PASSWORD` | password of the `.p12` |
-| `APPLE_API_KEY_P8` | App Store Connect API key (`.p8` file content) |
-| `APPLE_API_KEY_ID` | its key ID |
-| `APPLE_API_ISSUER` | its issuer ID |
+| `MAC_CERT_PASSWORD`   | password of the `.p12`                                                                  |
+| `APPLE_API_KEY_P8`    | App Store Connect API key (`.p8` file content)                                          |
+| `APPLE_API_KEY_ID`    | its key ID                                                                              |
+| `APPLE_API_ISSUER`    | its issuer ID                                                                           |
 
 Local builds (`pnpm build`, `pnpm install:app`) use `electron-builder.yml` and stay ad-hoc signed.
 

@@ -2,7 +2,15 @@ import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
-import { isLookStyle, type LookStyle, type ResumeEntry, type TabGroup, type TabSection } from '@shared/types'
+import {
+  isDarkPalette,
+  toLookStyle,
+  type DarkPalette,
+  type LookStyle,
+  type ResumeEntry,
+  type TabGroup,
+  type TabSection,
+} from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -90,8 +98,10 @@ export interface StoreData {
   timeSummaries: boolean
   /** Erscheinungsbild (→ `nativeTheme.themeSource`). */
   appearance: Appearance
-  /** Stil der Oberfläche (Terminal oder Anwendung). */
+  /** Stil der Oberfläche (Classic, IDE, Web-App). */
   look: LookStyle
+  /** Farben des Stils IDE im Dunkelmodus: Grau wie IntelliJ oder Blau wie Classic. */
+  darkPalette: DarkPalette
   /** Theme aus einem Plugin (`<plugin>/<theme>`), null = nur der Stil. Bleibt stehen, wenn das Plugin gerade fehlt. */
   theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
@@ -123,6 +133,7 @@ export const DEFAULT_STORE: StoreData = {
   // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
+  darkPalette: 'ide',
   theme: null,
   lookChosen: false,
   language: 'system',
@@ -237,9 +248,9 @@ export function normalizeStore(raw: unknown): StoreData {
     timeSummaries: raw.timeSummaries !== false,
     // Standard dunkel; „System“ bleibt, wenn es bewusst gewählt wurde.
     appearance: raw.appearance === 'light' || raw.appearance === 'system' ? raw.appearance : 'dark',
-    // Entfallene Stile: Blöcke → Modern; IDE, macOS, Retro und fehlende/unbekannte → Standard Classic.
-    look:
-      raw.look === 'terminal-blocks' ? 'terminal-modern' : isLookStyle(raw.look) ? raw.look : 'app-classic',
+    // Modern und Blöcke → IDE; frühere Stile (macOS, Retro) und fehlende/unbekannte → Standard Classic.
+    look: toLookStyle(raw.look) ?? 'app-classic',
+    darkPalette: isDarkPalette(raw.darkPalette) ? raw.darkPalette : 'ide',
     theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,

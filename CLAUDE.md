@@ -125,27 +125,34 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
 - Farben der eingebauten Stile fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen
-  Stilen gleich und nicht einstellbar (keine Akzentwahl; nur Themes aus Plugins ändern Flächen, Text und Akzent, nie Signale): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
+  Stilen außer IDE (siehe Stil) gleich und nicht einstellbar (keine Akzentwahl; nur Themes aus Plugins ändern Flächen, Text und Akzent, nie Signale): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
   (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente (als Textfarbe immer `--accent-soft`, sonst < 4,5:1)
   (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
   (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
   idle grüner Ring, pending Koralle-Ring, wartet gelb. Toasts eigene
   Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
 - Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
-  `data-look` und `data-variant` auf `<html>`. Drei gleichrangige Stile Classic, Modern, Web-App (`LOOK_STYLES` in `types.ts`,
-  Menü-Reihenfolge `LOOK_MENU`). `data-look` = nur interne CSS-Gruppe (`terminal` = Monospace überall: Modern; `app`
+  `data-look`, `data-variant` und `data-palette` auf `<html>`. Drei gleichrangige Stile Classic, IDE, Web-App (`LOOK_STYLES` in `types.ts`,
+  Menü-Reihenfolge `LOOK_MENU`). `data-look` = nur interne CSS-Gruppe (`app`
   = Systemschrift, Block `:root[data-look='app']`, Code-Stellen per `--font-mono`), `data-variant` = einzelner Stil
   (Blöcke „Stile im Einzelnen“ in `theme.css`; der Grundblock oben liefert Farben und Rückfallwerte). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
   (Terminal/Monaco-Hintergrund). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
-  Monaco (`CI_*_COLORS`) haben in allen Stilen dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
-  Auch die Flächen aller Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; die früheren Stile IDE `app` und macOS
+  Monaco (`CI_*_COLORS`) haben in Classic und Web-App dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
+  Auch die Flächen dieser Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). IDE (`app-ide`, früher
+  Modern `terminal-modern`, gespeichert und in Plugin-Themes → `app-ide` über `toLookStyle`) = Aussehen von IntelliJ
+  (New UI) und einziger Stil mit eigenen Farben: Grautöne und Blau `#3574f0` als `--accent` aus IntelliJs Themes Dark/Light,
+  dazu IntelliJs Editor- und Konsolenschema (`IDE_*` in `monaco.ts`/`registry.ts`, gewählt über `ideScheme()` in
+  `appearance.ts`). Dunkel zwei Farbwelten (Menü Darstellung › Farben im Dunkelmodus, Store `darkPalette`,
+  `data-palette`): `ide` = Grau, `blue` = Nacht/Gleisblau samt CI-Farben in Terminal und Editor; hell immer IntelliJ
+  Light. Signale bleiben auch dort die aus dem Erscheinungsbild. Fenstergrund/Fläche je Stil, Modus und Farbwelt:
+  `lookGround()`. Classic (`app-classic`; die früheren Stile IDE `app` und macOS
   `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
   Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
   `app-classic` und dunkel (`appearance: 'dark'`, fehlender Wert ebenso; `system` nur, wenn gewählt), dazu beim ersten
   Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
-  in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
-  Blöcke → `terminal-modern`. Statusleiste
-  (`StatusBar.tsx`) nur in Classic sichtbar, außer ein Plugin zeigt dort etwas an. Vollbild: Klasse `fullscreen` am `body`.
+  in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, macOS) → `app-classic`,
+  Modern und Blöcke → `app-ide`. Statusleiste
+  (`StatusBar.tsx`) nur in Classic und IDE sichtbar, außer ein Plugin zeigt dort etwas an. Vollbild: Klasse `fullscreen` am `body`.
 - Themes aus Plugins (`shared/theme.ts`): liegen als `<style>` über einem eingebauten Stil (`extends`), nur geprüfte
   Hex-Werte, kein CSS. `SIGNAL_COLORS` dort muss zu `theme.css` passen (`test/theme.test.ts`). Store `theme` bleibt
   stehen, wenn das Plugin fehlt.

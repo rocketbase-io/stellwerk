@@ -54,7 +54,8 @@ GitHub Actions and memory use per tab are included. [How to write one](docs/plug
 </tr>
 </table>
 
-Classic, light or dark, is the default style; Modern and Web-App as further styles and English or German are in the
+Classic, light or dark, is the default style; IDE (the look of IntelliJ, in dark mode gray or blue) and Web-App as
+further styles and English or German are in the
 **View** menu. The [documentation](https://stellwerkide.app/docs/) covers every feature, the keyboard shortcuts and
 exactly which files stellwerk reads.
 

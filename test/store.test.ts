@@ -20,7 +20,11 @@ describe('normalizeStore', () => {
     expect(normalizeStore({ look: 'terminal' })).toMatchObject({ look: 'app-classic' })
     expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
     expect(normalizeStore({ look: 'app-native' })).toMatchObject({ look: 'app-classic' })
-    expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'terminal-modern' })
+    // Modern heißt jetzt IDE; die Farben im Dunkelmodus sind wählbar (Standard: Grau wie IntelliJ).
+    expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'app-ide' })
+    expect(normalizeStore({ look: 'terminal-modern' })).toMatchObject({ look: 'app-ide', darkPalette: 'ide' })
+    expect(normalizeStore({ darkPalette: 'blue' })).toMatchObject({ darkPalette: 'blue' })
+    expect(normalizeStore({ darkPalette: 'pink' })).toMatchObject({ darkPalette: 'ide' })
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {

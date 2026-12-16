@@ -172,7 +172,8 @@
 /* ---------- Stile im Einzelnen (Menü Darstellung › Stil) ----------
    `data-look` = interne Gruppe (Regeln oben: `terminal` = Monospace, `app` = Systemschrift), `data-variant` =
    einzelner Stil. Der Grundblock ganz oben liefert die Farben und Rückfallwerte, jeder Stil setzt seine Flächen. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
-   Status- und Akzentfarben stehen nur oben im Grundblock (Erscheinungsbild) – Stile setzen sie nicht. */
+   Status- und Akzentfarben stehen nur oben im Grundblock (Erscheinungsbild) – Stile setzen sie nicht. Ausnahme:
+   der Stil IDE bringt das Blau von IntelliJ als Akzent mit (Signale bleiben auch dort fest). */
 
 :root .limit-bar {
   text-shadow: none !important;
@@ -185,80 +186,178 @@
   box-shadow: 0 0 0 2px rgb(var(--green-rgb) / 0.3);
 }
 
-/* ===== Terminal · Modern: ruhiges, modernes Terminal – das Terminal steht im Mittelpunkt ===== */
+/* ===== Anwendung · IDE: Aussehen von IntelliJ (New UI) =====
+   Einziger Stil mit eigenen Farben: Grautöne und Blau aus den Themes „Dark“ und „Light“ von IntelliJ. Signale
+   (Grün, Gelb, Rot, Koralle) bleiben die aus dem Erscheinungsbild. Abweichungen für den Kontrast (test/colors.test.ts):
+   Auswahl dunkel #2d416b statt #2e436e, Nebentext je eine Stufe kräftiger als im Original.
+   Dunkel gibt es zwei Farbwelten (`data-palette`, Menü Darstellung › Farben im Dunkelmodus): `ide` = Grau,
+   `blue` = Nacht und Gleisblau wie in den anderen Stilen. Hell gilt immer IntelliJ Light. */
 
-:root[data-variant='terminal-modern'] {
-  --bg: #18203a;
-  --surface: #18203a;
-  --bg-side: #141b30;
-  --bg-hover: #1f2840;
-  --bg-active: #27324a;
-  --bg-deep: #131b2d;
-  --bg-pop: #1f2840;
-  --line: #2c3753;
-  --text: #d9e6f2;
-  --text-strong: #eef8fd;
-  --text-soft: #b9c8dc;
-  --muted: #9fb0cc;
-  --faint: #7b8aa6;
-  --scrim: rgba(10, 14, 26, 0.55);
+:root[data-variant='app-ide'] {
+  --bg: #2b2d30;
+  --surface: #1e1f22;
+  --bg-side: #2b2d30;
+  --bg-hover: #393b40;
+  --bg-active: #2d416b;
+  --bg-deep: #1e1f22;
+  --bg-pop: #2b2d30;
+  --line: #393b40;
+  --text: #dfe1e5;
+  --text-strong: #f0f1f2;
+  --text-soft: #ced0d6;
+  --muted: #b4b8bf;
+  --faint: #9da0a8;
+  --scrim: rgba(0, 0, 0, 0.45);
+  --accent: #3574f0;
+  --accent-rgb: 53 116 240;
+  --blue: #6b9bfa;
+  --blue-rgb: 107 155 250;
+  /* Graphit auf Grau sonst unter 3:1 */
+  --viz-6: #707d9b;
+  /* Kante zwischen Werkzeugfenster und Editor */
+  --ide-edge: #1e1f22;
+  --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
-@media (prefers-color-scheme: light) {
-  :root[data-variant='terminal-modern'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #f4f9fc;
-    --bg-hover: #ebf2f8;
-    --bg-active: #dbe7f5;
-    --bg-deep: #eef4f9;
-    --bg-pop: #ffffff;
-    --line: #d5e3ee;
-    --text: #131b2d;
-    --text-strong: #0b1120;
-    --text-soft: #2b3650;
-    --muted: #46567a;
-    --faint: #58688a;
-    --scrim: rgba(19, 27, 45, 0.22);
+@media (prefers-color-scheme: dark) {
+  /* Blau: Flächen wie bisher im Stil Modern, Akzent und Marken aus dem Erscheinungsbild (Werte wie im Grundblock). */
+  :root[data-variant='app-ide'][data-palette='blue'] {
+    --bg: #18203a;
+    --surface: #18203a;
+    --bg-side: #141b30;
+    --bg-hover: #1f2840;
+    --bg-active: #27324a;
+    --bg-deep: #131b2d;
+    --bg-pop: #1f2840;
+    --line: #2c3753;
+    --text: #d9e6f2;
+    --text-strong: #eef8fd;
+    --text-soft: #b9c8dc;
+    --muted: #9fb0cc;
+    --faint: #7b8aa6;
+    --scrim: rgba(10, 14, 26, 0.55);
+    --accent: #3f79d6;
+    --accent-rgb: 63 121 214;
+    --blue: #6b9bea;
+    --blue-rgb: 107 155 234;
+    --viz-6: #64718f;
+    --ide-edge: #2c3753;
   }
 }
-[data-variant='terminal-modern'] .tab {
-  border-left-width: 0;
+@media (prefers-color-scheme: light) {
+  :root[data-variant='app-ide'] {
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --bg-side: #f7f8fa;
+    --bg-hover: #ebecf0;
+    --bg-active: #d4e2ff;
+    --bg-deep: #ebecf0;
+    --bg-pop: #ffffff;
+    --line: #ebecf0;
+    --text: #000000;
+    --text-strong: #000000;
+    --text-soft: #383a42;
+    --muted: #5a5d6b;
+    --faint: #6c707e;
+    --scrim: rgba(0, 0, 0, 0.2);
+    --accent: #3574f0;
+    --accent-rgb: 53 116 240;
+    --blue: #315fbd;
+    --blue-rgb: 49 95 189;
+    --viz-6: #46567a;
+    --ide-edge: #ebecf0;
+  }
+}
+/* Mit einem Plugin-Theme über dem Stil folgt die Kante dessen Linienfarbe. */
+:root[data-theme][data-variant='app-ide'] {
+  --ide-edge: var(--line);
+}
+/* Werkzeugfenster links: Zeilen mit abgerundeter Auswahl, ohne Rahmen und Trennlinien */
+[data-variant='app-ide'] .sidebar {
+  border-right-color: var(--ide-edge);
+}
+[data-variant='app-ide'] .tab {
   padding-left: 10px;
   border-radius: 6px;
 }
-[data-variant='terminal-modern'] .group {
+[data-variant='app-ide'] .tab.active,
+[data-variant='app-ide'] .tree-row.active {
+  background: var(--bg-active);
+}
+[data-variant='app-ide'] .group {
   border-top-color: transparent;
 }
-[data-variant='terminal-modern'] .content-header {
-  background: var(--bg);
+[data-variant='app-ide'] .group-header {
+  font-size: 12px;
+  color: var(--text-soft);
 }
-/* Umschalter als schlichte Reiter mit Unterstrich an der Kante der Kopfzeile */
-[data-variant='terminal-modern'] .view-switch {
+[data-variant='app-ide'] .side-head {
+  font-size: 12px;
+  color: var(--text);
+}
+/* Hauptleiste: Ansichten als Reiter mit blauem Unterstrich wie die Editor-Reiter */
+[data-variant='app-ide'] .content-header {
+  height: 40px;
+  background: var(--bg);
+  border-bottom-color: var(--ide-edge);
+}
+[data-variant='app-ide'] .view-switch {
   align-self: stretch;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-[data-variant='terminal-modern'] .view-switch button {
+[data-variant='app-ide'] .view-switch button {
   height: 100%;
+  padding: 0 14px;
   border-radius: 0;
+  font-size: 13px;
 }
-[data-variant='terminal-modern'] .view-switch button.on {
+[data-variant='app-ide'] .view-switch button.on {
   color: var(--text-strong);
 }
-[data-variant='terminal-modern'] .view-pill {
+[data-variant='app-ide'] .view-pill {
   top: auto;
-  bottom: -1px;
+  bottom: 0;
   left: 0;
   width: calc(100% / var(--vs-count));
-  height: 2px;
-  border-radius: 1px;
+  height: 3px;
+  border-radius: 0;
   background: var(--accent);
   box-shadow: none;
 }
-[data-variant='terminal-modern'] .term-pane {
-  padding: 14px 8px 8px 18px;
+/* Editor-Reiter: auf dem Grund des Editors, aktiver Reiter nur mit Unterstrich */
+[data-variant='app-ide'] .editor-tabs-row {
+  height: 36px;
+  background: var(--surface);
+}
+[data-variant='app-ide'] .editor-tab {
+  padding: 0 8px 0 14px;
+  border-right: 0;
+  font-size: 13px;
+}
+[data-variant='app-ide'] .editor-tab:hover {
+  background: transparent;
+}
+[data-variant='app-ide'] .editor-tab.active {
+  background: var(--surface);
+}
+[data-variant='app-ide'] .editor-tab.active::before {
+  top: auto;
+  bottom: 0;
+  height: 3px;
+}
+[data-variant='app-ide'] .editor-tab.active::after {
+  display: none;
+}
+[data-variant='app-ide'] :is(.editor-view, .project-view) {
+  background: var(--surface);
+}
+[data-variant='app-ide'] .terminals {
+  background: var(--surface);
+}
+[data-variant='app-ide'] .term-pane {
+  padding: 10px 6px 6px 14px;
 }
 
 /* ===== Anwendung · Classic: Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
@@ -390,6 +489,7 @@
   display: none;
 }
 [data-variant='app-classic'] .status-strip,
+[data-variant='app-ide'] .status-strip,
 .status-strip.has-plugins {
   display: flex;
   align-items: center;
@@ -426,6 +526,13 @@
 }
 .ss-fill {
   flex: 1;
+}
+
+[data-variant='app-ide'] .status-strip {
+  height: 24px;
+  background: var(--bg);
+  border-top-color: var(--ide-edge);
+  font-size: 12px;
 }
 
 [data-variant='app-web'] :is(.editor-view, .project-view) {

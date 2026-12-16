@@ -11,7 +11,7 @@ const hasText = (d: DotState | null): d is TitledDot =>
   d !== null && (STATUS as readonly string[]).includes(d)
 
 /**
- * Statusleiste unter dem Inhalt wie in einer IDE. Nur im Stil Classic sichtbar (CSS),
+ * Statusleiste unter dem Inhalt wie in einer IDE. Nur in den Stilen Classic und IDE sichtbar (CSS),
  * sonst ausgeblendet – deshalb nur Angaben, die es woanders auch gibt. Zeigt ein Plugin hier etwas an, ist sie
  * in jedem Stil da.
  */

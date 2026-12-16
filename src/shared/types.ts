@@ -170,16 +170,24 @@ export interface LookStyleDef {
   label: string
   bg: { dark: string; light: string }
   surface: { dark: string; light: string } | null
+  /** Zweite Farbwelt im Dunkelmodus (`DarkPalette` = `blue`): Fenster und Fläche in Nacht statt Grau. */
+  blue?: { bg: string; surface: string }
 }
+/** Farben des Stils IDE im Dunkelmodus: `ide` = Grau wie IntelliJ, `blue` = Nacht und Gleisblau wie Classic. */
+export type DarkPalette = 'ide' | 'blue'
+export const isDarkPalette = (v: unknown): v is DarkPalette => v === 'ide' || v === 'blue'
 export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES['app-classic']
-/** Stile im Menü, gleichrangig (Classic, Modern, Web-App). `family` gruppiert nur intern die CSS-Regeln:
- *  `terminal` = Monospace überall (Modern), `app` = Systemschrift (Classic, Web-App). */
+/** Stile im Menü, gleichrangig (Classic, IDE, Web-App). `family` gruppiert nur intern die CSS-Regeln
+ *  (`app` = Systemschrift; `terminal` = Monospace überall, nutzt derzeit kein Stil). */
 export const LOOK_STYLES = {
-  'terminal-modern': {
-    family: 'terminal',
-    label: 'Modern',
-    bg: { dark: '#18203a', light: '#ffffff' },
-    surface: { dark: '#18203a', light: '#ffffff' },
+  /** IDE: Aussehen von IntelliJ (New UI) – graue Flächen, eigenes Blau, eigenes Editor- und Terminalschema.
+   *  Früher „Modern“ (`terminal-modern`, gespeichert → `app-ide`). */
+  'app-ide': {
+    family: 'app',
+    label: 'IDE',
+    bg: { dark: '#2b2d30', light: '#f7f8fa' },
+    surface: { dark: '#1e1f22', light: '#ffffff' },
+    blue: { bg: '#18203a', surface: '#18203a' },
   },
   /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
   'app-classic': {
@@ -198,11 +206,28 @@ export const LOOK_STYLES = {
 export type LookStyle = keyof typeof LOOK_STYLES
 export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
 /** Reihenfolge im Menü Darstellung › Stil. */
-export const LOOK_MENU: LookStyle[] = ['app-classic', 'terminal-modern', 'app-web']
+export const LOOK_MENU: LookStyle[] = ['app-classic', 'app-ide', 'app-web']
 export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
+/** Gespeicherte oder von Plugins genannte Stile, die es unter anderem Namen weiter gibt. */
+const LOOK_ALIASES: Record<string, LookStyle> = { 'terminal-modern': 'app-ide', 'terminal-blocks': 'app-ide' }
+/** Stil aus gespeicherten Daten oder einem Manifest; null = unbekannt. */
+export const toLookStyle = (v: unknown): LookStyle | null =>
+  isLookStyle(v) ? v : typeof v === 'string' ? (LOOK_ALIASES[v] ?? null) : null
+/** Fenstergrund und Fläche von Terminal/Editor eines Stils (wie `--bg`/`--surface` in theme.css). */
+export function lookGround(
+  style: LookStyle,
+  mode: 'dark' | 'light',
+  palette: DarkPalette,
+): { bg: string; surface: string } {
+  const def = lookDef(style)
+  if (mode === 'dark' && palette === 'blue' && def.blue) return def.blue
+  return { bg: def.bg[mode], surface: def.surface?.[mode] ?? def.bg[mode] }
+}
 export interface LookSettings {
   style: LookStyle
+  /** Farben im Dunkelmodus (wirkt nur im Stil IDE). */
+  palette: DarkPalette
   /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
   theme: ThemeDef | null
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
