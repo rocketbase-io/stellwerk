@@ -1,3 +1,4 @@
+import { language, setLanguage } from '@shared/i18n'
 import {
   ACCENT_PRESETS,
   LOOK_STYLES,
@@ -115,6 +116,14 @@ function applyAccent(): void {
 
 /** Stil und Akzent auf das Dokument anwenden (Hauptfenster und Toasts). */
 export function applyLook(look: LookSettings): void {
+  // Sprache: beim ersten Mal setzen; ändert sie sich später, neu laden (Texte sind nicht reaktiv verdrahtet).
+  if (!current) {
+    setLanguage(look.lang)
+    document.documentElement.lang = look.lang
+  } else if (look.lang !== language()) {
+    location.reload()
+    return
+  }
   const styleChanged = current?.style !== look.style
   current = look
   const root = document.documentElement

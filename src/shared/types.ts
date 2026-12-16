@@ -233,6 +233,8 @@ export interface LookSettings {
   accent: AccentChoice
   /** Akzentfarbe des Systems als `#rrggbb` (leer, wenn das System keine liefert). */
   systemAccent: string
+  /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
+  lang: string
 }
 
 export interface InitialState {

@@ -1,3 +1,4 @@
+import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
@@ -66,6 +67,8 @@ export interface StoreData {
   accent: AccentChoice
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
+  /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
+  language: LanguageChoice
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -90,6 +93,7 @@ export const DEFAULT_STORE: StoreData = {
   look: 'app',
   accent: 'stellwerk',
   lookChosen: false,
+  language: 'system',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -203,6 +207,7 @@ export function normalizeStore(raw: unknown): StoreData {
     accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
+    language: isLanguageChoice(raw.language) ? raw.language : 'system',
   }
   pruneStore(data)
   return data

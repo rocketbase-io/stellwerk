@@ -11,7 +11,6 @@ import './toast.css'
 import type { Toast } from '@shared/types'
 import { applyLook } from '../appearance'
 
-void window.stellwerk.getLook().then(applyLook)
 window.stellwerk.onLook(applyLook)
 
 const ICON = { done: '✓', question: '?' } as const
@@ -55,4 +54,8 @@ function Toasts(): React.JSX.Element {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<Toasts />)
+// Erst Stil und Sprache, dann rendern.
+void window.stellwerk.getLook().then((look) => {
+  applyLook(look)
+  createRoot(document.getElementById('root')!).render(<Toasts />)
+})

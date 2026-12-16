@@ -1,4 +1,12 @@
 import {
+  availableLanguages,
+  languageName,
+  resolveLang,
+  setLanguage,
+  t,
+  type LanguageChoice,
+} from '@shared/i18n'
+import {
   app,
   BrowserWindow,
   dialog,
@@ -651,6 +659,24 @@ function buildMenu(): void {
             accentItem('system', systemAccent() ? 'Systemfarbe' : 'Systemfarbe (zu nah an Status – Grün)'),
           ],
         },
+        {
+          label: t('app:menu.language'),
+          submenu: [
+            {
+              label: t('app:menu.languageSystem'),
+              type: 'radio' as const,
+              checked: store.data.language === 'system',
+              click: () => setLanguageChoice('system'),
+            },
+            { type: 'separator' as const },
+            ...availableLanguages().map((l) => ({
+              label: languageName(l),
+              type: 'radio' as const,
+              checked: store.data.language === l,
+              click: () => setLanguageChoice(l),
+            })),
+          ],
+        },
         { type: 'separator' },
         {
           label: 'Schrift größer',
@@ -835,11 +861,25 @@ function systemAccentChanged(): void {
   broadcastLook()
 }
 
+/** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
+const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
+
 const lookSettings = (): LookSettings => ({
   style: store.data.look,
   accent: store.data.accent,
   systemAccent: systemAccent(),
+  lang: uiLang(),
 })
+
+/** Sprache wechseln: Main sofort, die Fenster laden sich neu, sobald sie die neue Sprache sehen. */
+function setLanguageChoice(choice: LanguageChoice): void {
+  store.update((d) => {
+    d.language = choice
+  })
+  setLanguage(uiLang())
+  buildMenu()
+  broadcastLook()
+}
 
 function broadcastLook(): void {
   const look = lookSettings()
@@ -938,6 +978,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   if (isMac)
