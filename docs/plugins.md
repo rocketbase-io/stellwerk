@@ -1,7 +1,7 @@
 # Writing plugins
 
-A plugin adds views, commands, status items or themes to stellwerk. It is a folder with a manifest,
-`stellwerk.plugin.json`, and, if it needs code, a JavaScript module.
+A plugin adds views, commands, status items, themes or language servers to stellwerk. It is a folder with a manifest,
+`stellwerk.plugin.json`, and, if it needs code, a JavaScript module. Themes and language servers need no code.
 
 Load a folder under **Plugins › Load from Folder…** and use _Reload_ in the plugin management after a change. The log
 there shows `ctx.log()`, output and errors.

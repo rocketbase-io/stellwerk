@@ -44,8 +44,8 @@ your sessions:
 stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac. Only
 plugins talk to other services, for example the GitHub plugin when you open its view.
 
-**Plugins** add views, commands and themes without a fork: lists of CI runs, your own interfaces, embedded web apps.
-GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
+**Plugins** add views, commands, themes and language servers without a fork: lists of CI runs, your own interfaces,
+embedded web apps. GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
 
 <table>
 <tr>
@@ -57,6 +57,45 @@ GitHub Actions and memory use per tab are included. [How to write one](docs/plug
 Classic, light or dark, is the default style; Modern and Web-App as further styles and English or German are in the
 **View** menu. The [documentation](https://stellwerkide.app/docs/) covers every feature, the keyboard shortcuts and
 exactly which files stellwerk reads.
+
+## Editor and languages
+
+The editor (⌘E) is meant for reading what Claude did and making quick fixes. It still offers what you expect from an
+IDE:
+
+- Completion with auto import, hover and go to definition.
+- Rename, quick fixes and call and type hierarchy.
+- Usages above declarations and “▶ Run” above tests.
+- Git blame, file history and local history.
+- A Java debugger.
+- A panel with the tasks of npm, Maven, Gradle, Make, Cargo and other builders.
+
+It always formats with the project's own formatter (Spotless, Biome, Prettier).
+
+All language servers are open source. Where you already have a toolchain, stellwerk uses yours. Otherwise it downloads
+the server on first use, with a fixed version and a checksum, into its app data and never into the project.
+
+| Language                                                                        | Language server                                          | Where it comes from                                   |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------- |
+| Java                                                                            | Eclipse jdtls, with Lombok and the java-debug debugger   | download (needs a JDK 21+)                            |
+| Spring Boot (`application.yml`, `@Value`, beans, mappings)                      | Spring Tools                                             | download, for Spring Boot projects                    |
+| Kotlin                                                                          | JetBrains kotlin-lsp                                     | download after asking (~365 MB)                       |
+| TypeScript, JavaScript                                                          | typescript-language-server with the project's TypeScript | npm                                                   |
+| Vue, Svelte, Astro                                                              | Vue language tools, svelte-language-server, Astro        | npm                                                   |
+| ESLint, Tailwind CSS                                                            | VS Code ESLint server, Tailwind CSS IntelliSense         | npm, when the project uses them                       |
+| Python                                                                          | Pyright, plus Ruff when configured                       | npm (Ruff: your installation)                         |
+| XML, `pom.xml`                                                                  | LemMinX with lemminx-maven                               | download (needs a JDK)                                |
+| SQL                                                                             | Postgres language server, with your project's database   | npm                                                   |
+| YAML, JSON, Shell, Dockerfile                                                   | yaml-language-server, VS Code JSON, bash and Dockerfile  | npm                                                   |
+| Rust, Markdown                                                                  | rust-analyzer, marksman                                  | yours, otherwise download                             |
+| PHP                                                                             | Phpactor                                                 | download, when PHP is installed                       |
+| C, C++, Objective-C, Swift                                                      | clangd, sourcekit-lsp                                    | Xcode                                                 |
+| Go, Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure | gopls, ruby-lsp, csharp-ls, dart, zls, …                 | your installation; the status bar shows how to get it |
+
+A server starts when the project needs it (a `pom.xml`, a `tsconfig.json`) or when you open a matching file. If a file
+started it, it stops 10 minutes after you close the last such file, which saves memory. Plugins can add more
+languages; see [docs/plugins.md](docs/plugins.md#language-servers). The full list of editor features and what is next
+is in [docs/ide-roadmap.md](docs/ide-roadmap.md).
 
 ## Getting started
 
