@@ -6,6 +6,7 @@ import deClaude from './de/claude.json'
 import deCommon from './de/common.json'
 import deEditor from './de/editor.json'
 import deGit from './de/git.json'
+import dePlugins from './de/plugins.json'
 import deShell from './de/shell.json'
 import deTime from './de/time.json'
 import enApp from './en/app.json'
@@ -13,15 +14,17 @@ import enClaude from './en/claude.json'
 import enCommon from './en/common.json'
 import enEditor from './en/editor.json'
 import enGit from './en/git.json'
+import enPlugins from './en/plugins.json'
 import enShell from './en/shell.json'
 import enTime from './en/time.json'
 
 /**
  * Bereiche: `common` (Zeiten, Zahlen, gemeinsame Wörter), `shell` (Seitenleiste, Kopfzeile, Statusleiste, Toasts,
  * Startdialog), `editor` (Editor-Sicht, Dateizugriff), `git` (Git-Sicht, git im Main), `time` (Zeiterfassung,
- * Projekt-Sicht), `app` (Menü, Dialoge, Benachrichtigungen im Main), `claude` (Texte, die Claude liest: Hook, Prompts).
+ * Projekt-Sicht), `app` (Menü, Dialoge, Benachrichtigungen im Main), `claude` (Texte, die Claude liest: Hook, Prompts),
+ * `plugins` (Plugin-Verwaltung und Plugin-Ansichten; eigene Texte bringen Plugins selbst mit, siehe `main/plugins/`).
  */
-export const NAMESPACES = ['common', 'shell', 'editor', 'git', 'time', 'app', 'claude'] as const
+export const NAMESPACES = ['common', 'shell', 'editor', 'git', 'time', 'app', 'claude', 'plugins'] as const
 
 export const resources = {
   en: {
@@ -32,6 +35,7 @@ export const resources = {
     time: enTime,
     app: enApp,
     claude: enClaude,
+    plugins: enPlugins,
   },
   de: {
     common: deCommon,
@@ -41,5 +45,6 @@ export const resources = {
     time: deTime,
     app: deApp,
     claude: deClaude,
+    plugins: dePlugins,
   },
 }

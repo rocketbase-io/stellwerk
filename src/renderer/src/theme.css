@@ -251,7 +251,7 @@
   top: auto;
   bottom: -1px;
   left: 0;
-  width: 25%;
+  width: calc(100% / var(--vs-count));
   height: 2px;
   border-radius: 1px;
   background: var(--accent);
@@ -378,7 +378,7 @@
   top: 0;
   bottom: -1px;
   left: 0;
-  width: 25%;
+  width: calc(100% / var(--vs-count));
   border-radius: 0;
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--accent);
@@ -389,7 +389,8 @@
 .status-strip {
   display: none;
 }
-[data-variant='app-classic'] .status-strip {
+[data-variant='app-classic'] .status-strip,
+.status-strip.has-plugins {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1481,7 +1482,8 @@ button {
 .view-switch {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr 1fr;
+  /* Anzahl und aktiver Knopf kommen aus ContentHeader.tsx (Plugins bringen eigene Ansichten mit). */
+  grid-template-columns: repeat(var(--vs-count), 1fr);
   flex-shrink: 0;
   padding: 2px;
   border: 1px solid var(--line);
@@ -1523,22 +1525,14 @@ button {
   top: 2px;
   bottom: 2px;
   left: 2px;
-  width: calc((100% - 4px) / 4);
+  width: calc((100% - 4px) / var(--vs-count));
   border-radius: 5px;
   background: rgb(var(--accent-rgb) / 0.09);
   box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.22);
+  transform: translateX(calc(100% * var(--vs-index)));
   transition: transform 150ms ease-out;
 }
-.view-switch.editor .view-pill {
-  transform: translateX(100%);
-}
-.view-switch.git .view-pill {
-  transform: translateX(200%);
-}
-.view-switch.project .view-pill {
-  transform: translateX(300%);
-}
-.view-switch.times .view-pill {
+.view-switch.no-pill .view-pill {
   opacity: 0;
 }
 .view-switch.disabled .view-pill {

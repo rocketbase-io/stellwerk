@@ -1,5 +1,9 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
+import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
+import type { PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
+import type { ThemeDef } from './theme'
+
 export type ToolKind = 'claude' | 'codex' | 'gemini' | 'aider' | 'opencode' | 'none'
 
 export interface GitInfo {
@@ -199,6 +203,8 @@ export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
 export interface LookSettings {
   style: LookStyle
+  /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
+  theme: ThemeDef | null
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }
@@ -239,6 +245,7 @@ export type MenuCommand =
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
+  | { type: 'open-plugins' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }
@@ -663,6 +670,39 @@ export interface StellwerkApi {
   /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
   onFullScreen(cb: (on: boolean) => void): () => void
 
+  // Plugins (siehe `plugins.ts`)
+  pluginsState(): Promise<PluginsState>
+  onPlugins(cb: (state: PluginsState) => void): () => void
+  pluginViewLoad(key: PluginViewKey, req: LoadRequest): Promise<ViewModel>
+  pluginViewAction(key: PluginViewKey, req: ActionRequest): Promise<void>
+  /** Ein Plugin bittet, seine Ansicht neu zu laden. */
+  onPluginViewRefresh(cb: (key: PluginViewKey) => void): () => void
+  /** Fehler zeigt der Main als Dialog. */
+  pluginCommand(pluginId: string, id: string, groupId: string | null): Promise<void>
+  /** Fragt vor dem Einschalten nach neuen Rechten. */
+  pluginSetEnabled(id: string, on: boolean): Promise<void>
+  pluginSetSetting(id: string, key: string, value: string | number | boolean | null): Promise<void>
+  pluginRemove(id: string): Promise<void>
+  pluginReload(id: string): Promise<void>
+  pluginLog(id: string): Promise<string[]>
+  pluginAddFolder(): Promise<void>
+  /** Aus dem neuesten GitHub-Release von `owner/repo`; fragt vorher nach den Rechten. */
+  pluginInstall(repo: string): Promise<void>
+  pluginUpdate(id: string): Promise<void>
+  pluginWebviewPost(key: PluginViewKey, data: unknown, groupId: string | null): void
+  /** `groupId` undefined = an alle offenen Instanzen der Ansicht. */
+  onPluginWebviewMessage(
+    cb: (key: PluginViewKey, data: unknown, groupId: string | null | undefined) => void,
+  ): () => void
+  /** Eingebettete Website an dieser Fläche zeigen (null = ausblenden); false = es fehlt eine Einstellung. */
+  pluginUrlShow(key: PluginViewKey, groupId: string | null, bounds: ViewBounds | null): Promise<boolean>
+  pluginUrlNavigate(
+    key: PluginViewKey,
+    groupId: string | null,
+    what: 'back' | 'reload' | 'home' | 'external',
+  ): void
+  onPluginUrlState(cb: (s: UrlViewState) => void): () => void
+
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
   toastClick(id: string): void
@@ -730,6 +770,25 @@ export const IPC = {
   timeAddManual: 'time:add-manual',
   timeRemoveManual: 'time:remove-manual',
   timeChanged: 'time:changed',
+  pluginsState: 'plugins:state',
+  pluginsChanged: 'plugins:changed',
+  pluginViewLoad: 'plugins:view-load',
+  pluginViewAction: 'plugins:view-action',
+  pluginViewRefresh: 'plugins:view-refresh',
+  pluginCommand: 'plugins:command',
+  pluginSetEnabled: 'plugins:set-enabled',
+  pluginSetSetting: 'plugins:set-setting',
+  pluginRemove: 'plugins:remove',
+  pluginReload: 'plugins:reload',
+  pluginLog: 'plugins:log',
+  pluginAddFolder: 'plugins:add-folder',
+  pluginInstall: 'plugins:install',
+  pluginUpdate: 'plugins:update',
+  pluginWebviewPost: 'plugins:webview-post',
+  pluginWebviewMessage: 'plugins:webview-message',
+  pluginUrlShow: 'plugins:url-show',
+  pluginUrlNavigate: 'plugins:url-navigate',
+  pluginUrlState: 'plugins:url-state',
   toasts: 'toast:list',
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',

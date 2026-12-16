@@ -6,7 +6,8 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
-import { isDark, lookStyle, onSchemeChange, onStyleChange } from '../appearance'
+import type { ThemeMode } from '@shared/theme'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, themeId, themeMode } from '../appearance'
 import { registerExtraLanguages } from './languages'
 
 export { monaco }
@@ -143,13 +144,57 @@ const CI_LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#d5e3ee66',
 }
 
+/** Monaco-Farben eines Plugin-Themes: aus seinen Flächen abgeleitet, einzelne darf es selbst setzen. */
+function pluginColors({ colors: c, editor }: ThemeMode): monaco.editor.IColors {
+  return {
+    'editor.foreground': c.text,
+    'editorCursor.foreground': c.accent,
+    'editor.lineHighlightBackground': c['bg-hover'],
+    'editor.selectionBackground': `${c.accent}66`,
+    'editor.inactiveSelectionBackground': `${c.accent}33`,
+    'editor.selectionHighlightBackground': `${c.accent}1f`,
+    'editor.wordHighlightBackground': `${c.accent}1f`,
+    'editor.rangeHighlightBackground': `${c.accent}1f`,
+    'list.activeSelectionBackground': `${c.accent}40`,
+    'list.focusOutline': `${c.accent}99`,
+    'editorBracketHighlight.foreground1': c.muted,
+    'editorBracketHighlight.foreground2': c.magenta,
+    'editorBracketHighlight.foreground3': c.cyan,
+    'editorLineNumber.foreground': c.faint,
+    'editorLineNumber.activeForeground': c.muted,
+    'editorIndentGuide.background1': c.line,
+    'editorIndentGuide.activeBackground1': c.faint,
+    'editorWhitespace.foreground': c.line,
+    'editorBracketMatch.background': `${c.accent}2a`,
+    'editorBracketMatch.border': c.accent,
+    'editorWidget.background': c['bg-pop'],
+    'editorWidget.border': c.line,
+    'editorSuggestWidget.background': c['bg-pop'],
+    'editorSuggestWidget.border': c.line,
+    'editorSuggestWidget.selectedBackground': c['bg-active'],
+    'editorHoverWidget.background': c['bg-pop'],
+    'editorHoverWidget.border': c.line,
+    'input.background': c.bg,
+    'input.border': c.line,
+    focusBorder: c.accent,
+    'scrollbarSlider.background': `${c.faint}66`,
+    'scrollbarSlider.hoverBackground': `${c.faint}99`,
+    'scrollbarSlider.activeBackground': c.faint,
+    'minimapSlider.background': `${c.faint}44`,
+    'diffEditor.diagonalFill': `${c.line}66`,
+    ...editor,
+  }
+}
+
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
   // Grund wie das Terminal (Fläche des Stils), sonst überall dieselben Farben.
   const bg = t.background!
+  const plugin = themeMode(dark)
   const colors = {
     ...(dark ? CI_DARK_COLORS : CI_LIGHT_COLORS),
+    ...(plugin ? pluginColors(plugin) : {}),
     'editor.lineHighlightBorder': '#00000000',
     'scrollbar.shadow': '#00000000',
     'editor.background': bg,
@@ -176,8 +221,11 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
       { token: 'type.identifier', foreground: hex(t.cyan) },
       { token: 'identifier', foreground: hex(t.foreground) },
       { token: 'function', foreground: hex(t.brightBlue) },
-      { token: 'delimiter', foreground: dark ? '7b8aa6' : '46567a' },
-      { token: 'delimiter.bracket', foreground: dark ? '9fb0cc' : '2b3650' },
+      { token: 'delimiter', foreground: plugin ? hex(plugin.colors.muted) : dark ? '7b8aa6' : '46567a' },
+      {
+        token: 'delimiter.bracket',
+        foreground: plugin ? hex(plugin.colors['text-soft']) : dark ? '9fb0cc' : '2b3650',
+      },
       { token: 'tag', foreground: hex(t.blue) },
       { token: 'attribute.name', foreground: hex(t.cyan) },
       { token: 'attribute.value', foreground: hex(t.brightYellow) },
@@ -201,7 +249,9 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
 /** Theme je Stil und Modus, beim ersten Gebrauch definiert (Farben hängen vom Stil ab). */
 const defined = new Set<string>()
 const themeName = (dark = isDark()): string => {
-  const name = `stellwerk-${lookStyle()}${dark ? '' : '-light'}`
+  // Monaco erlaubt in Namen nur Buchstaben, Ziffern und Bindestriche.
+  const theme = themeId()?.replace(/[^a-z0-9]+/gi, '-')
+  const name = `stellwerk-${lookStyle()}${theme ? `-${theme}` : ''}${dark ? '' : '-light'}`
   if (!defined.has(name)) {
     monaco.editor.defineTheme(name, themeData(dark))
     defined.add(name)

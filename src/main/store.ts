@@ -1,6 +1,7 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import { isLookStyle, type LookStyle, type ResumeEntry, type TabGroup, type TabSection } from '@shared/types'
 
 export interface StoredTab {
@@ -21,6 +22,42 @@ export interface SessionSpan {
   groupId: string
   from: number
   to: number
+}
+
+/** Plugins aus dem Store: unbekannte oder unvollständige Einträge fallen weg. */
+function normalizePlugins(raw: unknown): Record<string, PluginRecord> {
+  const out: Record<string, PluginRecord> = {}
+  if (!isObj(raw)) return out
+  for (const [id, r] of Object.entries(raw)) {
+    if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(id) || !isObj(r)) continue
+    const source = (['builtin', 'folder', 'github'] as const).find((x) => x === r.source)
+    const path = s(r.path)
+    const repo = s(r.repo)
+    if (!source || (source === 'folder' && !path) || (source === 'github' && !repo)) continue
+    out[id] = {
+      source,
+      enabled: r.enabled === true,
+      permissions: Array.isArray(r.permissions)
+        ? r.permissions.filter((x): x is string => typeof x === 'string')
+        : [],
+      path,
+      repo,
+    }
+  }
+  return out
+}
+
+/** Werte der Plugin-Einstellungen; gegen das Manifest prüft erst `settingValue` beim Lesen. */
+function normalizePluginSettings(raw: unknown): Record<string, PluginSettings> {
+  const out: Record<string, PluginSettings> = {}
+  if (!isObj(raw)) return out
+  for (const [id, values] of Object.entries(raw)) {
+    if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(id) || !isObj(values)) continue
+    out[id] = {}
+    for (const [k, v] of Object.entries(values))
+      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') out[id][k] = v
+  }
+  return out
 }
 
 export interface WindowBounds {
@@ -55,10 +92,15 @@ export interface StoreData {
   appearance: Appearance
   /** Stil der Oberfläche (Terminal oder Anwendung). */
   look: LookStyle
+  /** Theme aus einem Plugin (`<plugin>/<theme>`), null = nur der Stil. Bleibt stehen, wenn das Plugin gerade fehlt. */
+  theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
   /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
   language: LanguageChoice
+  /** Installierte Plugins und abweichend geschaltete mitgelieferte. */
+  plugins: Record<string, PluginRecord>
+  pluginSettings: Record<string, PluginSettings>
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -81,8 +123,11 @@ export const DEFAULT_STORE: StoreData = {
   // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
+  theme: null,
   lookChosen: false,
   language: 'system',
+  plugins: {},
+  pluginSettings: {},
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -195,9 +240,12 @@ export function normalizeStore(raw: unknown): StoreData {
     // Entfallene Stile: Blöcke → Modern; IDE, macOS, Retro und fehlende/unbekannte → Standard Classic.
     look:
       raw.look === 'terminal-blocks' ? 'terminal-modern' : isLookStyle(raw.look) ? raw.look : 'app-classic',
+    theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
     language: isLanguageChoice(raw.language) ? raw.language : 'system',
+    plugins: normalizePlugins(raw.plugins),
+    pluginSettings: normalizePluginSettings(raw.pluginSettings),
   }
   pruneStore(data)
   return data

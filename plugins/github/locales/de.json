@@ -1,0 +1,22 @@
+{
+  "description": "Zeigt die GitHub Actions deiner Projekte. Nutzt die Anmeldung des Programms gh.",
+  "view.actions": "Actions",
+  "command.refresh": "Actions neu laden",
+  "setting.limit": "Anzahl der Läufe",
+  "filter.branch": "Branch",
+  "filter.all": "Alle Branches",
+  "none": "Keine Läufe gefunden.",
+  "noRemote": "Dieses Projekt hat kein Remote auf github.com.",
+  "noGh": "Das Programm gh fehlt.",
+  "noGhHint": "Installiere es mit „brew install gh“ und melde dich mit „gh auth login“ an.",
+  "noAuth": "gh ist nicht bei GitHub angemeldet.",
+  "noAuthHint": "Führe im Terminal „gh auth login“ aus.",
+  "failed": "GitHub hat nicht geantwortet.",
+  "rerun": "Alle Jobs neu starten",
+  "rerunFailed": "Fehlgeschlagene neu starten",
+  "cancel": "Lauf abbrechen",
+  "cancelAsk": "Lauf „{title}“ abbrechen?",
+  "cancelOk": "Lauf abbrechen",
+  "log": "Log im Terminal",
+  "watch": "Im Terminal verfolgen"
+}

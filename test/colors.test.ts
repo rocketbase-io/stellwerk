@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { contrast } from '../src/shared/contrast'
 import { LOOK_STYLES } from '../src/shared/types'
 
 // Farben aus dem Erscheinungsbild (brand/, „Stellwerk Erscheinungsbild“ S. 3): fest in allen Stilen, nicht
@@ -23,19 +24,6 @@ const dark = /^:root \{([^}]*)\}/m.exec(css)![1]
 const light = /@media \(prefers-color-scheme: light\) \{\s*:root \{([^}]*)\}/.exec(css)![1]
 const get = (block: string, name: string): string | undefined =>
   new RegExp(`--${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(block)?.[1].toLowerCase()
-
-const rgb = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.slice(1), 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-const lum = (c: [number, number, number]): number =>
-  c
-    .map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
-    .reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0)
-const contrast = (a: string, b: string): number => {
-  const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p)
-  return (x + 0.05) / (y + 0.05)
-}
 
 describe('Farben aus dem Erscheinungsbild', () => {
   it('Grundblock dunkel und hell nutzt die CI-Werte', () => {
