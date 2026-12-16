@@ -63,7 +63,7 @@ exactly which files stellwerk reads.
 You need a Mac with Apple Silicon and [Claude Code](https://docs.claude.com/en/docs/claude-code).
 
 **Preview build:** the [releases](https://github.com/rocketbase-io/stellwerk/releases) contain a DMG from the
-development branch. It is not notarized yet: open it with right-click › Open.
+development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications.
 
 **From source** (Node.js 22+ and pnpm):
 
