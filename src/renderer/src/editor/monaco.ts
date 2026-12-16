@@ -6,13 +6,38 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
-import { isDark, lookStyle, onSchemeChange, onStyleChange } from '../appearance'
+import type { ThemeMode } from '@shared/theme'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, themeId, themeMode } from '../appearance'
 import { registerExtraLanguages } from './languages'
 
 export { monaco }
 
 // Makefile, TOML, .env, .zshrc, Dockerfile.* … erkennen (vor dem ersten Modell).
 registerExtraLanguages(monaco)
+
+// Astro, Vue, Svelte: eigene Sprachen, damit ihr Sprachserver zuständig ist; Färbung wie HTML (den Rest liefert der
+// Server über semantische Tokens).
+for (const [id, alias] of [
+  ['astro', 'Astro'],
+  ['vue', 'Vue'],
+  ['svelte', 'Svelte'],
+] as const) {
+  monaco.languages.register({ id, extensions: [`.${id}`], aliases: [alias, id] })
+  monaco.languages.onLanguage(id, () => {
+    void import('monaco-editor/languages/definitions/html/html.js').then(({ conf, language }) => {
+      monaco.languages.setMonarchTokensProvider(id, language)
+      monaco.languages.setLanguageConfiguration(id, conf)
+    })
+  })
+}
+
+// Sprachen ohne eingebaute Färbung, aber mit Sprachserver (Färbung kommt dann als semantische Tokens).
+for (const [id, alias, extensions] of [
+  ['zig', 'Zig', ['.zig', '.zon']],
+  ['haskell', 'Haskell', ['.hs', '.lhs']],
+  ['ocaml', 'OCaml', ['.ml', '.mli']],
+] as const)
+  monaco.languages.register({ id, extensions: [...extensions], aliases: [alias, id] })
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string): Worker {
@@ -76,6 +101,16 @@ const CI_DARK_COLORS: monaco.editor.IColors = {
   'editorGutter.deletedBackground': '#ff4b4b',
   'editorWidget.background': '#1f2840',
   'editorWidget.border': '#2c3753',
+  // Kontextmenü im Editor (Rechtsklick) – sonst Monacos Grau.
+  'menu.background': '#1f2840',
+  'menu.foreground': '#d9e6f2',
+  'menu.selectionBackground': '#3f79d640',
+  'menu.selectionForeground': '#eef8fd',
+  'menu.separatorBackground': '#2c3753',
+  'menu.border': '#2c3753',
+  // Inlay Hints (Parameternamen): zurückhaltend, wie Kommentare
+  'editorInlayHint.foreground': '#7b8aa6',
+  'editorInlayHint.background': '#7b8aa61a',
   'editorSuggestWidget.background': '#1f2840',
   'editorSuggestWidget.border': '#2c3753',
   'editorSuggestWidget.selectedBackground': '#27324a',
@@ -124,6 +159,14 @@ const CI_LIGHT_COLORS: monaco.editor.IColors = {
   'editorGutter.deletedBackground': '#d92d2d',
   'editorWidget.background': '#ffffff',
   'editorWidget.border': '#d5e3ee',
+  'menu.background': '#ffffff',
+  'menu.foreground': '#131b2d',
+  'menu.selectionBackground': '#3f79d626',
+  'menu.selectionForeground': '#0b1120',
+  'menu.separatorBackground': '#d5e3ee',
+  'menu.border': '#d5e3ee',
+  'editorInlayHint.foreground': '#46567a',
+  'editorInlayHint.background': '#7b8aa61a',
   'editorSuggestWidget.background': '#ffffff',
   'editorSuggestWidget.border': '#d5e3ee',
   'editorSuggestWidget.selectedBackground': '#dbe7f5',
@@ -143,13 +186,65 @@ const CI_LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#d5e3ee66',
 }
 
+/** Monaco-Farben eines Plugin-Themes: aus seinen Flächen abgeleitet, einzelne darf es selbst setzen. */
+function pluginColors({ colors: c, editor }: ThemeMode): monaco.editor.IColors {
+  return {
+    'editor.foreground': c.text,
+    'editorCursor.foreground': c.accent,
+    'editor.lineHighlightBackground': c['bg-hover'],
+    'editor.selectionBackground': `${c.accent}66`,
+    'editor.inactiveSelectionBackground': `${c.accent}33`,
+    'editor.selectionHighlightBackground': `${c.accent}1f`,
+    'editor.wordHighlightBackground': `${c.accent}1f`,
+    'editor.rangeHighlightBackground': `${c.accent}1f`,
+    'list.activeSelectionBackground': `${c.accent}40`,
+    'list.focusOutline': `${c.accent}99`,
+    'editorBracketHighlight.foreground1': c.muted,
+    'editorBracketHighlight.foreground2': c.magenta,
+    'editorBracketHighlight.foreground3': c.cyan,
+    'editorLineNumber.foreground': c.faint,
+    'editorLineNumber.activeForeground': c.muted,
+    'editorIndentGuide.background1': c.line,
+    'editorIndentGuide.activeBackground1': c.faint,
+    'editorWhitespace.foreground': c.line,
+    'editorBracketMatch.background': `${c.accent}2a`,
+    'editorBracketMatch.border': c.accent,
+    'editorWidget.background': c['bg-pop'],
+    'editorWidget.border': c.line,
+    'menu.background': c['bg-pop'],
+    'menu.foreground': c.text,
+    'menu.selectionBackground': `${c.accent}40`,
+    'menu.selectionForeground': c.text,
+    'menu.separatorBackground': c.line,
+    'menu.border': c.line,
+    'editorInlayHint.foreground': c.faint,
+    'editorInlayHint.background': `${c.faint}1a`,
+    'editorSuggestWidget.background': c['bg-pop'],
+    'editorSuggestWidget.border': c.line,
+    'editorSuggestWidget.selectedBackground': c['bg-active'],
+    'editorHoverWidget.background': c['bg-pop'],
+    'editorHoverWidget.border': c.line,
+    'input.background': c.bg,
+    'input.border': c.line,
+    focusBorder: c.accent,
+    'scrollbarSlider.background': `${c.faint}66`,
+    'scrollbarSlider.hoverBackground': `${c.faint}99`,
+    'scrollbarSlider.activeBackground': c.faint,
+    'minimapSlider.background': `${c.faint}44`,
+    'diffEditor.diagonalFill': `${c.line}66`,
+    ...editor,
+  }
+}
+
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
   // Grund wie das Terminal (Fläche des Stils), sonst überall dieselben Farben.
   const bg = t.background!
+  const plugin = themeMode(dark)
   const colors = {
     ...(dark ? CI_DARK_COLORS : CI_LIGHT_COLORS),
+    ...(plugin ? pluginColors(plugin) : {}),
     'editor.lineHighlightBorder': '#00000000',
     'scrollbar.shadow': '#00000000',
     'editor.background': bg,
@@ -176,8 +271,29 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
       { token: 'type.identifier', foreground: hex(t.cyan) },
       { token: 'identifier', foreground: hex(t.foreground) },
       { token: 'function', foreground: hex(t.brightBlue) },
-      { token: 'delimiter', foreground: dark ? '7b8aa6' : '46567a' },
-      { token: 'delimiter.bracket', foreground: dark ? '9fb0cc' : '2b3650' },
+      // Semantische Tokens der Sprachserver (Typ des Bezeichners, nicht nur seine Schreibweise) – wie in IntelliJ:
+      // Typen türkis, Methoden blau, Felder violett, Konstanten/Enum-Werte gelb, Annotationen gelb.
+      { token: 'class', foreground: hex(t.cyan) },
+      { token: 'interface', foreground: hex(t.cyan) },
+      { token: 'enum', foreground: hex(t.cyan) },
+      { token: 'struct', foreground: hex(t.cyan) },
+      { token: 'record', foreground: hex(t.cyan) },
+      { token: 'recordComponent', foreground: hex(t.brightMagenta) },
+      { token: 'annotationMember', foreground: hex(t.foreground) },
+      { token: 'modifier', foreground: hex(t.magenta) },
+      { token: 'typeParameter', foreground: hex(t.cyan) },
+      { token: 'namespace', foreground: hex(t.foreground) },
+      { token: 'method', foreground: hex(t.brightBlue) },
+      { token: 'property', foreground: hex(t.brightMagenta) },
+      { token: 'enumMember', foreground: hex(t.yellow) },
+      { token: 'parameter', foreground: hex(t.foreground) },
+      { token: 'annotation', foreground: hex(t.yellow) },
+      { token: 'decorator', foreground: hex(t.yellow) },
+      { token: 'delimiter', foreground: plugin ? hex(plugin.colors.muted) : dark ? '7b8aa6' : '46567a' },
+      {
+        token: 'delimiter.bracket',
+        foreground: plugin ? hex(plugin.colors['text-soft']) : dark ? '9fb0cc' : '2b3650',
+      },
       { token: 'tag', foreground: hex(t.blue) },
       { token: 'attribute.name', foreground: hex(t.cyan) },
       { token: 'attribute.value', foreground: hex(t.brightYellow) },
@@ -201,7 +317,9 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
 /** Theme je Stil und Modus, beim ersten Gebrauch definiert (Farben hängen vom Stil ab). */
 const defined = new Set<string>()
 const themeName = (dark = isDark()): string => {
-  const name = `stellwerk-${lookStyle()}${dark ? '' : '-light'}`
+  // Monaco erlaubt in Namen nur Buchstaben, Ziffern und Bindestriche.
+  const theme = themeId()?.replace(/[^a-z0-9]+/gi, '-')
+  const name = `stellwerk-${lookStyle()}${theme ? `-${theme}` : ''}${dark ? '' : '-light'}`
   if (!defined.has(name)) {
     monaco.editor.defineTheme(name, themeData(dark))
     defined.add(name)
@@ -247,6 +365,13 @@ export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions 
   overviewRulerBorder: false,
   // Kürzel wie ⌘P/⌘E/⌘S gehören stellwerk (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
   contextmenu: true,
+  // Vervollständigung wie in IntelliJ: Member zuerst, Vorlagen (Postfix `for`, `null` …) unten, Auswahl in der
+  // Liste mit Vorschau im Text, nahe Bezeichner bevorzugt.
+  snippetSuggestions: 'bottom',
+  suggestSelection: 'first',
+  suggest: { preview: true, localityBonus: true, showStatusBar: true, insertMode: 'insert' },
+  // Färbung aus den Sprachservern (Java, TypeScript) über der Syntaxfärbung.
+  'semanticHighlighting.enabled': true,
 }
 
 // Nur in der Entwicklung: Zugriff für Tests über die Dev-Hooks (`js:`-Befehle).

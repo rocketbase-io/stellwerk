@@ -7,9 +7,15 @@ import { CodeEditor } from './CodeEditor'
 import { EditorTabs } from './EditorTabs'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
+import { SymbolSearch } from './SymbolSearch'
 import { SearchPanel, type SearchPanelHandle } from './SearchPanel'
 import { ScriptsPanel } from './ScriptsPanel'
 import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
+import { HIERARCHY_PANE, HierarchyView, useHierarchy } from './Hierarchy'
+import { onBranchCompare, onPaneRequest } from './toolPanes'
+import { HISTORY_PANE, HistoryView, useHistory } from './History'
+import { DEBUG_PANE, useDebug } from './debug/debug'
+import { DebugView } from './debug/DebugView'
 import { CommandPalette, monacoActions, type PaletteItem } from './CommandPalette'
 import { EditorStatus, languageName } from './EditorStatus'
 import { ProblemsList, countProblems, useProblems } from './Problems'
@@ -20,6 +26,7 @@ import { baseName } from './tree'
 import { getSettings, updateSettings } from './settings'
 import { focusTerm, pasteText } from '../terminal/registry'
 import { IS_MAC, isShell } from '../format'
+import { usePlugins } from '../plugins/state'
 import {
   closeFile,
   cycleActive,
@@ -39,11 +46,20 @@ import {
   setPanel,
   takeDiskVersion,
   toggleDiff,
+  showDiffAgainst,
   useGroupEditor,
+  getGroup,
   type NavLoc,
   type SidePanel,
 } from './state'
 import './editor.css'
+import { ensureProjectServers, registerLsp } from './lsp/session'
+import { projectServers } from './lsp/servers'
+import { registerSqlKeywords } from './lsp/sqlKeywords'
+
+// Language Server: Modelle beobachten, Provider anmelden (Server starten beim Projekt bzw. der ersten Datei).
+registerLsp()
+registerSqlKeywords()
 
 const SIDE_KEY = 'stellwerk.editor.sideWidth'
 const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
@@ -65,7 +81,7 @@ interface Ask {
   resolve(id: string | null): void
 }
 
-type Palette = 'commands' | 'language' | 'indent' | null
+type Palette = 'commands' | 'language' | 'indent' | 'branch' | null
 
 const k = (key: string): string => (IS_MAC ? `⌘${key}` : tr('editor:keys.ctrlShift', { key }))
 
@@ -73,8 +89,17 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
+  // Erkanntes Projekt (Maven/Gradle, tsconfig): Server gleich beim Öffnen starten, nicht erst bei der ersten Datei.
+  const filesLoaded = !!g?.filesLoaded
+  useEffect(() => {
+    const cur = getGroup(group.id)
+    if (filesLoaded && cur) ensureProjectServers(group.id, cur.root, cur.files)
+  }, [group.id, filesLoaded])
   const [quickOpen, setQuickOpen] = useState(false)
+  const [symbolSearch, setSymbolSearch] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
+  /** „Mit Branch vergleichen“: Datei und gefundene Branches. */
+  const [branchPick, setBranchPick] = useState<{ path: string; branches: string[] } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem(SIDE_KEY)) || 250)
@@ -102,6 +127,34 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   }, [groupTabs, group.cwd])
   const sessions = useMemo(() => sessionEdits(groupTabs, group.cwd, home), [groupTabs, group.cwd, home])
   const problems = useProblems(group.cwd, g?.modelsVersion ?? 0)
+  const hierarchy = useHierarchy(group.id)
+  const history = useHistory(group.id)
+  const debugState = useDebug(group.id)
+  useEffect(
+    () =>
+      onBranchCompare((gid, path) => {
+        if (gid !== group.id) return
+        void window.stellwerk
+          .gitBranches(gid)
+          .catch(() => [])
+          .then((branches) => {
+            setBranchPick({ path, branches })
+            setPalette('branch')
+          })
+      }),
+    [group.id],
+  )
+  // Ein Werkzeug (Hierarchie …) hat ein Ergebnis: Panel öffnen und seinen Reiter wählen.
+  useEffect(
+    () =>
+      onPaneRequest((gid, pane) => {
+        if (gid !== group.id) return
+        setBottomTab(pane)
+        setBottomOpen(true)
+        localStorage.setItem(BOTTOM_OPEN_KEY, '1')
+      }),
+    [group.id],
+  )
   const problemCount = countProblems(problems)
 
   const showBottom = useCallback((open: boolean) => {
@@ -277,6 +330,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       case 'quick-open':
         setQuickOpen(true)
         return
+      case 'workspace-symbol':
+        setSymbolSearch(true)
+        return
       case 'search':
         openPanel('search')
         return
@@ -354,6 +410,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }
   }, [editor, g, group.id])
 
+  const plugins = usePlugins()
   const paletteItems = useMemo((): PaletteItem[] => {
     if (palette === 'language') {
       const model = editor?.getModel()
@@ -368,6 +425,15 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           },
         }))
         .sort((a, b) => a.label.localeCompare(b.label))
+    }
+    if (palette === 'branch') {
+      const pick = branchPick
+      if (!pick) return []
+      return pick.branches.map((b) => ({
+        id: b,
+        label: b,
+        run: () => showDiffAgainst(group.id, pick.path, `rev:${b}`, { label: b }),
+      }))
     }
     if (palette === 'indent') {
       const model = editor?.getModel()
@@ -493,9 +559,14 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         run: () => setSettingsOpen(true),
       },
     ]
-    return [...own, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
+    const fromPlugins = plugins.commands.map((c) => ({
+      id: `plugin:${c.pluginId}/${c.id}`,
+      label: `${c.pluginName}: ${c.title}`,
+      run: () => void window.stellwerk.pluginCommand(c.pluginId, c.id, group.id),
+    }))
+    return [...own, ...fromPlugins, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, t])
+  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, plugins.commands, t, branchPick])
 
   if (!g) return null
   const active = g.open.find((f) => f.path === g.active) ?? null
@@ -679,6 +750,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               g={g}
               path={active.path}
               diff={active.diff}
+              diffSource={active.diffSource}
               visible={visible}
               readOnly={readOnly}
               onEditor={onEditor}
@@ -725,6 +797,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         </div>
         {active && !unreadable && (
           <EditorStatus
+            groupId={group.id}
+            root={group.cwd}
+            projectLangs={projectServers(g.files).map((x) => x.id)}
             editor={editor}
             readOnly={readOnly}
             bom={entry?.bom ?? false}
@@ -741,8 +816,30 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         )}
         {bottomOpen && (
           <BottomPanel
-            problems={<ProblemsList g={g} problems={problems} />}
-            problemCount={problemCount.errors + problemCount.warnings}
+            panes={[
+              {
+                id: PROBLEMS_TAB,
+                label: t('bottom.problems'),
+                title: t('bottom.problemsTitle'),
+                badge: problemCount.errors + problemCount.warnings,
+                node: <ProblemsList g={g} problems={problems} />,
+              },
+              ...(hierarchy
+                ? [
+                    {
+                      id: HIERARCHY_PANE,
+                      label: t('hierarchy.tab'),
+                      node: <HierarchyView groupId={group.id} />,
+                    },
+                  ]
+                : []),
+              ...(history
+                ? [{ id: HISTORY_PANE, label: t('history.tab'), node: <HistoryView groupId={group.id} /> }]
+                : []),
+              ...(debugState
+                ? [{ id: DEBUG_PANE, label: t('debug.tab'), node: <DebugView groupId={group.id} /> }]
+                : []),
+            ]}
             tabs={groupTabs}
             selected={bottomTab ?? activeTabId}
             onSelect={setBottomTab}
@@ -762,6 +859,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       </section>
 
       {quickOpen && visible && <QuickOpen g={g} onClose={() => setQuickOpen(false)} />}
+      {symbolSearch && visible && <SymbolSearch groupId={group.id} onClose={() => setSymbolSearch(false)} />}
       {palette && visible && (
         <CommandPalette
           title={
@@ -769,7 +867,11 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               ? t('palette.languageTitle', { name: languageName(editor?.getModel()?.getLanguageId() ?? '') })
               : palette === 'indent'
                 ? t('palette.indentTitle')
-                : undefined
+                : palette === 'branch'
+                  ? branchPick?.branches.length
+                    ? t('git.branchTitle')
+                    : t('git.noBranches')
+                  : undefined
           }
           placeholder={palette === 'commands' ? t('palette.searchCommand') : t('palette.choose')}
           items={paletteItems}

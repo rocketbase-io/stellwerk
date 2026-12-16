@@ -19,6 +19,8 @@ import {
 } from 'electron'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { Dictation, helperPath } from './speech/dictation'
+import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
@@ -39,24 +41,44 @@ import {
   type InitialState,
   type LookSettings,
   LOOK_MENU,
+  LSP_SERVERS,
   type ManualEntryInput,
   type FileWriteOptions,
   type MenuCommand,
   type PopupItem,
+  type LspLang,
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
+  type TestRun,
 } from '@shared/types'
+import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
+import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
+import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
-import { formatWithPrettier } from './files/format'
+import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
-import { readProjectScripts, scriptCommand } from './files/scripts'
+import { testCommand } from './files/tests'
+import { readBuilders } from './files/builders'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
-import { readHeadFile, readStatusMarks } from './inspect/git'
+import {
+  blameFile,
+  fileLog,
+  listBranches,
+  readFileAt,
+  readHeadFile,
+  readRepoFileAt,
+  readStatusMarks,
+} from './inspect/git'
+import { LocalHistory } from './files/history'
+import { DebugManager } from './debug/DebugManager'
 import { GitService } from './git/repo'
+import { readRemotes } from './git/remotes'
+import { setupPlugins, type Plugins } from './plugins/setup'
+import { registerPluginScheme } from './plugins/webview'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
@@ -72,6 +94,7 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
   process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
 }
+registerPluginScheme()
 if (profile.syncFrom) {
   const ok = syncProfile(profile.syncFrom, profile.userData)
   console.log(
@@ -91,6 +114,10 @@ const store = new Store(join(profile.userData, STATE_NAME))
 const send = (channel: string, ...args: unknown[]): void => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
+
+const dictation = new Dictation(helperPath(app.isPackaged, app.getAppPath(), process.resourcesPath), (e) =>
+  send(IPC.dictation, e),
+)
 
 // Letzte Ausgabe je Tab, damit der Renderer nach (Neu-)Laden den Bildschirm wiederherstellen kann.
 const REPLAY_MAX = 256 * 1024
@@ -116,6 +143,7 @@ const tabs = new TabManager(store, profile.userData, {
     send(IPC.appState, s)
     updateGroupContext(s)
     timeTracker.observe(s)
+    void plugins?.service.groupsChanged(s.groups)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -152,7 +180,20 @@ const timeTracker = new TimeTracker(
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
-const watcher = new ProjectWatcher((e) => send(IPC.filesChanged, e))
+const lsp = new LspManager({
+  dataDir: join(profile.userData, 'lsp'),
+  message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
+  status: (st) => send(IPC.lspStatus, st),
+  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
+})
+const debug = new DebugManager({
+  message: (id, msg) => send(IPC.debugMessage, id, msg),
+  closed: (id) => send(IPC.debugClosed, id),
+})
+const watcher = new ProjectWatcher((e) => {
+  send(IPC.filesChanged, e)
+  if (e.paths.length) lsp.filesChanged(e.groupId, e.paths)
+})
 /** Ungespeicherte Dateien im Editor je Gruppe (meldet der Renderer) – fürs Nachfragen beim Schließen. */
 let unsavedCounts: Record<string, number> = {}
 let closeConfirmed = false
@@ -245,6 +286,68 @@ const gitService = new GitService({
   },
 })
 
+// ---------- Plugins ----------
+
+/** Entsteht in `whenReady` (braucht das Protokoll und die Sprache). */
+let plugins: Plugins | null = null
+
+async function pluginProject(groupId: string): Promise<ProjectInfo | null> {
+  const group = tabs.groupInfo(groupId)?.group
+  if (!group) return null
+  const { branch, remotes } = await readRemotes(group.cwd)
+  return { id: group.id, name: group.name, folder: group.cwd, branch, remotes }
+}
+
+/** Tabs für Plugins: bewusst ohne Nachrichten, geänderte Dateien und Session-IDs. */
+const pluginTabs = (): TabInfo[] =>
+  tabs.state().tabs.map((x) => ({
+    id: x.id,
+    name: x.customName ?? x.claude?.name ?? x.claude?.title ?? folderName(x.cwd, homedir()),
+    folder: x.cwd,
+    projectId: x.groupId,
+    branch: x.git?.branch ?? null,
+    tool: x.tool,
+    claudeStatus: x.claude?.status ?? null,
+    pid: tabs.shellPid(x.id),
+  }))
+
+/** Gruppe des aktiven Tabs. */
+const activeGroupId = (): string | null =>
+  tabs.activeTabId ? (tabs.tabGroupId(tabs.activeTabId) ?? null) : null
+
+let lastPluginMenu = ''
+function initPlugins(): Plugins {
+  const p = setupPlugins({
+    store,
+    userData: profile.userData,
+    lang: uiLang,
+    getWin: () => (win && !win.isDestroyed() ? win : null),
+    send,
+    api: {
+      project: pluginProject,
+      projects: async () =>
+        (await Promise.all(tabs.groupList().map((g) => pluginProject(g.id)))).filter((x) => x !== null),
+      folder: (g) => tabs.groupInfo(g)?.group.cwd ?? null,
+      tabs: pluginTabs,
+      openTerminal: ({ groupId, command, name }) => {
+        tabs.create({ groupId, command, name: name || undefined })
+      },
+      openExternal: (url) => void shell.openExternal(url),
+    },
+    onChange: () => {
+      // Menü und Theme nur anfassen, wenn sich dort etwas geändert hat – Statusanzeigen wechseln oft.
+      const sig = JSON.stringify([p.service.state().commands, p.service.themes()])
+      if (sig !== lastPluginMenu) {
+        lastPluginMenu = sig
+        buildMenu()
+        if (store.data.theme) broadcastLook()
+      }
+      void p.service.groupsChanged(tabs.state().groups)
+    },
+  })
+  return p
+}
+
 function registerGitIpc(): void {
   ipcMain.handle(IPC.gitOverview, (_e, g: string) => gitService.overview(g))
   ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
@@ -261,17 +364,64 @@ function registerGitIpc(): void {
   ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitService.action(g, a))
 }
 
+const localHistory = new LocalHistory(join(profile.userData, 'history'))
+
 function registerFileIpc(): void {
+  void localHistory.prune().catch(() => {})
   ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
   )
-  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string, o: FileWriteOptions) =>
-    writeTextFile(resolveInside(groupRoot(g), rel), String(content), {
+  ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    // Lokaler Verlauf: beim ersten Speichern auch den Stand davor, dann jeden gespeicherten.
+    if (!(await localHistory.list(root, rel)).length) {
+      const before = await readTextFile(abs).catch(() => null)
+      if (before?.kind === 'text')
+        await localHistory.record(root, rel, before.content, 'save', Date.now() - 1)
+    }
+    const r = await writeTextFile(abs, String(content), {
       expectedHash: typeof o?.expectedHash === 'string' ? o.expectedHash : null,
       bom: o?.bom === true,
-    }),
-  )
+    })
+    if (r.ok) void localHistory.record(root, rel, String(content), 'save').catch(() => {})
+    return r
+  })
+  ipcMain.handle(IPC.historyList, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return localHistory.list(root, rel)
+  })
+  ipcMain.handle(IPC.historyRead, (_e, g: string, rel: string, id: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return localHistory.read(root, rel, String(id))
+  })
+  ipcMain.handle(IPC.historyRecord, (_e, g: string, rel: string, content: string, reason: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    const r = reason === 'external' || reason === 'revert' ? reason : 'save'
+    return localHistory.record(root, rel, String(content), r)
+  })
+  ipcMain.handle(IPC.gitBlame, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return blameFile(root, rel)
+  })
+  ipcMain.handle(IPC.gitFileLog, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return fileLog(root, rel)
+  })
+  ipcMain.handle(IPC.gitFileAt, (_e, g: string, rel: string, rev: string, repoPath?: string | null) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return typeof repoPath === 'string' && repoPath
+      ? readRepoFileAt(root, repoPath, String(rev))
+      : readFileAt(root, rel, String(rev))
+  })
+  ipcMain.handle(IPC.gitBranches, (_e, g: string) => listBranches(groupRoot(g)))
   ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') =>
     createEntry(resolveInside(groupRoot(g), rel), kind === 'dir' ? 'dir' : 'file'),
   )
@@ -289,7 +439,7 @@ function registerFileIpc(): void {
   })
   ipcMain.handle(IPC.filesFormat, (_e, g: string, rel: string, content: string) => {
     const root = groupRoot(g)
-    return formatWithPrettier(root, resolveInside(root, rel), String(content))
+    return formatProject(root, resolveInside(root, rel), String(content))
   })
   ipcMain.handle(IPC.filesEditorConfig, (_e, g: string, rel: string) => {
     const root = groupRoot(g)
@@ -297,6 +447,11 @@ function registerFileIpc(): void {
     return editorConfigFor(root, rel)
   })
   ipcMain.handle(IPC.popupMenu, (_e, items: PopupItem[]) => popupChoice(items))
+  ipcMain.on(IPC.dictationStart, (_e, tab: string, locale: string) =>
+    dictation.start(String(tab), /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(locale) ? locale : 'en-US'),
+  )
+  ipcMain.on(IPC.dictationStop, () => dictation.stop())
+  ipcMain.on(IPC.dictationCancel, () => dictation.cancel())
   ipcMain.on(IPC.saveAllDone, (_e, id: number, ok: boolean) => {
     saveAllWaiting.get(id)?.(ok === true)
     saveAllWaiting.delete(id)
@@ -305,7 +460,21 @@ function registerFileIpc(): void {
     const info = tabs.groupInfo(g)
     if (info) watcher.watch(g, info.group.cwd)
   })
-  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => watcher.unwatch(g))
+  ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
+    watcher.unwatch(g)
+    lsp.stop(g)
+  })
+  ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
+    if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
+      return { ok: false, code: 'crash', message: `unknown language ${lang}` }
+    return lsp.start(g, groupRoot(g), lang, String(client))
+  })
+  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
+  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
+  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
+  ipcMain.handle(IPC.debugConnect, (_e, id: string, port: number) => debug.connect(String(id), Number(port)))
+  ipcMain.on(IPC.debugSend, (_e, id: string, msg: unknown) => debug.send(String(id), msg))
+  ipcMain.on(IPC.debugClose, (_e, id: string) => debug.close(String(id)))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
@@ -313,18 +482,25 @@ function registerFileIpc(): void {
     resolveInside(root, rel)
     return readHeadFile(root, rel)
   })
-  ipcMain.handle(IPC.projectScripts, (_e, g: string) => readProjectScripts(groupRoot(g)))
-  ipcMain.handle(IPC.runScript, async (_e, g: string, name: string) => {
+  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g), shQuote))
+  ipcMain.handle(IPC.runTask, (_e, g: string, toolId: string, task: string) => {
     const root = groupRoot(g)
-    const scripts = await readProjectScripts(root)
-    if (!scripts?.scripts.some((s) => s.name === name)) return null
+    const tool = readBuilders(root, shQuote).find((b) => b.id === toolId)
+    const t = tool?.tasks.find((x) => x.name === task)
+    if (!tool || !t) return null
     return tabs.create({
       groupId: g,
-      cwd: root,
-      command: scriptCommand(scripts.manager, name, shQuote),
-      name: `${scripts.manager} ${name}`,
+      cwd: resolveInside(root, tool.dir || '.'),
+      command: t.command,
+      name: `${tool.label} ${t.name}${tool.dir ? ` (${tool.dir})` : ''}`,
       activate: false,
     })
+  })
+  ipcMain.handle(IPC.runTest, (_e, g: string, rel: string, run: TestRun) => {
+    const root = groupRoot(g)
+    const cmd = testCommand(root, resolveInside(root, rel), run ?? {}, shQuote)
+    if (!cmd) return null
+    return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
   })
   ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
     shell.showItemInFolder(resolveInside(groupRoot(g), rel))
@@ -382,8 +558,24 @@ const isMac = process.platform === 'darwin'
 /** Kürzel: macOS `Cmd+X`, Windows/Linux `Ctrl+Shift+X` – Ctrl+C/Ctrl+W gehören dort der Shell. */
 const key = (k: string): string => (isMac ? `Cmd+${k}` : `Ctrl+Shift+${k}`)
 
+const PAGE_EDITS = {
+  undo: 'undo',
+  redo: 'redo',
+  cut: 'cut',
+  copy: 'copy',
+  'select-all': 'selectAll',
+} as const
+
 function menuCmd(cmd: MenuCommand): () => void {
-  return () => send(IPC.menu, cmd)
+  return () => {
+    // Hat die Oberfläche eines Plugins den Fokus, gelten Kopieren, Rückgängig usw. dort.
+    if (cmd.type in PAGE_EDITS) {
+      const inFrame = win?.webContents.focusedFrame?.url.startsWith(`${PLUGIN_SCHEME}:`)
+      const page = plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
+      if (page) return page[PAGE_EDITS[cmd.type as keyof typeof PAGE_EDITS]]()
+    }
+    send(IPC.menu, cmd)
+  }
 }
 
 function showTestNotifications(): void {
@@ -439,6 +631,7 @@ function popupChoice(items: PopupItem[]): Promise<string | null> {
             accelerator: it.accelerator,
             registerAccelerator: false,
             enabled: it.enabled !== false,
+            ...(typeof it.checked === 'boolean' ? { type: 'checkbox' as const, checked: it.checked } : {}),
             click: () => {
               chosen = String(it.id)
             },
@@ -695,6 +888,11 @@ function buildMenu(): void {
           registerAccelerator: false,
           click: menuCmd({ type: 'clear' }),
         },
+        {
+          label: t('app:menu.dictate'),
+          accelerator: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
+          click: menuCmd({ type: 'dictate' }),
+        },
       ],
     },
     {
@@ -716,6 +914,11 @@ function buildMenu(): void {
           label: t('app:menu.gotoSymbol'),
           accelerator: isMac ? 'Cmd+Shift+O' : 'Ctrl+Shift+O',
           click: menuCmd({ type: 'goto-symbol' }),
+        },
+        {
+          label: t('app:menu.workspaceSymbol'),
+          accelerator: isMac ? 'Cmd+O' : 'Ctrl+Alt+Shift+N',
+          click: menuCmd({ type: 'workspace-symbol' }),
         },
         { label: t('app:menu.gotoLine'), accelerator: 'Ctrl+G', click: menuCmd({ type: 'goto-line' }) },
         {
@@ -782,6 +985,18 @@ function buildMenu(): void {
       ],
     },
     {
+      label: t('plugins:menu.plugins'),
+      submenu: [
+        ...(plugins?.service.state().commands ?? []).map((c) => ({
+          label: `${c.pluginName}: ${c.title}`,
+          click: () => void plugins?.runCommand(c.pluginId, c.id, activeGroupId()),
+        })),
+        ...(plugins?.service.state().commands.length ? [{ type: 'separator' as const }] : []),
+        { label: t('plugins:menu.manage'), click: menuCmd({ type: 'open-plugins' }) },
+        { label: t('plugins:menu.loadFolder'), click: () => void plugins?.addFolder() },
+      ],
+    },
+    {
       label: t('app:menu.view'),
       submenu: [
         {
@@ -801,12 +1016,21 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.style'),
-          submenu: LOOK_MENU.map((value) => ({
-            label: t(`app:menu.styles.${value}`),
-            type: 'radio' as const,
-            checked: store.data.look === value,
-            click: () => setLook(value),
-          })),
+          submenu: [
+            ...LOOK_MENU.map((value) => ({
+              label: t(`app:menu.styles.${value}`),
+              type: 'radio' as const,
+              checked: !activeTheme() && store.data.look === value,
+              click: () => setLook(value),
+            })),
+            ...(pluginThemes().length ? [{ type: 'separator' as const }] : []),
+            ...pluginThemes().map((theme) => ({
+              label: theme.label,
+              type: 'radio' as const,
+              checked: activeTheme()?.id === theme.id,
+              click: () => setLook(store.data.look, theme.id),
+            })),
+          ],
         },
         {
           label: t('app:menu.language'),
@@ -986,15 +1210,23 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 
 /** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
 const windowBackground = (): string => {
-  const bg = lookDef(store.data.look).bg
-  return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
+  const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  const theme = activeTheme()
+  return theme?.[mode]?.colors.bg ?? lookDef(theme?.extends ?? store.data.look).bg[mode]
 }
+
+/** Themes der eingeschalteten Plugins. */
+const pluginThemes = (): ThemeDef[] => plugins?.service.themes() ?? []
+/** Gewähltes Plugin-Theme; null, wenn keins gewählt ist oder das Plugin gerade fehlt. */
+const activeTheme = (): ThemeDef | null =>
+  store.data.theme ? (pluginThemes().find((x) => x.id === store.data.theme) ?? null) : null
 
 /** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
 const lookSettings = (): LookSettings => ({
-  style: store.data.look,
+  style: activeTheme()?.extends ?? store.data.look,
+  theme: activeTheme(),
   lang: uiLang(),
 })
 
@@ -1004,6 +1236,9 @@ function setLanguageChoice(choice: LanguageChoice): void {
     d.language = choice
   })
   setLanguage(uiLang())
+  // Plugins bekommen ihre Texte beim Start ihres Prozesses.
+  plugins?.service.load()
+  plugins?.service.startup()
   buildMenu()
   broadcastLook()
 }
@@ -1015,12 +1250,14 @@ function broadcastLook(): void {
   win?.setBackgroundColor(windowBackground())
 }
 
-function setLook(look: LookSettings['style']): void {
+/** Eingebauten Stil wählen oder ein Plugin-Theme (`look` bleibt dann der Stil für den Fall, dass es fehlt). */
+function setLook(look: LookSettings['style'], theme: string | null = null): void {
   store.update((d) => {
     d.look = look
+    d.theme = theme
   })
   broadcastLook()
-  // Die Stile stehen in zwei Radio-Gruppen (Terminal/Anwendung): Häkchen der anderen Gruppe neu setzen.
+  // Stile und Themes stehen in zwei Radio-Gruppen: Häkchen der anderen Gruppe neu setzen.
   buildMenu()
 }
 
@@ -1103,8 +1340,13 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
+  // Im Dev-Modus läuft das Electron-Binary – ohne das hier zeigt das Dock dessen Atom-Icon.
+  if (!app.isPackaged && process.platform === 'darwin')
+    app.dock?.setIcon(join(app.getAppPath(), 'resources/icon.png'))
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   registerIpc()
+  plugins = initPlugins()
+  plugins.service.load()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)
   await account.start()
@@ -1113,9 +1355,11 @@ app.whenReady().then(async () => {
   void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
+  plugins.service.startup()
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
+    plugins: menuCmd({ type: 'open-plugins' }),
     fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
     winstate: () =>
       console.log('[stellwerk] winstate', {
@@ -1123,6 +1367,8 @@ app.whenReady().then(async () => {
         visible: win?.isVisible(),
         focused: win?.isFocused(),
         dockVisible: app.dock?.isVisible(),
+        // Eingebettete Websites der Plugins liegen als weitere Ansichten über dem Fenster.
+        views: win?.contentView.children.map((v) => v.getBounds()),
       }),
   })
 })
@@ -1143,9 +1389,13 @@ app.on('before-quit', (e) => {
   }
   shutdown = 'running'
   watcher.closeAll()
+  dictation.cancel()
+  lsp.stopAll()
+  debug.closeAll()
   account.stop()
   timeTracker.stop()
   notifier.destroy()
+  plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
   void tabs.shutdown().finally(() => {

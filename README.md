@@ -41,7 +41,11 @@ your sessions:
 - **Keep going:** editor, Git view, time tracking and your 5-hour and weekly limits live in the same window. After a
   restart, every session continues with `claude --resume`.
 
-stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac.
+stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac. Only
+plugins talk to other services, for example the GitHub plugin when you open its view.
+
+**Plugins** add views, commands and themes without a fork: lists of CI runs, your own interfaces, embedded web apps.
+GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
 
 <table>
 <tr>
@@ -59,7 +63,7 @@ exactly which files stellwerk reads.
 You need a Mac with Apple Silicon and [Claude Code](https://docs.claude.com/en/docs/claude-code).
 
 **Preview build:** the [releases](https://github.com/rocketbase-io/stellwerk/releases) contain a DMG from the
-development branch. It is not notarized yet: open it with right-click › Open.
+development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications.
 
 **From source** (Node.js 22+ and pnpm):
 

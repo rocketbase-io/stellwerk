@@ -1,0 +1,15 @@
+{
+  "name": "Ressourcen",
+  "description": "Zeigt Arbeitsspeicher und CPU je Tab, samt allem, was darin läuft.",
+  "setting.seconds": "Messen alle … Sekunden",
+  "tooltip": "Alle Tabs zusammen, samt der Prozesse darin",
+  "memory": "Arbeitsspeicher",
+  "cpu": "CPU",
+  "cpuHint": "100 % = ein Kern",
+  "tabs": "Tabs nach Arbeitsspeicher",
+  "tab": "Tab",
+  "top": "Größter Prozess",
+  "processes": "Prozesse",
+  "empty": "Keine laufenden Tabs.",
+  "waiting": "Erste Messung läuft …"
+}

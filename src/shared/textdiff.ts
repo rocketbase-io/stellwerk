@@ -167,3 +167,68 @@ export function firstChangedLine(oldText: string, newText: string): number | nul
   for (let i = 0; i < e.start; i++) if (newText.charCodeAt(i) === 10) line++
   return line
 }
+
+/** Änderungsblock zwischen zwei Ständen (0-basiert, Ende exklusiv): alte Zeilen [oldStart, oldEnd) → neue [newStart, newEnd). */
+export interface DiffBlock {
+  oldStart: number
+  oldEnd: number
+  newStart: number
+  newEnd: number
+}
+
+/** Änderungsblöcke alt → neu; null bei zu großen Diffs. */
+export function diffBlocks(oldLines: string[], newLines: string[]): DiffBlock[] | null {
+  let pre = 0
+  const max = Math.min(oldLines.length, newLines.length)
+  while (pre < max && oldLines[pre] === newLines[pre]) pre++
+  let suf = 0
+  while (suf < max - pre && oldLines[oldLines.length - 1 - suf] === newLines[newLines.length - 1 - suf]) suf++
+  const a = oldLines.slice(pre, oldLines.length - suf)
+  const b = newLines.slice(pre, newLines.length - suf)
+  if (a.length === 0 && b.length === 0) return []
+  const r = myers(a, b, MAX_D)
+  if (!r) return null
+  const out: DiffBlock[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && !r.del[i] && !r.ins[j]) {
+      i++
+      j++
+      continue
+    }
+    const i0 = i
+    const j0 = j
+    for (;;) {
+      if (i < a.length && r.del[i]) i++
+      else if (j < b.length && r.ins[j]) j++
+      else break
+    }
+    out.push({ oldStart: pre + i0, oldEnd: pre + i, newStart: pre + j0, newEnd: pre + j })
+  }
+  return out
+}
+
+/**
+ * Ausgewählte Zeilen auf den alten Stand zurücksetzen (wie „Rollback Lines“ in IntelliJ): jeder Änderungsblock,
+ * der die Zeilen `from`..`to` (1-basiert, im neuen Text) berührt, wird durch die alten Zeilen ersetzt. Ein reiner
+ * Löschblock zählt, wenn er direkt an der Auswahl liegt. null = nichts zu tun oder Diff zu groß.
+ */
+export function revertLines(oldText: string, newText: string, from: number, to: number): string | null {
+  const eol = newText.includes('\r\n') ? '\r\n' : '\n'
+  const oldLines = oldText.split(/\r?\n/)
+  const newLines = newText.split(/\r?\n/)
+  const blocks = diffBlocks(oldLines, newLines)
+  if (!blocks) return null
+  const lo = from - 1
+  const hi = to // exklusiv, 0-basiert
+  const hit = blocks.filter((b) =>
+    b.newStart === b.newEnd ? b.newStart >= lo && b.newStart <= hi : b.newStart < hi && b.newEnd > lo,
+  )
+  if (!hit.length) return null
+  const out = [...newLines]
+  // Von hinten ersetzen, damit die Zeilennummern davor stimmen.
+  for (const b of [...hit].reverse())
+    out.splice(b.newStart, b.newEnd - b.newStart, ...oldLines.slice(b.oldStart, b.oldEnd))
+  return out.join(eol)
+}

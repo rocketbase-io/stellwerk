@@ -1,5 +1,9 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
+import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
+import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
+import type { ThemeDef } from './theme'
+
 export type ToolKind = 'claude' | 'codex' | 'gemini' | 'aider' | 'opencode' | 'none'
 
 export interface GitInfo {
@@ -199,6 +203,8 @@ export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
 export interface LookSettings {
   style: LookStyle
+  /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
+  theme: ThemeDef | null
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }
@@ -239,6 +245,7 @@ export type MenuCommand =
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
+  | { type: 'open-plugins' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }
@@ -251,6 +258,8 @@ export type MenuCommand =
   | { type: 'editor-settings' }
   | { type: 'goto-symbol' }
   | { type: 'goto-line' }
+  | { type: 'workspace-symbol' }
+  | { type: 'dictate' }
 
 export interface CreateTabOptions {
   cwd?: string
@@ -314,9 +323,21 @@ export interface SearchResult {
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun'
 
-export interface ProjectScripts {
-  manager: PackageManager
-  scripts: { name: string; command: string }[]
+/** Aufgabe eines Builders (Script, Maven-Goal, Gradle-Task, Make-Ziel …); `command` baut Main. */
+export interface BuildTask {
+  name: string
+  /** Was das Script tut (package.json), sonst leer. */
+  detail?: string
+  command: string
+}
+
+/** Ein Builder im Projekt: npm & Co., Maven, Gradle, Make, just, Cargo, Go, Composer. `dir` relativ zum Projekt. */
+export interface BuildTool {
+  id: string
+  kind: 'npm' | 'maven' | 'gradle' | 'make' | 'just' | 'cargo' | 'go' | 'composer'
+  label: string
+  dir: string
+  tasks: BuildTask[]
 }
 
 export interface FileWriteOptions {
@@ -341,9 +362,101 @@ export interface EditorConfig {
   charset?: string
 }
 
+/** Ereignis des Diktats (Spracheingabe ins Terminal). `partial` = Zwischenstand, `final` = fertiger Text. */
+export interface DictationEvent {
+  tabId: string
+  type: 'ready' | 'partial' | 'final' | 'error' | 'cancelled'
+  text: string
+  /** Bei `error`: missing, mic-denied, speech-denied, unsupported, unavailable, killed … */
+  code?: string
+}
+
+// ---------- Language Server (Editor) ----------
+
+/** Language Server, die stellwerk kennt (einer je Sprache bzw. Sprachfamilie). */
+/** Ein Testlauf aus dem Editor: Klasse (Java/Kotlin/Python), Methode bzw. Name des Tests (Vitest/Jest/pytest). */
+export interface TestRun {
+  className?: string
+  method?: string
+  test?: string
+}
+
+export const LSP_SERVERS = [
+  'java',
+  'kotlin',
+  'typescript',
+  'eslint',
+  'tailwind',
+  'astro',
+  'python',
+  'yaml',
+  'shell',
+  'docker',
+  'json',
+  'sql',
+  'spring',
+  'xml',
+  'rust',
+  'go',
+  'cpp',
+  'swift',
+  'markdown',
+  'svelte',
+  'vue',
+  'php',
+  'ruby',
+  'csharp',
+  'dart',
+  'zig',
+  'lua',
+  'elixir',
+  'haskell',
+  'scala',
+  'terraform',
+  'ocaml',
+  'clojure',
+  'ruff',
+] as const
+export type BuiltinLsp = (typeof LSP_SERVERS)[number]
+/** Eingebauter Sprachserver oder einer aus einem Plugin (`plugin:<plugin>/<id>`). */
+export type LspLang = BuiltinLsp | PluginLspKey
+
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing'
+
+export type LspStartResult =
+  | {
+      ok: true
+      rootUri: string
+      /** Hinweis für die Statuszeile (z. B. verbundene Datenbank). */
+      note?: string
+      /** Pfade für die Startoptionen (z. B. Rückfall-TypeScript). */
+      paths?: Record<string, string>
+      /** Prozess von stellwerk: Server beenden sich, wenn er verschwindet (LSP `processId`). */
+      pid?: number
+    }
+  | { ok: false; code: LspErrorCode; message?: string }
+
+/** Zustand eines Language Servers aus Sicht von Main (bereit meldet der Server selbst über das Protokoll). */
+export interface LspStatus {
+  groupId: string
+  lang: LspLang
+  state: 'installing' | 'starting' | 'stopped' | 'error'
+  /** Download-Fortschritt in Prozent. */
+  progress?: number
+  code?: LspErrorCode
+  message?: string
+}
+
 /** Eintrag eines nativen Kontextmenüs, das der Renderer anfragt (`popupMenu`). */
 export type PopupItem =
-  { id: string; label: string; accelerator?: string; enabled?: boolean } | { separator: true }
+  | {
+      id: string
+      label: string
+      accelerator?: string
+      enabled?: boolean
+      /** Häkchen (Umschalter). */ checked?: boolean
+    }
+  | { separator: true }
 
 /** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
 export interface FilesChanged {
@@ -489,6 +602,35 @@ export interface GitOverview {
   remotes: string[]
 }
 
+/** Eine Zeile aus `git blame` (Annotieren im Editor). */
+export interface BlameLine {
+  line: number
+  hash: string
+  author: string
+  /** ms */
+  time: number
+  summary: string
+}
+
+/** Ein Commit im Verlauf einer Datei. `path` = Pfad der Datei in diesem Commit (relativ zum Repo). */
+export interface FileCommit {
+  hash: string
+  short: string
+  author: string
+  date: number
+  subject: string
+  path: string | null
+}
+
+/** Lokaler Stand einer Datei (Speichern, Änderung von außen), unabhängig von git. */
+export interface LocalVersion {
+  id: string
+  /** ms */
+  time: number
+  reason: 'save' | 'external' | 'revert'
+  size: number
+}
+
 export interface GitCommit {
   hash: string
   short: string
@@ -619,6 +761,27 @@ export interface StellwerkApi {
   filesEditorConfig(groupId: string, rel: string): Promise<EditorConfig>
   /** Natives Kontextmenü zeigen; liefert die id des gewählten Eintrags (null = abgebrochen). */
   popupMenu(items: PopupItem[]): Promise<string | null>
+  /** Diktat für einen Tab starten; Ereignisse über `onDictation`. `locale` z. B. de-DE. */
+  dictationStart(tabId: string, locale: string): void
+  /** Aufnahme beenden, das Ergebnis kommt als `final`. */
+  dictationStop(): void
+  dictationCancel(): void
+  onDictation(cb: (e: DictationEvent) => void): () => void
+  /** Language Server der Gruppe starten (lädt jdtls beim ersten Mal). `client` = Kennung dieses Fensters. */
+  lspStart(groupId: string, lang: LspLang, client: string): Promise<LspStartResult>
+  /** JSON-RPC-Nachricht an den Server. */
+  lspSend(groupId: string, lang: LspLang, msg: unknown): void
+  lspStop(groupId: string, lang: LspLang): void
+  /** Ist der Server schon heruntergeladen/installiert (dann startet er ohne Rückfrage)? */
+  lspInstalled(lang: LspLang): Promise<boolean>
+  onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
+  onLspStatus(cb: (s: LspStatus) => void): () => void
+  /** Debugger: mit dem Debug-Server des Sprachservers verbinden (nur 127.0.0.1). */
+  debugConnect(id: string, port: number): Promise<boolean>
+  debugSend(id: string, msg: unknown): void
+  debugClose(id: string): void
+  onDebugMessage(cb: (id: string, msg: unknown) => void): () => void
+  onDebugClosed(cb: (id: string) => void): () => void
   filesWatch(groupId: string): void
   filesUnwatch(groupId: string): void
   onFilesChanged(cb: (e: FilesChanged) => void): () => void
@@ -626,9 +789,24 @@ export interface StellwerkApi {
   gitStatus(groupId: string): Promise<Record<string, GitMark>>
   /** Inhalt der Datei in HEAD; null, wenn sie dort nicht existiert. */
   gitHead(groupId: string, rel: string): Promise<string | null>
-  projectScripts(groupId: string): Promise<ProjectScripts | null>
-  /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
-  runScript(groupId: string, name: string): Promise<string | null>
+  /** Builder des Projekts (Scripts-Panel). */
+  projectBuilders(groupId: string): Promise<BuildTool[]>
+  /** Aufgabe eines Builders als neuen Tab der Gruppe starten; liefert die Tab-ID. */
+  runTask(groupId: string, toolId: string, task: string): Promise<string | null>
+  /** Test aus dem Editor starten (Terminal der Gruppe); id des Terminals, null ohne bekanntes Testwerkzeug. */
+  runTest(groupId: string, rel: string, run: TestRun): Promise<string | null>
+  /** Annotieren: je Zeile Commit und Autor (gespeicherter Stand); null außerhalb von git. */
+  gitBlame(groupId: string, rel: string): Promise<BlameLine[] | null>
+  /** Commits, die die Datei geändert haben. */
+  gitFileLog(groupId: string, rel: string): Promise<FileCommit[]>
+  /** Datei in einer Revision (`repoPath` = Pfad im Repo aus dem Verlauf, sonst `rel`). */
+  gitFileAt(groupId: string, rel: string, rev: string, repoPath?: string | null): Promise<string | null>
+  gitBranches(groupId: string): Promise<string[]>
+  /** Lokaler Verlauf einer Datei (neueste zuerst). */
+  historyList(groupId: string, rel: string): Promise<LocalVersion[]>
+  historyRead(groupId: string, rel: string, id: string): Promise<string | null>
+  /** Stand merken, bevor er im Editor ersetzt wird (z. B. von Claude auf der Platte geändert). */
+  historyRecord(groupId: string, rel: string, content: string, reason: LocalVersion['reason']): Promise<void>
   revealFile(groupId: string, rel: string): void
   /** Ungespeicherte Dateien je Gruppe (für Rückfragen beim Schließen, Beenden, Gruppe auflösen). */
   setUnsaved(counts: Record<string, number>): void
@@ -662,6 +840,39 @@ export interface StellwerkApi {
   chooseLook(appearance: 'light' | 'dark', done: boolean): void
   /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
   onFullScreen(cb: (on: boolean) => void): () => void
+
+  // Plugins (siehe `plugins.ts`)
+  pluginsState(): Promise<PluginsState>
+  onPlugins(cb: (state: PluginsState) => void): () => void
+  pluginViewLoad(key: PluginViewKey, req: LoadRequest): Promise<ViewModel>
+  pluginViewAction(key: PluginViewKey, req: ActionRequest): Promise<void>
+  /** Ein Plugin bittet, seine Ansicht neu zu laden. */
+  onPluginViewRefresh(cb: (key: PluginViewKey) => void): () => void
+  /** Fehler zeigt der Main als Dialog. */
+  pluginCommand(pluginId: string, id: string, groupId: string | null): Promise<void>
+  /** Fragt vor dem Einschalten nach neuen Rechten. */
+  pluginSetEnabled(id: string, on: boolean): Promise<void>
+  pluginSetSetting(id: string, key: string, value: string | number | boolean | null): Promise<void>
+  pluginRemove(id: string): Promise<void>
+  pluginReload(id: string): Promise<void>
+  pluginLog(id: string): Promise<string[]>
+  pluginAddFolder(): Promise<void>
+  /** Aus dem neuesten GitHub-Release von `owner/repo`; fragt vorher nach den Rechten. */
+  pluginInstall(repo: string): Promise<void>
+  pluginUpdate(id: string): Promise<void>
+  pluginWebviewPost(key: PluginViewKey, data: unknown, groupId: string | null): void
+  /** `groupId` undefined = an alle offenen Instanzen der Ansicht. */
+  onPluginWebviewMessage(
+    cb: (key: PluginViewKey, data: unknown, groupId: string | null | undefined) => void,
+  ): () => void
+  /** Eingebettete Website an dieser Fläche zeigen (null = ausblenden); false = es fehlt eine Einstellung. */
+  pluginUrlShow(key: PluginViewKey, groupId: string | null, bounds: ViewBounds | null): Promise<boolean>
+  pluginUrlNavigate(
+    key: PluginViewKey,
+    groupId: string | null,
+    what: 'back' | 'reload' | 'home' | 'external',
+  ): void
+  onPluginUrlState(cb: (s: UrlViewState) => void): () => void
 
   // Toast-Fenster
   onToasts(cb: (toasts: Toast[]) => void): () => void
@@ -706,6 +917,21 @@ export const IPC = {
   filesFormat: 'files:format',
   filesEditorConfig: 'files:editorconfig',
   popupMenu: 'menu:popup',
+  dictationStart: 'dictation:start',
+  dictationStop: 'dictation:stop',
+  dictationCancel: 'dictation:cancel',
+  dictation: 'dictation:event',
+  lspStart: 'lsp:start',
+  lspSend: 'lsp:send',
+  lspStop: 'lsp:stop',
+  lspInstalled: 'lsp:installed',
+  lspMessage: 'lsp:message',
+  lspStatus: 'lsp:status',
+  debugConnect: 'debug:connect',
+  debugSend: 'debug:send',
+  debugClose: 'debug:close',
+  debugMessage: 'debug:message',
+  debugClosed: 'debug:closed',
   saveAll: 'files:save-all',
   saveAllDone: 'files:save-all-done',
   filesWatch: 'files:watch',
@@ -714,8 +940,16 @@ export const IPC = {
   filesSearch: 'files:search',
   gitStatus: 'files:git-status',
   gitHead: 'files:git-head',
-  projectScripts: 'files:scripts',
-  runScript: 'files:run-script',
+  projectBuilders: 'files:builders',
+  runTask: 'files:run-task',
+  runTest: 'files:run-test',
+  gitBlame: 'files:git-blame',
+  gitFileLog: 'files:git-file-log',
+  gitFileAt: 'files:git-file-at',
+  gitBranches: 'files:git-branches',
+  historyList: 'files:history-list',
+  historyRead: 'files:history-read',
+  historyRecord: 'files:history-record',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
   gitOverview: 'git:overview',
@@ -730,6 +964,25 @@ export const IPC = {
   timeAddManual: 'time:add-manual',
   timeRemoveManual: 'time:remove-manual',
   timeChanged: 'time:changed',
+  pluginsState: 'plugins:state',
+  pluginsChanged: 'plugins:changed',
+  pluginViewLoad: 'plugins:view-load',
+  pluginViewAction: 'plugins:view-action',
+  pluginViewRefresh: 'plugins:view-refresh',
+  pluginCommand: 'plugins:command',
+  pluginSetEnabled: 'plugins:set-enabled',
+  pluginSetSetting: 'plugins:set-setting',
+  pluginRemove: 'plugins:remove',
+  pluginReload: 'plugins:reload',
+  pluginLog: 'plugins:log',
+  pluginAddFolder: 'plugins:add-folder',
+  pluginInstall: 'plugins:install',
+  pluginUpdate: 'plugins:update',
+  pluginWebviewPost: 'plugins:webview-post',
+  pluginWebviewMessage: 'plugins:webview-message',
+  pluginUrlShow: 'plugins:url-show',
+  pluginUrlNavigate: 'plugins:url-navigate',
+  pluginUrlState: 'plugins:url-state',
   toasts: 'toast:list',
   toastClick: 'toast:click',
   toastDismiss: 'toast:dismiss',

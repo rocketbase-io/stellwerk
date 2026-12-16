@@ -5,6 +5,7 @@ directories:
   buildResources: resources
 files:
   - out/**
+  - '!out/native/**'
   - package.json
 asarUnpack:
   - node_modules/node-pty/**
@@ -15,6 +16,14 @@ mac:
   identity: '-'
   hardenedRuntime: false
   icon: resources/icon.png
+  # Native Helfer liegen außerhalb des asar (ausführbar): Diktat über Apples Spracherkennung.
+  extraResources:
+    - from: out/native/stellwerk-speech
+      to: stellwerk-speech
+  # macOS fragt mit diesen Texten nach Mikrofon und Spracherkennung (für den Diktat-Helfer).
+  extendInfo:
+    NSMicrophoneUsageDescription: stellwerk nimmt beim Diktieren über das Mikrofon auf.
+    NSSpeechRecognitionUsageDescription: stellwerk wandelt Diktate mit Apples Spracherkennung in Text um.
   # Nur arm64-Binaries von node-pty mitnehmen: Intel-Code im Bundle lässt macOS vor Rosetta warnen
   # („wird ab macOS 28 nicht mehr unterstützt“). Geladen wird build/Release bzw. prebuilds/darwin-arm64.
   files:

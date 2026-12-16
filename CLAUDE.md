@@ -26,10 +26,100 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
-  Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
+  Watcher, Suche (`rg`, sonst `git grep`), Builder (`files/builders.ts`: npm & Co., Maven, Gradle, Make, just, Cargo, Go,
+  Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
+  `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
+  Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen
+  (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
+  `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
+
+- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python (+ Ruff), Rust, Go,
+  C/C++, Swift, PHP, Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Markdown, YAML, XML,
+  Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+  startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
+  nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
+  `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
+  feste Versionen, beim ersten Bedarf mit dem npm des Nutzers nach `userData/lsp/npm`, laufen mit Electrons Node via
+  `ELECTRON_RUN_AS_NODE`): TypeScript über typescript-language-server mit dem tsserver des Projekts (sonst TS 5.9 –
+  nicht der native Server von TS 7, der kennt `baseUrl` nicht), SQL über den Postgres Language Server mit der
+  Verbindung aus Spring-Konfiguration bzw. `.env` (`datasource.ts`, Konfiguration in `userData/lsp/sql/`). Renderer
+  `editor/lsp/`: `servers.ts` (je Sprache: Monaco-IDs, Einstellungen, proaktiver Start bei pom.xml/tsconfig),
+  `session.ts` (Sitzungen, Push- und Pull-Diagnosen, alle Provider), `protocol.ts` (LSP ⇄ Monaco). Monacos eigene
+  TS/JSON-Dienste sind beim Start abgeschaltet (sonst doppelt; Monaco liest das nur vor dem ersten Modell).
+  Symbolsuche ⌘O (`SymbolSearch.tsx`, `workspace/symbol` aller Server der Gruppe). Semantische Färbung: Provider erst
+  anmelden, wenn die Legende des Servers bekannt ist (Monaco merkt sich die erste), Regeln je Tokenart in `monaco.ts`.
+  Mehrere Änderungen in einem Monaco-Ereignis → voller Text an den Server (Reihenfolge der Bereiche nicht verlässlich).
+  ⌃⌥O = eigener Befehl „Optimize Imports“ (TypeScript: erst unbenutzte entfernen, dann ordnen).
+  Inlay Hints (Parameternamen bei Literalen; Java `inlayHints`, TypeScript `typescript.inlayHints`, Kotlin
+  `jetbrains.kotlin.hints` über `workspace/configuration` – ohne Antwort zeigt kotlin-lsp keine), Einstellung im Editor.
+  Kotlin = JetBrains kotlin-lsp (`kotlin.ts`: Archiv mit eigenem JDK, ~365 MB, nach `userData/lsp/kotlin`, eigener
+  `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien; ist er nicht installiert, bietet
+  die Statuszeile ihn erst an (`askBeforeInstall`, Zustand `offer`) – viele Projekte haben Kotlin nur in `build.gradle.kts`.
+  Mehrere Server je Sprache: Hauptserver (Statuszeile) plus Zusatzserver (`secondary`: ESLint, Tailwind), die nur
+  starten, wenn das Projekt sie nutzt (`requires`, geprüft erst nach geladener Dateiliste). Jeder Provider fragt
+  seinen Server und prüft dessen Fähigkeit (`provide(cfg, model, cap, …)`). ESLint: nie `experimental.useFlatConfig`
+  (lädt `eslint/use-at-your-own-risk`, ab ESLint 10 prüft er dann still nichts), Arbeitsordner = Ordner der nächsten
+  Konfiguration (`lsp/eslint.ts`). Tailwind schickt den Ersetzungsbereich in `itemDefaults` (`withItemDefaults`).
+  Astro ist eine eigene Monaco-Sprache (HTML-Grammatik, `monaco.ts`), der Server bekommt `typescript.tsdk`.
+  Spring Boot Tools (`lsp/spring.ts`, Zusatzserver für Java, `application*.yml`/`.properties`): Server und
+  jdtls-Erweiterungen aus der VS-Code-Erweiterung (Open VSX, feste Version + SHA-256, nach `userData/lsp/spring`).
+  Bei Spring-Projekten installiert Main sie vor dem Start von jdtls (die Erweiterungen gehen als `bundles` hinein).
+  Der Spring-Server fragt Typen/Classpath als `sts/java…` an → Renderer reicht sie als `workspace/executeCommand`
+  an jdtls weiter, Rückrufe von jdtls (`workspace/executeClientCommand`) an den Spring-Server (`wireSpring`).
+  Erst wenn jdtls das Projekt kennt: `sts.vscode-spring-boot.enableClasspathListening` (`linkSpring`).
+  `accepts` begrenzt, welche Dateien ein Server bekommt; Zusatzserver färben nie semantisch.
+  XML = Eclipse LemMinX mit lemminx-maven (`lsp/xml.ts`, Jars aus repo.eclipse.org mit SHA-256, Classpath-Start):
+  pom.xml-Vervollständigung (Abhängigkeiten, Versionen, Plugins), Hover, Prüfung; formatiert nie.
+  Aufruf-/Typhierarchie (⌃⌥H/⌃H, Kontextmenü): `Hierarchy.tsx` (Baum, Kinder erst beim Aufklappen) über
+  `prepareHierarchy`/`hierarchyChildren` in `session.ts`. Werkzeug-Reiter im unteren Panel (`BottomPanel` `panes`):
+  ein Werkzeug ruft `requestPane(groupId, id)` (`toolPanes.ts`), die Editor-Sicht öffnet Panel und Reiter.
+  Code Lenses: Verwendungen/Implementierungen der Hauptserver (jdtls, TypeScript – braucht die Client-Fähigkeit
+  `textDocument.codeLens`), Titel übersetzt (`lensTitle`); „▶ Ausführen“ über Tests (`testLens.ts` findet JUnit,
+  Vitest/Jest, pytest im Text). Den Befehl baut nur Main (`files/tests.ts`: Maven/Gradle mit Wrapper, Vitest/Jest über
+  den Paketmanager, pytest aus `.venv`; Namen geprüft) und startet ein Terminal der Gruppe. Einstellung „Code Lens“.
+  Git im Editor-Kontextmenü außerdem: Annotieren (`git blame` → Text in der Zeilennummern-Spalte, aus beim
+  Bearbeiten), Verlauf der Datei (`History.tsx`, Reiter „Verlauf“: Git-Commits mit `--follow` und lokale Stände),
+  Mit Branch vergleichen. Diff gegen beliebige Stände: `DiffKind` `rev:<ref>`/`local:<id>` + `diffSource`
+  (`showDiffAgainst`), Revisionen nur über `isSafeRev`. Lokaler Verlauf (`files/history.ts`, `userData/history`):
+  beim Speichern, vor dem Zurücksetzen und wenn eine Änderung von außen den Editor ersetzt (`syncFromDisk`).
+  Eigenständige Server (`lsp/system.ts`): rust-analyzer, gopls, clangd, sourcekit-lsp, marksman – zuerst aus PATH der
+  Login-Shell/`xcrun`/`~/go/bin`, sonst rust-analyzer und marksman als feste Version mit SHA-256 nach `userData/lsp/bin`;
+  fehlt einer und ist nicht ladbar → Fehler `missing` mit Installationshinweis. TOML hat keinen Server (die npm-Version
+  von taplo enthält ihn nicht). Vue 3: `@vue/typescript-plugin` im tsserver (`paths.vuePlugin` → `plugins` von
+  typescript-language-server, .vue auch beim TypeScript-Server); `tsserver/request` des Vue-Servers →
+  `typescript.tsserverRequest` → `tsserver/response` (`wireVue`, Parameter doppelt verpackt: `[[id, Befehl, Arg.]]`).
+  PHP = Phpactor-Phar (Download nur, wenn `php` da ist; Start `php phpactor.phar language-server`). Ruby, C#, Dart, Zig,
+  Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Ruff nur mit vorhandener Toolchain (`alternatives` z. B.
+  solargraph), sonst Hinweis in der Statuszeile. Speicher: Server, die nicht proaktiv zum Projekt gehören, werden 10 Min.
+  nach der letzten geschlossenen Datei beendet (Zustand `idle`, startet beim nächsten Öffnen; `scheduleIdle`).
+  Ohne Plugin wird der TypeScript-Server nach dem Start von Vue neu gestartet. Hauptserver einer Sprache =
+  `serverForLanguage` (eigene Sprache zuerst, `.vue` → Vue). Vue/Svelte/Astro sind eigene Monaco-Sprachen (HTML-Grammatik).
+  Sprachserver aus Plugins: Manifest `contributes.languageServers` (Programm aus PATH, Recht `exec:<programm>`),
+  Schlüssel `plugin:<plugin>/<id>` statt eines eingebauten Namens (`LspLang`); Main fragt den Startbefehl beim
+  PluginService (`languageServer`, nur eingeschaltet + Zustimmung), der Renderer ergänzt/entfernt die Konfiguration
+  aus dem Plugin-Stand (`syncPluginServers`). `lspStop` beendet nur den genannten Server.
+- Debugger (Java): java-debug (`lsp/javaDebug.ts`, Jar aus vscode-java-debug, Open VSX + SHA-256) geht als `bundles` in
+  jdtls. Main `debug/DebugManager.ts` verbindet sich nur mit dem Debug-Server auf 127.0.0.1 (Port von
+  `vscode.java.startDebugSession`) und reicht DAP durch; Renderer `editor/debug/debug.ts` spricht DAP (initialize →
+  launch → nach `initialized` setBreakpoints → configurationDone), `DebugView.tsx` = Reiter „Debug“. Start über Code
+  Lens „▶ Ausführen | 🐞 Debuggen“ über `main` (`vscode.java.resolveMainMethod`), Classpath/JDK über jdtls.
+  Breakpoints je Projektordner in localStorage, Klick in die Glyph-Spalte bzw. ⌘F8, wandern beim Bearbeiten mit.
+  Tasten wie IntelliJ (F9/F8/F7/⇧F8/⌘F2) nur mit Kontext `stellwerkDebugging`.
+- Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
+  `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
+  `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
+  Beobachter doppelt an – nach Änderungen dort die App neu starten.
+- Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien
+  (Maven/Gradle, IDE-Hook über stdin/stdout, die Datei auf der Platte bleibt unberührt), sonst Biome, sonst Prettier.
+  Language Server formatieren nie; Monacos eigener Formatierer nur auf ausdrücklichen Befehl, wenn das Projekt keinen hat.
+- Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
+  Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
+  `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem
+  Soft-Break (ESC+CR). Die Nutzungstexte für Mikrofon/Spracherkennung stehen in `electron-builder.yml` (`extendInfo`).
 
 ## Fallstricke
 
@@ -81,8 +171,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
-- Farben fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen Stilen gleich und
-  nicht einstellbar (keine Akzentwahl): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
+- Farben der eingebauten Stile fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen
+  Stilen gleich und nicht einstellbar (keine Akzentwahl; nur Themes aus Plugins ändern Flächen, Text und Akzent, nie Signale): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
   (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente (als Textfarbe immer `--accent-soft`, sonst < 4,5:1)
   (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
   (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
@@ -102,18 +192,31 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
   in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
   Blöcke → `terminal-modern`. Statusleiste
-  (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  (`StatusBar.tsx`) nur in Classic sichtbar, außer ein Plugin zeigt dort etwas an. Vollbild: Klasse `fullscreen` am `body`.
+- Themes aus Plugins (`shared/theme.ts`): liegen als `<style>` über einem eingebauten Stil (`extends`), nur geprüfte
+  Hex-Werte, kein CSS. `SIGNAL_COLORS` dort muss zu `theme.css` passen (`test/theme.test.ts`). Store `theme` bleibt
+  stehen, wenn das Plugin fehlt.
+- Plugins bekommen nie: Terminal-Ein-/Ausgabe, Transcripts, Claudes Einstellungen, den Text des Gruppen-Hooks (Schutz vor
+  eingeschleusten Anweisungen und Token-Kosten). `webview` = iframe unter `stellwerk-plugin://<id>/` mit strenger CSP;
+  `url` = `WebContentsView`, liegt über allem HTML → neue Dialoge brauchen die Klasse `.overlay`, sonst verdeckt sie sie
+  (`UrlView.tsx`). Beim Anhalten beendet `killFrames` die iframe-Prozesse, sonst läuft eine Endlosschleife weiter.
+- Schlüsselbund (`safeStorage`, nur für Zugangsdaten der Plugins) immer über die Async-Aufrufe: ad-hoc signiert fragt macOS
+  nach jedem Update erneut, synchron blockiert das die ganze App. Dev und installierte App teilen sich den Schlüssel.
 - Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
-  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
+  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude, plugins), Englisch ist
   Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit
   Du-Ansprache. React: `useTranslation('<ns>')`, sonst `t('<ns>:key')`; nie `t()` auf Modulebene (Sprache wird erst
   nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
-  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Erweiterungen sollen
-  später eigene Namespaces mitbringen (`addTranslations`).
+  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Plugins bringen
+  eigene Texte mit, aufgelöst im Main (`localize` in `plugins/manifest.ts`).
 
 ## Releases
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. DMG ist ad-hoc signiert
-(`identity: '-'`, ohne hardened runtime), nicht notarisiert.
+`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. Die CI baut mit
+`electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
+Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
+notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).
+Lokale Builds bleiben ad-hoc (`identity: '-'`, ohne Hardened Runtime). Neue native Helfer oder Rechte → Entitlements
+prüfen, sonst startet die signierte App bzw. der Helfer nicht.

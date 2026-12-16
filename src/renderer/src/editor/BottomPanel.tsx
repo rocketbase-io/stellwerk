@@ -7,10 +7,18 @@ import { dotState, tabName } from '../format'
 /** Auswahl „Probleme“ statt eines Terminals. */
 export const PROBLEMS_TAB = 'problems'
 
+/** Eigener Reiter vor den Terminals (Probleme, Hierarchie …). */
+export interface Pane {
+  id: string
+  label: string
+  title?: string
+  badge?: number
+  node: React.ReactNode
+}
+
 interface Props {
-  /** Liste der Probleme (eigener Reiter vor den Terminals). */
-  problems: React.ReactNode
-  problemCount: number
+  /** Erster Reiter = Probleme; weitere erscheinen, solange sie etwas zeigen. */
+  panes: Pane[]
   tabs: TabState[]
   selected: string | null
   onSelect(id: string): void
@@ -28,9 +36,10 @@ interface Props {
 export function BottomPanel(p: Props): React.JSX.Element {
   const { t: tr } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
-  const showProblems = p.selected === PROBLEMS_TAB || !p.tabs.length
+  const pane = p.panes.find((x) => x.id === p.selected) ?? (p.tabs.length ? null : p.panes[0])
+  const showPane = !!pane
   const sel = p.tabs.find((t) => t.id === p.selected) ?? p.tabs[0]
-  const selId = showProblems ? null : (sel?.id ?? null)
+  const selId = showPane ? null : (sel?.id ?? null)
 
   useEffect(() => {
     const el = ref.current
@@ -69,14 +78,17 @@ export function BottomPanel(p: Props): React.JSX.Element {
       <div className="row-resizer" onMouseDown={startResize} />
       <div className="bottom-head">
         <div className="bottom-tabs">
-          <button
-            className={`bottom-tab ${showProblems ? 'active' : ''}`}
-            onClick={() => p.onSelect(PROBLEMS_TAB)}
-            title={tr('bottom.problemsTitle')}
-          >
-            <span className="bottom-tab-name">{tr('bottom.problems')}</span>
-            {p.problemCount > 0 && <span className="bottom-badge">{p.problemCount}</span>}
-          </button>
+          {p.panes.map((x) => (
+            <button
+              key={x.id}
+              className={`bottom-tab ${pane?.id === x.id ? 'active' : ''}`}
+              onClick={() => p.onSelect(x.id)}
+              title={x.title}
+            >
+              <span className="bottom-tab-name">{x.label}</span>
+              {!!x.badge && <span className="bottom-badge">{x.badge}</span>}
+            </button>
+          ))}
           {p.tabs.map((t) => (
             <button
               key={t.id}
@@ -108,11 +120,11 @@ export function BottomPanel(p: Props): React.JSX.Element {
           ⌄
         </button>
       </div>
-      {showProblems && <div className="bottom-problems">{p.problems}</div>}
+      {pane && <div className="bottom-problems">{pane.node}</div>}
       <div
         className="bottom-term"
         ref={ref}
-        style={{ display: showProblems ? 'none' : undefined }}
+        style={{ display: showPane ? 'none' : undefined }}
         onMouseDown={() => selId && focusTerm(selId)}
       />
     </div>

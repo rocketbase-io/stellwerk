@@ -6,7 +6,7 @@
   },
   "view": {
     "files": "Files",
-    "scripts": "Scripts (package.json)",
+    "scripts": "Builders & scripts (npm, Maven, Gradle, Make …)",
     "terminalPanel": "Terminal panel ({{keys}})",
     "changedOnDisk": "Changed on disk – your changes are not saved yet.",
     "keepMine": "Keep mine",
@@ -50,7 +50,10 @@
     "diskVsMine": "Left: version on disk (e.g. from Claude) · right: your unsaved version",
     "headVsCurrent": "Left: last commit · right: current version",
     "sendToClaude": "Send to Claude",
-    "toggleWrap": "Toggle word wrap"
+    "toggleWrap": "Toggle word wrap",
+    "missingAt": "The file did not exist in {{label}}",
+    "otherVsCurrent": "Left: {{label}} · right: current state",
+    "closeDiff": "Close comparison"
   },
   "tabs": {
     "diff": "Diff",
@@ -96,7 +99,16 @@
       "newDir": "New folder …",
       "rename": "Rename …",
       "trash": "Move to Trash",
-      "openTerminal": "Open terminal here"
+      "openTerminal": "Open terminal here",
+      "openMany_one": "Open {{count}} file",
+      "openMany_other": "Open {{count}} files",
+      "discardMany_one": "Discard changes to {{count}} file …",
+      "discardMany_other": "Discard changes to {{count}} files …",
+      "copyRelPaths": "Copy relative paths",
+      "trashMany_one": "Move {{count}} item to trash",
+      "trashMany_other": "Move {{count}} items to trash",
+      "showChanges": "Show changes",
+      "discard": "Discard changes …"
     },
     "newFile": "New file",
     "newDir": "New folder",
@@ -113,7 +125,7 @@
     "close": "esc close"
   },
   "scripts": {
-    "title": "Scripts",
+    "title": "Builders & scripts",
     "loading": "Loading …",
     "noPackageJson": "No package.json in the project folder",
     "filter": "Filter scripts",
@@ -121,7 +133,9 @@
     "running": "Running – show terminal",
     "start": "Start: {{command}}",
     "stop": "Stop (Ctrl+C)",
-    "showOutput": "Show last output"
+    "showOutput": "Show last output",
+    "noBuilders": "No build tool found (package.json, Maven, Gradle, Make, just, Cargo, Go, Composer)",
+    "root": "project folder"
   },
   "search": {
     "title": "Search",
@@ -246,12 +260,16 @@
     "off": "Off",
     "afterDelay": "After 1 second",
     "onBlur": "When leaving the editor",
-    "formatOnSave": "Format on save (project's Prettier)",
+    "formatOnSave": "Format on save (project formatter: Spotless, Biome or Prettier)",
     "wordWrap": "Wrap lines",
     "minimap": "Minimap",
     "whitespace": "Show whitespace",
     "gitGutter": "Git changes in the gutter",
-    "done": "Done"
+    "compactFolders": "Compact empty middle folders (io.foo.bar)",
+    "done": "Done",
+    "previewTabs": "Single click opens a preview tab (the next click replaces it)",
+    "inlayHints": "Show parameter names and types in code (inlay hints)",
+    "codeLens": "Usages above declarations and “▶ Run” above tests (code lens)"
   },
   "sessions": {
     "justNow": "just now",
@@ -259,5 +277,112 @@
     "hoursAgo": "{{n}} h ago",
     "dot": "Claude “{{name}}” · {{when}}",
     "justChanged": "just changed"
+  },
+  "lsp": {
+    "title": "{{name}} language server",
+    "state": {
+      "installing": "{{name}}: installing …",
+      "starting": "{{name}}: starting …",
+      "importing": "{{name}}: importing project …",
+      "ready": "{{name}} ✓",
+      "stopped": "{{name}}: off",
+      "offer": "{{name}}: install ({{size}})…",
+      "idle": "{{name}}: paused (starts when a file opens)"
+    },
+    "error": {
+      "no-java": "{{name}}: no JDK ≥ 21 found",
+      "no-node": "{{name}}: npm missing (install Node.js)",
+      "download": "{{name}}: download failed",
+      "install": "{{name}}: installation failed",
+      "crash": "{{name}}: language server crashed",
+      "missing": "{{name}}: language server not installed"
+    },
+    "start": "Start {{name}} language server",
+    "restart": "Restart {{name}} language server",
+    "stop": "Stop {{name}} language server",
+    "install": "Install and start {{name}} language server ({{size}})",
+    "notForProject": "Not for this project"
+  },
+  "symbols": {
+    "placeholder": "Search class, method or field in the project",
+    "hint": "Type a name – searched via the language servers (Java, TypeScript, Python …).",
+    "empty": "Nothing found (is the language server running yet?)"
+  },
+  "git": {
+    "showDiff": "Git: Show changes",
+    "rollbackLines": "Git: Roll back selected lines",
+    "rollbackFile": "Git: Roll back file to last commit",
+    "stage": "Git: Stage file",
+    "nothingToRollback": "The selection has no changes against the last commit.",
+    "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
+    "staged": "Staged.",
+    "annotate": "Annotate (Git Blame)",
+    "annotateOff": "Hide annotation",
+    "history": "File History",
+    "compareBranch": "Compare with Branch …",
+    "branchTitle": "Compare file with …",
+    "noBranches": "No branches found",
+    "blameNone": "No git annotation for this file (not committed or no repository).",
+    "uncommitted": "Not committed yet"
+  },
+  "hierarchy": {
+    "tab": "Hierarchy",
+    "call": "Call hierarchy",
+    "type": "Type hierarchy",
+    "callers": "Callers",
+    "callees": "Callees",
+    "supertypes": "Supertypes",
+    "subtypes": "Subtypes",
+    "close": "Close hierarchy",
+    "showCall": "Call Hierarchy",
+    "showType": "Type Hierarchy",
+    "none": "No hierarchy here (or the language server is still starting)."
+  },
+  "tests": {
+    "run": "Run",
+    "runAll": "Run all",
+    "noTool": "No test tool found (Maven, Gradle, Vitest, Jest or pytest)."
+  },
+  "lens": {
+    "usages_one": "1 usage",
+    "usages_other": "{{count}} usages",
+    "implementations_one": "1 implementation",
+    "implementations_other": "{{count}} implementations"
+  },
+  "history": {
+    "tab": "History",
+    "git": "Git",
+    "local": "Local",
+    "emptyGit": "No commits for this file.",
+    "emptyLocal": "No local versions yet (created on save and on outside changes).",
+    "save": "saved",
+    "external": "changed outside",
+    "revert": "before revert",
+    "close": "Close history",
+    "hint": "Click: compare with the current state"
+  },
+  "debug": {
+    "run": "Run",
+    "debug": "Debug",
+    "continue": "Resume",
+    "pause": "Pause",
+    "stepOver": "Step Over",
+    "stepInto": "Step Into",
+    "stepOut": "Step Out",
+    "stop": "Stop",
+    "close": "Close debug",
+    "frames": "Call stack",
+    "variables": "Variables",
+    "console": "Console",
+    "evaluate": "Evaluate expression (↩)",
+    "notStopped": "Running – stops at breakpoints.",
+    "tab": "Debug",
+    "toggleBreakpoint": "Toggle Breakpoint",
+    "state": {
+      "starting": "starting …",
+      "running": "running",
+      "stopped": "paused",
+      "ended": "ended"
+    }
   }
 }

@@ -32,7 +32,7 @@ export const EXTRA_ASSOCIATIONS: Monaco.languages.ILanguageExtensionPoint[] = [
     extensions: ['.jsonc', '.json5'],
     filenames: ['.prettierrc', '.eslintrc', '.babelrc', '.swcrc'],
   },
-  { id: 'html', extensions: ['.vue', '.svelte', '.astro'] },
+  // .astro, .vue, .svelte sind eigene Sprachen (für ihre Sprachserver), siehe monaco.ts.
   { id: 'javascript', extensions: ['.cjs', '.mjs'] },
   { id: 'typescript', extensions: ['.mts', '.cts'] },
   { id: 'kotlin', extensions: ['.kts'] },

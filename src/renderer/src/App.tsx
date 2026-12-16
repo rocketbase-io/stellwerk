@@ -1,16 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
 import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
+import { DictationOverlay } from './terminal/DictationOverlay'
+import { toggleDictation } from './terminal/dictation'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
 import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { StatusBar } from './StatusBar'
+import { ListView } from './plugins/ListView'
+import { PluginEntries } from './plugins/PluginEntries'
+import { PluginManager } from './plugins/PluginManager'
+import { appViews, projectViews, usePlugins } from './plugins/state'
+import { UrlView } from './plugins/UrlView'
+import { WebviewFrame } from './plugins/WebviewFrame'
 import { editorCommand } from './editor/commands'
 import { LookPicker } from './LookPicker'
 import { closeGroup, ensureGroup, openFile, revealLine } from './editor/state'
@@ -28,10 +37,13 @@ import {
 
 const VIEWS_KEY = 'stellwerk.views'
 
-/** Gruppe → Tab, bei dem Editor bzw. Projekt-Sicht geöffnet wurde. */
+/** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
+type GlobalView = 'times' | 'plugins' | PluginViewKey
+
+/** Gruppe → Tab, bei dem Editor, Git oder die Ansicht eines Plugins geöffnet wurde. */
 interface EditorOpen {
   tab: string
-  view: 'editor' | 'project' | 'git'
+  view: 'editor' | 'project' | 'git' | PluginViewKey
 }
 
 function loadViews(): Record<string, EditorOpen> {
@@ -41,7 +53,10 @@ function loadViews(): Record<string, EditorOpen> {
     for (const [k, v] of Object.entries(raw)) {
       const o = v as Partial<EditorOpen> | null
       if (typeof o?.tab === 'string')
-        out[k] = { tab: o.tab, view: o.view === 'project' || o.view === 'git' ? o.view : 'editor' }
+        out[k] = {
+          tab: o.tab,
+          view: o.view === 'project' || o.view === 'git' || isPluginView(o.view) ? o.view : 'editor',
+        }
     }
     return out
   } catch {
@@ -78,8 +93,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       .filter(([, v]) => v.view === 'editor')
       .map(([k]) => k),
   )
-  /** Tab, bei dem die Gesamt-Zeiterfassung geöffnet wurde (Tab-Wechsel verlässt sie). */
-  const [timesTab, setTimesTab] = useState<string | null>(null)
+  /** Offene Ansicht ohne Projektbezug und der Tab, bei dem sie geöffnet wurde (Tab-Wechsel verlässt sie). */
+  const [globalOpen, setGlobalOpen] = useState<{ view: GlobalView; tab: string | null } | null>(null)
+  const plugins = usePlugins()
+  /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
+  const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
   /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
   const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
   const appRef = useRef(app)
@@ -99,55 +117,73 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     projectOpen && projectOpen.tab === app.activeTabId
       ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
       : null
+  const groupPlugins = projectViews(plugins, activeGroupId)
+  // Ansichten eines ausgeschalteten Plugins gibt es nicht mehr → Terminal (die Wahl bleibt gemerkt).
+  const globalView =
+    globalOpen &&
+    globalOpen.tab === app.activeTabId &&
+    (!isPluginView(globalOpen.view) || appViews(plugins).some((v) => v.key === globalOpen.view))
+      ? globalOpen.view
+      : null
+  const inGroup = groupView?.view
   const view: View =
-    timesTab !== null && timesTab === app.activeTabId
-      ? 'times'
-      : projectGroup
-        ? 'project'
-        : groupView?.view === 'editor'
-          ? 'editor'
-          : groupView?.view === 'git'
-            ? 'git'
-            : 'terminal'
+    globalView ??
+    (projectGroup
+      ? 'project'
+      : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
+        ? inGroup!
+        : 'terminal')
+  const pluginView: PluginViewInfo | null = isPluginView(view)
+    ? (plugins.views.find((v) => v.key === view) ?? null)
+    : null
+  const pluginGroup = pluginView?.scope === 'project' ? activeGroupId : null
+  const frameKey = pluginView?.type === 'webview' ? pluginView.key : null
+  if (frameKey && !frames.some((f) => f.key === frameKey && f.groupId === pluginGroup))
+    setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
   const openProject = useCallback(
     (groupId: string | null) => {
       const gid = groupId ?? activeGroupId
       if (!gid) return
-      setTimesTab(null)
+      setGlobalOpen(null)
       setProjectOpen({ groupId: gid, tab: app.activeTabId })
     },
     [activeGroupId, app.activeTabId],
   )
-  const openTimes = useCallback(() => {
-    setProjectOpen(null)
-    setTimesTab(app.activeTabId)
-  }, [app.activeTabId])
+  const openGlobal = useCallback(
+    (v: GlobalView) => {
+      setProjectOpen(null)
+      setGlobalOpen({ view: v, tab: app.activeTabId })
+    },
+    [app.activeTabId],
+  )
+  const openTimes = useCallback(() => openGlobal('times'), [openGlobal])
 
   const setView = useCallback(
     (v: View) => {
       const tab = app.activeTabId
-      if (v === 'times') {
-        openTimes()
+      const global = isPluginView(v) && appViews(plugins).some((x) => x.key === v)
+      if (v === 'times' || v === 'plugins' || (global && isPluginView(v))) {
+        openGlobal(v)
         return
       }
       if (v === 'project') {
         openProject(null)
         return
       }
-      setTimesTab(null)
+      setGlobalOpen(null)
       setProjectOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if ((v === 'editor' || v === 'git') && tab) next[activeGroupId] = { tab, view: v }
+        if ((v === 'editor' || v === 'git' || isPluginView(v)) && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
       })
       if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
     },
-    [activeGroupId, app.activeTabId, openProject, openTimes],
+    [activeGroupId, app.activeTabId, openProject, openGlobal, plugins],
   )
 
   /** Datei aus der Git-Sicht im Editor öffnen (nur Dateien im Projektordner der Gruppe). */
@@ -328,6 +364,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           active={view === 'times'}
           onOpen={() => setView(view === 'times' ? 'terminal' : 'times')}
         />
+        <PluginEntries active={view} onOpen={(key) => setView(view === key ? 'terminal' : key)} />
         <ResumeList history={history} home={initial.home} />
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
@@ -346,6 +383,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
           </div>
+          <DictationOverlay tabId={app.activeTabId} showButton={view === 'terminal'} />
           {mounted.map((gid) => {
             const group = app.groups.find((g) => g.id === gid)
             if (!group) return null
@@ -374,8 +412,32 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             />
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
+          {view === 'plugins' && <PluginManager />}
+          {pluginView?.type === 'list' && (
+            <ListView key={`${pluginView.key}@${pluginGroup}`} view={pluginView} groupId={pluginGroup} />
+          )}
+          {pluginView?.type === 'url' && (
+            <UrlView
+              key={`${pluginView.key}@${pluginGroup}`}
+              view={pluginView}
+              groupId={pluginGroup}
+              onManage={() => setView('plugins')}
+            />
+          )}
+          {frames.map((f) => {
+            const info = plugins.views.find((v) => v.key === f.key)
+            if (!info || (f.groupId !== null && !app.groups.some((g) => g.id === f.groupId))) return null
+            return (
+              <WebviewFrame
+                key={`${f.key}@${f.groupId}@${info.revision}`}
+                view={info}
+                groupId={f.groupId}
+                visible={view === f.key && pluginGroup === f.groupId}
+              />
+            )
+          })}
         </div>
-        <StatusBar app={app} home={initial.home} />
+        <StatusBar app={app} home={initial.home} onOpenView={setView} />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
     </div>
@@ -468,11 +530,14 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'clear':
       if (!inEditor && active) clearTerm(active)
       return
+    case 'dictate':
+      toggleDictation(active)
+      return
     case 'font-size':
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (view === 'project' || view === 'times' || view === 'git') ctx.setView('terminal')
+      if (view !== 'terminal' && view !== 'editor') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
       else if (active) window.stellwerk.closeTab(active)
       return
@@ -484,6 +549,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'quick-open':
     case 'search':
+    case 'workspace-symbol':
       if (!groupId) return
       if (!inEditor) ctx.setView('editor')
       editorCommand(groupId, cmd.type)
@@ -497,6 +563,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'toggle-git':
       if (groupId) ctx.setView(view === 'git' ? 'terminal' : 'git')
+      return
+    case 'open-plugins':
+      ctx.setView(view === 'plugins' ? 'terminal' : 'plugins')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

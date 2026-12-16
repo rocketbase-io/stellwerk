@@ -1,11 +1,19 @@
 import { useTranslation } from 'react-i18next'
+import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
 import type { AppState, TabGroup, TabState } from '@shared/types'
+import { PluginIcon } from './plugins/PluginIcon'
+import { projectViews, usePlugins } from './plugins/state'
 import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
 import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
 import { TimeIcon } from './time/TimeIcon'
 
-export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times'
+export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | PluginViewKey
+
+/** Feste Knöpfe des Umschalters in ihrer Reihenfolge; dahinter folgen die Ansichten der Plugins. */
+const CORE: View[] = ['terminal', 'editor', 'git', 'project']
+/** So viele Plugin-Ansichten haben einen eigenen Knopf, der Rest steht unter „Mehr“. */
+const MAX_PLUGIN_TABS = 2
 
 interface Props {
   app: AppState
@@ -44,12 +52,35 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
   const dirty = useDirtyCount(group?.id ?? null)
   const dot = view !== 'terminal' ? groupDot(members) : null
   const { t } = useTranslation('shell')
+  const { t: tp } = useTranslation('plugins')
+  const plugins = usePlugins()
+  const extra = projectViews(plugins, group?.id ?? null)
+  const shown = extra.slice(0, extra.length > MAX_PLUGIN_TABS ? MAX_PLUGIN_TABS : undefined)
+  const current = extra.find((v) => v.key === view)
+  // Eine Ansicht aus „Mehr“ bekommt den letzten Platz, solange sie offen ist.
+  if (current && !shown.includes(current)) shown[shown.length - 1] = current
+  const rest = extra.filter((v) => !shown.includes(v))
+  const order: View[] = [...CORE, ...shown.map((v) => v.key)]
+  const index = order.indexOf(view)
+  const pluginView: PluginViewInfo | null = isPluginView(view)
+    ? (plugins.views.find((v) => v.key === view) ?? null)
+    : null
+  const openMore = async (): Promise<void> => {
+    const key = await window.stellwerk.popupMenu(rest.map((v) => ({ id: v.key, label: v.title })))
+    if (isPluginView(key)) onView(key)
+  }
   const mod = IS_MAC ? '⌘' : t('shortcut.ctrlShift')
 
   return (
     <header className="content-header">
       <div
-        className={`view-switch ${view} ${group ? '' : 'disabled'}`}
+        className={`view-switch ${index < 0 ? 'no-pill' : ''} ${group ? '' : 'disabled'}`}
+        style={
+          {
+            '--vs-count': order.length + (rest.length ? 1 : 0),
+            '--vs-index': Math.max(0, index),
+          } as React.CSSProperties
+        }
         role="tablist"
         title={group ? undefined : t('header.noGroup')}
       >
@@ -107,10 +138,40 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
           <TimeIcon size={12} live={members.some((t) => t.claude?.status === 'busy')} />
           <span>{t('header.project')}</span>
         </button>
+        {shown.map((v) => (
+          <button
+            key={v.key}
+            role="tab"
+            aria-selected={view === v.key}
+            className={view === v.key ? 'on' : ''}
+            title={v.pluginName}
+            onClick={() => onView(v.key)}
+          >
+            <PluginIcon name={v.icon} size={12} />
+            <span>{v.title}</span>
+          </button>
+        ))}
+        {rest.length > 0 && (
+          <button title={tp('view.more')} onClick={() => void openMore()}>
+            <span>{tp('view.more')} ▾</span>
+          </button>
+        )}
       </div>
 
       <div className="crumbs">
-        {view === 'times' ? (
+        {view === 'plugins' ? (
+          <span className="crumb strong">{tp('manage.title')}</span>
+        ) : pluginView ? (
+          <>
+            {pluginView.scope === 'project' && group && (
+              <>
+                <span className="crumb strong">{group.name}</span>
+                <span className="crumb-sep">›</span>
+              </>
+            )}
+            <span className={`crumb ${pluginView.scope === 'app' ? 'strong' : ''}`}>{pluginView.title}</span>
+          </>
+        ) : view === 'times' ? (
           <>
             <span className="crumb strong">{t('header.timeTracking')}</span>
             <span className="crumb-sep">·</span>

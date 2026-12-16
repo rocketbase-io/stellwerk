@@ -4,7 +4,7 @@ import { resources, NAMESPACES } from './locales'
 // Übersetzungen mit i18next. Texte liegen als JSON in `locales/<sprache>/<namespace>.json`, ein Namespace je Bereich
 // (siehe `locales/index.ts`). Englisch ist Rückfallsprache und Referenz für die Typen. Main und Renderer laden dieses
 // Modul jeweils selbst und setzen ihre Sprache mit `setLanguage`; ein Sprachwechsel lädt die Fenster neu.
-// Erweiterungen (Plugins) bringen später eigene Namespaces mit: `addTranslations(lang, ns, texte)`.
+// Texte von Plugins gehören nicht hierher, die löst der Main auf (`main/plugins/manifest.ts`).
 
 /** Sprachcode wie `de` oder `en`. */
 export type Lang = string
@@ -13,7 +13,7 @@ export type LanguageChoice = 'system' | Lang
 
 export const FALLBACK_LANG = 'en'
 
-/** Sprachen, für die Texte vorliegen (von Erweiterungen ergänzte inklusive). */
+/** Sprachen, für die Texte vorliegen. */
 export const availableLanguages = (): Lang[] => Object.keys(i18n.store?.data ?? resources)
 
 /** Name einer Sprache in ihr selbst, für das Menü. */
@@ -62,11 +62,6 @@ export const language = (): Lang => i18n.language || FALLBACK_LANG
 export const locale = (): string => {
   const l = language()
   return l === 'de' ? 'de-DE' : l === 'en' ? 'en-US' : l
-}
-
-/** Texte nachladen, z. B. von einer Erweiterung mit eigenem Namespace. */
-export function addTranslations(lang: Lang, ns: string, texts: Record<string, unknown>): void {
-  i18n.addResourceBundle(lang, ns, texts, true, true)
 }
 
 export const t = i18n.t.bind(i18n)

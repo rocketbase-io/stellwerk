@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { INITIAL_PTY_SIZE, LOOK_STYLES } from '@shared/types'
-import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
 import { findFileLinks } from './fileLinks'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
@@ -57,11 +57,21 @@ export const CI_LIGHT_THEME: ITheme = {
   brightWhite: '#0b1120',
 }
 
-/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. */
+/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. Ein Plugin-Theme
+ *  ersetzt die Farben, die es nennt. */
 export const terminalTheme = (dark = isDark()): ITheme => {
   const style = LOOK_STYLES[lookStyle()]
   const bg = surfaceBackground(dark) ?? (dark ? style.bg.dark : style.bg.light)
-  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), background: bg, cursorAccent: bg }
+  const theme = themeMode(dark)
+  const own = theme
+    ? {
+        foreground: theme.colors.text,
+        cursor: theme.colors.accent,
+        selectionBackground: `${theme.colors.accent}66`,
+        ...theme.terminal,
+      }
+    : {}
+  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), ...own, background: bg, cursorAccent: bg }
 }
 
 /** Modern wie ein klassisches Terminal mit Block-Cursor, sonst Strich. */
@@ -80,6 +90,19 @@ interface Entry {
 }
 
 const entries = new Map<string, Entry>()
+
+/**
+ * Tabs, in deren Eingabezeile seit dem letzten Absenden etwas getippt wurde (grob: Enter, ⌃C, ⌃U leeren).
+ * Ein Diktat beginnt dort in einer neuen Zeile (Soft-Break), in einer leeren Zeile direkt.
+ */
+const lineDirty = new Set<string>()
+function trackInput(id: string, data: string): void {
+  if (data === '\r' || data === '\x03' || data === '\x15') lineDirty.delete(id)
+  // ESC-Folgen (Cursortasten, Fokus, Antworten auf Terminal-Abfragen) ändern die Zeile nicht – außer Einfügen.
+  else if (data.startsWith('\x1b')) {
+    if (data.startsWith('\x1b[200~') || data === '\x1b\r') lineDirty.add(id)
+  } else if (data === '\x16' || [...data].some((c) => c >= ' ' && c !== '\x7f')) lineDirty.add(id)
+}
 
 onSchemeChange((dark) => {
   for (const e of entries.values()) {
@@ -174,11 +197,17 @@ function create(id: string): Entry {
     theme: terminalTheme(),
     // Im hellen Modus Farben von Programmen (z. B. Claudes dunkles Theme) notfalls nachdunkeln.
     minimumContrastRatio: 4.5,
+    // OSC-8-Links (z. B. von Claude): ohne eigenen Handler fragt xterm per confirm() und öffnet
+    // window.open() ohne URL – das lehnt der WindowOpenHandler als about:blank ab.
+    linkHandler: { activate: (_e, uri) => window.stellwerk.openExternal(uri), allowNonHttpProtocols: false },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.loadAddon(new WebLinksAddon((_e, uri) => window.stellwerk.openExternal(uri)))
-  term.onData((data) => window.stellwerk.ptyWrite(id, data))
+  term.onData((data) => {
+    window.stellwerk.ptyWrite(id, data)
+    trackInput(id, data)
+  })
   term.registerLinkProvider(fileLinkProvider(id, term))
   term.attachCustomKeyEventHandler((e) => {
     // ⌘K = Terminal leeren (das Menü registriert das Kürzel nicht, damit Monaco ⌘K-Akkorde bekommt).
@@ -188,7 +217,10 @@ function create(id: string): Entry {
     }
     // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      if (e.type === 'keydown') window.stellwerk.ptyWrite(id, '\x1b\r')
+      if (e.type === 'keydown') {
+        window.stellwerk.ptyWrite(id, '\x1b\r')
+        lineDirty.add(id)
+      }
       return false
     }
     return true
@@ -274,6 +306,25 @@ export function pasteFiles(id: string, files: FileList): boolean {
   e.term.paste(paths.map(shellEscape).join(' ') + ' ')
   e.term.focus()
   return true
+}
+
+/**
+ * Diktierten Text in die Eingabezeile schreiben, ohne abzusenden. Steht dort schon etwas (Text, angehängtes Bild),
+ * kommt er in eine neue Zeile (ESC + CR = Soft-Break in Claude, wie Shift+Enter).
+ */
+export function insertDictation(id: string, text: string): void {
+  const clean = text.replace(/[\r\n]+/g, ' ').trim()
+  if (!clean) return
+  const write = (): void => {
+    window.stellwerk.ptyWrite(id, clean)
+    lineDirty.add(id)
+    entries.get(id)?.term.focus()
+  }
+  if (lineDirty.has(id)) {
+    window.stellwerk.ptyWrite(id, '\x1b\r')
+    // Getrennt schicken: in einem Stück hielte Claude ESC+CR samt Text für eine Einfügung.
+    window.setTimeout(write, 40)
+  } else write()
 }
 
 export function selection(id: string): string {
