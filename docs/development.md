@@ -82,7 +82,21 @@ a macOS runner and publishes it as a GitHub release. It only runs by hand: _Acti
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
 Asset names are fixed (`stellwerk-macos-arm64.dmg`, `stellwerk-develop-macos-arm64.dmg`) because download links
-depend on them. The DMG is ad-hoc signed and not notarized.
+depend on them.
+
+The CI signs with the Developer ID of rocketbase GmbH and notarizes the app: `electron-builder.signed.yml` extends
+`electron-builder.yml` with the identity, the hardened runtime and `resources/entitlements.signed.plist`. The secrets
+live in the GitHub environment `signing`, which only `main` and `develop` may use:
+
+| Secret | Content |
+|---|---|
+| `MAC_CERT_P12_BASE64` | certificate "Developer ID Application" with its private key, exported as `.p12`, base64 |
+| `MAC_CERT_PASSWORD` | password of the `.p12` |
+| `APPLE_API_KEY_P8` | App Store Connect API key (`.p8` file content) |
+| `APPLE_API_KEY_ID` | its key ID |
+| `APPLE_API_ISSUER` | its issuer ID |
+
+Local builds (`pnpm build`, `pnpm install:app`) use `electron-builder.yml` and stay ad-hoc signed.
 
 ## Dev hooks for automated tests and screenshots
 

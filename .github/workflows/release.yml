@@ -8,6 +8,11 @@
 # Feste Download-Links (siehe README):
 #   releases/latest/download/stellwerk-macos-arm64.dmg
 #   releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg
+#
+# Signiert mit Developer ID und notarisiert (electron-builder.signed.yml). Die Secrets liegen im
+# Environment „signing“, das nur main und develop nutzen dürfen:
+#   MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD           – Zertifikat „Developer ID Application“ als .p12 (base64)
+#   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER – App-Store-Connect-API-Key für die Notarisierung
 name: Release
 
 on:
@@ -46,6 +51,7 @@ jobs:
   mac:
     name: macOS (arm64)
     runs-on: ${{ inputs.runner }}
+    environment: signing
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -109,13 +115,44 @@ jobs:
           pnpm lint
           pnpm test
 
-      - name: DMG bauen
+      - name: Signier-Daten
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          for name in MAC_CERT_P12_BASE64 MAC_CERT_PASSWORD APPLE_API_KEY_P8 APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Secret $name fehlt (Environment signing)"; exit 1
+            fi
+          done
+          key="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$key"
+          echo "APPLE_API_KEY=$key" >> "$GITHUB_ENV"
+
+      - name: DMG bauen, signieren und notarisieren
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           pnpm exec electron-vite build
           pnpm build:plugins
           pnpm build:native
           pnpm exec electron-builder --mac --arm64 --publish never \
+            --config electron-builder.signed.yml \
             -c.extraMetadata.version=${{ steps.v.outputs.version }}
+
+      - name: Signatur prüfen
+        run: |
+          app=dist/mac-arm64/stellwerk.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute --verbose=4 "$app"
+          xcrun stapler validate "$app"
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
 
       - name: Dateien benennen
         id: files
