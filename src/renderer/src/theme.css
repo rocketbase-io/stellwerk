@@ -9,8 +9,8 @@
   --text: #d9e6f2;
   --text-strong: #eef8fd;
   --text-soft: #b9c8dc;
-  --muted: #7b8aa6;
-  --faint: #3a4866;
+  --muted: #9fb0cc;
+  --faint: #7b8aa6;
   --green: #3ee06b;
   --green-dim: #1f8a43;
   --green-soft: #9be8b2;
@@ -54,6 +54,7 @@
   --accent: #3f79d6;
   --accent-rgb: 63 121 214;
   --accent-dim: color-mix(in srgb, var(--accent) 55%, var(--bg));
+  /* Akzent als Textfarbe (Akzent selbst ist für Text auf den Flächen zu schwach) */
   --accent-soft: color-mix(in srgb, var(--accent) 65%, var(--text-strong));
   /* Fläche von Terminal und Editor (je Stil, siehe unten) */
   --surface: var(--bg);
@@ -66,7 +67,7 @@
     --bg: #f4f9fc;
     --bg-side: #eaf2f8;
     --bg-hover: #e0ebf3;
-    --bg-active: #d2f0f6;
+    --bg-active: #dbe7f5;
     --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
     --line: #d5e3ee;
@@ -74,18 +75,18 @@
     --text-strong: #0b1120;
     --text-soft: #2b3650;
     --muted: #46567a;
-    --faint: #7b8aa6;
+    --faint: #58688a;
     --green: #12924a;
     --green-dim: #7fc79b;
     --green-soft: #1d6b3d;
-    --amber: #c4501a;
-    --orange: #c4501a;
+    --amber: #b04512;
+    --orange: #b04512;
     --red: #d92d2d;
     --blue: #2f66c0;
     --cyan: #1b7fa6;
     --magenta: #7d3fc7;
     --green-rgb: 18 146 74;
-    --amber-rgb: 196 80 26;
+    --amber-rgb: 176 69 18;
     --red-rgb: 217 45 45;
     --blue-rgb: 47 102 192;
     --wait: #a86a00;
@@ -96,7 +97,7 @@
     --viz-1: #9b5de5;
     --viz-2: #d96b3a;
     --viz-3: #5b6cf0;
-    --viz-4: #14998e;
+    --viz-4: #0e766d;
     --viz-5: #e74e97;
     --viz-6: #46567a;
     --viz-7: #808b9b;
@@ -106,41 +107,11 @@
 }
 
 /* ---------- Stil „Anwendung“ (Menü Darstellung › Stil) ----------
-   Systemschrift, neutrale Grautöne, keine Glow-/Blink-Effekte, Überschriften ohne Versalien.
+   Systemschrift, keine Glow-/Blink-Effekte, Überschriften ohne Versalien.
    --viz-* gilt je Modus, nicht je Stil. */
 
 :root[data-look='app'] {
-  --bg: #1c1c1e;
-  --bg-side: #232326;
-  --bg-hover: #2c2c30;
-  --bg-active: #36363b;
-  --bg-deep: #19191b;
-  --bg-pop: #2a2a2e;
-  --line: #36363a;
-  --text: #dcdce0;
-  --text-strong: #f5f5f7;
-  --text-soft: #c2c2c7;
-  --muted: #8e8e93;
-  --faint: #5d5d63;
-  --scrim: rgba(0, 0, 0, 0.45);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-look='app'] {
-    --bg: #ffffff;
-    --bg-side: #f3f3f5;
-    --bg-hover: #e8e8ec;
-    --bg-active: #dcdce2;
-    --bg-deep: #efeff2;
-    --bg-pop: #ffffff;
-    --line: #d9d9de;
-    --text: #1d1d1f;
-    --text-strong: #000000;
-    --text-soft: #3a3a3c;
-    --muted: #636368;
-    --faint: #8e8e93;
-    --scrim: rgba(0, 0, 0, 0.2);
-  }
 }
 
 [data-look='app'] body {
@@ -149,7 +120,7 @@
 [data-look='app'] .limit-bar {
   text-shadow: none !important;
 }
-[data-look='app'] :is(.dot-busy, .dot-done, .activity-btn.active::before, .git-commit.unpushed .git-node) {
+[data-look='app'] :is(.dot-busy, .activity-btn.active::before, .git-commit.unpushed .git-node) {
   box-shadow: none;
 }
 [data-look='app']
@@ -207,8 +178,12 @@
   text-shadow: none !important;
 }
 :root:not([data-variant='terminal'])
-  :is(.dot-busy, .dot-done, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
+  :is(.dot-busy, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
   box-shadow: none;
+}
+/* Fertig ohne Glühen: Hof um den Punkt, damit er sich von „arbeitet“ (pulsiert) abhebt */
+:root:not([data-variant='terminal']) .dot-done {
+  box-shadow: 0 0 0 2px rgb(var(--green-rgb) / 0.3);
 }
 
 /* ===== Terminal · Modern: ruhiges, modernes Terminal – das Terminal steht im Mittelpunkt ===== */
@@ -226,7 +201,7 @@
   --text-strong: #eef8fd;
   --text-soft: #b9c8dc;
   --muted: #9fb0cc;
-  --faint: #5f6f8f;
+  --faint: #7b8aa6;
   --scrim: rgba(10, 14, 26, 0.55);
 }
 @media (prefers-color-scheme: light) {
@@ -234,8 +209,8 @@
     --bg: #ffffff;
     --surface: #ffffff;
     --bg-side: #f4f9fc;
-    --bg-hover: #e8f1f7;
-    --bg-active: #d2f0f6;
+    --bg-hover: #ebf2f8;
+    --bg-active: #dbe7f5;
     --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
     --line: #d5e3ee;
@@ -243,7 +218,7 @@
     --text-strong: #0b1120;
     --text-soft: #2b3650;
     --muted: #46567a;
-    --faint: #7b8aa6;
+    --faint: #58688a;
     --scrim: rgba(19, 27, 45, 0.22);
   }
 }
@@ -304,7 +279,7 @@
   --text-strong: #eef8fd;
   --text-soft: #b9c8dc;
   --muted: #9fb0cc;
-  --faint: #5f6f8f;
+  --faint: #7b8aa6;
   --scrim: rgba(10, 14, 26, 0.55);
   --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
@@ -314,8 +289,8 @@
     --bg: #f4f9fc;
     --surface: #f4f9fc;
     --bg-side: #eaf2f8;
-    --bg-hover: #e8f1f7;
-    --bg-active: #d2f0f6;
+    --bg-hover: #dce8f1;
+    --bg-active: #dbe7f5;
     --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
     --line: #d5e3ee;
@@ -323,7 +298,7 @@
     --text-strong: #0b1120;
     --text-soft: #2b3650;
     --muted: #46567a;
-    --faint: #7b8aa6;
+    --faint: #58688a;
     --scrim: rgba(19, 27, 45, 0.22);
   }
 }
@@ -362,6 +337,12 @@
 [data-variant='app-classic'] .tab.active {
   background: rgb(var(--accent-rgb) / 0.16);
   box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
+}
+@media (prefers-color-scheme: light) {
+  /* Hell schwächer getönt, sonst verlieren die Statuspunkte darauf an Kontrast */
+  [data-variant='app-classic'] .tab.active {
+    background: rgb(var(--accent-rgb) / 0.1);
+  }
 }
 [data-variant='app-classic'] .group {
   border-top-color: transparent;
@@ -436,7 +417,7 @@
   color: var(--text);
 }
 .ss-branch {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .ss-path {
   flex-shrink: 1;
@@ -445,6 +426,10 @@
 }
 .ss-fill {
   flex: 1;
+}
+
+[data-variant='app-web'] :is(.editor-view, .project-view) {
+  background: var(--surface);
 }
 
 /* ===== Anwendung · Web-App: Seitenleiste auf ruhigem Grund, Inhalt als Karte ===== */
@@ -462,7 +447,7 @@
   --text-strong: #eef8fd;
   --text-soft: #b9c8dc;
   --muted: #9fb0cc;
-  --faint: #5f6f8f;
+  --faint: #7b8aa6;
   --seg-track: #0c1220;
   --seg-on: #27324a;
   --seg-on-line: #34405c;
@@ -472,8 +457,8 @@
     --bg: #eef4f9;
     --surface: #ffffff;
     --bg-side: #eef4f9;
-    --bg-hover: #e2ecf4;
-    --bg-active: #d2f0f6;
+    --bg-hover: #e6eef6;
+    --bg-active: #dbe7f5;
     --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
     --line: #d5e3ee;
@@ -481,7 +466,7 @@
     --text-strong: #0b1120;
     --text-soft: #2b3650;
     --muted: #46567a;
-    --faint: #7b8aa6;
+    --faint: #58688a;
     --seg-track: #e6eff6;
     --seg-on: #ffffff;
     --seg-on-line: #d5e3ee;
@@ -502,6 +487,8 @@
 }
 [data-variant='app-web'] .tab.active {
   background: var(--bg-active);
+  /* Marke links: hebt den aktiven Tab auch vom Hover ab (Flächen sind ähnlich hell) */
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 [data-variant='app-web'] :is(.group-tabs, .subgroup-tabs) {
   border-left: 0;
@@ -627,7 +614,7 @@ button {
   padding: 1px 6px;
   border: 1px solid currentcolor;
   border-radius: 4px;
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 10px;
   font-weight: 700;
 }
@@ -676,7 +663,7 @@ button {
   flex-shrink: 0;
 }
 .sidebar-action:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: var(--bg-hover);
 }
 .btn-icon {
@@ -845,10 +832,10 @@ button {
   color: var(--blue);
 }
 .tokens {
-  color: var(--accent-dim);
+  color: var(--accent-soft);
 }
 .tab.active .tokens {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .pending,
 .proc {
@@ -871,7 +858,8 @@ button {
   animation: pulse 1.1s ease-in-out infinite;
 }
 .dot-idle {
-  background: var(--green-dim);
+  /* Ring statt Fläche: grün wie busy/done, aber in der Form unterscheidbar */
+  box-shadow: inset 0 0 0 1.5px var(--green);
 }
 .dot-question {
   background: var(--wait);
@@ -889,13 +877,14 @@ button {
   color: var(--green);
 }
 .dot-pending {
-  background: var(--off);
+  /* Koralle = ausstehend (Session wird fortgesetzt); Ring, damit es sich von „wartet“ (gelb, gefüllt) abhebt */
+  box-shadow: inset 0 0 0 2px var(--amber);
 }
 .dot-running {
   background: var(--muted);
 }
 .dot-shell {
-  border: 1px solid var(--faint);
+  box-shadow: inset 0 0 0 1px var(--faint);
 }
 
 .tool-icon {
@@ -1014,7 +1003,7 @@ button {
   line-height: 1;
 }
 .group-add:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
 .group-tabs {
@@ -1091,7 +1080,7 @@ button {
   color: var(--muted);
 }
 .more:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 
 /* ---------- Konto ---------- */
@@ -1440,7 +1429,7 @@ button {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.55;
   }
 }
 
@@ -1486,7 +1475,7 @@ button {
   color: var(--text);
 }
 .view-switch button.on {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .view-switch button:disabled {
   cursor: default;
@@ -1560,7 +1549,7 @@ button {
 }
 .crumb.link:hover {
   background: var(--bg-hover);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .crumb-part {
   display: flex;
@@ -1572,7 +1561,7 @@ button {
   color: var(--faint);
 }
 .crumb.branch {
-  color: var(--accent-dim);
+  color: var(--accent-soft);
 }
 
 /* ---------- Editor-Sicht ---------- */
@@ -1636,7 +1625,7 @@ button {
   background: var(--bg-hover);
 }
 .activity-btn.active {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .activity-btn.active::before {
   content: '';
@@ -1716,7 +1705,7 @@ button {
 .side-badge {
   padding: 0 5px;
   border-radius: 8px;
-  background: rgb(var(--amber-rgb) / 0.12);
+  background: rgb(var(--amber-rgb) / 0.08);
   color: var(--amber);
   font-size: 10px;
   letter-spacing: 0;
@@ -1761,12 +1750,12 @@ button {
 .pill-btn.on {
   border-color: rgb(var(--accent-rgb) / 0.35);
   background: rgb(var(--accent-rgb) / 0.08);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .pill-btn.primary {
   border-color: var(--accent-dim);
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 
 /* Dateibaum */
@@ -2021,7 +2010,7 @@ button {
 .editor-tab-diff {
   padding: 0 4px;
   border-radius: 3px;
-  background: rgb(var(--amber-rgb) / 0.12);
+  background: rgb(var(--amber-rgb) / 0.08);
   color: var(--amber);
   font-size: 9px;
 }
@@ -2303,7 +2292,7 @@ body.resizing-row * {
 }
 .search-toggles button.on {
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .search-summary {
   flex-shrink: 0;
@@ -2389,7 +2378,7 @@ body.resizing-row * {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   font-size: 9px;
   letter-spacing: 0.05em;
   text-transform: none;
@@ -2423,12 +2412,12 @@ body.resizing-row * {
   width: 24px;
   height: 24px;
   border-radius: 5px;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   font-size: 10px;
 }
 .script-run:hover {
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .script-stop {
   color: var(--red);
@@ -2567,7 +2556,7 @@ body.resizing-row * {
   white-space: nowrap;
 }
 .qo-item b {
-  color: var(--accent);
+  color: var(--accent-soft);
   font-weight: 700;
 }
 .qo-empty {
@@ -2803,7 +2792,7 @@ body.resizing-row * {
   text-align: center;
 }
 .git-kind-main {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-kind-worktree {
   color: var(--blue);
@@ -2831,10 +2820,10 @@ body.resizing-row * {
   color: var(--red);
 }
 .git-here .tree-name {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-here .git-icon {
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 8px;
 }
 .git-counts {
@@ -2907,7 +2896,7 @@ body.resizing-row * {
   font-size: 10px;
 }
 .git-push-btn {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .side-badge.git-plain {
   background: var(--bg-active);
@@ -2976,7 +2965,7 @@ body.resizing-row * {
 }
 .git-tabs button.on {
   background: rgb(var(--accent-rgb) / 0.09);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-running {
   display: inline-flex;
@@ -3102,7 +3091,7 @@ body.resizing-row * {
   flex: 1;
 }
 .pill-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: default;
 }
 .pill-btn:disabled:hover {
@@ -3118,6 +3107,11 @@ body.resizing-row * {
 .git-commit:hover {
   background: var(--bg-hover);
 }
+.git-row.active .git-dir,
+.git-commit.active .git-commit-meta {
+  /* Auf der Auswahlfläche reicht --faint nicht */
+  color: var(--muted);
+}
 .git-commit.active {
   background: var(--bg-active);
   box-shadow: inset 2px 0 0 var(--accent);
@@ -3128,7 +3122,7 @@ body.resizing-row * {
   width: 9px;
   height: 9px;
   margin-top: 4px;
-  border: 1.5px solid var(--accent-dim);
+  border: 1.5px solid var(--accent);
   border-radius: 50%;
   background: var(--bg-side);
 }
@@ -3175,7 +3169,7 @@ body.resizing-row * {
   padding: 0 5px;
   border-radius: 7px;
   background: rgb(var(--accent-rgb) / 0.1);
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 9px;
   line-height: 14px;
 }

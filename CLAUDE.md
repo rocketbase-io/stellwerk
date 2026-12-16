@@ -83,9 +83,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
 - Farben fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen Stilen gleich und
   nicht einstellbar (keine Akzentwahl): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
-  (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente
+  (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente (als Textfarbe immer `--accent-soft`, sonst < 4,5:1)
   (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
-  (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Toasts eigene
+  (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
+  idle grüner Ring, pending Koralle-Ring, wartet gelb. Toasts eigene
   Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
 - Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
   `data-look` und `data-variant` auf `<html>`. Vier Stile in zwei Familien (Terminal: Retro, Modern; Anwendung: Classic, Web-App) (`LOOK_STYLES` in `types.ts`):

@@ -73,4 +73,29 @@ describe('Farben aus dem Erscheinungsbild', () => {
         }
       }
   })
+
+  it('Text, Hinweise und Statuspunkte auf jeder Fläche jedes Stils lesbar', () => {
+    // Werte je Stil und Modus: Grundblock, darüber der Block des Stils (falls vorhanden).
+    const block = (sel: string, isLight: boolean): string => {
+      const re = isLight
+        ? new RegExp(`@media \\(prefers-color-scheme: light\\) \\{\\s*${sel} \\{([^}]*)\\}`)
+        : new RegExp(`^${sel} \\{([^}]*)\\}`, 'm')
+      return re.exec(css)?.[1] ?? ''
+    }
+    for (const style of Object.keys(LOOK_STYLES))
+      for (const isLight of [false, true]) {
+        const own = block(`:root\\[data-variant='${style}'\\]`, isLight)
+        const v = (name: string): string => (get(own, name) ?? get(isLight ? light : dark, name))!
+        const at = `${style} ${isLight ? 'hell' : 'dunkel'}`
+        for (const ground of ['bg', 'bg-side', 'bg-hover', 'bg-active']) {
+          expect(contrast(v('text'), v(ground)), `${at} text/${ground}`).toBeGreaterThanOrEqual(7)
+          expect(contrast(v('muted'), v(ground)), `${at} muted/${ground}`).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(v('faint'), v(ground)), `${at} faint/${ground}`).toBeGreaterThanOrEqual(3)
+          for (const sig of ['green', 'wait', 'red', 'amber'])
+            expect(contrast(v(sig), v(ground)), `${at} ${sig}/${ground}`).toBeGreaterThanOrEqual(3)
+        }
+        // Hover und Auswahl müssen sich von der Seitenleiste abheben.
+        expect(contrast(v('bg-hover'), v('bg-side')), `${at} hover/side`).toBeGreaterThanOrEqual(1.05)
+      }
+  })
 })

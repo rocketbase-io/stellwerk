@@ -43,7 +43,7 @@ export function useNow(): number {
 export const KIND_COLOR: Record<TimeKind, string> = {
   build: 'var(--viz-3)',
   plan: 'var(--viz-1)',
-  manual: 'var(--viz-2)',
+  manual: 'var(--viz-6)',
 }
 
 const PROJECT_COLORS = Array.from({ length: 7 }, (_, i) => `var(--viz-${i + 1})`)

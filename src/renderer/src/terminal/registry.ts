@@ -14,8 +14,8 @@ export const CI_DARK_THEME: ITheme = {
   foreground: '#d9e6f2',
   cursor: '#84d7f7',
   cursorAccent: '#18203a',
-  selectionBackground: 'rgba(63, 121, 214, 0.38)',
-  black: '#27324a',
+  selectionBackground: 'rgba(63, 121, 214, 0.45)',
+  black: '#3a4866',
   red: '#ff4b4b',
   green: '#3ee06b',
   yellow: '#ffc531',
@@ -38,14 +38,14 @@ export const CI_LIGHT_THEME: ITheme = {
   foreground: '#131b2d',
   cursor: '#3f79d6',
   cursorAccent: '#ffffff',
-  selectionBackground: 'rgba(63, 121, 214, 0.2)',
+  selectionBackground: 'rgba(63, 121, 214, 0.32)',
   black: '#27324a',
   red: '#d92d2d',
   green: '#12924a',
-  yellow: '#a86a00',
+  yellow: '#946000',
   blue: '#2f66c0',
   magenta: '#7d3fc7',
-  cyan: '#1b7fa6',
+  cyan: '#17739a',
   white: '#46567a',
   brightBlack: '#7b8aa6',
   brightRed: '#b52323',
@@ -84,7 +84,7 @@ const entries = new Map<string, Entry>()
 onSchemeChange((dark) => {
   for (const e of entries.values()) {
     e.term.options.theme = terminalTheme(dark)
-    e.term.options.minimumContrastRatio = dark ? 1 : 4.5
+    e.term.options.minimumContrastRatio = 4.5
   }
 })
 onStyleChange(() => {
@@ -173,7 +173,7 @@ function create(id: string): Entry {
     scrollback: 10_000,
     theme: terminalTheme(),
     // Im hellen Modus Farben von Programmen (z. B. Claudes dunkles Theme) notfalls nachdunkeln.
-    minimumContrastRatio: isDark() ? 1 : 4.5,
+    minimumContrastRatio: 4.5,
   })
   const fit = new FitAddon()
   term.loadAddon(fit)

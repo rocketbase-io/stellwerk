@@ -5,14 +5,17 @@
   --t-shadow: rgba(0, 0, 0, 0.45);
   --t-text: #d9e6f2;
   --t-strong: #eef8fd;
-  --t-muted: #7b8aa6;
-  --t-faint: #5f6f8f;
+  --t-muted: #9fb0cc;
+  --t-faint: #7b8aa6;
   --t-hover: rgba(255, 255, 255, 0.08);
   /* Signalfarben aus dem Erscheinungsbild, fest in allen Stilen (wie theme.css) */
   --t-green: #3ee06b;
   --t-green-glow: rgba(62, 224, 107, 0.18);
   --t-wait: #ffc531;
   --t-wait-glow: rgba(255, 197, 49, 0.18);
+  /* Signalfarbe als Text (hell dunkler, sonst < 4,5:1) */
+  --t-green-text: var(--t-green);
+  --t-wait-text: var(--t-wait);
   --t-font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
 }
 @media (prefers-color-scheme: light) {
@@ -24,35 +27,37 @@
     --t-text: #131b2d;
     --t-strong: #0b1120;
     --t-muted: #46567a;
-    --t-faint: #7b8aa6;
+    --t-faint: #58688a;
     --t-hover: rgba(0, 0, 0, 0.06);
     --t-green: #12924a;
     --t-green-glow: rgba(18, 146, 74, 0.08);
     --t-wait: #a86a00;
     --t-wait-glow: rgba(168, 106, 0, 0.09);
+    --t-green-text: #0d7a3d;
+    --t-wait-text: #875500;
   }
 }
 
-/* Stil „Anwendung“: Systemschrift, neutrale Flächen, kein Glühen */
+/* Stil „Anwendung“: Systemschrift, kein Glühen; Flächen aus dem Erscheinungsbild wie in Classic */
 :root[data-look='app'] {
-  --t-bg: rgba(36, 36, 38, 0.95);
-  --t-bg-hover: rgba(44, 44, 48, 0.97);
-  --t-text: #dcdce0;
-  --t-strong: #f5f5f7;
-  --t-muted: #8e8e93;
-  --t-faint: #5d5d63;
+  --t-bg: rgba(24, 32, 58, 0.95);
+  --t-bg-hover: rgba(31, 40, 64, 0.97);
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #9fb0cc;
+  --t-faint: #7b8aa6;
   --t-green-glow: transparent;
   --t-wait-glow: transparent;
   --t-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root[data-look='app'] {
-    --t-bg: rgba(255, 255, 255, 0.96);
-    --t-bg-hover: rgba(255, 255, 255, 0.99);
-    --t-text: #1d1d1f;
-    --t-strong: #000000;
-    --t-muted: #636368;
-    --t-faint: #8e8e93;
+    --t-bg: rgba(255, 255, 255, 0.97);
+    --t-bg-hover: rgba(244, 249, 252, 0.99);
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #58688a;
   }
 }
 /* Classic: Flächen und Schrift aus dem Erscheinungsbild (Signalfarben oben, gelten in allen Stilen) */
@@ -62,7 +67,7 @@
   --t-text: #d9e6f2;
   --t-strong: #eef8fd;
   --t-muted: #9fb0cc;
-  --t-faint: #5f6f8f;
+  --t-faint: #7b8aa6;
   --t-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: light) {
@@ -72,7 +77,7 @@
     --t-text: #131b2d;
     --t-strong: #0b1120;
     --t-muted: #46567a;
-    --t-faint: #7b8aa6;
+    --t-faint: #58688a;
   }
 }
 [data-look='app'] .label {
@@ -112,6 +117,7 @@ body,
 
 .toast {
   --accent: var(--t-green);
+  --accent-text: var(--t-green-text);
   --glow: var(--t-green-glow);
   position: relative;
   display: flex;
@@ -136,6 +142,7 @@ body,
 }
 .toast.question {
   --accent: var(--t-wait);
+  --accent-text: var(--t-wait-text);
   --glow: var(--t-wait-glow);
 }
 
@@ -179,12 +186,12 @@ body,
   font-size: 9px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .detail {
   margin-top: 3px;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
