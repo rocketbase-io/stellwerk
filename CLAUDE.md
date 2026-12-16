@@ -22,8 +22,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
   Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
   verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
-- Projekt-Sicht je Gruppe (Umschalter „Projekt“): Zeiten (Wochenkalender), Report, Einstellungen (Name,
-  Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
+- Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
+  (Wochenkalender), Report, Einstellungen (Name, Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag
+  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`CORE` in `ContentHeader.tsx`), dahinter
+  Plugins; Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
+  Kopfzeile „Zurück“ + Titel statt des Umschalters (`onBack` → zuvor offene Sicht).
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
   Watcher, Suche (`rg`, sonst `git grep`), Builder (`files/builders.ts`: npm & Co., Maven, Gradle, Make, just, Cargo, Go,

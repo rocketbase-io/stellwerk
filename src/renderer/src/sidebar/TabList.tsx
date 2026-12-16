@@ -20,6 +20,8 @@ interface Props {
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
   /** Projekt-Sicht (Zeiten, Report, Einstellungen) einer Gruppe öffnen. */
+  /** Gruppe, deren Projekt-Sicht gerade offen ist (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
+  projectOpenId: string | null
   onOpenProject(groupId: string): void
 }
 
@@ -96,6 +98,7 @@ export function TabList(p: Props): React.JSX.Element {
           onDropTab={(id, sectionId) => window.stellwerk.moveTab(id, tabs.length, g.id, sectionId)}
           renamingSectionId={p.renamingSectionId}
           onRenameSection={p.onRenameSection}
+          projectOpen={p.projectOpenId === g.id}
           onOpenProject={() => p.onOpenProject(g.id)}
           renderTab={renderTab}
         />
@@ -117,6 +120,7 @@ interface GroupProps {
   onDropTab(id: string, sectionId: string | null): void
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
+  projectOpen: boolean
   onOpenProject(): void
   renderTab(x: { tab: TabState; index: number }): React.JSX.Element
 }
@@ -161,7 +165,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
       }}
     >
       <div
-        className={`group-header ${dragOver ? 'drop-target' : ''}`}
+        className={`group-header ${dragOver ? 'drop-target' : ''} ${p.projectOpen ? 'project-open' : ''}`}
         title={t('tabList.groupTitle', { cwd: group.cwd })}
         draggable={!p.renaming}
         onDragStart={(e) => {
@@ -216,7 +220,8 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           {p.tabs.length}
         </span>
         <button
-          className="group-times"
+          className={`group-times ${p.projectOpen ? 'on' : ''}`}
+          aria-pressed={p.projectOpen}
           title={t('tabList.projectTimes')}
           onClick={(e) => {
             e.stopPropagation()

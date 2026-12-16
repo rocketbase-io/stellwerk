@@ -158,6 +158,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     [app.activeTabId],
   )
   const openTimes = useCallback(() => openGlobal('times'), [openGlobal])
+  /** Sicht ohne Reiter schließen – die Gruppe zeigt wieder, was davor offen war (Terminal, Editor, Git …). */
+  const closeOverlayView = useCallback(() => {
+    setGlobalOpen(null)
+    setProjectOpen(null)
+  }, [])
 
   const setView = useCallback(
     (v: View) => {
@@ -290,7 +295,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
 
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
-      <aside className="sidebar">
+      {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – gewählt wirkt dann ihr Eintrag, nicht der Tab. */}
+      <aside className={`sidebar ${view === 'project' || globalView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -357,7 +363,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
-            onOpenProject={openProject}
+            projectOpenId={view === 'project' ? (projectGroup?.id ?? null) : null}
+            onOpenProject={(gid) =>
+              view === 'project' && projectGroup?.id === gid ? closeOverlayView() : openProject(gid)
+            }
           />
         </div>
         <TimeEntry
@@ -375,6 +384,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           home={initial.home}
           view={view}
           onView={setView}
+          onBack={closeOverlayView}
           projectGroup={projectGroup}
         />
         <div className="stage">

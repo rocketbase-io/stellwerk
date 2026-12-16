@@ -1677,12 +1677,34 @@ button {
   flex: 1 1 0;
   min-width: 0;
 }
-/* Titel nur für Sichten ohne eigenen Reiter (Zeiterfassung, Plugins, Projekt einer anderen Gruppe). */
+/* Sichten ohne eigenen Reiter (Projekt, Zeiterfassung, Plugins): „Zurück“ und Titel statt des Umschalters. */
+.header-back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 24px;
+  margin-left: 10px;
+  padding: 0 10px 0 6px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+.header-back:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.header-back .chev-back {
+  font-size: 15px;
+  line-height: 1;
+}
 .header-title {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  flex: 1 1 0;
+  flex: 0 1 auto;
+  margin-right: 8px;
   min-width: 0;
   overflow: hidden;
   font-size: 12px;

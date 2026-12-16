@@ -1,6 +1,8 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { AppState, TabGroup } from '@shared/types'
+import { useHeaderSlot } from '../ContentHeader'
 import { shortPath } from '../format'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
@@ -33,7 +35,6 @@ export function ProjectView({
         tabs={TABS.map((id) => ({ id, label: t(`project.tabs.${id}`) }))}
         value={tab}
         onChange={setTab}
-        title={group.name}
       />
       {tab === 'settings' ? (
         <ProjectSettings key={`${group.id}|${group.name}|${group.description}`} group={group} home={home} />
@@ -65,33 +66,36 @@ export function AllTimesView({
         ]}
         value={tab}
         onChange={setTab}
-        title={t('project.allProjects')}
       />
       <TimesPanel app={app} mode={tab} onOpenProject={onOpenProject} />
     </div>
   )
 }
 
+/**
+ * Unterreiter einer Sicht ohne eigenen Reiter. Sie stehen in der Kopfzeile neben „Zurück“ und dem Titel
+ * (`useHeaderSlot` in ContentHeader) – eine eigene Zeile darunter würde den Titel nur wiederholen.
+ */
 function SubTabs<T extends string>({
   tabs,
   value,
   onChange,
-  title,
 }: {
   tabs: { id: T; label: string }[]
   value: T
   onChange(t: T): void
-  title: string
-}): React.JSX.Element {
-  return (
+}): React.JSX.Element | null {
+  const slot = useHeaderSlot()
+  if (!slot) return null
+  return createPortal(
     <nav className="sub-tabs">
-      <span className="sub-title">{title}</span>
       {tabs.map((x) => (
         <button key={x.id} className={value === x.id ? 'on' : ''} onClick={() => onChange(x.id)}>
           {x.label}
         </button>
       ))}
-    </nav>
+    </nav>,
+    slot,
   )
 }
 
