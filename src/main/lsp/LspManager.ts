@@ -14,7 +14,14 @@ import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from '.
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
 import { installXml, installedXml, xmlArgs } from './xml'
-import { installSpring, installedSpring, isSpringProject, springArgs, springBundles, springJar } from './spring'
+import {
+  installSpring,
+  installedSpring,
+  isSpringProject,
+  springArgs,
+  springBundles,
+  springJar,
+} from './spring'
 
 interface Server {
   groupId: string
@@ -165,9 +172,11 @@ export class LspManager {
     const dir = installedSpring(base)
     if (dir) return dir
     status('installing', { progress: 0 })
-    this.installingSpring ??= installSpring(base, (p) => status('installing', { progress: p })).finally(() => {
-      this.installingSpring = null
-    })
+    this.installingSpring ??= installSpring(base, (p) => status('installing', { progress: p })).finally(
+      () => {
+        this.installingSpring = null
+      },
+    )
     return this.installingSpring
   }
 
@@ -190,11 +199,11 @@ export class LspManager {
     if (!dir) {
       status('installing', { progress: 0 })
       try {
-        this.installingXml ??= installXml(base, (p) => status('installing', { progress: Math.round(p) })).finally(
-          () => {
-            this.installingXml = null
-          },
-        )
+        this.installingXml ??= installXml(base, (p) =>
+          status('installing', { progress: Math.round(p) }),
+        ).finally(() => {
+          this.installingXml = null
+        })
         dir = await this.installingXml
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)

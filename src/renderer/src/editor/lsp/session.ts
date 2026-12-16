@@ -170,8 +170,7 @@ function wireClient(s: Session): void {
       if (type === 'Started') {
         setStatus(groupId, lang, { state: 'ready' })
         linkSpring(groupId)
-      }
-      else if (type === 'Error') setStatus(groupId, lang, { state: 'error', code: 'crash', message })
+      } else if (type === 'Error') setStatus(groupId, lang, { state: 'error', code: 'crash', message })
       else if (statuses.get(key(groupId, lang))?.state !== 'ready' && type === 'Starting')
         setStatus(groupId, lang, { state: 'importing', message })
     })
@@ -1060,4 +1059,90 @@ function refreshSemantic(): void {
     semanticChanged.fire()
     inlayChanged.fire()
   }, 300)
+}
+
+// ---------- Aufruf- und Typhierarchie ----------
+
+/** Eintrag einer Hierarchie (LSP `CallHierarchyItem` bzw. `TypeHierarchyItem`, gleich aufgebaut). */
+export interface HierarchyItem {
+  name: string
+  kind: number
+  detail?: string
+  uri: string
+  range: L.Range
+  selectionRange: L.Range
+  data?: unknown
+}
+
+export type HierarchyKind = 'call' | 'type'
+/** Aufrufe: wer ruft (`in`) bzw. was wird gerufen (`out`); Typen: Obertypen (`in`) bzw. Untertypen (`out`). */
+export type HierarchyDir = 'in' | 'out'
+
+export interface HierarchyRoot {
+  groupId: string
+  root: string
+  lang: LspLang
+  kind: HierarchyKind
+  items: HierarchyItem[]
+}
+
+/** Hierarchie an der Cursorposition vorbereiten – beim ersten Server der Sprache, der sie kann. */
+export async function prepareHierarchy(
+  model: monaco.editor.ITextModel,
+  position: monaco.IPosition,
+  kind: HierarchyKind,
+): Promise<HierarchyRoot | null> {
+  const owner = modelOwner(model)
+  if (!owner) return null
+  const cap = kind === 'call' ? 'callHierarchyProvider' : 'typeHierarchyProvider'
+  for (const cfg of serversForLanguage(model.getLanguageId())) {
+    const items = await provide(cfg, model, cap, (s, uri) =>
+      s.client.request<HierarchyItem[] | null>(
+        kind === 'call' ? 'textDocument/prepareCallHierarchy' : 'textDocument/prepareTypeHierarchy',
+        { textDocument: { uri }, position: pos(position) },
+      ),
+    )
+    if (items?.length) return { groupId: owner.groupId, root: owner.root, lang: cfg.id, kind, items }
+  }
+  return null
+}
+
+/** Nächste Ebene: Aufrufer/Aufgerufene (mit den Stellen der Aufrufe) bzw. Ober-/Untertypen. */
+export async function hierarchyChildren(
+  h: Pick<HierarchyRoot, 'groupId' | 'lang' | 'kind'>,
+  dir: HierarchyDir,
+  item: HierarchyItem,
+): Promise<{ item: HierarchyItem; ranges: L.Range[] }[]> {
+  const s = sessions.get(key(h.groupId, h.lang))
+  if (!s || !(await s.ready)) return []
+  try {
+    if (h.kind === 'type') {
+      const r = await s.client.request<HierarchyItem[] | null>(
+        dir === 'in' ? 'typeHierarchy/supertypes' : 'typeHierarchy/subtypes',
+        { item },
+      )
+      return (r ?? []).map((i) => ({ item: i, ranges: [] }))
+    }
+    if (dir === 'in') {
+      const r = await s.client.request<{ from: HierarchyItem; fromRanges: L.Range[] }[] | null>(
+        'callHierarchy/incomingCalls',
+        { item },
+      )
+      return (r ?? []).map((c) => ({ item: c.from, ranges: c.fromRanges }))
+    }
+    const r = await s.client.request<{ to: HierarchyItem; fromRanges: L.Range[] }[] | null>(
+      'callHierarchy/outgoingCalls',
+      { item },
+    )
+    return (r ?? []).map((c) => ({ item: c.to, ranges: c.fromRanges }))
+  } catch {
+    return []
+  }
+}
+
+/** Pfad relativ zum Projekt, wenn der Eintrag im Projekt liegt (Bibliotheken: null). */
+export function projectPath(root: string, uri: string): string | null {
+  if (!uri.startsWith('file:')) return null
+  const p = pathOf(uri)
+  return p.startsWith(`${root}/`) ? p.slice(root.length + 1) : null
 }

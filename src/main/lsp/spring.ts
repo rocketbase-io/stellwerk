@@ -67,7 +67,8 @@ export function isSpringProject(root: string, depth = 3): boolean {
   for (const e of entries)
     if (e.isFile() && build.test(e.name)) {
       try {
-        if (/spring-boot|org\.springframework\.boot/.test(readFileSync(join(root, e.name), 'utf8'))) return true
+        if (/spring-boot|org\.springframework\.boot/.test(readFileSync(join(root, e.name), 'utf8')))
+          return true
       } catch {
         // nicht lesbar
       }
@@ -103,7 +104,8 @@ export async function installSpring(base: string, onProgress: (pct: number) => v
   await rename(join(tmp, 'extension', 'jars'), join(dir, 'jars'))
   await rm(tmp, { recursive: true, force: true })
   for (const old of await readdir(base))
-    if (old !== SPRING_VERSION && old !== 'current') await rm(join(base, old), { recursive: true, force: true })
+    if (old !== SPRING_VERSION && old !== 'current')
+      await rm(join(base, old), { recursive: true, force: true })
   await writeFile(join(base, 'current'), SPRING_VERSION)
   return dir
 }

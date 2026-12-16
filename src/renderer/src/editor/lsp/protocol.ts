@@ -575,6 +575,8 @@ export function initializeParams(
         rename: { prepareSupport: true },
         documentHighlight: {},
         typeDefinition: { linkSupport: true },
+        callHierarchy: { dynamicRegistration: false },
+        typeHierarchy: { dynamicRegistration: false },
         inlayHint: { dynamicRegistration: false },
         semanticTokens: {
           requests: { full: { delta: false }, range: false },

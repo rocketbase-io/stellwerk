@@ -80,7 +80,8 @@ async function usesSpringBoot(
     .filter((f) => /(^|\/)(pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml)$/.test(f))
     .filter((f) => !f.includes('node_modules/') && f.split('/').length <= 3)
     .slice(0, 20)
-  for (const f of builds) if (/spring-boot|org\.springframework\.boot/.test((await read(f)) ?? '')) return true
+  for (const f of builds)
+    if (/spring-boot|org\.springframework\.boot/.test((await read(f)) ?? '')) return true
   return false
 }
 
@@ -99,7 +100,12 @@ const SPRING_SETTINGS = {
 /** LemMinX: Schemata (XSD der pom.xml) laden und prüfen, nicht formatieren, keine Code Lenses. */
 const XML_SETTINGS = {
   format: { enabled: false },
-  validation: { enabled: true, schema: { enabled: 'always' }, noGrammar: 'ignore', resolveExternalEntities: false },
+  validation: {
+    enabled: true,
+    schema: { enabled: 'always' },
+    noGrammar: 'ignore',
+    resolveExternalEntities: false,
+  },
   downloadExternalResources: { enabled: true },
   completion: { autoCloseTags: true, autoCloseRemovesContent: true },
   symbols: { enabled: true, maxItemsComputed: 5000 },

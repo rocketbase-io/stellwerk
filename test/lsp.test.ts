@@ -187,7 +187,10 @@ describe('Spring Boot Tools', () => {
     const { isSpringProject, springArgs } = await import('../src/main/lsp/spring')
     const root = mkdtempSync(join(tmpdir(), 'spring-'))
     try {
-      writeFileSync(join(root, 'pom.xml'), '<project><modules><module>apps/backend</module></modules></project>')
+      writeFileSync(
+        join(root, 'pom.xml'),
+        '<project><modules><module>apps/backend</module></modules></project>',
+      )
       expect(isSpringProject(root)).toBe(false)
       mkdirSync(join(root, '.claude/worktrees/x'), { recursive: true })
       writeFileSync(join(root, '.claude/worktrees/x/pom.xml'), 'spring-boot-starter')

@@ -308,5 +308,18 @@
     "nothingToRollback": "The selection has no changes against the last commit.",
     "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
     "staged": "Staged."
+  },
+  "hierarchy": {
+    "tab": "Hierarchy",
+    "call": "Call hierarchy",
+    "type": "Type hierarchy",
+    "callers": "Callers",
+    "callees": "Callees",
+    "supertypes": "Supertypes",
+    "subtypes": "Subtypes",
+    "close": "Close hierarchy",
+    "showCall": "Call Hierarchy",
+    "showType": "Type Hierarchy",
+    "none": "No hierarchy here (or the language server is still starting)."
   }
 }

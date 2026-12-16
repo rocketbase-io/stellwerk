@@ -308,5 +308,18 @@
     "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
     "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
     "staged": "Gestaged."
+  },
+  "hierarchy": {
+    "tab": "Hierarchie",
+    "call": "Aufrufhierarchie",
+    "type": "Typhierarchie",
+    "callers": "Aufrufer",
+    "callees": "Aufgerufene",
+    "supertypes": "Obertypen",
+    "subtypes": "Untertypen",
+    "close": "Hierarchie schließen",
+    "showCall": "Aufrufhierarchie",
+    "showType": "Typhierarchie",
+    "none": "Hier gibt es keine Hierarchie (oder der Sprachserver läuft noch nicht)."
   }
 }

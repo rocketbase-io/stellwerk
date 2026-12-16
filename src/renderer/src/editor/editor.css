@@ -461,3 +461,87 @@
   margin-left: auto;
   flex-shrink: 0;
 }
+
+/* ---------- Aufruf- und Typhierarchie (unteres Panel) ---------- */
+.hierarchy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.hier-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.hier-title {
+  margin-right: 8px;
+  color: var(--text);
+  font-size: 12px;
+}
+.hier-dir {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.hier-dir.active {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--text);
+}
+.hier-spacer {
+  flex: 1;
+}
+.hier-list {
+  flex: 1;
+  overflow: auto;
+  padding: 4px 0 10px;
+  scrollbar-width: thin;
+}
+.hier-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding-right: 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hier-row:hover {
+  background: var(--bg-hover);
+}
+.hier-row.lib {
+  cursor: default;
+  opacity: 0.7;
+}
+.hier-twisty {
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--faint);
+  text-align: center;
+}
+.hier-name {
+  color: var(--text);
+}
+.hier-detail,
+.hier-file {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+.hier-file {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  flex-shrink: 0;
+}

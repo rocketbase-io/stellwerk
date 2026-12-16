@@ -71,6 +71,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `accepts` begrenzt, welche Dateien ein Server bekommt; Zusatzserver färben nie semantisch.
   XML = Eclipse LemMinX mit lemminx-maven (`lsp/xml.ts`, Jars aus repo.eclipse.org mit SHA-256, Classpath-Start):
   pom.xml-Vervollständigung (Abhängigkeiten, Versionen, Plugins), Hover, Prüfung; formatiert nie.
+  Aufruf-/Typhierarchie (⌃⌥H/⌃H, Kontextmenü): `Hierarchy.tsx` (Baum, Kinder erst beim Aufklappen) über
+  `prepareHierarchy`/`hierarchyChildren` in `session.ts`. Werkzeug-Reiter im unteren Panel (`BottomPanel` `panes`):
+  ein Werkzeug ruft `requestPane(groupId, id)` (`toolPanes.ts`), die Editor-Sicht öffnet Panel und Reiter.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

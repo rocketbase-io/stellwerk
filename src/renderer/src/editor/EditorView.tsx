@@ -11,6 +11,8 @@ import { SymbolSearch } from './SymbolSearch'
 import { SearchPanel, type SearchPanelHandle } from './SearchPanel'
 import { ScriptsPanel } from './ScriptsPanel'
 import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
+import { HIERARCHY_PANE, HierarchyView, useHierarchy } from './Hierarchy'
+import { onPaneRequest } from './toolPanes'
 import { CommandPalette, monacoActions, type PaletteItem } from './CommandPalette'
 import { EditorStatus, languageName } from './EditorStatus'
 import { ProblemsList, countProblems, useProblems } from './Problems'
@@ -119,6 +121,18 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   }, [groupTabs, group.cwd])
   const sessions = useMemo(() => sessionEdits(groupTabs, group.cwd, home), [groupTabs, group.cwd, home])
   const problems = useProblems(group.cwd, g?.modelsVersion ?? 0)
+  const hierarchy = useHierarchy(group.id)
+  // Ein Werkzeug (Hierarchie …) hat ein Ergebnis: Panel öffnen und seinen Reiter wählen.
+  useEffect(
+    () =>
+      onPaneRequest((gid, pane) => {
+        if (gid !== group.id) return
+        setBottomTab(pane)
+        setBottomOpen(true)
+        localStorage.setItem(BOTTOM_OPEN_KEY, '1')
+      }),
+    [group.id],
+  )
   const problemCount = countProblems(problems)
 
   const showBottom = useCallback((open: boolean) => {
@@ -770,8 +784,24 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         )}
         {bottomOpen && (
           <BottomPanel
-            problems={<ProblemsList g={g} problems={problems} />}
-            problemCount={problemCount.errors + problemCount.warnings}
+            panes={[
+              {
+                id: PROBLEMS_TAB,
+                label: t('bottom.problems'),
+                title: t('bottom.problemsTitle'),
+                badge: problemCount.errors + problemCount.warnings,
+                node: <ProblemsList g={g} problems={problems} />,
+              },
+              ...(hierarchy
+                ? [
+                    {
+                      id: HIERARCHY_PANE,
+                      label: t('hierarchy.tab'),
+                      node: <HierarchyView groupId={group.id} />,
+                    },
+                  ]
+                : []),
+            ]}
             tabs={groupTabs}
             selected={bottomTab ?? activeTabId}
             onSelect={setBottomTab}

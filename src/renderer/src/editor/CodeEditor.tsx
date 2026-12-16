@@ -15,6 +15,7 @@ import {
   type GroupEditor,
 } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { openHierarchy } from './Hierarchy'
 import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
 
 interface Props {
@@ -103,6 +104,31 @@ export function CodeEditor({
       contextMenuOrder: 1,
       run: () => sendRef.current(),
     })
+    // Hierarchien wie in IntelliJ: ⌃⌥H Aufrufe, ⌃H Typen.
+    const hierarchy = (kind: 'call' | 'type') => async (e: monaco.editor.ICodeEditor) => {
+      const model = e.getModel()
+      const at = e.getPosition()
+      if (model && at && !(await openHierarchy(model, at, kind)))
+        notify(groupRef.current, tr('editor:hierarchy.none'))
+    }
+    const hierActions = [
+      ed.addAction({
+        id: 'stellwerk.callHierarchy',
+        label: tr('editor:hierarchy.showCall'),
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 90,
+        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+        run: hierarchy('call'),
+      }),
+      ed.addAction({
+        id: 'stellwerk.typeHierarchy',
+        label: tr('editor:hierarchy.showType'),
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 91,
+        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyCode.KeyH],
+        run: hierarchy('type'),
+      }),
+    ]
     // Git zur offenen Datei (wie das Git-Untermenü in IntelliJ). Zurücksetzen ändert nur den Editor (⌘Z geht),
     // gespeichert wird wie sonst auch.
     const gitChanged = ed.createContextKey<boolean>('stellwerkGitChanged', false)
@@ -210,6 +236,7 @@ export function CodeEditor({
       offSettings()
       send.dispose()
       gitActions.forEach((a) => a.dispose())
+      hierActions.forEach((a) => a.dispose())
       wrap.dispose()
       cursor.dispose()
       modelChange.dispose()
