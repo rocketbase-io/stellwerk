@@ -8,22 +8,16 @@ describe('normalizeStore', () => {
     expect(normalizeStore('x')).toEqual(DEFAULT_STORE)
   })
 
-  it('neue Installation: Classic mit Hausfarbe und Auswahl, bestehende Daten behalten ihren Stil', () => {
-    expect(normalizeStore(null)).toMatchObject({
-      look: 'app-classic',
-      accent: 'stellwerk',
-      lookChosen: false,
-    })
-    expect(normalizeStore({})).toMatchObject({ look: 'terminal', accent: 'green', lookChosen: true })
+  it('neue Installation: Classic mit Auswahl, bestehende Daten behalten ihren Stil', () => {
+    expect(normalizeStore(null)).toMatchObject({ look: 'app-classic', lookChosen: false })
+    expect(normalizeStore({})).toMatchObject({ look: 'terminal', lookChosen: true })
     expect(normalizeStore({ lookChosen: false })).toMatchObject({ lookChosen: false })
-    expect(normalizeStore({ look: 'app-native', accent: 'pink' })).toMatchObject({
-      look: 'app-native',
-      accent: 'pink',
-    })
-    expect(normalizeStore({ look: 'gibt-es-nicht', accent: 'teal' })).toMatchObject({
-      look: 'terminal',
-      accent: 'stellwerk',
-    })
+    // Eine früher gewählte Akzentfarbe wird ignoriert – Farben sind fest.
+    const s = normalizeStore({ look: 'app-native', accent: 'pink' })
+    expect(s).toMatchObject({ look: 'app-native' })
+    expect(s).not.toHaveProperty('accent')
+    expect(normalizeStore({ look: 'gibt-es-nicht' })).toMatchObject({ look: 'terminal' })
+    expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {

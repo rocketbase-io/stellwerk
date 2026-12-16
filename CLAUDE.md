@@ -81,22 +81,23 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
-- Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
-  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
-  (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt). Akzente dürfen keinem
-  Tab-Status ähneln (Farbton-Prüfung `shared/accent.ts`, Test gegen `theme.css`; Systemfarbe, die kollidiert → Grün); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
-  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sieben Stile in zwei Familien (`LOOK_STYLES` in
-  `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
+- Farben fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen Stilen gleich und
+  nicht einstellbar (keine Akzentwahl): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
+  (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente
+  (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
+  (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Toasts eigene
+  Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
+- Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
+  `data-look` und `data-variant` auf `<html>`. Sechs Stile in zwei Familien (Terminal: Retro, Modern, Blöcke; Anwendung: Classic, Web-App, macOS) (`LOOK_STYLES` in `types.ts`):
+  `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
   `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
-  Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
-  xterm-Farben. Classic (`app-classic`) hat den Aufbau von IDE (`app`; Aufbau-Regeln gemeinsam per
-  `:is([data-variant='app'], [data-variant='app-classic'])`, eigene Farbblöcke) und trägt das Erscheinungsbild der Website (Repo `stellwerk.astro`, Ordner `brand/`):
-  Nacht/Papier, Inter, Barlow Semi Condensed (`--font-display`) für Rubriken, „wartet auf dich“ Gelb statt Blau
-  (Variable `--wait`, sonst `var(--blue)`), `--amber` = Koralle. Abweichende Status-Farbtöne stehen in
-  `LOOK_STYLES['app-classic'].statusHues` (Akzent-Check im Main und in `accent.test.ts`), `houseAccent` = Gleisblau ersetzt dort
-  das Preset `stellwerk`. Standard für neue Installationen: `app-classic` + Akzent `stellwerk`, dazu beim ersten Start die
-  Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert in bestehenden Daten → keine Auswahl).
-  Fehlende Werte in bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur in IDE und Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  Grundlage). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
+  (Terminal/Monaco-Hintergrund), außer Retro neutrale xterm-Farben. Classic (`app-classic`; der frühere Stil IDE `app` ist
+  darin aufgegangen, gespeichertes `app` → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
+  Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
+  `app-classic`, dazu beim ersten Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
+  in bestehenden Daten → keine Auswahl). Fehlender Stil in bestehenden Daten → `terminal`. Statusleiste
+  (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
   `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
   Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit

@@ -40,19 +40,8 @@
       "terminal-modern": "Modern",
       "terminal-blocks": "Blocks",
       "app-classic": "Classic",
-      "app": "IDE",
       "app-web": "Web app",
       "app-native": "macOS"
-    },
-    "accent": "Accent color",
-    "accents": {
-      "green": "Green",
-      "stellwerk": "Stellwerk",
-      "purple": "Purple",
-      "pink": "Pink",
-      "graphite": "Graphite",
-      "system": "System color",
-      "systemClash": "System color (too close to a status – green)"
     },
     "fontBigger": "Larger text",
     "fontSmaller": "Smaller text",

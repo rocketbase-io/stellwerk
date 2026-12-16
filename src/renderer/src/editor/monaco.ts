@@ -221,7 +221,7 @@ const CLASSIC_LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#d5e3ee66',
 }
 
-/** Akzentfarbe der Oberfläche (`--accent`, von appearance.ts gesetzt) als Hex – oder null. */
+/** Akzentfarbe der Oberfläche (`--accent` aus theme.css, Gleisblau) als Hex – oder null. */
 function accentHex(): string | null {
   const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
   if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase()
@@ -309,7 +309,7 @@ const themeName = (dark = isDark()): string => {
   }
   return name
 }
-/** Theme neu aufbauen (Akzent/Fläche ändern sich mit Stil, Modus und Akzentwahl). */
+/** Theme neu aufbauen (Fläche und Farben ändern sich mit Stil und Modus). */
 function refreshTheme(): void {
   defined.clear()
   monaco.editor.setTheme(themeName())

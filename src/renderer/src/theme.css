@@ -11,23 +11,26 @@
   --text-soft: #b9c4b5;
   --muted: #6f7d73;
   --faint: #3c4740;
-  --green: #7dff9b;
-  --green-dim: #3f8f55;
-  --green-soft: #8fb79a;
-  --amber: #ffc35a;
-  --orange: #ff9a6b;
-  --red: #ff6b5e;
-  --blue: #6cb6ff;
-  --cyan: #5fe0d0;
-  --magenta: #d58cff;
-  /* Für Tönungen: rgb(var(--green-rgb) / 0.1) */
-  --green-rgb: 125 255 155;
-  --amber-rgb: 255 195 90;
-  --red-rgb: 255 107 94;
-  --blue-rgb: 108 182 255;
-  /* Bedeutung „wartet auf dich“ (Rückfrage). Standard Blau; Classic nimmt Gelb wie im Erscheinungsbild. */
-  --wait: var(--blue);
-  --wait-rgb: var(--blue-rgb);
+  --green: #3ee06b;
+  --green-dim: #1f8a43;
+  --green-soft: #9be8b2;
+  --amber: #ff7a3d;
+  --orange: #ff9466;
+  --red: #ff4b4b;
+  --blue: #6b9bea;
+  --cyan: #84d7f7;
+  --magenta: #b48cf0;
+  /* Farben aus dem Erscheinungsbild (brand/), fest in allen Stilen: Signale Grün/Gelb/Rot nur für Status,
+     Koralle (--amber) für ausstehend/Konflikt/geändert, die übrigen Töne für Marken wie Branch oder Worktree.
+     Für Tönungen: rgb(var(--green-rgb) / 0.1) */
+  --green-rgb: 62 224 107;
+  --amber-rgb: 255 122 61;
+  --red-rgb: 255 75 75;
+  --blue-rgb: 107 155 234;
+  /* Signal „Rückfrage wartet“ (Gelb) und „Aus“ (inaktiv) */
+  --wait: #ffc531;
+  --wait-rgb: 255 197 49;
+  --off: #3a4866;
   /* Helle Überlagerung auf dunklem Grund (im hellen Modus dunkel) */
   --fg-rgb: 255 255 255;
   /* Stärke der Schatten */
@@ -46,12 +49,12 @@
   --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
   /* Für Code-Stellen (Branches, Hashes, Pfade) – bleibt in jedem Stil Monospace. */
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
-  /* Akzent = Bedienelemente (Auswahl, Hover, Buttons, Fokus). Status (idle, ok, hinzugefügt) bleibt --green.
-     Bei „Systemfarbe“ setzt appearance.ts diese Variablen inline. */
-  --accent: var(--green);
-  --accent-rgb: var(--green-rgb);
-  --accent-dim: var(--green-dim);
-  --accent-soft: var(--green-soft);
+  /* Akzent = Bedienelemente (Auswahl, Hover, Buttons, Fokus): Gleisblau, fest in allen Stilen.
+     Status (idle, ok, hinzugefügt) bleibt --green. */
+  --accent: #3f79d6;
+  --accent-rgb: 63 121 214;
+  --accent-dim: color-mix(in srgb, var(--accent) 55%, var(--bg));
+  --accent-soft: color-mix(in srgb, var(--accent) 65%, var(--text-strong));
   /* Fläche von Terminal und Editor (je Stil, siehe unten) */
   --surface: var(--bg);
   color-scheme: dark;
@@ -72,19 +75,21 @@
     --text-soft: #2c372f;
     --muted: #435047;
     --faint: #6c7870;
-    --green: #0f6a2c;
-    --green-dim: #6aa77c;
-    --green-soft: #2f5c3b;
-    --amber: #865300;
-    --orange: #b8521c;
-    --red: #c4342a;
-    --blue: #1d64b8;
-    --cyan: #0b7f75;
-    --magenta: #8a3db5;
-    --green-rgb: 30 150 70;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 60 50;
-    --blue-rgb: 40 110 200;
+    --green: #12924a;
+    --green-dim: #7fc79b;
+    --green-soft: #1d6b3d;
+    --amber: #c4501a;
+    --orange: #c4501a;
+    --red: #d92d2d;
+    --blue: #2f66c0;
+    --cyan: #1b7fa6;
+    --magenta: #7d3fc7;
+    --green-rgb: 18 146 74;
+    --amber-rgb: 196 80 26;
+    --red-rgb: 217 45 45;
+    --blue-rgb: 47 102 192;
+    --wait: #a86a00;
+    --wait-rgb: 168 106 0;
     --fg-rgb: 0 0 0;
     --shadow: 0.3;
     --scrim: rgba(40, 50, 44, 0.25);
@@ -118,19 +123,6 @@
   --text-soft: #c2c2c7;
   --muted: #8e8e93;
   --faint: #5d5d63;
-  --green: #4cd964;
-  --green-dim: #2f8a40;
-  --green-soft: #8fcf9b;
-  --amber: #ffb340;
-  --orange: #ff9f5a;
-  --red: #ff6961;
-  --blue: #64b5ff;
-  --cyan: #5ad8e6;
-  --magenta: #da8fff;
-  --green-rgb: 76 217 100;
-  --amber-rgb: 255 179 64;
-  --red-rgb: 255 105 97;
-  --blue-rgb: 100 181 255;
   --scrim: rgba(0, 0, 0, 0.45);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
 }
@@ -148,19 +140,6 @@
     --text-soft: #3a3a3c;
     --muted: #636368;
     --faint: #8e8e93;
-    --green: #1f7a35;
-    --green-dim: #7cbf8c;
-    --green-soft: #2e6b3d;
-    --amber: #8f5600;
-    --orange: #b4501a;
-    --red: #c9302c;
-    --blue: #0a62c4;
-    --cyan: #0a7a85;
-    --magenta: #8a3db5;
-    --green-rgb: 31 140 60;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 50 45;
-    --blue-rgb: 10 98 196;
     --scrim: rgba(0, 0, 0, 0.2);
   }
 }
@@ -223,41 +202,8 @@
 /* ---------- Stile im Einzelnen (Menü Darstellung › Stil) ----------
    `data-look` = Familie (Regeln oben), `data-variant` = einzelner Stil. Retro (`terminal`) ist die Grundlage
    ganz oben. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
-   Status-Farben (--green/--blue/--amber/--red) bleiben im Farbton der Grundlage (Test in accent.test.ts). */
+   Status- und Akzentfarben stehen nur oben im Grundblock (Erscheinungsbild) – Stile setzen sie nicht. */
 
-/* Gemeinsam für alle neutralen Stile: Status-Farben ohne Neon, kein Glühen. */
-:root:is([data-variant='terminal-modern'], [data-variant='terminal-blocks']) {
-  --green: #4cd964;
-  --green-dim: #2f8a40;
-  --green-soft: #8fcf9b;
-  --amber: #ffb340;
-  --orange: #ff9f5a;
-  --red: #ff6961;
-  --blue: #64b5ff;
-  --cyan: #5ad8e6;
-  --magenta: #da8fff;
-  --green-rgb: 76 217 100;
-  --amber-rgb: 255 179 64;
-  --red-rgb: 255 105 97;
-  --blue-rgb: 100 181 255;
-}
-@media (prefers-color-scheme: light) {
-  :root:is([data-variant='terminal-modern'], [data-variant='terminal-blocks']) {
-    --green: #1f7a35;
-    --green-dim: #7cbf8c;
-    --green-soft: #2e6b3d;
-    --amber: #8f5600;
-    --orange: #b4501a;
-    --red: #c9302c;
-    --blue: #0a62c4;
-    --cyan: #0a7a85;
-    --magenta: #8a3db5;
-    --green-rgb: 31 140 60;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 50 45;
-    --blue-rgb: 10 98 196;
-  }
-}
 :root:not([data-variant='terminal']) .limit-bar {
   text-shadow: none !important;
 }
@@ -439,45 +385,9 @@
   padding: 12px 6px 6px 14px;
 }
 
-/* ===== Anwendung · IDE: Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
-   Die Aufbau-Regeln nach Classic gelten für IDE und Classic. */
-
-:root[data-variant='app'] {
-  --bg: #1f1f1f;
-  --surface: #1f1f1f;
-  --bg-side: #181818;
-  --bg-hover: #2a2d2e;
-  --bg-active: #37373d;
-  --bg-deep: #181818;
-  --bg-pop: #252526;
-  --line: #2b2b2b;
-  --text: #cccccc;
-  --text-strong: #ffffff;
-  --text-soft: #bbbbbb;
-  --muted: #9d9d9d;
-  --faint: #6b6b6b;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-variant='app'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #f8f8f8;
-    --bg-hover: #ececec;
-    --bg-active: #e4e6ee;
-    --bg-deep: #f3f3f3;
-    --bg-pop: #ffffff;
-    --line: #e5e5e5;
-    --text: #3b3b3b;
-    --text-strong: #1e1e1e;
-    --text-soft: #4a4a4a;
-    --muted: #6e6e6e;
-    --faint: #a0a0a0;
-  }
-}
-/* ===== Anwendung · Classic: Aufbau wie IDE (Regeln unten gemeinsam) =====
+/* ===== Anwendung · Classic: Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
    Farben und Schrift aus dem Erscheinungsbild (brand/README): Nacht/Schiefer dunkel, Papier/Stahl hell,
-   Gleisblau als Akzent (`houseAccent` in LOOK_STYLES). Status wie die Signale: Grün läuft/fertig, Gelb wartet auf
-   dich (--wait), Rot blockiert; --amber (ausstehend, Konflikt, geändert) ist hier Koralle. Farbtöne → `statusHues`. */
+   Akzent und Signalfarben kommen wie in allen Stilen aus dem Grundblock. */
 
 :root[data-variant='app-classic'] {
   --bg: #18203a;
@@ -493,21 +403,6 @@
   --text-soft: #b9c8dc;
   --muted: #9fb0cc;
   --faint: #5f6f8f;
-  --green: #3ee06b;
-  --green-dim: #1f8a43;
-  --green-soft: #9be8b2;
-  --amber: #ff7a3d;
-  --orange: #ff9466;
-  --red: #ff4b4b;
-  --blue: #6b9bea;
-  --cyan: #84d7f7;
-  --magenta: #b48cf0;
-  --green-rgb: 62 224 107;
-  --amber-rgb: 255 122 61;
-  --red-rgb: 255 75 75;
-  --blue-rgb: 107 155 234;
-  --wait: #ffc531;
-  --wait-rgb: 255 197 49;
   --scrim: rgba(10, 14, 26, 0.55);
   --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
@@ -527,21 +422,6 @@
     --text-soft: #2b3650;
     --muted: #46567a;
     --faint: #7b8aa6;
-    --green: #12924a;
-    --green-dim: #7fc79b;
-    --green-soft: #1d6b3d;
-    --amber: #c4501a;
-    --orange: #c4501a;
-    --red: #d92d2d;
-    --blue: #2f66c0;
-    --cyan: #1b7fa6;
-    --magenta: #7d3fc7;
-    --green-rgb: 18 146 74;
-    --amber-rgb: 196 80 26;
-    --red-rgb: 217 45 45;
-    --blue-rgb: 47 102 192;
-    --wait: #a86a00;
-    --wait-rgb: 168 106 0;
     --scrim: rgba(19, 27, 45, 0.22);
   }
 }
@@ -569,56 +449,50 @@
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
-:is([data-variant='app'], [data-variant='app-classic']) :is(.tab-list, .resume ul) {
+[data-variant='app-classic'] :is(.tab-list, .resume ul) {
   padding: 0;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .tab {
+[data-variant='app-classic'] .tab {
   margin-bottom: 0;
   border-radius: 0;
   padding-left: 14px;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .tab.active {
+[data-variant='app-classic'] .tab.active {
   background: rgb(var(--accent-rgb) / 0.16);
   box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
 }
-:is([data-variant='app'], [data-variant='app-classic']) .group {
+[data-variant='app-classic'] .group {
   border-top-color: transparent;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .group-header {
+[data-variant='app-classic'] .group-header {
   margin: 0;
   border-radius: 0;
 }
-[data-variant='app'] .group-header {
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 11px;
-  font-weight: 700;
-}
-:is([data-variant='app'], [data-variant='app-classic']) :is(.group-tabs, .subgroup-tabs) {
+[data-variant='app-classic'] :is(.group-tabs, .subgroup-tabs) {
   margin-left: 0;
 }
 /* Kopfzeile als Reiterleiste: der aktive Reiter geht in die Fläche darunter über. */
-:is([data-variant='app'], [data-variant='app-classic']) .content-header {
+[data-variant='app-classic'] .content-header {
   height: 36px;
   padding: 0 10px 0 0;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .view-switch {
+[data-variant='app-classic'] .view-switch {
   align-self: stretch;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .view-switch button {
+[data-variant='app-classic'] .view-switch button {
   height: 100%;
   padding: 0 16px;
   border-radius: 0;
   border-right: 1px solid var(--line);
 }
-:is([data-variant='app'], [data-variant='app-classic']) .view-switch button.on {
+[data-variant='app-classic'] .view-switch button.on {
   color: var(--text-strong);
 }
-:is([data-variant='app'], [data-variant='app-classic']) .view-pill {
+[data-variant='app-classic'] .view-pill {
   top: 0;
   bottom: -1px;
   left: 0;
@@ -627,13 +501,13 @@
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--accent);
 }
-:is([data-variant='app'], [data-variant='app-classic']) .term-pane {
+[data-variant='app-classic'] .term-pane {
   padding: 8px 4px 4px 14px;
 }
 .status-strip {
   display: none;
 }
-:is([data-variant='app'], [data-variant='app-classic']) .status-strip {
+[data-variant='app-classic'] .status-strip {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1204,8 +1078,7 @@ button {
   color: var(--green);
 }
 .dot-pending {
-  background: var(--amber);
-  opacity: 0.6;
+  background: var(--off);
 }
 .dot-running {
   background: var(--muted);

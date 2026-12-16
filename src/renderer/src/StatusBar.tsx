@@ -9,7 +9,7 @@ const hasText = (d: DotState | null): d is TitledDot =>
   d !== null && (STATUS as readonly string[]).includes(d)
 
 /**
- * Statusleiste unter dem Inhalt wie in einer IDE. Nur im Stil „Anwendung · IDE“ sichtbar (CSS),
+ * Statusleiste unter dem Inhalt wie in einer IDE. Nur im Stil Classic sichtbar (CSS),
  * sonst ausgeblendet – deshalb nur Angaben, die es woanders auch gibt.
  */
 export function StatusBar({ app, home }: { app: AppState; home: string }): React.JSX.Element {

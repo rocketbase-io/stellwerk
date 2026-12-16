@@ -1,15 +1,7 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import {
-  isAccentChoice,
-  isLookStyle,
-  type AccentChoice,
-  type LookStyle,
-  type ResumeEntry,
-  type TabGroup,
-  type TabSection,
-} from '@shared/types'
+import { isLookStyle, type LookStyle, type ResumeEntry, type TabGroup, type TabSection } from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -63,8 +55,6 @@ export interface StoreData {
   appearance: Appearance
   /** Stil der Oberfläche (Terminal oder Anwendung). */
   look: LookStyle
-  /** Akzentfarbe der Bedienelemente. */
-  accent: AccentChoice
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
   /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
@@ -88,10 +78,9 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'system',
-  // Neue Installationen: Classic mit Hausfarbe (Gleisblau) und Auswahl hell/dunkel beim ersten Start.
+  // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
-  accent: 'stellwerk',
   lookChosen: false,
   language: 'system',
 }
@@ -202,9 +191,8 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
-    look: isLookStyle(raw.look) ? raw.look : 'terminal',
-    // „Türkis“ (teal) ist in der Hausfarbe aufgegangen.
-    accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
+    // IDE (`app`) ist in Classic aufgegangen.
+    look: raw.look === 'app' ? 'app-classic' : isLookStyle(raw.look) ? raw.look : 'terminal',
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
     language: isLanguageChoice(raw.language) ? raw.language : 'system',

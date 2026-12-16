@@ -165,10 +165,6 @@ export interface LookStyleDef {
   label: string
   bg: { dark: string; light: string }
   surface: { dark: string; light: string } | null
-  /** Hausfarbe des Stils (statt Cyan beim Akzent „Stellwerk“). */
-  houseAccent?: string
-  /** Farbtöne (OKLCH, Grad) der Status, wenn sie vom Standard (`STATUS_HUES` in accent.ts) abweichen. */
-  statusHues?: Record<string, number>
 }
 export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES.terminal
 export const LOOK_STYLES = {
@@ -196,16 +192,6 @@ export const LOOK_STYLES = {
     label: 'Classic',
     bg: { dark: '#18203a', light: '#ffffff' },
     surface: { dark: '#18203a', light: '#ffffff' },
-    /** Gleisblau – das Preset `stellwerk` nimmt in diesem Stil diese Farbe. */
-    houseAccent: '#3f79d6',
-    /** Farbtöne der Status in diesem Stil (Grün, Gelb = wartet, Koralle = ausstehend, Rot). */
-    statusHues: { green: 148, wait: 78, amber: 42, red: 26 },
-  },
-  app: {
-    family: 'app',
-    label: 'IDE',
-    bg: { dark: '#1f1f1f', light: '#ffffff' },
-    surface: { dark: '#1f1f1f', light: '#ffffff' },
   },
   'app-web': {
     family: 'app',
@@ -224,29 +210,8 @@ export type LookStyle = keyof typeof LOOK_STYLES
 export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
 export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
-/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css.
- *  Nur Farbtöne, die sich von den Status-Farben abheben (`statusClash` in accent.ts, geprüft in accent.test.ts):
- *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft) – in Classic gelten
- *  `statusHues`, dort ist Blau frei. Ein gespeicherter
- *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
-export const ACCENT_PRESETS = {
-  /** Hausfarbe (Cyan wie auf stellwerkide.app, dort ist Blau die Marke – Blau heißt hier aber „wartet“). Standard. */
-  stellwerk: { label: 'Stellwerk', color: '#22c3d6' },
-  purple: { label: 'Violett', color: '#bf5af2' },
-  pink: { label: 'Pink', color: '#ff5ac8' },
-  graphite: { label: 'Graphit', color: '#98989d' },
-} as const
-export type AccentPreset = keyof typeof ACCENT_PRESETS
-/** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
-export type AccentChoice = 'green' | 'system' | AccentPreset
-export const isAccentChoice = (v: unknown): v is AccentChoice =>
-  v === 'green' || v === 'system' || (typeof v === 'string' && Object.hasOwn(ACCENT_PRESETS, v))
-
 export interface LookSettings {
   style: LookStyle
-  accent: AccentChoice
-  /** Akzentfarbe des Systems als `#rrggbb` (leer, wenn das System keine liefert). */
-  systemAccent: string
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }

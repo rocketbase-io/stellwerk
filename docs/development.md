@@ -60,11 +60,14 @@ Language** menu lists it automatically. Extensions will later bring their own na
 
 ## Styles
 
-Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): family, name, window and terminal backgrounds, and for
-Classic the house accent and status hues. Classic (`app-classic`) shares the layout rules of IDE (`app`) and
-brings its own colors and fonts. The look lives in `src/renderer/src/theme.css`: `data-look` carries the
-family (`terminal`/`app`), `data-variant` the single style. Colors exist only as variables. Status colors must keep
-their hue, which `test/accent.test.ts` checks.
+Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): family, name, window and terminal backgrounds. Classic
+(`app-classic`) has a tab bar, explorer sidebar and status bar; the former IDE style (`app`) was merged into it. The look lives in
+`src/renderer/src/theme.css`: `data-look` carries the family (`terminal`/`app`), `data-variant` the single style.
+
+Colors come from the brand guide and are fixed in every style: Gleisblau `#3f79d6` as accent, green, yellow and red
+only for status (yellow = waiting for you), coral for pending changes and conflicts. They are defined once at the top
+of `theme.css`; styles change surfaces and fonts, never these colors. `test/colors.test.ts` checks the values and a
+contrast of at least 3:1 on every style's background. There is no accent setting.
 
 ## Releases and CI
 

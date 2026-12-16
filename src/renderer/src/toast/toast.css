@@ -8,10 +8,11 @@
   --t-muted: #6f7d73;
   --t-faint: #56625a;
   --t-hover: rgba(255, 255, 255, 0.08);
-  --t-green: #7dff9b;
-  --t-green-glow: rgba(125, 255, 155, 0.18);
-  --t-blue: #6cb6ff;
-  --t-blue-glow: rgba(108, 182, 255, 0.2);
+  /* Signalfarben aus dem Erscheinungsbild, fest in allen Stilen (wie theme.css) */
+  --t-green: #3ee06b;
+  --t-green-glow: rgba(62, 224, 107, 0.18);
+  --t-wait: #ffc531;
+  --t-wait-glow: rgba(255, 197, 49, 0.18);
   --t-font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
 }
 @media (prefers-color-scheme: light) {
@@ -25,10 +26,10 @@
     --t-muted: #435047;
     --t-faint: #6c7870;
     --t-hover: rgba(0, 0, 0, 0.06);
-    --t-green: #0f6a2c;
-    --t-green-glow: rgba(30, 150, 70, 0.08);
-    --t-blue: #1d64b8;
-    --t-blue-glow: rgba(40, 110, 200, 0.09);
+    --t-green: #12924a;
+    --t-green-glow: rgba(18, 146, 74, 0.08);
+    --t-wait: #a86a00;
+    --t-wait-glow: rgba(168, 106, 0, 0.09);
   }
 }
 
@@ -40,9 +41,8 @@
   --t-strong: #f5f5f7;
   --t-muted: #8e8e93;
   --t-faint: #5d5d63;
-  --t-green: #4cd964;
   --t-green-glow: transparent;
-  --t-blue-glow: transparent;
+  --t-wait-glow: transparent;
   --t-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: light) {
@@ -53,10 +53,9 @@
     --t-strong: #000000;
     --t-muted: #636368;
     --t-faint: #8e8e93;
-    --t-green: #1f7a35;
   }
 }
-/* Classic: Farben und Schrift aus dem Erscheinungsbild, Nachfrage in Gelb (wie --wait in theme.css) */
+/* Classic: Flächen und Schrift aus dem Erscheinungsbild (Signalfarben oben, gelten in allen Stilen) */
 :root[data-variant='app-classic'] {
   --t-bg: rgba(24, 32, 58, 0.95);
   --t-bg-hover: rgba(31, 40, 64, 0.97);
@@ -64,8 +63,6 @@
   --t-strong: #eef8fd;
   --t-muted: #9fb0cc;
   --t-faint: #5f6f8f;
-  --t-green: #3ee06b;
-  --t-blue: #ffc531;
   --t-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: light) {
@@ -76,8 +73,6 @@
     --t-strong: #0b1120;
     --t-muted: #46567a;
     --t-faint: #7b8aa6;
-    --t-green: #12924a;
-    --t-blue: #a86a00;
   }
 }
 [data-look='app'] .label {
@@ -140,8 +135,8 @@ body,
   background: var(--t-bg-hover);
 }
 .toast.question {
-  --accent: var(--t-blue);
-  --glow: var(--t-blue-glow);
+  --accent: var(--t-wait);
+  --glow: var(--t-wait-glow);
 }
 
 .icon {

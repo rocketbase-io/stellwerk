@@ -15,7 +15,6 @@ import {
   nativeTheme,
   shell,
   screen,
-  systemPreferences,
   type MenuItemConstructorOptions,
 } from 'electron'
 import { homedir } from 'node:os'
@@ -29,15 +28,11 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
-import { statusClash } from '@shared/accent'
 import { folderName } from '@shared/names'
 import {
-  ACCENT_PRESETS,
   LOOK_STYLES,
   lookDef,
   IPC,
-  type AccentChoice,
-  type AccentPreset,
   type AppState,
   type CreateTabOptions,
   type GitAction,
@@ -819,22 +814,9 @@ function buildMenu(): void {
                 label: t(`app:menu.styles.${value}`),
                 type: 'radio' as const,
                 checked: store.data.look === value,
-                click: () => setLook({ look: value }),
+                click: () => setLook(value),
               })),
           ]),
-        },
-        {
-          label: t('app:menu.accent'),
-          submenu: [
-            ...(['green', ...Object.keys(ACCENT_PRESETS)] as (AccentPreset | 'green')[]).map((value) =>
-              accentItem(value, t(`app:menu.accents.${value}`)),
-            ),
-            { type: 'separator' },
-            accentItem(
-              'system',
-              systemAccent() ? t('app:menu.accents.system') : t('app:menu.accents.systemClash'),
-            ),
-          ],
         },
         {
           label: t('app:menu.language'),
@@ -1018,36 +1000,11 @@ const windowBackground = (): string => {
   return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
 }
 
-/** Akzentfarbe des Systems als `#rrggbb` (macOS/Windows), sonst leer. */
-function rawSystemAccent(): string {
-  try {
-    const c = systemPreferences.getAccentColor()
-    return /^[0-9a-f]{6}/i.test(c) ? `#${c.slice(0, 6).toLowerCase()}` : ''
-  } catch {
-    return ''
-  }
-}
-
-/** Systemfarbe nur, wenn sie sich von den Tab-Status des Stils abhebt (macOS-Blau sähe sonst aus wie „wartet“;
- *  in Classic ist „wartet“ Gelb, dort passt Blau) – sonst Grün. */
-function systemAccent(): string {
-  const c = rawSystemAccent()
-  return c && !statusClash(c, lookDef(store.data.look).statusHues) ? c : ''
-}
-
-/** Systemfarbe geändert: Menübeschriftung und Fenster aktualisieren. */
-function systemAccentChanged(): void {
-  buildMenu()
-  broadcastLook()
-}
-
 /** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
 const lookSettings = (): LookSettings => ({
   style: store.data.look,
-  accent: store.data.accent,
-  systemAccent: systemAccent(),
   lang: uiLang(),
 })
 
@@ -1068,23 +1025,13 @@ function broadcastLook(): void {
   win?.setBackgroundColor(windowBackground())
 }
 
-function accentItem(value: AccentChoice, label: string): MenuItemConstructorOptions {
-  return {
-    label,
-    type: 'radio',
-    checked: store.data.accent === value,
-    click: () => setLook({ accent: value }),
-  }
-}
-
-function setLook(patch: { look?: LookSettings['style']; accent?: LookSettings['accent'] }): void {
+function setLook(look: LookSettings['style']): void {
   store.update((d) => {
-    if (patch.look) d.look = patch.look
-    if (patch.accent) d.accent = patch.accent
+    d.look = look
   })
   broadcastLook()
   // Die Stile stehen in zwei Radio-Gruppen (Terminal/Anwendung): Häkchen der anderen Gruppe neu setzen.
-  if (patch.look) buildMenu()
+  buildMenu()
 }
 
 function setAppearance(a: Appearance): void {
@@ -1167,9 +1114,6 @@ app.whenReady().then(async () => {
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
-  if (isMac)
-    systemPreferences.subscribeNotification('AppleColorPreferencesChangedNotification', systemAccentChanged)
-  else systemPreferences.on('accent-color-changed', systemAccentChanged)
   registerIpc()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)
