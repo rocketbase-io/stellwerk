@@ -13,6 +13,7 @@ import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
+import { installXml, installedXml, xmlArgs } from './xml'
 import { installSpring, installedSpring, isSpringProject, springArgs, springBundles, springJar } from './spring'
 
 interface Server {
@@ -43,6 +44,7 @@ const WATCHED: Record<LspLang, RegExp> = {
   docker: /Dockerfile[^/]*$/,
   json: /\.jsonc?$/,
   sql: /\.sql$/,
+  xml: /\.(xml|xsd|dtd)$/,
   spring: /\.(java|properties|ya?ml)$|(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,
 }
 
@@ -92,6 +94,7 @@ export class LspManager {
       this.deps.status({ groupId, lang, state, ...extra })
     if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
     if (lang === 'spring') return this.startSpring(groupId, root, client, status)
+    if (lang === 'xml') return this.startXml(groupId, root, client, status)
     if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
@@ -166,6 +169,44 @@ export class LspManager {
       this.installingSpring = null
     })
     return this.installingSpring
+  }
+
+  private installingXml: Promise<string> | null = null
+
+  /** XML (LemMinX mit Maven-Erweiterung): beim ersten Mal ~20 MB laden, dann mit dem JDK starten. */
+  private async startXml(
+    groupId: string,
+    root: string,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const java = await findJava(userShell())
+    if (!java) {
+      status('error', { code: 'no-java' })
+      return { ok: false, code: 'no-java' }
+    }
+    const base = join(this.deps.dataDir, 'xml')
+    let dir = installedXml(base)
+    if (!dir) {
+      status('installing', { progress: 0 })
+      try {
+        this.installingXml ??= installXml(base, (p) => status('installing', { progress: Math.round(p) })).finally(
+          () => {
+            this.installingXml = null
+          },
+        )
+        dir = await this.installingXml
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code: 'download', message })
+        return { ok: false, code: 'download', message }
+      }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, 'xml', client, join(java.home, 'bin/java'), xmlArgs(dir), env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
   /** Spring Boot Language Server (eigener Java-Prozess; spricht über den Renderer mit jdtls). */
@@ -315,6 +356,7 @@ export class LspManager {
   isInstalled(lang: LspLang): boolean {
     if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
     if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
+    if (lang === 'xml') return !!installedXml(join(this.deps.dataDir, 'xml'))
     if (lang === 'spring') return !!installedSpring(join(this.deps.dataDir, 'spring'))
     return installed(join(this.deps.dataDir, 'npm'), lang)
   }

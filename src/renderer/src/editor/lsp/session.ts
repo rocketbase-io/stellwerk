@@ -216,6 +216,7 @@ function wireClient(s: Session): void {
       L.configSection(s.cfg.settings(s.root, files, i.scopeUri ? pathOf(i.scopeUri) : undefined), i.section),
     )
   })
+  for (const m of ['xml/executeClientCommand', 'xml/actionableNotification']) client.onRequest(m, () => null)
   // ESLint fragt nach Dingen, die nur VS Code anzeigt (Ausgabefenster, Dokumentation) – freundlich bestätigen.
   for (const m of ['eslint/openDoc', 'eslint/confirmESLintExecution', 'eslint/noLibrary', 'eslint/noConfig'])
     client.onRequest(m, () => ({}))

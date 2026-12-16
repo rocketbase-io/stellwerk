@@ -376,6 +376,7 @@ export const LSP_SERVERS = [
   'json',
   'sql',
   'spring',
+  'xml',
 ] as const
 export type LspLang = (typeof LSP_SERVERS)[number]
 

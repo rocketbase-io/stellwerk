@@ -96,6 +96,18 @@ const SPRING_SETTINGS = {
   'spring-boot': { ls: { problem: {} } },
 }
 
+/** LemMinX: Schemata (XSD der pom.xml) laden und prüfen, nicht formatieren, keine Code Lenses. */
+const XML_SETTINGS = {
+  format: { enabled: false },
+  validation: { enabled: true, schema: { enabled: 'always' }, noGrammar: 'ignore', resolveExternalEntities: false },
+  downloadExternalResources: { enabled: true },
+  completion: { autoCloseTags: true, autoCloseRemovesContent: true },
+  symbols: { enabled: true, maxItemsComputed: 5000 },
+  codeLens: { enabled: false },
+  preferences: { showSchemaDocumentationType: 'all', quoteStyle: 'double' },
+  telemetry: { enabled: false },
+}
+
 /** Bekannte JSON-Schemata (SchemaStore) – lädt der JSON-Server selbst. */
 const JSON_SCHEMAS: [string[], string][] = [
   [['package.json'], 'package.json'],
@@ -355,6 +367,25 @@ export const SERVERS: ServerConfig[] = [
       },
     }),
     initOptions: () => ({ provideFormatter: false, handledSchemaProtocols: ['file', 'http', 'https'] }),
+  },
+  {
+    // LemMinX mit Maven-Erweiterung: pom.xml (Abhängigkeiten, Versionen, Plugins, Properties, Parent-POM) und jedes
+    // XML mit Schema. Formatieren nie (das macht der Formatierer des Projekts).
+    id: 'xml',
+    name: 'XML',
+    monacoLangs: ['xml'],
+    languageId: () => 'xml',
+    triggerCharacters: ['<', '/', ' ', '"', "'", ':', '.', '$', '{', '-'],
+    settings: () => ({ xml: XML_SETTINGS }),
+    initOptions: () => ({
+      settings: { xml: XML_SETTINGS },
+      extendedClientCapabilities: {
+        actionableNotificationSupport: false,
+        openSettingsCommandSupport: false,
+        bindingWizardSupport: false,
+        shouldLanguageServerExitOnShutdown: true,
+      },
+    }),
   },
   {
     id: 'sql',

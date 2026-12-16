@@ -36,7 +36,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
-- Language Server im Editor (Java, TypeScript/JS, Python, YAML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Python, YAML, XML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
   startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
   nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
   `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
@@ -69,6 +69,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   an jdtls weiter, Rückrufe von jdtls (`workspace/executeClientCommand`) an den Spring-Server (`wireSpring`).
   Erst wenn jdtls das Projekt kennt: `sts.vscode-spring-boot.enableClasspathListening` (`linkSpring`).
   `accepts` begrenzt, welche Dateien ein Server bekommt; Zusatzserver färben nie semantisch.
+  XML = Eclipse LemMinX mit lemminx-maven (`lsp/xml.ts`, Jars aus repo.eclipse.org mit SHA-256, Classpath-Start):
+  pom.xml-Vervollständigung (Abhängigkeiten, Versionen, Plugins), Hover, Prüfung; formatiert nie.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

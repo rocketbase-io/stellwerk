@@ -204,3 +204,12 @@ describe('Spring Boot Tools', () => {
     expect(springArgs('/x/ls.jar')).toContain('-Dspring.main.web-application-type=NONE')
   })
 })
+
+describe('XML (LemMinX)', () => {
+  it('startet LemMinX mit den Maven-Jars auf dem Classpath', async () => {
+    const { xmlArgs } = await import('../src/main/lsp/xml')
+    const args = xmlArgs('/d')
+    expect(args.at(-1)).toBe('org.eclipse.lemminx.XMLServerLauncher')
+    expect(args[args.indexOf('-cp') + 1]).toBe('/d/lemminx.jar:/d/maven/*')
+  })
+})
