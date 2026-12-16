@@ -124,5 +124,24 @@
     "done": "done",
     "question": "question",
     "close": "Close"
+  },
+  "dictation": {
+    "start": "Dictate ({{key}}) – text goes into the prompt without sending it",
+    "starting": "Starting microphone …",
+    "listening": "Speak now …",
+    "finishing": "Finishing recognition …",
+    "hint": "↩ insert · esc cancel",
+    "insert": "Insert",
+    "cancel": "Cancel",
+    "error": {
+      "missing": "The dictation helper is missing in this build (macOS only, needs swiftc at build time).",
+      "mic-denied": "No microphone access – allow it in System Settings › Privacy & Security › Microphone.",
+      "speech-denied": "Speech recognition not allowed – allow it in System Settings › Privacy & Security › Speech Recognition.",
+      "killed": "macOS stopped dictation because the app lacks permission. In dev mode macOS asks for the program you started `pnpm dev` from.",
+      "unsupported": "Speech recognition is not available for this language.",
+      "unavailable": "Speech recognition is currently unavailable.",
+      "no-input": "No microphone found.",
+      "other": "Dictation failed: {{text}}"
+    }
   }
 }

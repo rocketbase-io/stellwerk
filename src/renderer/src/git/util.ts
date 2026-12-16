@@ -1,5 +1,6 @@
 import { t } from '@shared/i18n'
 import type { GitAction, GitResult, GitWorkdir, TabState } from '@shared/types'
+import { buildTree, compactDir, type TreeDir } from '../editor/tree'
 
 /** Fehlermeldung ohne Electron-Präfix („Error invoking remote method …“). */
 export function errMsg(e: unknown): string {
@@ -55,3 +56,28 @@ export function uiState(groupId: string): GitUiState {
 export const drafts = new Map<string, string>()
 /** Zeitpunkt des letzten Fetch je Gruppe. */
 export const lastFetch = new Map<string, number>()
+
+export type ChangeRow =
+  | { kind: 'dir'; path: string; name: string; depth: number; files: string[] }
+  | { kind: 'file'; path: string; depth: number }
+
+/**
+ * Zeilen der Änderungsliste. `tree`: nach Ordnern gruppiert wie in IntelliJ (Ketten zusammengefasst,
+ * `apps/backend`, mit Dateizahl; zugeklappte Ordner in `collapsed`). `flat`: nach Pfad sortiert.
+ */
+export function changeRows(paths: string[], mode: 'tree' | 'flat', collapsed: Set<string>): ChangeRow[] {
+  const cmp = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' })
+  if (mode === 'flat') return [...paths].sort(cmp).map((path) => ({ kind: 'file', path, depth: 0 }))
+  const out: ChangeRow[] = []
+  const all = (d: TreeDir): string[] => [...d.files, ...d.dirs.flatMap(all)]
+  const walk = (d: TreeDir, depth: number): void => {
+    for (const s of d.dirs) {
+      const { dir, name } = compactDir(s, false)
+      out.push({ kind: 'dir', path: dir.path, name, depth, files: all(dir) })
+      if (!collapsed.has(dir.path)) walk(dir, depth + 1)
+    }
+    for (const f of d.files) out.push({ kind: 'file', path: f, depth })
+  }
+  walk(buildTree(paths), 0)
+  return out
+}

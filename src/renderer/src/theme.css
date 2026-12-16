@@ -2902,6 +2902,17 @@ body.resizing-row * {
   gap: 3px;
   flex-shrink: 0;
 }
+.git-change-dir .tree-name {
+  color: var(--text);
+}
+.git-dir-count {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 10px;
+}
+.git-change-dir:hover .git-dir-count {
+  display: none;
+}
 .git-row-actions {
   display: none;
   flex-shrink: 0;
@@ -3314,4 +3325,92 @@ body.resizing-row * {
 }
 .git-warn-text {
   color: var(--amber);
+}
+
+/* ---------- Diktat (Spracheingabe ins Terminal) ---------- */
+
+.dictation-btn {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-pop);
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease-out,
+    color 120ms ease-out;
+}
+.dictation-btn:hover,
+.dictation-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-soft);
+  opacity: 1;
+}
+.dictation-btn svg,
+.dictation-mic svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.dictation {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  left: 18px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 760px;
+  margin-left: auto;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-pop);
+  box-shadow: 0 12px 32px rgb(0 0 0 / calc(0.45 * var(--shadow)));
+  animation: pop 120ms ease-out;
+}
+.dictation-rec {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.dictation-live.starting .dictation-rec,
+.dictation-live.stopping .dictation-rec {
+  background: var(--off);
+}
+.dictation-text {
+  flex: 1;
+  min-width: 0;
+  max-height: 4.5em;
+  overflow: auto;
+  color: var(--text);
+  line-height: 1.5;
+}
+.dictation-text.muted {
+  color: var(--faint);
+}
+.dictation-hint {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 11px;
+}
+.dictation-error {
+  border-color: rgb(var(--red-rgb) / 0.5);
+  cursor: pointer;
+}
+.dictation-error .dictation-mic {
+  color: var(--red);
 }

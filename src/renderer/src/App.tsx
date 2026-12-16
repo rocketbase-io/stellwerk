@@ -6,6 +6,8 @@ import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
+import { DictationOverlay } from './terminal/DictationOverlay'
+import { toggleDictation } from './terminal/dictation'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
@@ -381,6 +383,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
           </div>
+          <DictationOverlay tabId={app.activeTabId} showButton={view === 'terminal'} />
           {mounted.map((gid) => {
             const group = app.groups.find((g) => g.id === gid)
             if (!group) return null
@@ -526,6 +529,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'clear':
       if (!inEditor && active) clearTerm(active)
+      return
+    case 'dictate':
+      toggleDictation(active)
       return
     case 'font-size':
       changeFontSize(cmd.delta)

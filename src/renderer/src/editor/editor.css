@@ -148,6 +148,21 @@
 .es-warn {
   color: var(--amber);
 }
+.es-java.ready {
+  color: var(--green);
+}
+.es-java.error {
+  color: var(--red);
+}
+.es-spin {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid rgb(var(--accent-rgb) / 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
 .es-follow-dot {
   width: 7px;
   height: 7px;
@@ -238,6 +253,9 @@
 /* ---------- Dateibaum: Tastatur, Bearbeiten, Ziehen ---------- */
 .file-tree:focus {
   outline: none;
+}
+.tree-row.selected {
+  background: rgb(var(--accent-rgb) / 0.16);
 }
 .file-tree:focus-visible .tree-row.cursor,
 .file-tree:focus .tree-row.cursor {

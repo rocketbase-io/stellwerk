@@ -1,13 +1,17 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitMark } from '@shared/types'
-import { baseName, buildTree, dirMarks, dirName, flattenTree, type TreeRow } from './tree'
+import { baseName, buildTree, dirMarks, dirName, flattenTree, parentRow, type TreeRow } from './tree'
+import { getSettings, useSettings } from './settings'
 import { fileIcon } from './icons'
 import {
   collapseAll,
   createPath,
+  notify,
   openFile,
+  pinFile,
   renamePath,
+  showDiff,
   toggleDir,
   trashPath,
   type GroupEditor,
@@ -53,8 +57,11 @@ export function FileTree({
   const dMarks = useMemo(() => dirMarks(g.marks), [g.marks])
   const expanded = useMemo(() => new Set(g.expanded), [g.expanded])
   const dirty = useMemo(() => new Set(g.dirty), [g.dirty])
-  const rows = useMemo(() => flattenTree(tree, expanded), [tree, expanded])
+  const { compactFolders } = useSettings()
+  const rows = useMemo(() => flattenTree(tree, expanded, compactFolders), [tree, expanded, compactFolders])
   const [cursor, setCursor] = useState<string | null>(null)
+  // Mehrfachauswahl (⌘-Klick, ⇧-Klick); leer = nur der Cursor zählt.
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [edit, setEdit] = useState<Edit | null>(null)
   const [dropDir, setDropDir] = useState<string | null>(null)
   const ref = useRef<HTMLDivElement>(null)
@@ -116,7 +123,79 @@ export function FileTree({
     if (await renamePath(g.groupId, from, to)) if (toDir) toggleDir(g.groupId, toDir, true)
   }
 
+  /** Klick mit ⌘/⇧ wählt aus statt zu öffnen; false = nicht öffnen/aufklappen. */
+  const pick = (path: string, e: React.MouseEvent): boolean => {
+    if (e.metaKey || e.ctrlKey) {
+      const next = new Set(selected.size ? selected : cursor ? [cursor] : [])
+      if (!next.delete(path)) next.add(path)
+      setSelected(next)
+      setCursor(path)
+      return false
+    }
+    if (e.shiftKey && cursor) {
+      const a = rows.findIndex((r) => r.path === cursor)
+      const b = rows.findIndex((r) => r.path === path)
+      if (a >= 0 && b >= 0) {
+        setSelected(new Set(rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((r) => r.path)))
+        return false
+      }
+    }
+    if (selected.size) setSelected(new Set())
+    return true
+  }
+
+  /** Geänderte Dateien (laut git) in oder unter den Pfaden. */
+  const changedUnder = (paths: string[]): string[] =>
+    Object.keys(g.marks).filter((f) => paths.some((p) => f === p || f.startsWith(`${p}/`)))
+
+  const discard = async (paths: string[]): Promise<void> => {
+    const files = changedUnder(paths)
+    if (!files.length) return
+    try {
+      const r = await window.stellwerk.gitAction(g.groupId, { type: 'discard', wd: g.root, paths: files })
+      if (!r.ok && !r.cancelled) notify(g.groupId, r.message, true)
+    } catch (e) {
+      notify(g.groupId, e instanceof Error ? e.message : String(e), true)
+    }
+  }
+
+  const multiMenu = async (paths: string[]): Promise<void> => {
+    const files = paths.filter((p) => rows.find((r) => r.path === p)?.kind === 'file')
+    const changed = changedUnder(paths)
+    const choice = await window.stellwerk.popupMenu([
+      { id: 'open', label: t('tree.menu.openMany', { count: files.length }), enabled: files.length > 0 },
+      { separator: true },
+      {
+        id: 'discard',
+        label: t('tree.menu.discardMany', { count: changed.length }),
+        enabled: changed.length > 0,
+      },
+      { separator: true },
+      { id: 'rel', label: t('tree.menu.copyRelPaths') },
+      { id: 'trash', label: t('tree.menu.trashMany', { count: paths.length }) },
+    ])
+    switch (choice) {
+      case 'open':
+        for (const f of files) {
+          openFile(g.groupId, f, true)
+          pinFile(g.groupId, f)
+        }
+        return
+      case 'discard':
+        return discard(paths)
+      case 'rel':
+        return void navigator.clipboard.writeText(paths.join('\n'))
+      case 'trash':
+        if (!(await confirmDiscard(paths.length === 1 ? paths[0] : ''))) return
+        for (const p of paths) await trashPath(g.groupId, p)
+        setSelected(new Set())
+        return
+    }
+  }
+
   const menu = async (row: TreeRow | null): Promise<void> => {
+    if (row && selected.size > 1 && selected.has(row.path)) return multiMenu([...selected])
+    if (row && !selected.has(row.path)) setSelected(new Set())
     const isDir = !row || row.kind === 'dir'
     const dir = !row ? '' : row.kind === 'dir' ? row.path : dirName(row.path)
     if (row) setCursor(row.path)
@@ -128,6 +207,15 @@ export function FileTree({
         ? [
             { id: 'rename', label: t('tree.menu.rename'), accelerator: IS_MAC ? 'Enter' : 'F2' },
             { id: 'trash', label: t('tree.menu.trash'), accelerator: IS_MAC ? 'Cmd+Backspace' : 'Delete' },
+            { separator: true } as const,
+          ]
+        : []),
+      ...(row && changedUnder([row.path]).length
+        ? [
+            ...(row.kind === 'file' && g.marks[row.path] !== 'D'
+              ? [{ id: 'diff', label: t('tree.menu.showChanges') }]
+              : []),
+            { id: 'discard', label: t('tree.menu.discard') },
             { separator: true } as const,
           ]
         : []),
@@ -147,6 +235,12 @@ export function FileTree({
         return
       case 'trash':
         if (row) await remove(row)
+        return
+      case 'diff':
+        if (row) showDiff(g.groupId, row.path)
+        return
+      case 'discard':
+        if (row) await discard([row.path])
         return
       case 'rel':
         if (row) void navigator.clipboard.writeText(row.path)
@@ -169,6 +263,9 @@ export function FileTree({
       if (next) setCursor(next.path)
     }
     switch (e.key) {
+      case 'Escape':
+        if (selected.size) setSelected(new Set())
+        return
       case 'ArrowDown':
         e.preventDefault()
         if (e.metaKey && row?.kind === 'file') return openFile(g.groupId, row.path, true)
@@ -192,7 +289,7 @@ export function FileTree({
       case 'ArrowLeft': {
         e.preventDefault()
         if (row?.kind === 'dir' && expanded.has(row.path)) return toggleDir(g.groupId, row.path, false)
-        const parent = row ? dirName(row.path) : ''
+        const parent = row ? parentRow(rows, row.path) : null
         if (parent) setCursor(parent)
         return
       }
@@ -226,7 +323,7 @@ export function FileTree({
   // Eingabezeile für „neu“: direkt unter dem Zielordner (bzw. ganz oben).
   const newAt =
     edit && edit.kind !== 'rename' ? (edit.dir ? rows.findIndex((r) => r.path === edit.dir) + 1 : 0) : -1
-  const newDepth = edit && edit.kind !== 'rename' ? (edit.dir ? edit.dir.split('/').length : 0) : 0
+  const newDepth = newAt > 0 ? rows[newAt - 1].depth + 1 : 0
 
   return (
     <div className="side-panel">
@@ -320,7 +417,7 @@ export function FileTree({
                 <EditRow
                   depth={row.depth}
                   edit={edit}
-                  initial={row.name}
+                  initial={baseName(row.path)}
                   onDone={commit}
                   onCancel={() => setEdit(null)}
                 />
@@ -330,8 +427,10 @@ export function FileTree({
                   open={expanded.has(row.path)}
                   mark={dMarks.get(row.path)}
                   cursor={cursor === row.path}
+                  selected={selected.has(row.path)}
                   drop={dropDir === row.path}
-                  onClick={() => {
+                  onClick={(e) => {
+                    if (!pick(row.path, e)) return
                     setCursor(row.path)
                     toggleDir(g.groupId, row.path)
                   }}
@@ -345,6 +444,8 @@ export function FileTree({
                   groupId={g.groupId}
                   active={g.active === row.path}
                   cursor={cursor === row.path}
+                  selected={selected.has(row.path)}
+                  pick={pick}
                   mark={g.marks[row.path]}
                   dirty={dirty.has(row.path)}
                   conflict={conflicts.get(row.path)}
@@ -447,15 +548,16 @@ function DirRow(p: {
   open: boolean
   mark: GitMark | undefined
   cursor: boolean
+  selected: boolean
   drop: boolean
-  onClick(): void
+  onClick(e: React.MouseEvent): void
   onMenu(): void
   onDragOver(): void
 }): React.JSX.Element {
   const { t } = useTranslation('editor')
   return (
     <div
-      className={`tree-row dir ${p.mark ? `mark-${p.mark}` : ''} ${p.cursor ? 'cursor' : ''} ${p.drop ? 'drop' : ''}`}
+      className={`tree-row dir ${p.mark ? `mark-${p.mark}` : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.drop ? 'drop' : ''}`}
       style={{ paddingLeft: 8 + p.row.depth * INDENT }}
       data-path={p.row.path}
       onClick={p.onClick}
@@ -489,6 +591,8 @@ interface FileRowProps {
   groupId: string
   active: boolean
   cursor: boolean
+  selected: boolean
+  pick(path: string, e: React.MouseEvent): boolean
   mark: GitMark | undefined
   dirty: boolean
   conflict: string[] | undefined
@@ -512,7 +616,7 @@ const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
     .join(' · ')
   return (
     <div
-      className={`tree-row file ${p.active ? 'active' : ''} ${p.cursor ? 'cursor' : ''} ${p.mark ? `mark-${p.mark}` : ''} ${p.flash ? 'flash' : ''}`}
+      className={`tree-row file ${p.active ? 'active' : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.mark ? `mark-${p.mark}` : ''} ${p.flash ? 'flash' : ''}`}
       style={{ paddingLeft: 8 + p.depth * INDENT }}
       data-path={p.path}
       title={title}
@@ -526,9 +630,10 @@ const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
         e.stopPropagation()
         p.onDragOver()
       }}
-      onClick={() => {
+      onClick={(e) => {
+        if (!p.pick(p.path, e)) return
         p.onCursor(p.path)
-        openFile(p.groupId, p.path)
+        openFile(p.groupId, p.path, !getSettings().previewTabs)
       }}
       onDoubleClick={() => openFile(p.groupId, p.path, true)}
       onContextMenu={(e) => {

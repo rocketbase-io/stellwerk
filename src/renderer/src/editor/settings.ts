@@ -16,6 +16,10 @@ export interface EditorSettings {
   autoSave: AutoSave
   /** Git-Änderungen am Rand. */
   gitGutter: boolean
+  /** Ordnerketten ohne Dateien zu einer Zeile zusammenfassen (`io.foo.bar`). */
+  compactFolders: boolean
+  /** Einfacher Klick im Baum öffnet als Vorschau-Tab (der nächste Klick ersetzt ihn); aus = immer dauerhaft. */
+  previewTabs: boolean
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -28,6 +32,8 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   formatOnSave: false,
   autoSave: 'off',
   gitGutter: true,
+  compactFolders: true,
+  previewTabs: true,
 }
 
 const KEY = 'stellwerk.editor.settings'

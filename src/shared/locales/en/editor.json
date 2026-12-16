@@ -96,7 +96,16 @@
       "newDir": "New folder …",
       "rename": "Rename …",
       "trash": "Move to Trash",
-      "openTerminal": "Open terminal here"
+      "openTerminal": "Open terminal here",
+      "openMany_one": "Open {{count}} file",
+      "openMany_other": "Open {{count}} files",
+      "discardMany_one": "Discard changes to {{count}} file …",
+      "discardMany_other": "Discard changes to {{count}} files …",
+      "copyRelPaths": "Copy relative paths",
+      "trashMany_one": "Move {{count}} item to trash",
+      "trashMany_other": "Move {{count}} items to trash",
+      "showChanges": "Show changes",
+      "discard": "Discard changes …"
     },
     "newFile": "New file",
     "newDir": "New folder",
@@ -251,7 +260,9 @@
     "minimap": "Minimap",
     "whitespace": "Show whitespace",
     "gitGutter": "Git changes in the gutter",
-    "done": "Done"
+    "compactFolders": "Compact empty middle folders (io.foo.bar)",
+    "done": "Done",
+    "previewTabs": "Single click opens a preview tab (the next click replaces it)"
   },
   "sessions": {
     "justNow": "just now",
@@ -259,5 +270,23 @@
     "hoursAgo": "{{n}} h ago",
     "dot": "Claude “{{name}}” · {{when}}",
     "justChanged": "just changed"
+  },
+  "java": {
+    "title": "Java language server (Eclipse jdtls)",
+    "state": {
+      "installing": "Java: downloading jdtls …",
+      "starting": "Java: starting …",
+      "importing": "Java: importing project …",
+      "ready": "Java ✓",
+      "stopped": "Java: off"
+    },
+    "error": {
+      "no-java": "Java: no JDK ≥ 21 found",
+      "download": "Java: jdtls download failed",
+      "crash": "Java: language server crashed"
+    },
+    "start": "Start Java language server",
+    "restart": "Restart Java language server",
+    "stop": "Stop Java language server"
   }
 }

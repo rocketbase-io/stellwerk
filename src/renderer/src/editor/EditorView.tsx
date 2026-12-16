@@ -41,10 +41,15 @@ import {
   takeDiskVersion,
   toggleDiff,
   useGroupEditor,
+  getGroup,
   type NavLoc,
   type SidePanel,
 } from './state'
 import './editor.css'
+import { ensureJava, isJavaProject, registerJava } from './lsp/java'
+
+// Java über jdtls: Modelle beobachten, Provider anmelden (startet erst beim ersten offenen .java).
+registerJava()
 
 const SIDE_KEY = 'stellwerk.editor.sideWidth'
 const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
@@ -74,6 +79,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
+  // Java-Projekt (Maven/Gradle): jdtls gleich beim Öffnen des Projekts starten, nicht erst beim ersten .java.
+  const filesLoaded = !!g?.filesLoaded
+  useEffect(() => {
+    const cur = getGroup(group.id)
+    if (filesLoaded && cur) ensureJava(group.id, cur.root, cur.files)
+  }, [group.id, filesLoaded])
   const [quickOpen, setQuickOpen] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -732,6 +743,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         </div>
         {active && !unreadable && (
           <EditorStatus
+            groupId={group.id}
+            root={group.cwd}
+            javaProject={isJavaProject(g.files)}
             editor={editor}
             readOnly={readOnly}
             bom={entry?.bom ?? false}

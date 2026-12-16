@@ -113,6 +113,7 @@ jobs:
         run: |
           pnpm exec electron-vite build
           pnpm build:plugins
+          pnpm build:native
           pnpm exec electron-builder --mac --arm64 --publish never \
             -c.extraMetadata.version=${{ steps.v.outputs.version }}
 

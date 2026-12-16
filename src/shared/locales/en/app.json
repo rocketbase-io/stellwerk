@@ -17,6 +17,7 @@
     "paste": "Paste",
     "selectAll": "Select all",
     "clearTerminal": "Clear terminal",
+    "dictate": "Dictate …",
     "editor": "Editor",
     "toggleEditor": "Toggle terminal / editor",
     "openFile": "Open file…",

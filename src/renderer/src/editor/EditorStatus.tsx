@@ -1,8 +1,13 @@
 import { useEffect, useReducer } from 'react'
 import { useTranslation } from 'react-i18next'
 import { monaco } from './monaco'
+import { restartJava, stopJava, useJavaStatus, type JavaStatus } from './lsp/java'
 
 interface Props {
+  groupId: string
+  root: string
+  /** Projekt mit Maven/Gradle (dann Java-Status immer zeigen, auch bei anderen Dateien). */
+  javaProject: boolean
   editor: monaco.editor.ICodeEditor | null
   /** Nur lesend (kein UTF-8). */
   readOnly: boolean
@@ -22,6 +27,7 @@ export function EditorStatus(p: Props): React.JSX.Element {
   const { t } = useTranslation('editor')
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const ed = p.editor
+  const java = useJavaStatus(p.groupId)
 
   useEffect(() => {
     if (!ed) return
@@ -96,6 +102,9 @@ export function EditorStatus(p: Props): React.JSX.Element {
           {p.readOnly ? t('status.latin1') : p.bom ? t('status.utf8Bom') : 'UTF-8'}
         </span>
       )}
+      {java && (p.javaProject || model?.getLanguageId() === 'java') && (
+        <JavaItem s={java} groupId={p.groupId} root={p.root} />
+      )}
       {model && (
         <button className="es-item" title={t('status.chooseLanguage')} onClick={p.onLanguage}>
           {lang}
@@ -108,4 +117,28 @@ export function EditorStatus(p: Props): React.JSX.Element {
 export function languageName(id: string): string {
   const l = monaco.languages.getLanguages().find((x) => x.id === id)
   return l?.aliases?.[0] ?? id
+}
+
+/** Zustand des Java Language Servers (jdtls) in der Statuszeile; Klick = Neu starten / Beenden. */
+function JavaItem({ s, groupId, root }: { s: JavaStatus; groupId: string; root: string }): React.JSX.Element {
+  const { t } = useTranslation('editor')
+  const pct = s.progress !== undefined ? ` ${s.progress} %` : ''
+  const label =
+    s.state === 'error' ? t(`java.error.${s.code ?? 'crash'}`) : `${t(`java.state.${s.state}`)}${pct}`
+  const title = [t('java.title'), s.message].filter(Boolean).join(' – ')
+  const menu = async (): Promise<void> => {
+    const off = s.state === 'stopped'
+    const choice = await window.stellwerk.popupMenu([
+      { id: 'restart', label: off ? t('java.start') : t('java.restart') },
+      ...(off ? [] : [{ id: 'stop', label: t('java.stop') }]),
+    ])
+    if (choice === 'restart') restartJava(groupId, root)
+    else if (choice === 'stop') stopJava(groupId)
+  }
+  return (
+    <button className={`es-item es-java ${s.state}`} title={title} onClick={() => void menu()}>
+      {s.state !== 'ready' && s.state !== 'error' && s.state !== 'stopped' && <span className="es-spin" />}
+      {label}
+    </button>
+  )
 }

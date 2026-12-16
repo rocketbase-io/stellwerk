@@ -36,6 +36,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
+- Java im Editor: Main `src/main/lsp/` startet je Gruppe Eclipse jdtls (JDK ≥ 21 aus Login-Shell/SDKMAN/Homebrew,
+  jdtls beim ersten `.java` nach `userData/lsp/jdtls` geladen, Lombok aus `~/.m2` als Agent) und reicht JSON-RPC nur
+  durch; das Protokoll spricht der Renderer (`editor/lsp/`: `client.ts`, Umrechnung in `protocol.ts`, Provider in
+  `java.ts`). Dateiänderungen auf der Platte gehen als `didChangeWatchedFiles` an den Server.
+- Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
+  Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
+  `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem
+  Soft-Break (ESC+CR). Die Nutzungstexte für Mikrofon/Spracherkennung stehen in `electron-builder.yml` (`extendInfo`).
+
 ## Fallstricke
 
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.

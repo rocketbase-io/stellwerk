@@ -96,7 +96,16 @@
       "newDir": "Neuer Ordner …",
       "rename": "Umbenennen …",
       "trash": "In den Papierkorb",
-      "openTerminal": "Terminal hier öffnen"
+      "openTerminal": "Terminal hier öffnen",
+      "openMany_one": "{{count}} Datei öffnen",
+      "openMany_other": "{{count}} Dateien öffnen",
+      "discardMany_one": "Änderungen an {{count}} Datei verwerfen …",
+      "discardMany_other": "Änderungen an {{count}} Dateien verwerfen …",
+      "copyRelPaths": "Relative Pfade kopieren",
+      "trashMany_one": "{{count}} Eintrag in den Papierkorb",
+      "trashMany_other": "{{count}} Einträge in den Papierkorb",
+      "showChanges": "Änderungen anzeigen",
+      "discard": "Änderungen verwerfen …"
     },
     "newFile": "Neue Datei",
     "newDir": "Neuer Ordner",
@@ -251,7 +260,9 @@
     "minimap": "Minimap",
     "whitespace": "Leerzeichen anzeigen",
     "gitGutter": "Git-Änderungen am Rand",
-    "done": "Fertig"
+    "compactFolders": "Leere Zwischenordner zusammenfassen (io.foo.bar)",
+    "done": "Fertig",
+    "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)"
   },
   "sessions": {
     "justNow": "gerade eben",
@@ -259,5 +270,23 @@
     "hoursAgo": "vor {{n}} Std.",
     "dot": "Claude „{{name}}“ · {{when}}",
     "justChanged": "eben geändert"
+  },
+  "java": {
+    "title": "Java-Sprachserver (Eclipse jdtls)",
+    "state": {
+      "installing": "Java: lade jdtls …",
+      "starting": "Java: startet …",
+      "importing": "Java: liest Projekt ein …",
+      "ready": "Java ✓",
+      "stopped": "Java: aus"
+    },
+    "error": {
+      "no-java": "Java: kein JDK ≥ 21 gefunden",
+      "download": "Java: jdtls-Download fehlgeschlagen",
+      "crash": "Java: Sprachserver abgestürzt"
+    },
+    "start": "Java-Sprachserver starten",
+    "restart": "Java-Sprachserver neu starten",
+    "stop": "Java-Sprachserver beenden"
   }
 }

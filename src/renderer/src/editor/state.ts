@@ -341,6 +341,29 @@ export function getModel(groupId: string, path: string): ModelEntry | undefined 
   return models.get(key(groupId, path))
 }
 
+/** Gruppe, Projektordner und relativer Pfad eines Modells (für Language Server); null = kein Datei-Modell. */
+export function modelOwner(
+  model: monaco.editor.ITextModel,
+): { groupId: string; root: string; path: string } | null {
+  for (const [k, e] of models) {
+    if (e.model !== model) continue
+    const [groupId, path] = k.split('\0')
+    const g = groups.get(groupId)
+    return g ? { groupId, root: g.root, path } : null
+  }
+  return null
+}
+
+/** Alle Datei-Modelle einer Gruppe. */
+export function groupModels(groupId: string): { path: string; model: monaco.editor.ITextModel }[] {
+  const out: { path: string; model: monaco.editor.ITextModel }[] = []
+  for (const [k, e] of models) {
+    const [g, path] = k.split('\0')
+    if (g === groupId) out.push({ path, model: e.model })
+  }
+  return out
+}
+
 export const isDirty = (e: ModelEntry): boolean => e.model.getAlternativeVersionId() !== e.savedVersion
 
 function setDirty(groupId: string, path: string, dirty: boolean): void {
@@ -782,6 +805,12 @@ export function moveFile(groupId: string, path: string, toIndex: number): void {
 }
 
 /** Diff-Ansicht umschalten (`kind` = gegen HEAD oder gegen die Platte). */
+/** Datei (dauerhaft) öffnen und ihre Änderungen gegenüber dem letzten Commit zeigen. */
+export function showDiff(groupId: string, path: string): void {
+  openFile(groupId, path, true)
+  update(groupId, (g) => ({ open: g.open.map((f) => (f.path === path ? { ...f, diff: 'head' } : f)) }))
+}
+
 export function toggleDiff(groupId: string, path: string, kind: Exclude<DiffKind, false> = 'head'): void {
   update(groupId, (g) => ({
     open: g.open.map((f) => (f.path === path ? { ...f, diff: f.diff === kind ? false : kind } : f)),
