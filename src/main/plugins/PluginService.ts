@@ -47,6 +47,8 @@ export interface ServiceDeps {
   fork(id: string, dir: string): ForkHost
   crypto: Crypto
   onChange(): void
+  /** Ein Plugin wird angehalten: seine Oberflächen verschwinden gleich. */
+  onHalt(id: string): void
   onViewRefresh(key: PluginViewKey): void
   onWebviewMessage(key: PluginViewKey, data: unknown, groupId: string | null | undefined): void
 }
@@ -66,6 +68,7 @@ interface Plugin {
   problem: string | null
   log: string[]
   storage: PluginStorage
+  revision: number
 }
 
 const readJson = (file: string): unknown => {
@@ -97,6 +100,7 @@ export class PluginService {
   private hosts = new Map<string, { folder: string; at: number; hosts: string[] }>()
   private hostsBusy = false
   private stopped = false
+  private revisions = 0
 
   constructor(private deps: ServiceDeps) {}
 
@@ -179,6 +183,7 @@ export class PluginService {
       state: 'stopped',
       problem: null,
       log: this.plugins.get(id)?.log ?? [],
+      revision: ++this.revisions,
       storage: new PluginStorage(join(this.deps.userData, 'plugin-data', id), this.deps.crypto),
     }
     this.plugins.set(id, plugin)
@@ -248,6 +253,7 @@ export class PluginService {
           ? [...this.hosts].filter(([, h]) => h.hosts.some((x) => v.remoteHosts!.includes(x))).map(([g]) => g)
           : null,
       src: v.entry ? `${PLUGIN_SCHEME}://${p.id}/${v.entry}` : null,
+      revision: p.revision,
     }
   }
 
@@ -417,6 +423,7 @@ export class PluginService {
   private halt(p: Plugin): void {
     const { proc } = p
     p.proc = null
+    this.deps.onHalt(p.id)
     proc?.stop()
     p.state = 'stopped'
     this.clearStatus(p.id)

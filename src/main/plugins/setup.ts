@@ -1,8 +1,8 @@
-import { dialog, ipcMain, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
+import { app, dialog, ipcMain, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { ActionRequest, LoadRequest } from '@shared/plugin-api'
-import { isPluginView, type PluginViewKey, type ViewBounds } from '@shared/plugins'
+import { isPluginView, PLUGIN_SCHEME, type PluginViewKey, type ViewBounds } from '@shared/plugins'
 import { IPC } from '@shared/types'
 import type { Store } from '../store'
 import type { ApiDeps } from './api'
@@ -50,6 +50,19 @@ const fork =
     child.on('exit', (code) => on.exit(code))
     return { post: (m) => child.postMessage(m), kill: () => void child.kill() }
   }
+
+/**
+ * Prozesse der Oberflächen eines Plugins beenden, wenn es angehalten wird. Chromium lässt den Prozess eines entfernten
+ * iframes weiterlaufen, solange darin eine Endlosschleife steckt – und eine neu geladene Oberfläche käme hinein.
+ */
+function killFrames(getWin: () => BrowserWindow | null, id: string): void {
+  const frames = getWin()?.webContents.mainFrame.framesInSubtree ?? []
+  const own = (f: Electron.WebFrameMain): boolean => f.url.startsWith(`${PLUGIN_SCHEME}://${id}/`)
+  const others = new Set(frames.filter((f) => !own(f)).map((f) => f.osProcessId))
+  const alive = new Set(app.getAppMetrics().map((m) => m.pid))
+  for (const pid of new Set(frames.filter(own).map((f) => f.osProcessId)))
+    if (!others.has(pid) && alive.has(pid)) process.kill(pid, 'SIGKILL')
+}
 
 const permissionText = (p: string): string => {
   if (p === 'project:read') return t('plugins:permission.projectRead')
@@ -107,6 +120,7 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
       decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')),
     },
     onChange: changed,
+    onHalt: (id) => killFrames(deps.getWin, id),
     onViewRefresh: (key) => deps.send(IPC.pluginViewRefresh, key),
     onWebviewMessage: (key, data, g) => deps.send(IPC.pluginWebviewMessage, key, data, g),
   })

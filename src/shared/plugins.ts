@@ -105,6 +105,8 @@ export interface PluginViewInfo {
   groups: string[] | null
   /** `webview`: Adresse im iframe. */
   src: string | null
+  /** Ändert sich, wenn das Plugin neu eingelesen wurde → Oberfläche neu laden. */
+  revision: number
 }
 
 export type PluginViewKey = `plugin:${string}/${string}`

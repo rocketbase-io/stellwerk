@@ -20,6 +20,7 @@ import { baseName } from './tree'
 import { getSettings, updateSettings } from './settings'
 import { focusTerm, pasteText } from '../terminal/registry'
 import { IS_MAC, isShell } from '../format'
+import { usePlugins } from '../plugins/state'
 import {
   closeFile,
   cycleActive,
@@ -354,6 +355,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }
   }, [editor, g, group.id])
 
+  const plugins = usePlugins()
   const paletteItems = useMemo((): PaletteItem[] => {
     if (palette === 'language') {
       const model = editor?.getModel()
@@ -493,9 +495,14 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         run: () => setSettingsOpen(true),
       },
     ]
-    return [...own, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
+    const fromPlugins = plugins.commands.map((c) => ({
+      id: `plugin:${c.pluginId}/${c.id}`,
+      label: `${c.pluginName}: ${c.title}`,
+      run: () => void window.stellwerk.pluginCommand(c.pluginId, c.id, group.id),
+    }))
+    return [...own, ...fromPlugins, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, t])
+  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, plugins.commands, t])
 
   if (!g) return null
   const active = g.open.find((f) => f.path === g.active) ?? null

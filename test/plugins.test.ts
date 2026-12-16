@@ -346,6 +346,7 @@ describe('PluginService', () => {
       fork: () => () => ({ post: () => undefined, kill: () => undefined }),
       crypto,
       onChange: () => undefined,
+      onHalt: () => undefined,
       onViewRefresh: () => undefined,
       onWebviewMessage: () => undefined,
     }

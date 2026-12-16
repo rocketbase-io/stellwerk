@@ -1246,6 +1246,8 @@ app.whenReady().then(async () => {
         visible: win?.isVisible(),
         focused: win?.isFocused(),
         dockVisible: app.dock?.isVisible(),
+        // Eingebettete Websites der Plugins liegen als weitere Ansichten über dem Fenster.
+        views: win?.contentView.children.map((v) => v.getBounds()),
       }),
   })
 })
