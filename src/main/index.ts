@@ -58,7 +58,7 @@ import {
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
-import { isInside, resolveInside } from './files/guard'
+import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
@@ -471,7 +471,9 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
     if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
       return { ok: false, code: 'crash', message: `unknown language ${lang}` }
-    return lsp.start(g, groupRoot(g), lang, String(client))
+    const root = groupRoot(g)
+    if (isBroadRoot(root)) return { ok: false, code: 'home' }
+    return lsp.start(g, root, lang, String(client))
   })
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
   ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))

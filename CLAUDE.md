@@ -154,6 +154,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
   Semantik (kein Projektkontext). Im Dev-Modus sind Monaco als `window.__monaco` und der Editor-Zustand als
   `window.__editor` erreichbar (für `js:`-Dev-Hooks; Seite neu laden blockiert `will-navigate` – App neu starten).
+- Geschützte Ordner (`files/guard.ts`): macOS fragt je Ordner einzeln um Zugriff (Schreibtisch, Dokumente,
+  Downloads, Library mit iCloud und Daten anderer Apps, Musik, Fotos, Filme). Ist der Gruppenordner das Home oder
+  liegt er darüber (`isBroadRoot`), wird er weder gelistet noch beobachtet, durchsucht oder per git status gelesen, und
+  es startet dort kein Sprachserver (Code `home`). Wer Ordner durchläuft, überspringt `isProtectedDir`. Neue Scans
+  brauchen beide Prüfungen.
 - Speichern nie blind: `filesWrite` bekommt den Hash des Stands, auf dem die Änderung beruht (`contentHash`, BOM und
   Kodierung aus `readTextFile`); weicht die Platte ab → `conflict`, der Banner bietet Vergleichen/Übernehmen/Behalten.
   Ungespeichertes meldet der Renderer je Gruppe (`setUnsaved`); Main fragt vor Gruppe auflösen/löschen/Ordner

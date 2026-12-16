@@ -458,7 +458,8 @@ export type BuiltinLsp = (typeof LSP_SERVERS)[number]
 /** Eingebauter Sprachserver oder einer aus einem Plugin (`plugin:<plugin>/<id>`). */
 export type LspLang = BuiltinLsp | PluginLspKey
 
-export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing'
+/** `home`: Gruppenordner ist das Home oder liegt darüber – dort startet kein Server (er ginge durch alle Ordner). */
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home'
 
 export type LspStartResult =
   | {
