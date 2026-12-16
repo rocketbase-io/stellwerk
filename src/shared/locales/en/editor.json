@@ -357,5 +357,29 @@
     "revert": "before revert",
     "close": "Close history",
     "hint": "Click: compare with the current state"
+  },
+  "debug": {
+    "run": "Run",
+    "debug": "Debug",
+    "continue": "Resume",
+    "pause": "Pause",
+    "stepOver": "Step Over",
+    "stepInto": "Step Into",
+    "stepOut": "Step Out",
+    "stop": "Stop",
+    "close": "Close debug",
+    "frames": "Call stack",
+    "variables": "Variables",
+    "console": "Console",
+    "evaluate": "Evaluate expression (↩)",
+    "notStopped": "Running – stops at breakpoints.",
+    "tab": "Debug",
+    "toggleBreakpoint": "Toggle Breakpoint",
+    "state": {
+      "starting": "starting …",
+      "running": "running",
+      "stopped": "paused",
+      "ended": "ended"
+    }
   }
 }

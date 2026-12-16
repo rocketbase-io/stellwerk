@@ -14,6 +14,7 @@ import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
+import { installJavaDebug, installedJavaDebug } from './javaDebug'
 import { installXml, installedXml, xmlArgs } from './xml'
 import { canDownload, findSystem, installSystem, isSystemLang, SPECS, type SystemLang } from './system'
 import {
@@ -140,9 +141,17 @@ export class LspManager {
     // Spring-Boot-Projekt: jdtls lädt die Erweiterungen der Spring Tools (Typen und Classpath für deren Server) –
     // die müssen schon beim Start da sein, also vorher installieren.
     let bundles: string[] = []
+    // Debugger (java-debug, ~3 MB) für jedes Java-Projekt – auch er muss beim Start von jdtls schon da sein.
+    const debugBase = join(this.deps.dataDir, 'java-debug')
+    const debugJar =
+      installedJavaDebug(debugBase) ??
+      (await (this.installingDebug ??= installJavaDebug(debugBase, () => {}).finally(() => {
+        this.installingDebug = null
+      })).catch(() => null))
+    if (debugJar) bundles.push(debugJar)
     if (isSpringProject(root)) {
       const spring = await this.ensureSpring(status).catch(() => null)
-      if (spring) bundles = springBundles(spring)
+      if (spring) bundles = [...bundles, ...springBundles(spring)]
     }
     // Arbeitsbereich je Projektordner (jdtls legt dort Index, Build-Ausgaben und – mit
     // `generatesMetadataFilesAtProjectRoot: false` – auch .project/.classpath/.settings ab, nicht im Projekt).
@@ -176,6 +185,7 @@ export class LspManager {
   }
 
   private installingSpring: Promise<string> | null = null
+  private installingDebug: Promise<string> | null = null
 
   /** Spring Tools installiert? Sonst laden (~85 MB, nur für Spring-Boot-Projekte). */
   private async ensureSpring(

@@ -74,6 +74,7 @@ import {
   readStatusMarks,
 } from './inspect/git'
 import { LocalHistory } from './files/history'
+import { DebugManager } from './debug/DebugManager'
 import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
 import { setupPlugins, type Plugins } from './plugins/setup'
@@ -184,6 +185,10 @@ const lsp = new LspManager({
   message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
   status: (st) => send(IPC.lspStatus, st),
   pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
+})
+const debug = new DebugManager({
+  message: (id, msg) => send(IPC.debugMessage, id, msg),
+  closed: (id) => send(IPC.debugClosed, id),
 })
 const watcher = new ProjectWatcher((e) => {
   send(IPC.filesChanged, e)
@@ -467,6 +472,9 @@ function registerFileIpc(): void {
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
   ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
   ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
+  ipcMain.handle(IPC.debugConnect, (_e, id: string, port: number) => debug.connect(String(id), Number(port)))
+  ipcMain.on(IPC.debugSend, (_e, id: string, msg: unknown) => debug.send(String(id), msg))
+  ipcMain.on(IPC.debugClose, (_e, id: string) => debug.close(String(id)))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
@@ -1382,6 +1390,7 @@ app.on('before-quit', (e) => {
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()
+  debug.closeAll()
   account.stop()
   timeTracker.stop()
   notifier.destroy()

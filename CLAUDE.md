@@ -96,6 +96,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Schlüssel `plugin:<plugin>/<id>` statt eines eingebauten Namens (`LspLang`); Main fragt den Startbefehl beim
   PluginService (`languageServer`, nur eingeschaltet + Zustimmung), der Renderer ergänzt/entfernt die Konfiguration
   aus dem Plugin-Stand (`syncPluginServers`). `lspStop` beendet nur den genannten Server.
+- Debugger (Java): java-debug (`lsp/javaDebug.ts`, Jar aus vscode-java-debug, Open VSX + SHA-256) geht als `bundles` in
+  jdtls. Main `debug/DebugManager.ts` verbindet sich nur mit dem Debug-Server auf 127.0.0.1 (Port von
+  `vscode.java.startDebugSession`) und reicht DAP durch; Renderer `editor/debug/debug.ts` spricht DAP (initialize →
+  launch → nach `initialized` setBreakpoints → configurationDone), `DebugView.tsx` = Reiter „Debug“. Start über Code
+  Lens „▶ Ausführen | 🐞 Debuggen“ über `main` (`vscode.java.resolveMainMethod`), Classpath/JDK über jdtls.
+  Breakpoints je Projektordner in localStorage, Klick in die Glyph-Spalte bzw. ⌘F8, wandern beim Bearbeiten mit.
+  Tasten wie IntelliJ (F9/F8/F7/⇧F8/⌘F2) nur mit Kontext `stellwerkDebugging`.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

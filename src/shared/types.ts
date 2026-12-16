@@ -751,6 +751,12 @@ export interface StellwerkApi {
   lspInstalled(lang: LspLang): Promise<boolean>
   onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
   onLspStatus(cb: (s: LspStatus) => void): () => void
+  /** Debugger: mit dem Debug-Server des Sprachservers verbinden (nur 127.0.0.1). */
+  debugConnect(id: string, port: number): Promise<boolean>
+  debugSend(id: string, msg: unknown): void
+  debugClose(id: string): void
+  onDebugMessage(cb: (id: string, msg: unknown) => void): () => void
+  onDebugClosed(cb: (id: string) => void): () => void
   filesWatch(groupId: string): void
   filesUnwatch(groupId: string): void
   onFilesChanged(cb: (e: FilesChanged) => void): () => void
@@ -895,6 +901,11 @@ export const IPC = {
   lspInstalled: 'lsp:installed',
   lspMessage: 'lsp:message',
   lspStatus: 'lsp:status',
+  debugConnect: 'debug:connect',
+  debugSend: 'debug:send',
+  debugClose: 'debug:close',
+  debugMessage: 'debug:message',
+  debugClosed: 'debug:closed',
   saveAll: 'files:save-all',
   saveAllDone: 'files:save-all-done',
   filesWatch: 'files:watch',

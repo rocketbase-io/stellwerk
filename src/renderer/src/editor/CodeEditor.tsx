@@ -18,6 +18,15 @@ import {
 } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
 import { openHierarchy } from './Hierarchy'
+import {
+  breakpointsOf,
+  debugAction,
+  isDebugging,
+  setBreakpoints,
+  stoppedAt,
+  subscribeDebug,
+  toggleBreakpoint,
+} from './debug/debug'
 import { openHistory } from './History'
 import { requestBranchCompare } from './toolPanes'
 import type { BlameLine } from '@shared/types'
@@ -135,6 +144,34 @@ export function CodeEditor({
         contextMenuOrder: 91,
         keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyCode.KeyH],
         run: hierarchy('type'),
+      }),
+    ]
+    // Debugger wie in IntelliJ: ⌘F8 Breakpoint, F9 weiter, F8 drüber, F7 hinein, ⇧F8 heraus, ⌘F2 beenden.
+    const debugging = ed.createContextKey<boolean>('stellwerkDebugging', false)
+    const offDebug = subscribeDebug(() => debugging.set(isDebugging(groupRef.current)))
+    const dbg = (id: string, key: number, a: Parameters<typeof debugAction>[1]): monaco.IDisposable =>
+      ed.addAction({
+        id: `stellwerk.debug.${id}`,
+        label: tr(`editor:debug.${id}` as 'editor:debug.continue'),
+        precondition: 'stellwerkDebugging',
+        keybindings: [key],
+        run: () => debugAction(groupRef.current, a),
+      })
+    const debugActions = [
+      dbg('continue', monaco.KeyCode.F9, 'continue'),
+      dbg('stepOver', monaco.KeyCode.F8, 'next'),
+      dbg('stepInto', monaco.KeyCode.F7, 'stepIn'),
+      dbg('stepOut', monaco.KeyMod.Shift | monaco.KeyCode.F8, 'stepOut'),
+      dbg('stop', monaco.KeyMod.CtrlCmd | monaco.KeyCode.F2, 'stop'),
+      ed.addAction({
+        id: 'stellwerk.debug.toggleBreakpoint',
+        label: tr('editor:debug.toggleBreakpoint'),
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F8],
+        run: (e) => {
+          const p = currentPath.current
+          const at = e.getPosition()
+          if (p && at) toggleBreakpoint(groupRef.current, p, at.lineNumber)
+        },
       }),
     ]
     // Git zur offenen Datei (wie das Git-Untermenü in IntelliJ). Zurücksetzen ändert nur den Editor (⌘Z geht),
@@ -319,6 +356,8 @@ export function CodeEditor({
       gitActions.forEach((a) => a.dispose())
       blameOff.forEach((d) => d.dispose())
       hierActions.forEach((a) => a.dispose())
+      debugActions.forEach((a) => a.dispose())
+      offDebug()
       wrap.dispose()
       cursor.dispose()
       modelChange.dispose()
@@ -426,6 +465,65 @@ export function CodeEditor({
     })
     return () => cancelAnimationFrame(frame)
   }, [visible, diff])
+
+  // Breakpoints (Klick in die Spalte links der Zeilennummern, ⌘F8) und die Zeile, an der der Debugger steht.
+  useEffect(() => {
+    const ed = edRef.current
+    if (!ed || !model || diff) return
+    const root = g.root
+    const groupId = g.groupId
+    const bpDeco = ed.createDecorationsCollection()
+    const atDeco = ed.createDecorationsCollection()
+    const render = (): void => {
+      if (ed.getModel() !== model) return
+      const lines = breakpointsOf(root, path)
+      ed.updateOptions({ glyphMargin: model.getLanguageId() === 'java' || lines.length > 0 })
+      bpDeco.set(
+        lines.map((l) => ({
+          range: new monaco.Range(l, 1, l, 1),
+          options: {
+            glyphMarginClassName: 'bp-glyph',
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })),
+      )
+      const at = stoppedAt(groupId)
+      atDeco.set(
+        at && at.path === path
+          ? [
+              {
+                range: new monaco.Range(at.line, 1, at.line, 1),
+                options: { isWholeLine: true, className: 'dbg-line', glyphMarginClassName: 'dbg-arrow' },
+              },
+            ]
+          : [],
+      )
+    }
+    render()
+    const unsub = subscribeDebug(render)
+    const mouse = ed.onMouseDown((e) => {
+      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !e.target.position) return
+      toggleBreakpoint(groupId, path, e.target.position.lineNumber)
+    })
+    // Bearbeiten verschiebt Zeilen: die Breakpoints wandern mit ihren Dekorationen.
+    let timer = 0
+    const sub = model.onDidChangeContent(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (ed.getModel() !== model) return
+        const lines = bpDeco.getRanges().map((r) => r.startLineNumber)
+        if (lines.length) setBreakpoints(groupId, path, lines)
+      }, 300)
+    })
+    return () => {
+      window.clearTimeout(timer)
+      unsub()
+      mouse.dispose()
+      sub.dispose()
+      bpDeco.clear()
+      atDeco.clear()
+    }
+  }, [model, path, diff, g.groupId, g.root])
 
   // Git-Änderungen am Rand (gegen HEAD), nach Tippen kurz verzögert.
   const mark = g.marks[path]

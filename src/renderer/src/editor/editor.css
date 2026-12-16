@@ -581,3 +581,135 @@
 .diff-note .diff-close:hover {
   color: var(--text);
 }
+
+/* ---------- Debugger ---------- */
+.monaco-editor .bp-glyph::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: 4px 0 0 4px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.monaco-editor .dbg-arrow::after {
+  content: '➜';
+  position: absolute;
+  left: 3px;
+  color: var(--wait);
+  font-size: 12px;
+}
+.monaco-editor .dbg-line {
+  background: rgb(var(--wait-rgb) / 0.16);
+}
+.dbg-state {
+  margin-right: 8px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.dbg-state.stopped {
+  color: var(--wait);
+}
+.dbg-state.running {
+  color: var(--green);
+}
+.dbg-btn {
+  min-width: 22px;
+  font-size: 12px;
+}
+.dbg-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.dbg-error {
+  color: var(--red);
+}
+.dbg-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.dbg-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.dbg-console-col {
+  flex: 1.4;
+  border-right: none;
+}
+.dbg-title {
+  padding: 4px 12px;
+  color: var(--faint);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.dbg-scroll {
+  flex: 1;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.dbg-frame,
+.dbg-var {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dbg-frame:hover,
+.dbg-var:hover {
+  background: var(--bg-hover);
+}
+.dbg-frame.sel {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.dbg-frame.lib {
+  opacity: 0.6;
+}
+.dbg-frame-name,
+.dbg-var-name {
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.dbg-var-value {
+  overflow: hidden;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+.dbg-console {
+  flex: 1;
+  overflow: auto;
+  padding: 2px 12px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  scrollbar-width: thin;
+}
+.dbg-out.stderr {
+  color: var(--red);
+}
+.dbg-out.input {
+  color: var(--faint);
+}
+.dbg-out.result {
+  color: var(--accent-soft);
+}
+.dbg-eval {
+  margin: 0 8px 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}

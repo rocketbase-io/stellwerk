@@ -357,5 +357,29 @@
     "revert": "vor dem Zurücksetzen",
     "close": "Verlauf schließen",
     "hint": "Klick: mit dem aktuellen Stand vergleichen"
+  },
+  "debug": {
+    "run": "Ausführen",
+    "debug": "Debuggen",
+    "continue": "Fortsetzen",
+    "pause": "Anhalten",
+    "stepOver": "Überspringen",
+    "stepInto": "Hineinspringen",
+    "stepOut": "Herausspringen",
+    "stop": "Beenden",
+    "close": "Debug schließen",
+    "frames": "Aufrufstapel",
+    "variables": "Variablen",
+    "console": "Konsole",
+    "evaluate": "Ausdruck auswerten (↩)",
+    "notStopped": "Läuft – hält an Breakpoints an.",
+    "tab": "Debug",
+    "toggleBreakpoint": "Breakpoint umschalten",
+    "state": {
+      "starting": "startet …",
+      "running": "läuft",
+      "stopped": "angehalten",
+      "ended": "beendet"
+    }
   }
 }

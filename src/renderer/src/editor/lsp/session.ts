@@ -781,6 +781,7 @@ export function registerLsp(): void {
 
   for (const cfg of SERVERS) for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
   registerTestLens()
+  void import('../debug/debug').then((d) => d.registerDebugLens())
   onPluginsState((st) => syncPluginServers(st.languageServers))
 
   // „3 Verwendungen“ über Deklarationen (jdtls, TypeScript): Klick zeigt die Fundstellen wie ⇧F12.
@@ -1332,4 +1333,44 @@ export function projectPath(root: string, uri: string): string | null {
   if (!uri.startsWith('file:')) return null
   const p = pathOf(uri)
   return p.startsWith(`${root}/`) ? p.slice(root.length + 1) : null
+}
+
+// ---------- Debugger (java-debug in jdtls) ----------
+
+/** Befehl an jdtls (`workspace/executeCommand`), sobald er läuft; sonst Fehler. */
+export async function javaCommand<T>(groupId: string, command: string, args: unknown[]): Promise<T> {
+  const j = sessions.get(key(groupId, 'java'))
+  if (!j || !(await j.ready)) throw new Error('jdtls läuft nicht')
+  return j.client.request<T>('workspace/executeCommand', { command, arguments: args })
+}
+
+export interface MainMethod {
+  mainClass: string
+  projectName: string
+  /** Zeile (ab 1) der main-Methode. */
+  line: number
+}
+
+/** `main`-Methoden einer Java-Datei (für „▶ Ausführen | Debuggen“). */
+export async function mainMethods(model: monaco.editor.ITextModel): Promise<MainMethod[]> {
+  const owner = modelOwner(model)
+  if (!owner || model.getLanguageId() !== 'java') return []
+  const s = sessions.get(key(owner.groupId, 'java'))
+  if (!s || !(await s.ready) || statuses.get(key(owner.groupId, 'java'))?.state !== 'ready') return []
+  try {
+    const r = await s.client.request<{ mainClass: string; projectName: string; range?: L.Range }[] | null>(
+      'workspace/executeCommand',
+      {
+        command: 'vscode.java.resolveMainMethod',
+        arguments: [docUri(absPath(model))],
+      },
+    )
+    return (r ?? []).map((m) => ({
+      mainClass: m.mainClass,
+      projectName: m.projectName,
+      line: (m.range?.start.line ?? 0) + 1,
+    }))
+  } catch {
+    return []
+  }
 }

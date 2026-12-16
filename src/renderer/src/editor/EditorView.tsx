@@ -14,6 +14,8 @@ import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
 import { HIERARCHY_PANE, HierarchyView, useHierarchy } from './Hierarchy'
 import { onBranchCompare, onPaneRequest } from './toolPanes'
 import { HISTORY_PANE, HistoryView, useHistory } from './History'
+import { DEBUG_PANE, useDebug } from './debug/debug'
+import { DebugView } from './debug/DebugView'
 import { CommandPalette, monacoActions, type PaletteItem } from './CommandPalette'
 import { EditorStatus, languageName } from './EditorStatus'
 import { ProblemsList, countProblems, useProblems } from './Problems'
@@ -127,6 +129,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const problems = useProblems(group.cwd, g?.modelsVersion ?? 0)
   const hierarchy = useHierarchy(group.id)
   const history = useHistory(group.id)
+  const debugState = useDebug(group.id)
   useEffect(
     () =>
       onBranchCompare((gid, path) => {
@@ -832,6 +835,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
                 : []),
               ...(history
                 ? [{ id: HISTORY_PANE, label: t('history.tab'), node: <HistoryView groupId={group.id} /> }]
+                : []),
+              ...(debugState
+                ? [{ id: DEBUG_PANE, label: t('debug.tab'), node: <DebugView groupId={group.id} /> }]
                 : []),
             ]}
             tabs={groupTabs}
