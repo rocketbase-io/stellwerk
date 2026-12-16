@@ -47,6 +47,8 @@ import {
   type TimeBlockEdit,
   type TimeQuery,
 } from '@shared/types'
+import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
+import { PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
@@ -58,6 +60,9 @@ import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import { readHeadFile, readStatusMarks } from './inspect/git'
 import { GitService } from './git/repo'
+import { readRemotes } from './git/remotes'
+import { setupPlugins, type Plugins } from './plugins/setup'
+import { registerPluginScheme } from './plugins/webview'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 
@@ -73,6 +78,7 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
   process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
 }
+registerPluginScheme()
 if (profile.syncFrom) {
   const ok = syncProfile(profile.syncFrom, profile.userData)
   console.log(
@@ -117,6 +123,7 @@ const tabs = new TabManager(store, profile.userData, {
     send(IPC.appState, s)
     updateGroupContext(s)
     timeTracker.observe(s)
+    void plugins?.service.groupsChanged(s.groups)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -245,6 +252,68 @@ const gitService = new GitService({
     tabs.create({ groupId: g, cwd })
   },
 })
+
+// ---------- Plugins ----------
+
+/** Entsteht in `whenReady` (braucht das Protokoll und die Sprache). */
+let plugins: Plugins | null = null
+
+async function pluginProject(groupId: string): Promise<ProjectInfo | null> {
+  const group = tabs.groupInfo(groupId)?.group
+  if (!group) return null
+  const { branch, remotes } = await readRemotes(group.cwd)
+  return { id: group.id, name: group.name, folder: group.cwd, branch, remotes }
+}
+
+/** Tabs für Plugins: bewusst ohne Nachrichten, geänderte Dateien und Session-IDs. */
+const pluginTabs = (): TabInfo[] =>
+  tabs.state().tabs.map((x) => ({
+    id: x.id,
+    name: x.customName ?? x.claude?.name ?? x.claude?.title ?? folderName(x.cwd, homedir()),
+    folder: x.cwd,
+    projectId: x.groupId,
+    branch: x.git?.branch ?? null,
+    tool: x.tool,
+    claudeStatus: x.claude?.status ?? null,
+    pid: tabs.shellPid(x.id),
+  }))
+
+/** Gruppe des aktiven Tabs. */
+const activeGroupId = (): string | null =>
+  tabs.activeTabId ? (tabs.tabGroupId(tabs.activeTabId) ?? null) : null
+
+let lastPluginMenu = ''
+function initPlugins(): Plugins {
+  const p = setupPlugins({
+    store,
+    userData: profile.userData,
+    lang: uiLang,
+    getWin: () => (win && !win.isDestroyed() ? win : null),
+    send,
+    api: {
+      project: pluginProject,
+      projects: async () =>
+        (await Promise.all(tabs.groupList().map((g) => pluginProject(g.id)))).filter((x) => x !== null),
+      folder: (g) => tabs.groupInfo(g)?.group.cwd ?? null,
+      tabs: pluginTabs,
+      openTerminal: ({ groupId, command, name }) => {
+        tabs.create({ groupId, command, name: name || undefined })
+      },
+      openExternal: (url) => void shell.openExternal(url),
+    },
+    onChange: () => {
+      // Menü und Theme nur anfassen, wenn sich dort etwas geändert hat – Statusanzeigen wechseln oft.
+      const sig = JSON.stringify([p.service.state().commands, p.service.themes()])
+      if (sig !== lastPluginMenu) {
+        lastPluginMenu = sig
+        buildMenu()
+        if (store.data.theme) broadcastLook()
+      }
+      void p.service.groupsChanged(tabs.state().groups)
+    },
+  })
+  return p
+}
 
 function registerGitIpc(): void {
   ipcMain.handle(IPC.gitOverview, (_e, g: string) => gitService.overview(g))
@@ -383,8 +452,24 @@ const isMac = process.platform === 'darwin'
 /** Kürzel: macOS `Cmd+X`, Windows/Linux `Ctrl+Shift+X` – Ctrl+C/Ctrl+W gehören dort der Shell. */
 const key = (k: string): string => (isMac ? `Cmd+${k}` : `Ctrl+Shift+${k}`)
 
+const PAGE_EDITS = {
+  undo: 'undo',
+  redo: 'redo',
+  cut: 'cut',
+  copy: 'copy',
+  'select-all': 'selectAll',
+} as const
+
 function menuCmd(cmd: MenuCommand): () => void {
-  return () => send(IPC.menu, cmd)
+  return () => {
+    // Hat die Oberfläche eines Plugins den Fokus, gelten Kopieren, Rückgängig usw. dort.
+    if (cmd.type in PAGE_EDITS) {
+      const inFrame = win?.webContents.focusedFrame?.url.startsWith(`${PLUGIN_SCHEME}:`)
+      const page = plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
+      if (page) return page[PAGE_EDITS[cmd.type as keyof typeof PAGE_EDITS]]()
+    }
+    send(IPC.menu, cmd)
+  }
 }
 
 function showTestNotifications(): void {
@@ -783,6 +868,18 @@ function buildMenu(): void {
       ],
     },
     {
+      label: t('plugins:menu.plugins'),
+      submenu: [
+        ...(plugins?.service.state().commands ?? []).map((c) => ({
+          label: `${c.pluginName}: ${c.title}`,
+          click: () => void plugins?.runCommand(c.pluginId, c.id, activeGroupId()),
+        })),
+        ...(plugins?.service.state().commands.length ? [{ type: 'separator' as const }] : []),
+        { label: t('plugins:menu.manage'), click: menuCmd({ type: 'open-plugins' }) },
+        { label: t('plugins:menu.loadFolder'), click: () => void plugins?.addFolder() },
+      ],
+    },
+    {
       label: t('app:menu.view'),
       submenu: [
         {
@@ -1002,7 +1099,7 @@ const windowBackground = (): string => {
 }
 
 /** Themes der eingeschalteten Plugins. */
-const pluginThemes = (): ThemeDef[] => []
+const pluginThemes = (): ThemeDef[] => plugins?.service.themes() ?? []
 /** Gewähltes Plugin-Theme; null, wenn keins gewählt ist oder das Plugin gerade fehlt. */
 const activeTheme = (): ThemeDef | null =>
   store.data.theme ? (pluginThemes().find((x) => x.id === store.data.theme) ?? null) : null
@@ -1022,6 +1119,9 @@ function setLanguageChoice(choice: LanguageChoice): void {
     d.language = choice
   })
   setLanguage(uiLang())
+  // Plugins bekommen ihre Texte beim Start ihres Prozesses.
+  plugins?.service.load()
+  plugins?.service.startup()
   buildMenu()
   broadcastLook()
 }
@@ -1125,6 +1225,8 @@ app.whenReady().then(async () => {
   nativeTheme.themeSource = store.data.appearance
   nativeTheme.on('updated', () => win?.setBackgroundColor(windowBackground()))
   registerIpc()
+  plugins = initPlugins()
+  plugins.service.load()
   buildMenu()
   if (store.data.liveLimits) account.liveFile = liveLimitsFile(profile.claudeData)
   await account.start()
@@ -1133,6 +1235,7 @@ app.whenReady().then(async () => {
   void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
+  plugins.service.startup()
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
@@ -1166,6 +1269,7 @@ app.on('before-quit', (e) => {
   account.stop()
   timeTracker.stop()
   notifier.destroy()
+  plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
   void tabs.shutdown().finally(() => {

@@ -50,6 +50,8 @@ export function devSeed(raw: unknown): StoreData {
   const data = normalizeStore(raw)
   for (const t of data.tabs) t.sessionId = null
   data.timeSummaries = false
+  // Installierte Plugins liegen in den App-Daten der anderen Instanz.
+  for (const [id, p] of Object.entries(data.plugins)) if (p.source === 'github') delete data.plugins[id]
   return data
 }
 

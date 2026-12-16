@@ -7,6 +7,15 @@ const shared = { '@shared': resolve(__dirname, 'src/shared') }
 export default defineConfig({
   main: {
     resolve: { alias: shared },
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // Eigener Einstieg: läuft je Plugin in einem utilityProcess.
+          pluginHost: resolve(__dirname, 'src/main/plugins/host.ts'),
+        },
+      },
+    },
   },
   preload: {
     resolve: { alias: shared },

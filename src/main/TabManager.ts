@@ -422,6 +422,11 @@ export class TabManager {
     return this.groups
   }
 
+  /** Prozess-ID der Shell eines Tabs. */
+  shellPid(tabId: string): number | null {
+    return this.pty.pid(tabId)
+  }
+
   tabGroupId(tabId: string): string | null | undefined {
     return this.tabs.find((t) => t.id === tabId)?.groupId
   }
