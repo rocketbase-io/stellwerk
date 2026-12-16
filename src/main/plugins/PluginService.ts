@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { ActionRequest, LoadRequest, ViewModel } from '@shared/plugin-api'
@@ -324,6 +324,17 @@ export class PluginService {
     this.deps.onChange()
   }
 
+  /** Entpacktes Plugin aus einem GitHub-Release an seinen Platz verschieben und aufnehmen (ersetzt eine alte Version). */
+  install(id: string, from: string, repo: string): void {
+    const old = this.plugins.get(id)
+    if (old?.record.source === 'builtin') throw new Error(t('plugins:errors.builtinId', { id }))
+    if (old) this.halt(old)
+    const dir = join(this.installDir, id)
+    rmSync(dir, { recursive: true, force: true })
+    renameSync(from, dir)
+    this.add(id, dir, { source: 'github', path: null, repo })
+  }
+
   /** Dateien neu einlesen (Ordner-Plugin geändert) und Prozess neu starten. */
   reload(id: string): void {
     const p = this.plugins.get(id)
@@ -348,12 +359,12 @@ export class PluginService {
     this.deps.onChange()
   }
 
-  setSetting(id: string, key: string, value: unknown): void {
+  async setSetting(id: string, key: string, value: unknown): Promise<void> {
     const p = this.plugins.get(id)
     const s = p?.manifest?.settings.find((x) => x.key === key)
     if (!p || !s) return
     if (s.type === 'secret') {
-      p.storage.setSecret(key, typeof value === 'string' && value ? value : null)
+      await p.storage.setSecret(key, typeof value === 'string' && value ? value : null)
     } else {
       const clean = settingValue(s, value)
       this.deps.store.update((d) => {

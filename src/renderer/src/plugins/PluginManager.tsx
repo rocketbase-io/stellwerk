@@ -16,6 +16,16 @@ const DOT: Record<PluginState, string> = {
 export function PluginManager(): React.JSX.Element {
   const { t } = useTranslation('plugins')
   const { plugins } = usePlugins()
+  const [repo, setRepo] = useState('')
+  const [installing, setInstalling] = useState(false)
+  const install = async (): Promise<void> => {
+    setInstalling(true)
+    try {
+      await window.stellwerk.pluginInstall(repo)
+    } finally {
+      setInstalling(false)
+    }
+  }
   return (
     <div className="plugin-view plugin-manager">
       <div className="pm-inner">
@@ -24,11 +34,31 @@ export function PluginManager(): React.JSX.Element {
             <h2>{t('manage.title')}</h2>
             <p>{t('manage.lead')}</p>
           </div>
-          <div className="pm-add">
-            <button className="pill-btn" onClick={() => void window.stellwerk.pluginAddFolder()}>
+          <form
+            className="pm-add"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void install()
+            }}
+          >
+            <input
+              value={repo}
+              placeholder={t('manage.repoPlaceholder')}
+              aria-label={t('manage.repoPlaceholder')}
+              spellCheck={false}
+              onChange={(e) => setRepo(e.target.value)}
+            />
+            <button type="submit" className="pill-btn primary" disabled={!repo.trim() || installing}>
+              {installing ? t('manage.installing') : t('manage.install')}
+            </button>
+            <button
+              type="button"
+              className="pill-btn"
+              onClick={() => void window.stellwerk.pluginAddFolder()}
+            >
               {t('manage.loadFolder')}
             </button>
-          </div>
+          </form>
         </header>
         {plugins.length === 0 && <p className="pl-empty">{t('manage.empty')}</p>}
         {plugins.map((p) => (
@@ -123,6 +153,11 @@ function PluginCard({ p }: { p: PluginInfo }): React.JSX.Element {
         {(on || p.source === 'folder') && (
           <button className="link-btn" onClick={() => void api.pluginReload(p.id)}>
             {t('manage.reload')}
+          </button>
+        )}
+        {p.source === 'github' && (
+          <button className="link-btn" onClick={() => void api.pluginUpdate(p.id)}>
+            {t('manage.update')}
           </button>
         )}
         {p.source !== 'builtin' && (

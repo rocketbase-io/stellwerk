@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
+import { app, dialog, ipcMain, net, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { ActionRequest, LoadRequest } from '@shared/plugin-api'
@@ -6,6 +6,7 @@ import { isPluginView, PLUGIN_SCHEME, type PluginViewKey, type ViewBounds } from
 import { IPC } from '@shared/types'
 import type { Store } from '../store'
 import type { ApiDeps } from './api'
+import { download, parseRepo } from './install'
 import type { ParsedManifest } from './manifest'
 import { PluginService } from './PluginService'
 import type { ForkHost } from './PluginProcess'
@@ -115,9 +116,9 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     },
     fork,
     crypto: {
-      available: () => safeStorage.isEncryptionAvailable(),
-      encrypt: (text) => safeStorage.encryptString(text).toString('base64'),
-      decrypt: (data) => safeStorage.decryptString(Buffer.from(data, 'base64')),
+      available: () => safeStorage.isAsyncEncryptionAvailable(),
+      encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
+      decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },
     onChange: changed,
     onHalt: (id) => killFrames(deps.getWin, id),
@@ -186,6 +187,37 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     }
   }
 
+  /** Aus dem neuesten Release eines Repos installieren; `update` = ID des Plugins, das aktualisiert wird. */
+  const installFrom = async (input: string, update: string | null): Promise<void> => {
+    const repo = parseRepo(input)
+    try {
+      if (!repo) throw new Error(t('plugins:errors.invalidRepo'))
+      const { dir, cleanup } = await download(repo, service.installDir, (url, init) => net.fetch(url, init))
+      try {
+        const parsed = service.manifestIn(dir)
+        if (!parsed.manifest) throw new Error(t('plugins:errors.invalidManifest', { error: parsed.error }))
+        const { id, name, version, permissions } = parsed.manifest
+        if (update && id !== update) throw new Error(t('plugins:errors.otherId', { id }))
+        const old = service.state().plugins.find((p) => p.id === id)
+        if (old?.source === 'builtin') throw new Error(t('plugins:errors.builtinId', { id }))
+        if (old?.source === 'github' && old.origin === repo && old.version === version) {
+          await ask({ type: 'info', message: t('plugins:dialog.upToDate', { name, version }) })
+          return
+        }
+        // Beim Aktualisieren aus derselben Quelle nur zeigen, was neu hinzukommt.
+        const same = old?.source === 'github' && old.origin === repo && old.state !== 'consent'
+        const asks = same ? permissions.filter((p) => !old.permissions.includes(p)) : permissions
+        if (!(await consent(parsed, same ? 'update' : 'install', `github.com/${repo}`, asks))) return
+        service.install(id, dir, repo)
+        urls.reset(id)
+      } finally {
+        cleanup()
+      }
+    } catch (e) {
+      await showError(e)
+    }
+  }
+
   const setEnabled = async (id: string, on: boolean): Promise<void> => {
     const info = service.state().plugins.find((p) => p.id === id)
     if (!info) return
@@ -248,7 +280,7 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
   ipcMain.handle(IPC.pluginSetEnabled, (_e, id: string, on: boolean) => setEnabled(String(id), on === true))
   ipcMain.handle(IPC.pluginSetSetting, async (_e, id: string, key: string, value: unknown) => {
     try {
-      service.setSetting(String(id), String(key), value)
+      await service.setSetting(String(id), String(key), value)
       urls.reset(String(id))
     } catch (e) {
       await showError(e)
@@ -260,6 +292,12 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     urls.reset(String(id))
   })
   ipcMain.handle(IPC.pluginLog, (_e, id: string) => service.log(String(id)))
+  ipcMain.handle(IPC.pluginInstall, (_e, repo: unknown) => installFrom(String(repo), null))
+  ipcMain.handle(IPC.pluginUpdate, (_e, id: unknown) => {
+    const info = service.state().plugins.find((p) => p.id === id)
+    if (info?.source === 'github' && info.origin) return installFrom(info.origin, info.id)
+    return undefined
+  })
   ipcMain.handle(IPC.pluginAddFolder, () => addFolder())
   ipcMain.on(IPC.pluginWebviewPost, (_e, key: unknown, data: unknown, g: unknown) => {
     service

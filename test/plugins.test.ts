@@ -111,8 +111,8 @@ describe('API', () => {
     settings: () => ({}),
     storageGet: () => undefined,
     storageSet: () => undefined,
-    secretGet: () => 'geheim',
-    secretSet: () => undefined,
+    secretGet: async () => 'geheim',
+    secretSet: async () => undefined,
   }
   const api = (p: string[]): ReturnType<typeof createApi> => createApi(p, deps, data)
 
@@ -276,27 +276,28 @@ describe('Ansichtsdaten', () => {
 })
 
 const crypto = {
-  available: () => true,
-  encrypt: (s: string) => Buffer.from(`k${s}`).toString('base64'),
-  decrypt: (s: string) => Buffer.from(s, 'base64').toString().slice(1),
+  available: async () => true,
+  encrypt: async (s: string) => Buffer.from(`k${s}`).toString('base64'),
+  decrypt: async (s: string) => Buffer.from(s, 'base64').toString().slice(1),
 }
 
 describe('Daten eines Plugins', () => {
-  it('speichert Werte und Zugangsdaten getrennt, nie im Klartext', () => {
+  it('speichert Werte und Zugangsdaten getrennt, nie im Klartext', async () => {
     const dir = join(tmp(), 'd')
     const s = new PluginStorage(dir, crypto)
     s.set('__proto__', { a: 1 })
     s.set('x', [1])
-    s.setSecret('token', 'geheim')
+    await Promise.all([s.setSecret('token', 'geheim'), s.setSecret('b', 'c')])
+    expect(await s.secret('b')).toBe('c')
     expect(s.get('x')).toEqual([1])
     expect(s.get('__proto__')).toEqual({ a: 1 })
     expect(s.get('toString')).toBeUndefined()
-    expect(s.secret('token')).toBe('geheim')
+    expect(await s.secret('token')).toBe('geheim')
     expect(readFileSync(join(dir, 'secrets.json'), 'utf8')).not.toContain('geheim')
     expect(() => s.set('big', 'x'.repeat(2e6))).toThrow()
-    const locked = new PluginStorage(dir, { ...crypto, available: () => false })
-    expect(() => locked.setSecret('b', 'c')).toThrow()
-    s.setSecret('token', null)
+    const locked = new PluginStorage(dir, { ...crypto, available: async () => false })
+    await expect(locked.setSecret('b', 'c')).rejects.toThrow()
+    await s.setSecret('token', null)
     expect(s.hasSecret('token')).toBe(false)
   })
 })

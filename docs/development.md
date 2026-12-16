@@ -20,6 +20,7 @@ Node runs as x64 under Rosetta on some machines; the build script targets arm64 
 - `src/preload/` – typed IPC bridge. `src/shared/types.ts` – all shared types and IPC channels.
 - `src/renderer/` – React. xterm instances live outside React in `terminal/registry.ts`; hidden tabs are kept, not
   destroyed.
+- `plugins/` – plugins that ship with the app. How plugins work: [plugins.md](plugins.md).
 
 `CLAUDE.md` in the repository root has the details and the pitfalls.
 
@@ -49,6 +50,7 @@ All UI text comes from [i18next](https://www.i18next.com/). Texts live as JSON p
 | `time`    | time tracking and project view                           |
 | `app`     | application menu, dialogs, notifications                 |
 | `claude`  | texts Claude reads: group context, prompts for summaries |
+| `plugins` | plugin management and plugin views                       |
 
 English is the fallback and the reference for the types (`src/shared/i18next.d.ts`), so an unknown key is a type
 error. Every new text goes into all languages. In React use `useTranslation('<namespace>')`, elsewhere
@@ -56,7 +58,7 @@ error. Every new text goes into all languages. In React use `useTranslation('<na
 load. Use `locale()` for dates and numbers.
 
 A new language is a new folder with the same files, registered in `src/shared/locales/index.ts`; the **View ›
-Language** menu lists it automatically. Extensions will later bring their own namespaces via `addTranslations()`.
+Language** menu lists it automatically. Plugins bring their own texts, see [plugins.md](plugins.md).
 
 ## Styles
 

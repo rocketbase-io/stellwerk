@@ -1239,6 +1239,7 @@ app.whenReady().then(async () => {
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
+    plugins: menuCmd({ type: 'open-plugins' }),
     fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
     winstate: () =>
       console.log('[stellwerk] winstate', {

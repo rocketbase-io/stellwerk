@@ -2,8 +2,7 @@
   "menu": {
     "plugins": "Plugins",
     "manage": "Plugins verwalten …",
-    "loadFolder": "Aus Ordner laden …",
-    "install": "Von GitHub installieren …"
+    "loadFolder": "Aus Ordner laden …"
   },
   "manage": {
     "title": "Plugins",
@@ -71,8 +70,7 @@
     "removeFolder": "Einstellungen und gespeicherte Zugangsdaten des Plugins werden gelöscht. Der Ordner selbst bleibt erhalten.",
     "removeOk": "Entfernen",
     "chooseFolder": "Ordner mit stellwerk.plugin.json wählen",
-    "upToDate": "„{{name}}“ ist aktuell ({{version}}).",
-    "asks": "{{name}} fragt"
+    "upToDate": "„{{name}}“ ist aktuell ({{version}})."
   },
   "view": {
     "loading": "Lädt …",

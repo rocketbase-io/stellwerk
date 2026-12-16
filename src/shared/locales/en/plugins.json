@@ -2,8 +2,7 @@
   "menu": {
     "plugins": "Plugins",
     "manage": "Manage Plugins…",
-    "loadFolder": "Load from Folder…",
-    "install": "Install from GitHub…"
+    "loadFolder": "Load from Folder…"
   },
   "manage": {
     "title": "Plugins",
@@ -71,8 +70,7 @@
     "removeFolder": "The plugin's settings and stored credentials will be deleted. The folder itself is kept.",
     "removeOk": "Remove",
     "chooseFolder": "Choose a folder with stellwerk.plugin.json",
-    "upToDate": "“{{name}}” is up to date ({{version}}).",
-    "asks": "{{name}} asks"
+    "upToDate": "“{{name}}” is up to date ({{version}})."
   },
   "view": {
     "loading": "Loading…",

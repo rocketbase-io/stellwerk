@@ -686,6 +686,9 @@ export interface StellwerkApi {
   pluginReload(id: string): Promise<void>
   pluginLog(id: string): Promise<string[]>
   pluginAddFolder(): Promise<void>
+  /** Aus dem neuesten GitHub-Release von `owner/repo`; fragt vorher nach den Rechten. */
+  pluginInstall(repo: string): Promise<void>
+  pluginUpdate(id: string): Promise<void>
   pluginWebviewPost(key: PluginViewKey, data: unknown, groupId: string | null): void
   /** `groupId` undefined = an alle offenen Instanzen der Ansicht. */
   onPluginWebviewMessage(
@@ -779,6 +782,8 @@ export const IPC = {
   pluginReload: 'plugins:reload',
   pluginLog: 'plugins:log',
   pluginAddFolder: 'plugins:add-folder',
+  pluginInstall: 'plugins:install',
+  pluginUpdate: 'plugins:update',
   pluginWebviewPost: 'plugins:webview-post',
   pluginWebviewMessage: 'plugins:webview-message',
   pluginUrlShow: 'plugins:url-show',

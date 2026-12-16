@@ -2,11 +2,14 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
 
-/** Verschlüsselung über den Schlüsselbund (Electrons `safeStorage`, in Tests ersetzbar). */
+/**
+ * Verschlüsselung über den Schlüsselbund (Electrons `safeStorage`, in Tests ersetzbar). Immer asynchron: Die App ist nur
+ * ad-hoc signiert, macOS fragt deshalb nach jedem Update um Erlaubnis – synchron stünde so lange die ganze App.
+ */
 export interface Crypto {
-  available(): boolean
-  encrypt(text: string): string
-  decrypt(data: string): string
+  available(): Promise<boolean>
+  encrypt(text: string): Promise<string>
+  decrypt(data: string): Promise<string>
 }
 
 const MAX_STORAGE = 1024 * 1024
@@ -41,11 +44,11 @@ export class PluginStorage {
     this.write('storage.json', text)
   }
 
-  secret(key: string): string | null {
+  async secret(key: string): Promise<string | null> {
     const v = readJson(join(this.dir, 'secrets.json'))[key]
     if (typeof v !== 'string') return null
     try {
-      return this.crypto.decrypt(v)
+      return await this.crypto.decrypt(v)
     } catch {
       // Schlüsselbund verweigert oder Schlüssel gewechselt: wie nicht gesetzt.
       return null
@@ -56,14 +59,17 @@ export class PluginStorage {
     return typeof readJson(join(this.dir, 'secrets.json'))[key] === 'string'
   }
 
-  setSecret(key: string, value: string | null): void {
-    const all = readJson(join(this.dir, 'secrets.json'))
-    if (value === null) delete all[key]
-    else {
+  async setSecret(key: string, value: string | null): Promise<void> {
+    let data: string | null = null
+    if (value !== null) {
       // Lieber gar nicht speichern als im Klartext.
-      if (!this.crypto.available()) throw new Error(t('plugins:errors.noKeychain'))
-      all[key] = this.crypto.encrypt(value)
+      if (!(await this.crypto.available())) throw new Error(t('plugins:errors.noKeychain'))
+      data = await this.crypto.encrypt(value)
     }
+    // Erst jetzt lesen: während der Verschlüsselung kann ein anderer Wert dazugekommen sein.
+    const all = readJson(join(this.dir, 'secrets.json'))
+    if (data === null) delete all[key]
+    else all[key] = data
     this.write('secrets.json', JSON.stringify(all))
   }
 

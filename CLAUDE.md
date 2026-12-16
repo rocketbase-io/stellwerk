@@ -30,6 +30,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
+  `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
+  Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen
+  (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
+  `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
 ## Fallstricke
 
@@ -81,8 +86,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
-- Farben fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen Stilen gleich und
-  nicht einstellbar (keine Akzentwahl): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
+- Farben der eingebauten Stile fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen
+  Stilen gleich und nicht einstellbar (keine Akzentwahl; nur Themes aus Plugins ändern Flächen, Text und Akzent, nie Signale): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
   (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente (als Textfarbe immer `--accent-soft`, sonst < 4,5:1)
   (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
   (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
@@ -102,14 +107,23 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
   in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
   Blöcke → `terminal-modern`. Statusleiste
-  (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  (`StatusBar.tsx`) nur in Classic sichtbar, außer ein Plugin zeigt dort etwas an. Vollbild: Klasse `fullscreen` am `body`.
+- Themes aus Plugins (`shared/theme.ts`): liegen als `<style>` über einem eingebauten Stil (`extends`), nur geprüfte
+  Hex-Werte, kein CSS. `SIGNAL_COLORS` dort muss zu `theme.css` passen (`test/theme.test.ts`). Store `theme` bleibt
+  stehen, wenn das Plugin fehlt.
+- Plugins bekommen nie: Terminal-Ein-/Ausgabe, Transcripts, Claudes Einstellungen, den Text des Gruppen-Hooks (Schutz vor
+  eingeschleusten Anweisungen und Token-Kosten). `webview` = iframe unter `stellwerk-plugin://<id>/` mit strenger CSP;
+  `url` = `WebContentsView`, liegt über allem HTML → neue Dialoge brauchen die Klasse `.overlay`, sonst verdeckt sie sie
+  (`UrlView.tsx`). Beim Anhalten beendet `killFrames` die iframe-Prozesse, sonst läuft eine Endlosschleife weiter.
+- Schlüsselbund (`safeStorage`, nur für Zugangsdaten der Plugins) immer über die Async-Aufrufe: ad-hoc signiert fragt macOS
+  nach jedem Update erneut, synchron blockiert das die ganze App. Dev und installierte App teilen sich den Schlüssel.
 - Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
-  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
+  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude, plugins), Englisch ist
   Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit
   Du-Ansprache. React: `useTranslation('<ns>')`, sonst `t('<ns>:key')`; nie `t()` auf Modulebene (Sprache wird erst
   nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
-  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Erweiterungen sollen
-  später eigene Namespaces mitbringen (`addTranslations`).
+  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Plugins bringen
+  eigene Texte mit, aufgelöst im Main (`localize` in `plugins/manifest.ts`).
 
 ## Releases
 

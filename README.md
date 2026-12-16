@@ -41,7 +41,11 @@ your sessions:
 - **Keep going:** editor, Git view, time tracking and your 5-hour and weekly limits live in the same window. After a
   restart, every session continues with `claude --resume`.
 
-stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac.
+stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac. Only
+plugins talk to other services, for example the GitHub plugin when you open its view.
+
+**Plugins** add views, commands and themes without a fork: lists of CI runs, your own interfaces, embedded web apps.
+GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
 
 <table>
 <tr>

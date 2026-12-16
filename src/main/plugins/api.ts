@@ -24,8 +24,8 @@ export interface PluginData {
   settings(): PluginSettings
   storageGet(key: string): unknown
   storageSet(key: string, value: unknown): void
-  secretGet(key: string): string | null
-  secretSet(key: string, value: string | null): void
+  secretGet(key: string): Promise<string | null>
+  secretSet(key: string, value: string | null): Promise<void>
 }
 
 const text = (v: unknown, name: string, max = 500): string => {
@@ -154,7 +154,7 @@ export function createApi(
     },
     'secrets.set': (key, value) => {
       need('secrets')
-      data.secretSet(text(key, 'key', 200), value === null ? null : text(value, 'value', 20_000))
+      return data.secretSet(text(key, 'key', 200), value === null ? null : text(value, 'value', 20_000))
     },
   }
   return async (method, args) => {
