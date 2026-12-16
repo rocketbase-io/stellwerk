@@ -25,7 +25,9 @@ import {
 // ---------- Zustand je Gruppe und Server (für die Statuszeile) ----------
 
 /** `offer`: großer Server noch nicht installiert – erst auf Klick laden (Kotlin, ~365 MB). */
-export type LspState = 'offer' | 'installing' | 'starting' | 'importing' | 'ready' | 'error' | 'stopped'
+/** `idle`: nach Leerlauf beendet (spart Speicher), startet beim nächsten Öffnen einer Datei wieder. */
+export type LspState =
+  'offer' | 'installing' | 'starting' | 'importing' | 'ready' | 'error' | 'stopped' | 'idle'
 export interface LspUiStatus {
   state: LspState
   message?: string
@@ -82,6 +84,32 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>()
+
+/** Server ohne offene Datei nach dieser Zeit beenden – außer solche, die das Projekt ausmacht (Java, TypeScript …). */
+const IDLE_MS =
+  (import.meta.env.DEV && Number(localStorage.getItem('stellwerk.dev.lspIdleMs'))) || 10 * 60_000
+const idleTimers = new Map<string, number>()
+/** Gerade wegen Leerlauf beendet: das „stopped“ von Main nicht als „vom Nutzer beendet“ werten. */
+const idling = new Set<string>()
+
+function scheduleIdle(s: Session): void {
+  const k = key(s.groupId, s.cfg.id)
+  window.clearTimeout(idleTimers.get(k))
+  if (s.open.size) return void idleTimers.delete(k)
+  const files = getGroup(s.groupId)?.files ?? []
+  if (s.cfg.proactive && files.some((f) => s.cfg.proactive!.test(f))) return
+  idleTimers.set(
+    k,
+    window.setTimeout(() => {
+      idleTimers.delete(k)
+      if (sessions.get(k) !== s || s.open.size) return
+      idling.add(k)
+      closeSession(s)
+      window.stellwerk.lspStop(s.groupId, s.cfg.id)
+      setStatus(s.groupId, s.cfg.id, { state: 'idle' })
+    }, IDLE_MS),
+  )
+}
 /** Legende der semantischen Tokens je Server (gleich für alle Gruppen). */
 const legends = new Map<LspLang, monaco.languages.SemanticTokensLegend>()
 /**
@@ -367,6 +395,8 @@ window.stellwerk.onLspStatus((st) => {
     const s = sessions.get(k)
     if (s) closeSession(s)
   } else if (st.state === 'stopped') {
+    // Leerlauf: bleibt startbereit.
+    if (idling.delete(k)) return
     // Absichtlich beendet (Gruppe zu): Sitzung verwerfen.
     const s = sessions.get(k)
     if (s) closeSession(s)
@@ -463,6 +493,7 @@ export function stopServer(groupId: string, lang: LspLang): void {
 }
 
 function closeSession(s: Session): void {
+  window.clearTimeout(idleTimers.get(key(s.groupId, s.cfg.id)))
   if (sessions.get(key(s.groupId, s.cfg.id)) === s) sessions.delete(key(s.groupId, s.cfg.id))
   for (const d of s.subs.values()) d.dispose()
   for (const d of s.open.values()) window.clearTimeout(d.timer)
@@ -550,6 +581,7 @@ function openDoc(s: Session, model: monaco.editor.ITextModel): void {
   if (s.cfg.id === 'typescript' && abs.endsWith('.vue') && !s.paths.vuePlugin) return
   const doc: Doc = { version: 1 }
   s.open.set(abs, doc)
+  scheduleIdle(s)
   s.client.notify('textDocument/didOpen', {
     textDocument: {
       uri: docUri(abs),
@@ -594,6 +626,7 @@ function closeDoc(s: Session, model: monaco.editor.ITextModel): void {
   window.clearTimeout(doc.timer)
   s.open.delete(abs)
   s.client.notify('textDocument/didClose', { textDocument: { uri: docUri(abs) } })
+  scheduleIdle(s)
 }
 
 function track(model: monaco.editor.ITextModel): void {

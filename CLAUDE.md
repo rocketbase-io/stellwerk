@@ -26,7 +26,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag unten in der Seitenleiste.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
-  Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
+  Watcher, Suche (`rg`, sonst `git grep`), Builder (`files/builders.ts`: npm & Co., Maven, Gradle, Make, just, Cargo, Go,
+  Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
@@ -36,8 +37,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
-- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python, Rust, Go, C/C++, Swift,
-  Markdown, YAML, XML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python (+ Ruff), Rust, Go,
+  C/C++, Swift, PHP, Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Markdown, YAML, XML,
+  Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
   startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
   nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
   `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
@@ -90,6 +92,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   von taplo enthält ihn nicht). Vue 3: `@vue/typescript-plugin` im tsserver (`paths.vuePlugin` → `plugins` von
   typescript-language-server, .vue auch beim TypeScript-Server); `tsserver/request` des Vue-Servers →
   `typescript.tsserverRequest` → `tsserver/response` (`wireVue`, Parameter doppelt verpackt: `[[id, Befehl, Arg.]]`).
+  PHP = Phpactor-Phar (Download nur, wenn `php` da ist; Start `php phpactor.phar language-server`). Ruby, C#, Dart, Zig,
+  Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure, Ruff nur mit vorhandener Toolchain (`alternatives` z. B.
+  solargraph), sonst Hinweis in der Statuszeile. Speicher: Server, die nicht proaktiv zum Projekt gehören, werden 10 Min.
+  nach der letzten geschlossenen Datei beendet (Zustand `idle`, startet beim nächsten Öffnen; `scheduleIdle`).
   Ohne Plugin wird der TypeScript-Server nach dem Start von Vue neu gestartet. Hauptserver einer Sprache =
   `serverForLanguage` (eigene Sprache zuerst, `.vue` → Vue). Vue/Svelte/Astro sind eigene Monaco-Sprachen (HTML-Grammatik).
   Sprachserver aus Plugins: Manifest `contributes.languageServers` (Programm aus PATH, Recht `exec:<programm>`),

@@ -31,6 +31,14 @@ for (const [id, alias] of [
   })
 }
 
+// Sprachen ohne eingebaute Färbung, aber mit Sprachserver (Färbung kommt dann als semantische Tokens).
+for (const [id, alias, extensions] of [
+  ['zig', 'Zig', ['.zig', '.zon']],
+  ['haskell', 'Haskell', ['.hs', '.lhs']],
+  ['ocaml', 'OCaml', ['.ml', '.mli']],
+] as const)
+  monaco.languages.register({ id, extensions: [...extensions], aliases: [alias, id] })
+
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string): Worker {
     if (label === 'typescript' || label === 'javascript') return new TsWorker()

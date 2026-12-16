@@ -8,21 +8,30 @@ React or Astro), with Claude doing much of the typing. Architecture notes live i
 **Language servers.** All open source. They are downloaded on first use with a fixed version and a checksum. Where you
 already have a toolchain, stellwerk uses that instead.
 
-| Language                                | Server                                                                                        |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Java                                    | Eclipse jdtls (with Lombok)                                                                   |
-| Spring Boot                             | Spring Tools (application.yml/.properties, beans, mappings)                                   |
-| Kotlin                                  | JetBrains kotlin-lsp (asks before the 365 MB download)                                        |
-| TypeScript/JavaScript                   | typescript-language-server with the project's tsserver                                        |
-| Vue, Svelte, Astro                      | Vue language tools (via the tsserver plugin), svelte-language-server, Astro                   |
-| ESLint, Tailwind CSS                    | as extra servers when the project uses them                                                   |
-| Python                                  | Pyright                                                                                       |
-| Rust, Go, C/C++, Swift                  | rust-analyzer, gopls, clangd, sourcekit-lsp                                                   |
-| XML and pom.xml                         | LemMinX with lemminx-maven                                                                    |
-| SQL                                     | Postgres language server, connected to the project's database                                 |
-| YAML, JSON, Shell, Dockerfile, Markdown | yaml-language-server, vscode-json, bash-language-server, dockerfile-language-server, marksman |
+| Language                                                                    | Server                                                                                                |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Java                                                                        | Eclipse jdtls (with Lombok)                                                                           |
+| Spring Boot                                                                 | Spring Tools (application.yml/.properties, beans, mappings)                                           |
+| Kotlin                                                                      | JetBrains kotlin-lsp (asks before the 365 MB download)                                                |
+| TypeScript/JavaScript                                                       | typescript-language-server with the project's tsserver                                                |
+| Vue, Svelte, Astro                                                          | Vue language tools (via the tsserver plugin), svelte-language-server, Astro                           |
+| ESLint, Tailwind CSS                                                        | as extra servers when the project uses them                                                           |
+| Python                                                                      | Pyright                                                                                               |
+| Rust, Go, C/C++, Swift                                                      | rust-analyzer, gopls, clangd, sourcekit-lsp                                                           |
+| PHP                                                                         | Phpactor (when PHP is installed)                                                                      |
+| Ruby, C#, Dart, Zig, Lua, Elixir, Haskell, Scala, Terraform, OCaml, Clojure | the server of your own toolchain (ruby-lsp, csharp-ls, dart, zls, …), with an install hint if missing |
+| Python lint                                                                 | Ruff, next to Pyright, when the project configures it                                                 |
+| XML and pom.xml                                                             | LemMinX with lemminx-maven                                                                            |
+| SQL                                                                         | Postgres language server, connected to the project's database                                         |
+| YAML, JSON, Shell, Dockerfile, Markdown                                     | yaml-language-server, vscode-json, bash-language-server, dockerfile-language-server, marksman         |
 
 Plugins can add more language servers through `contributes.languageServers` (see `docs/plugins.md`).
+
+Servers start only when the project or an open file needs them. Servers that a file started (not the project) stop 10
+minutes after its last file closes and start again with the next one.
+
+**Builders.** The scripts panel lists the tasks of npm/pnpm/yarn/bun, Maven, Gradle (wrapper first), Make, just, Cargo,
+Go and Composer, also in subfolders of a monorepo, and runs them in a terminal of the project.
 
 **Editor features.**
 

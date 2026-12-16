@@ -16,7 +16,15 @@ import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
 import { installJavaDebug, installedJavaDebug } from './javaDebug'
 import { installXml, installedXml, xmlArgs } from './xml'
-import { canDownload, findSystem, installSystem, isSystemLang, SPECS, type SystemLang } from './system'
+import {
+  canDownload,
+  findSystem,
+  installSystem,
+  isSystemLang,
+  runnerMissing,
+  SPECS,
+  type SystemLang,
+} from './system'
 import {
   installSpring,
   installedSpring,
@@ -62,6 +70,19 @@ const WATCHED: Record<BuiltinLsp, RegExp> = {
   cpp: /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|m|mm)$|(^|\/)(compile_commands\.json|CMakeLists\.txt|\.clangd)$/,
   swift: /\.swift$|(^|\/)Package\.swift$/,
   markdown: /\.(md|markdown)$/,
+  php: /\.php$|(^|\/)composer\.(json|lock)$/,
+  ruby: /\.(rb|rake|gemspec)$|(^|\/)Gemfile(\.lock)?$/,
+  csharp: /\.(cs|csproj|sln)$/,
+  dart: /\.dart$|(^|\/)pubspec\.yaml$/,
+  zig: /\.(zig|zon)$/,
+  lua: /\.lua$|(^|\/)\.luarc\.json$/,
+  elixir: /\.(ex|exs)$|(^|\/)mix\.lock$/,
+  haskell: /\.(hs|lhs|cabal)$|(^|\/)stack\.yaml$/,
+  scala: /\.(scala|sbt|sc)$/,
+  terraform: /\.(tf|tfvars)$/,
+  ocaml: /\.(ml|mli)$|(^|\/)dune(-project)?$/,
+  clojure: /\.(clj|cljs|cljc|edn)$/,
+  ruff: /\.pyi?$|(^|\/)(pyproject\.toml|ruff\.toml)$/,
   svelte: /\.(svelte|[jt]s)$|(^|\/)(svelte\.config\.[a-z]+|package\.json|tsconfig[^/]*\.json)$/,
   vue: /\.(vue|[jt]sx?)$|(^|\/)(package\.json|tsconfig[^/]*\.json)$/,
   spring: /\.(java|properties|ya?ml)$|(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,
@@ -244,8 +265,8 @@ export class LspManager {
   ): Promise<LspStartResult> {
     const base = join(this.deps.dataDir, 'bin')
     const path = await loginPath()
-    let bin = await findSystem(base, lang, path)
-    if (!bin && canDownload(lang)) {
+    let found = await findSystem(base, lang, path)
+    if (!found && canDownload(lang) && !runnerMissing(lang, path)) {
       status('installing', { progress: 0 })
       try {
         let job = this.installingSystem.get(lang)
@@ -255,14 +276,15 @@ export class LspManager {
           )
           this.installingSystem.set(lang, job)
         }
-        bin = await job
+        await job
+        found = await findSystem(base, lang, path)
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e)
         status('error', { code: 'download', message })
         return { ok: false, code: 'download', message }
       }
     }
-    if (!bin) {
+    if (!found) {
       const message = SPECS[lang].hint ?? SPECS[lang].bin
       status('error', { code: 'missing', message })
       return { ok: false, code: 'missing', message }
@@ -270,7 +292,7 @@ export class LspManager {
     const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
-    this.run(groupId, root, lang, client, bin, SPECS[lang].args, env, status)
+    this.run(groupId, root, lang, client, found.command, found.args, env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 

@@ -12,8 +12,27 @@ import { createGunzip } from 'node:zlib'
 import type { BuiltinLsp, LspLang } from '@shared/types'
 import { download } from './download'
 
-export type SystemLang = Extract<BuiltinLsp, 'rust' | 'go' | 'cpp' | 'swift' | 'markdown'>
-export const SYSTEM_LANGS: readonly SystemLang[] = ['rust', 'go', 'cpp', 'swift', 'markdown']
+export const SYSTEM_LANGS = [
+  'rust',
+  'go',
+  'cpp',
+  'swift',
+  'markdown',
+  'php',
+  'ruby',
+  'csharp',
+  'dart',
+  'zig',
+  'lua',
+  'elixir',
+  'haskell',
+  'scala',
+  'terraform',
+  'ocaml',
+  'clojure',
+  'ruff',
+] as const satisfies readonly BuiltinLsp[]
+export type SystemLang = (typeof SYSTEM_LANGS)[number]
 export const isSystemLang = (l: LspLang): l is SystemLang => (SYSTEM_LANGS as readonly string[]).includes(l)
 
 interface Spec {
@@ -24,6 +43,10 @@ interface Spec {
   xcrun?: boolean
   /** Weitere feste Orte. */
   extra?: () => string[]
+  /** Weitere Programme, falls `bin` fehlt (z. B. Ruby: ruby-lsp, sonst solargraph). */
+  alternatives?: { bin: string; args: string[] }[]
+  /** Download ist kein Programm, sondern ein Skript für diesen Interpreter (PHP-Phar → `php`). */
+  runner?: string
   /** Hinweis, wie man ihn installiert (Statuszeile), wenn er fehlt und nicht ladbar ist. */
   hint?: string
   /** Download, wenn nichts gefunden (je `${platform}-${arch}`). */
@@ -31,6 +54,7 @@ interface Spec {
 }
 
 const RA = '2026-12-14'
+const PHPACTOR = '2026.11.22.0'
 const MARKSMAN = '2026-02-08'
 
 export const SPECS: Record<SystemLang, Spec> = {
@@ -83,6 +107,65 @@ export const SPECS: Record<SystemLang, Spec> = {
       ),
     },
   },
+  // PHP: Phpactor (MIT) – braucht PHP ≥ 8.1; das Phar lädt stellwerk, wenn `php` da ist.
+  php: {
+    bin: 'phpactor',
+    args: ['language-server'],
+    runner: 'php',
+    hint: 'brew install php',
+    download: {
+      version: PHPACTOR,
+      files: Object.fromEntries(
+        ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'].map((k) => [
+          k,
+          {
+            url: `https://github.com/phpactor/phpactor/releases/download/${PHPACTOR}/phpactor.phar`,
+            sha256: '1ae84e18348754a94ad28b14d3ec341aded0d2c082be61e155bc33fc42690659',
+          },
+        ]),
+      ),
+    },
+  },
+  // Die übrigen nur mit der eigenen Toolchain (passende Version zum Projekt, kein Download).
+  ruby: {
+    bin: 'ruby-lsp',
+    args: [],
+    alternatives: [{ bin: 'solargraph', args: ['stdio'] }],
+    extra: () => [join(homedir(), '.gem/bin/ruby-lsp')],
+    hint: 'gem install ruby-lsp',
+  },
+  csharp: {
+    bin: 'csharp-ls',
+    args: [],
+    extra: () => [join(homedir(), '.dotnet/tools/csharp-ls')],
+    hint: 'dotnet tool install --global csharp-ls',
+  },
+  dart: { bin: 'dart', args: ['language-server', '--protocol=lsp'], hint: 'brew install dart-sdk' },
+  zig: { bin: 'zls', args: [], hint: 'brew install zls' },
+  lua: { bin: 'lua-language-server', args: [], hint: 'brew install lua-language-server' },
+  elixir: {
+    bin: 'elixir-ls',
+    args: [],
+    alternatives: [{ bin: 'language_server.sh', args: [] }],
+    hint: 'brew install elixir-ls',
+  },
+  haskell: {
+    bin: 'haskell-language-server-wrapper',
+    args: ['--lsp'],
+    extra: () => [join(homedir(), '.ghcup/bin/haskell-language-server-wrapper')],
+    hint: 'ghcup install hls',
+  },
+  scala: {
+    bin: 'metals',
+    args: [],
+    extra: () => [join(homedir(), 'Library/Application Support/Coursier/bin/metals')],
+    hint: 'cs install metals',
+  },
+  terraform: { bin: 'terraform-ls', args: ['serve'], hint: 'brew install hashicorp/tap/terraform-ls' },
+  ocaml: { bin: 'ocamllsp', args: [], hint: 'opam install ocaml-lsp-server' },
+  clojure: { bin: 'clojure-lsp', args: [], hint: 'brew install clojure-lsp/brew/clojure-lsp-native' },
+  // Ruff: schneller Linter für Python, Zusatzserver neben Pyright – nur wenn installiert.
+  ruff: { bin: 'ruff', args: ['server'], hint: 'pipx install ruff' },
 }
 
 const sh = (cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> =>
@@ -92,27 +175,49 @@ const sh = (cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<strin
     ),
   )
 
-/** Ort des heruntergeladenen Programms. */
+/** Ort des heruntergeladenen Programms (bzw. Skripts). */
 const downloaded = (base: string, lang: SystemLang): string | null => {
   const d = SPECS[lang].download
-  return d ? join(base, lang, d.version, SPECS[lang].bin) : null
+  return d
+    ? join(base, lang, d.version, SPECS[lang].runner ? `${SPECS[lang].bin}.phar` : SPECS[lang].bin)
+    : null
 }
 
-/** Programm suchen: PATH der Login-Shell, feste Orte, Xcode, eigener Download. */
-export async function findSystem(base: string, lang: SystemLang, path: string): Promise<string | null> {
-  const spec = SPECS[lang]
+const inPath = (path: string, bin: string): string | null => {
   for (const dir of path.split(delimiter)) {
-    const p = join(dir, spec.bin)
+    const p = join(dir, bin)
     if (dir && existsSync(p)) return p
   }
-  for (const p of spec.extra?.() ?? []) if (existsSync(p)) return p
+  return null
+}
+
+/** Startbefehl: PATH der Login-Shell, feste Orte, Xcode, Alternativen, eigener Download. */
+export async function findSystem(
+  base: string,
+  lang: SystemLang,
+  path: string,
+): Promise<{ command: string; args: string[] } | null> {
+  const spec = SPECS[lang]
+  const own = inPath(path, spec.bin) ?? spec.extra?.().find((p) => existsSync(p)) ?? null
+  if (own) return { command: own, args: spec.args }
   if (spec.xcrun && process.platform === 'darwin') {
     const p = await sh('/usr/bin/xcrun', ['--find', spec.bin])
-    if (p && existsSync(p)) return p
+    if (p && existsSync(p)) return { command: p, args: spec.args }
   }
-  const own = downloaded(base, lang)
-  return own && existsSync(own) ? own : null
+  for (const alt of spec.alternatives ?? []) {
+    const p = inPath(path, alt.bin)
+    if (p) return { command: p, args: alt.args }
+  }
+  const dl = downloaded(base, lang)
+  if (!dl || !existsSync(dl)) return null
+  if (!spec.runner) return { command: dl, args: spec.args }
+  const runner = inPath(path, spec.runner)
+  return runner ? { command: runner, args: [dl, ...spec.args] } : null
 }
+
+/** Fehlt der Interpreter für einen Download (PHP ohne `php`), lohnt der Download nicht. */
+export const runnerMissing = (lang: SystemLang, path: string): boolean =>
+  !!SPECS[lang].runner && !inPath(path, SPECS[lang].runner!)
 
 /** Kann stellwerk den Server selbst laden (auf dieser Plattform)? */
 export const canDownload = (lang: SystemLang): boolean =>
@@ -137,7 +242,7 @@ export async function installSystem(
     await rm(tmp, { force: true })
     await rename(`${target}.tmp`, target)
   } else await rename(tmp, target)
-  await chmod(target, 0o755)
+  if (!spec.runner) await chmod(target, 0o755)
   await writeFile(join(base, lang, 'current'), spec.download!.version)
   return target
 }

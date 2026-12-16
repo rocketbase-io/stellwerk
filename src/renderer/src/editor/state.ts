@@ -1046,6 +1046,7 @@ if (import.meta.env.DEV)
     save,
     saveAll,
     openFile,
+    closeFile,
     getModel,
     revealLine,
   }
