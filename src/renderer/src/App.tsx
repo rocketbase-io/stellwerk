@@ -7,6 +7,8 @@ import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
 import { DictationOverlay } from './terminal/DictationOverlay'
+import { TerminalFooter } from './terminal/TerminalFooter'
+import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
@@ -392,8 +394,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             {app.tabs.map((t) => (
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
+            <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
-          <DictationOverlay tabId={app.activeTabId} showButton={view === 'terminal'} />
+          <DictationOverlay />
+          <ProjectFlash group={activeGroup} />
           {mounted.map((gid) => {
             const group = app.groups.find((g) => g.id === gid)
             if (!group) return null

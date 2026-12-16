@@ -1,4 +1,5 @@
 import { language, setLanguage } from '@shared/i18n'
+import { projectColorCss } from '@shared/project'
 import { themeCss, type ThemeMode } from '@shared/theme'
 import {
   LOOK_STYLES,
@@ -15,6 +16,12 @@ import {
 // `prefers-color-scheme`. Was nicht in CSS lebt (xterm, Monaco), hört hier mit.
 
 const query = window.matchMedia('(prefers-color-scheme: dark)')
+
+// Projektfarben (`[data-pc]`) in jedem Fenster, das diesen Modul lädt (Hauptfenster, Toasts).
+const projectStyle = document.createElement('style')
+projectStyle.dataset.stellwerk = 'project-colors'
+projectStyle.textContent = projectColorCss()
+document.head.append(projectStyle)
 
 export const isDark = (): boolean => query.matches
 

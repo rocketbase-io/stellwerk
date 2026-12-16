@@ -30,6 +30,7 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
+import { findProjectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
   lookGround,
@@ -41,6 +42,7 @@ import {
   type GitAction,
   type GitDiffSpec,
   type GitLogOptions,
+  type GroupPatch,
   type InitialState,
   type LookSettings,
   LOOK_MENU,
@@ -160,7 +162,9 @@ const tabs = new TabManager(store, profile.userData, {
               ? t('app:notify.waitingFor', { what: e.waitingFor })
               : t('app:notify.waitingAnswer')
       const where = [folderName(e.cwd, homedir()), e.branch && `⎇ ${e.branch}`].filter(Boolean).join('  ')
-      notifier.show(e.kind, e.tabId, e.name, detail, where)
+      const gid = tabs.tabSection(e.tabId)?.groupId
+      const color = (gid && tabs.groupInfo(gid)?.group.color) || null
+      notifier.show(e.kind, e.tabId, e.name, detail, where, color)
     }
     return false
   },
@@ -593,6 +597,7 @@ function showTestNotifications(): void {
     t('app:notify.sampleSession'),
     t('app:notify.doneAfter', { duration: '2 min 14 s' }),
     '~  ⎇ main',
+    tabs.groupInfo(tabs.tabSection(id)?.groupId ?? '')?.group.color ?? null,
   )
   setTimeout(
     () =>
@@ -602,6 +607,7 @@ function showTestNotifications(): void {
         t('app:notify.otherSession'),
         t('app:notify.needsApproval'),
         `${t('app:notify.sampleProject')}  ⎇ feature`,
+        'magenta',
       ),
     400,
   )
@@ -1191,9 +1197,12 @@ function registerIpc(): void {
   ipcMain.on(IPC.sectionMenu, (_e, g: string, sec: string) => showSectionMenu(g, sec))
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
-  ipcMain.on(IPC.updateGroup, (_e, id: string, patch: { name?: string; description?: string }) =>
-    tabs.updateGroup(id, patch),
-  )
+  ipcMain.on(IPC.updateGroup, (_e, id: string, patch: GroupPatch) => tabs.updateGroup(id, patch))
+  ipcMain.handle(IPC.projectLogo, (_e, groupId: string, fresh?: boolean) => {
+    // Auch bei abgeschaltetem Logo: die Einstellungen zeigen, was gefunden würde.
+    const g = tabs.groupInfo(groupId)?.group
+    return g ? findProjectLogo(g.cwd, fresh === true) : null
+  })
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
   ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))
   ipcMain.handle(IPC.timeBlocks, (_e, q: TimeQuery) => timeTracker.blocks(q))

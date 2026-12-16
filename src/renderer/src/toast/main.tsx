@@ -32,6 +32,7 @@ function Toasts(): React.JSX.Element {
         <div
           key={toast.id}
           className={`toast ${toast.kind}`}
+          data-pc={toast.color ?? undefined}
           onClick={() => window.stellwerk.toastClick(toast.id)}
         >
           <div className="icon">{ICON[toast.kind]}</div>

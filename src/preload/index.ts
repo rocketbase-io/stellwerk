@@ -27,6 +27,7 @@ const api: StellwerkApi = {
   createGroup: () => ipcRenderer.send(IPC.createGroup),
   renameGroup: (id, name) => ipcRenderer.send(IPC.renameGroup, id, name),
   updateGroup: (id, patch) => ipcRenderer.send(IPC.updateGroup, id, patch),
+  projectLogo: (groupId, fresh) => ipcRenderer.invoke(IPC.projectLogo, groupId, fresh),
   toggleGroup: (id) => ipcRenderer.send(IPC.toggleGroup, id),
   moveGroup: (id, to) => ipcRenderer.send(IPC.moveGroup, id, to),
   showTabMenu: (id) => ipcRenderer.send(IPC.tabMenu, id),

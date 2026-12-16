@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IS_MAC } from '../format'
-import { cancelDictation, finishDictation, toggleDictation, useDictation } from './dictation'
+import { cancelDictation, finishDictation, useDictation } from './dictation'
 
 const ERROR_KEYS = [
   'missing',
@@ -16,16 +15,10 @@ type ErrorKey = (typeof ERROR_KEYS)[number]
 const isKnown = (c: string): c is ErrorKey => (ERROR_KEYS as readonly string[]).includes(c)
 
 /**
- * Mikrofon-Knopf unten rechts im Terminal und, während diktiert wird, der Live-Text. Enter fügt ein (ohne
- * abzusenden), Esc bricht ab.
+ * Während diktiert wird der Live-Text (bzw. ein Fehler) über der Terminal-Leiste; der Knopf steht in
+ * `TerminalFooter.tsx`. Enter fügt ein (ohne abzusenden), Esc bricht ab.
  */
-export function DictationOverlay({
-  tabId,
-  showButton,
-}: {
-  tabId: string | null
-  showButton: boolean
-}): React.JSX.Element | null {
+export function DictationOverlay(): React.JSX.Element | null {
   const { t } = useTranslation('shell')
   const d = useDictation()
   const running = d.phase !== 'idle'
@@ -43,8 +36,6 @@ export function DictationOverlay({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [running])
-
-  const key = IS_MAC ? '⌘⇧D' : 'Ctrl+Shift+D'
 
   if (d.error)
     return (
@@ -80,21 +71,10 @@ export function DictationOverlay({
       </div>
     )
 
-  if (!showButton || !tabId) return null
-  return (
-    <button
-      className="dictation-btn"
-      title={t('dictation.start', { key })}
-      aria-label={t('dictation.start', { key })}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={() => toggleDictation(tabId)}
-    >
-      {micIcon}
-    </button>
-  )
+  return null
 }
 
-const micIcon = (
+export const micIcon = (
   <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
     <rect x="9" y="3" width="6" height="11" rx="3" />
     <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />

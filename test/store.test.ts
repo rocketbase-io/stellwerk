@@ -102,7 +102,18 @@ describe('Gruppen und Aufräumen', () => {
       ],
     })
     expect(s.groups).toEqual([
-      { id: 'g1', name: 'Projekt', cwd: '/p', collapsed: true, description: '', sections: [] },
+      {
+        id: 'g1',
+        name: 'Projekt',
+        cwd: '/p',
+        collapsed: true,
+        description: '',
+        sections: [],
+        color: s.groups[0].color,
+        mark: 'logo',
+        emoji: '',
+        initials: '',
+      },
     ])
   })
 

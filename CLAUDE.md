@@ -22,6 +22,12 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
   Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
   verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
+- Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (eigene Palette ohne Signal-
+  und Akzentfarben, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
+  `--project`/`--project-rgb`; beim Anlegen die am wenigsten benutzte Farbe) und Symbol: Logo aus dem Projekt
+  (`main/projectLogo.ts`, feste Kandidaten, nie rekursiv, data-URL) → `emoji` → `initials`/aus dem Namen
+  (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
+  auch der Diktat-Knopf), Toasts und als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`).
 - Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
   (Wochenkalender), Report, Einstellungen (Name, Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag
   unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`CORE` in `ContentHeader.tsx`), dahinter

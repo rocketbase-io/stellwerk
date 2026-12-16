@@ -141,6 +141,11 @@
       "unavailable": "Speech recognition is currently unavailable.",
       "no-input": "No microphone found.",
       "other": "Dictation failed: {{text}}"
-    }
+    },
+    "button": "Dictate"
+  },
+  "projectBar": {
+    "none": "No project",
+    "track": "Track {{n}}"
   }
 }

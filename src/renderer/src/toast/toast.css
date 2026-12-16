@@ -305,3 +305,21 @@ body,
     opacity: 0.45;
   }
 }
+
+/* Projektfarbe der Gruppe (`data-pc`, CSS aus `shared/project.ts`): Kante rechts und Marke vor dem Ort. */
+.toast[data-pc] {
+  box-shadow:
+    0 6px 22px var(--t-shadow),
+    inset 0 0 24px var(--glow),
+    inset -3px 0 0 var(--project);
+}
+.toast[data-pc] .where::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--project);
+  vertical-align: 0;
+}

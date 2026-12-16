@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabSection, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
+import { ProjectMark } from '../project/mark'
 import { dotState } from '../format'
 import { TimeIcon } from '../time/TimeIcon'
 
@@ -149,6 +150,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
   return (
     <section
       className={`group ${group.collapsed ? 'collapsed' : ''} ${dropPos ? `drop-${dropPos}` : ''}`}
+      data-pc={group.color}
       onDragOver={(e) => {
         if (isGroupDrag(e)) groupDragOver(e)
       }}
@@ -194,6 +196,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         }}
       >
         <Caret open={!group.collapsed} />
+        <ProjectMark group={group} size="sm" />
         {p.renaming ? (
           <RenameInput initial={group.name} onDone={p.onRenameEnd} />
         ) : (
