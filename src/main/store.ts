@@ -77,7 +77,7 @@ export const DEFAULT_STORE: StoreData = {
   history: [],
   sessionSpans: [],
   timeSummaries: true,
-  appearance: 'system',
+  appearance: 'dark',
   // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
@@ -190,7 +190,8 @@ export function normalizeStore(raw: unknown): StoreData {
     history,
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
-    appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
+    // Standard dunkel; „System“ bleibt, wenn es bewusst gewählt wurde.
+    appearance: raw.appearance === 'light' || raw.appearance === 'system' ? raw.appearance : 'dark',
     // Entfallene Stile: Blöcke → Modern; IDE, macOS, Retro und fehlende/unbekannte → Standard Classic.
     look:
       raw.look === 'terminal-blocks' ? 'terminal-modern' : isLookStyle(raw.look) ? raw.look : 'app-classic',

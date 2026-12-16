@@ -189,7 +189,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           if (id) p.onDropTab(id, null)
         }}
       >
-        <span className="group-caret">{group.collapsed ? '▸' : '▾'}</span>
+        <Caret open={!group.collapsed} />
         {p.renaming ? (
           <RenameInput initial={group.name} onDone={p.onRenameEnd} />
         ) : (
@@ -235,7 +235,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
       {group.collapsed ? (
@@ -321,7 +321,7 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
         }}
         {...dropProps}
       >
-        <span className="group-caret">{section.collapsed ? '▸' : '▾'}</span>
+        <Caret open={!section.collapsed} />
         {p.renaming ? (
           <RenameInput initial={section.name} onDone={p.onRenameEnd} />
         ) : (
@@ -351,7 +351,7 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
       {shown.length > 0 && <ul className="tab-list subgroup-tabs">{shown.map(p.renderTab)}</ul>}
@@ -361,5 +361,22 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
         </div>
       )}
     </div>
+  )
+}
+
+/** Auf-/Zuklappen als SVG: Textzeichen (▸ ▾) sitzen je nach Schrift auf anderer Höhe. */
+function Caret({ open }: { open: boolean }): React.JSX.Element {
+  return (
+    <svg className={`group-caret ${open ? 'open' : ''}`} viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M3.75 2.25 6.75 5l-3 2.75" />
+    </svg>
+  )
+}
+
+function PlusIcon(): React.JSX.Element {
+  return (
+    <svg className="group-add-icon" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M5 1.5v7M1.5 5h7" />
+    </svg>
   )
 }

@@ -1296,12 +1296,12 @@ button.link:hover {
 .group-times {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   border-radius: 3px;
   color: var(--faint);
-  font-size: 12px;
-  line-height: 1;
+  line-height: 0;
 }
 .group-header:hover .group-times {
   color: var(--muted);

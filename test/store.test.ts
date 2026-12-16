@@ -66,9 +66,11 @@ describe('Zeiterfassung im Store', () => {
   })
 
   it('Erscheinungsbild: Standard System, nur bekannte Werte', () => {
-    expect(normalizeStore({}).appearance).toBe('system')
+    expect(normalizeStore({}).appearance).toBe('dark')
+    expect(normalizeStore(null).appearance).toBe('dark')
     expect(normalizeStore({ appearance: 'light' }).appearance).toBe('light')
-    expect(normalizeStore({ appearance: 'pink' }).appearance).toBe('system')
+    expect(normalizeStore({ appearance: 'system' }).appearance).toBe('system')
+    expect(normalizeStore({ appearance: 'pink' }).appearance).toBe('dark')
   })
 })
 

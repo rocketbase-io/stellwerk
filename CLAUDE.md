@@ -98,7 +98,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Auch die Flächen aller Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; die früheren Stile IDE `app` und macOS
   `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
   Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
-  `app-classic`, dazu beim ersten Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
+  `app-classic` und dunkel (`appearance: 'dark'`, fehlender Wert ebenso; `system` nur, wenn gewählt), dazu beim ersten
+  Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
   in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
   Blöcke → `terminal-modern`. Statusleiste
   (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
