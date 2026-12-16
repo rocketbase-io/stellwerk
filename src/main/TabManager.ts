@@ -10,6 +10,7 @@ import { findConflicts } from './conflicts'
 import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
 import { TranscriptPool } from './claude/transcript'
 import { pruneStore, type Store } from './store'
+import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
 import type {
   AppState,
@@ -278,7 +279,7 @@ export class TabManager {
   // ---------- Untergruppen ----------
 
   /** Neue Untergruppe am Ende der Gruppe; klappt die Gruppe auf. */
-  createSection(groupId: string, name = 'Neue Untergruppe'): string | null {
+  createSection(groupId: string, name = i18nT('app:tabs.newSubgroup')): string | null {
     const g = this.group(groupId)
     if (!g) return null
     const section: TabSection = { id: randomUUID(), name, collapsed: false }
@@ -743,7 +744,12 @@ export class TabManager {
       const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
       if (!t.groupId || !t.claude || !edited?.size) return []
       return [
-        { tabId: t.id, groupId: t.groupId, name: t.claude.name ?? t.claude.title ?? 'unbenannt', edited },
+        {
+          tabId: t.id,
+          groupId: t.groupId,
+          name: t.claude.name ?? t.claude.title ?? i18nT('app:tabs.unnamed'),
+          edited,
+        },
       ]
     })
     // Nur Gruppen mit mindestens zwei Sessions, die etwas geändert haben – sonst kein git-Aufruf.

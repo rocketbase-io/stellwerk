@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { fuzzyFilter, type FuzzyMatch } from './fuzzy'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
@@ -7,6 +8,7 @@ import { IS_MAC } from '../format'
 
 /** ⌘P: Datei per Namen öffnen – zentriertes Overlay wie Spotlight. */
 export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [query, setQuery] = useState('')
   const [sel, setSel] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -38,7 +40,7 @@ export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): 
         <input
           autoFocus
           className="qo-input"
-          placeholder="Datei suchen …"
+          placeholder={t('quickOpen.placeholder')}
           value={query}
           spellCheck={false}
           onChange={(e) => {
@@ -57,14 +59,16 @@ export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): 
           }}
         />
         <div className="qo-list" ref={listRef}>
-          {results.length === 0 && <div className="qo-empty">Keine Datei gefunden</div>}
+          {results.length === 0 && <div className="qo-empty">{t('quickOpen.empty')}</div>}
           {results.map((m, i) => {
             const icon = fileIcon(m.path)
             const nameStart = m.path.lastIndexOf('/') + 1
             return (
               <div key={m.path}>
-                {i === 0 && recentCount > 0 && <div className="qo-section">Zuletzt geöffnet</div>}
-                {i === recentCount && recentCount > 0 && <div className="qo-section">Dateien</div>}
+                {i === 0 && recentCount > 0 && <div className="qo-section">{t('quickOpen.recent')}</div>}
+                {i === recentCount && recentCount > 0 && (
+                  <div className="qo-section">{t('quickOpen.files')}</div>
+                )}
                 <div
                   className={`qo-item ${i === sel ? 'sel' : ''}`}
                   onMouseMove={() => setSel(i)}
@@ -84,10 +88,10 @@ export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): 
           })}
         </div>
         <div className="qo-foot">
-          <span>↑↓ auswählen</span>
-          <span>↵ öffnen</span>
-          <span>esc schließen</span>
-          <span className="qo-foot-right">{IS_MAC ? '⌘P' : 'Strg+Umschalt+P'}</span>
+          <span>{t('quickOpen.select')}</span>
+          <span>{t('quickOpen.open')}</span>
+          <span>{t('quickOpen.close')}</span>
+          <span className="qo-foot-right">{IS_MAC ? '⌘P' : t('keys.ctrlShift', { key: 'P' })}</span>
         </div>
       </div>
     </div>

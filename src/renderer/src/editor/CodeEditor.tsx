@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { EDITOR_OPTIONS, monaco } from './monaco'
 import { getModel, saveViewState, type GroupEditor } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
@@ -14,6 +15,7 @@ interface Props {
 
 /** Monaco-Editor einer Gruppe: ein Editor, Modelle werden je Datei getauscht; Diff-Editor bei Bedarf. */
 export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const hostRef = useRef<HTMLDivElement>(null)
   const diffHostRef = useRef<HTMLDivElement>(null)
   const edRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
@@ -150,9 +152,7 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
     <div className="code-editor">
       <div ref={hostRef} className="monaco-host" style={{ display: diff ? 'none' : 'block' }} />
       <div ref={diffHostRef} className="monaco-host" style={{ display: diff ? 'block' : 'none' }} />
-      {diff && headMissing && (
-        <div className="diff-note">Neue Datei – gibt es im letzten Commit noch nicht</div>
-      )}
+      {diff && headMissing && <div className="diff-note">{t('code.newFile')}</div>}
     </div>
   )
 }

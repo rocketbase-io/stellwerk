@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { baseName, dirName } from './tree'
 import { fileIcon } from './icons'
 import { moveFile, pinFile, setActive, toggleDiff, type GroupEditor } from './state'
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function EditorTabs({ g, onClose }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [dropAt, setDropAt] = useState<number | null>(null)
   // Gleiche Dateinamen in verschiedenen Ordnern: Ordner dazuschreiben.
   const names = new Map<string, number>()
@@ -65,17 +67,17 @@ export function EditorTabs({ g, onClose }: Props): React.JSX.Element {
               </span>
               <span className="editor-tab-name">{baseName(f.path)}</span>
               {dup && <span className="editor-tab-dir">{dirName(f.path).split('/').pop()}</span>}
-              {f.diff && <span className="editor-tab-diff">Diff</span>}
+              {f.diff && <span className="editor-tab-diff">{t('tabs.diff')}</span>}
               <button
                 className="editor-tab-close"
-                title={dirty ? 'Ungespeichert – schließen' : 'Schließen (⌘W)'}
+                title={dirty ? t('tabs.closeUnsaved') : t('tabs.close')}
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => onClose(f.path)}
               >
                 <span className="x">×</span>
                 <span className="d" />
               </button>
-              {saved && <span className="editor-tab-saved">gespeichert</span>}
+              {saved && <span className="editor-tab-saved">{t('tabs.saved')}</span>}
             </div>
           )
         })}
@@ -85,15 +87,15 @@ export function EditorTabs({ g, onClose }: Props): React.JSX.Element {
           {canDiff && (
             <button
               className={`pill-btn ${active.diff ? 'on' : ''}`}
-              title="Änderungen gegenüber dem letzten Commit anzeigen"
+              title={t('tabs.diffTitle')}
               onClick={() => toggleDiff(g.groupId, active.path)}
             >
-              ± Änderungen
+              {t('tabs.diffButton')}
             </button>
           )}
           <button
             className="icon-btn"
-            title="Im Finder zeigen"
+            title={t('tabs.revealInFinder')}
             onClick={() => window.stellwerk.revealFile(g.groupId, active.path)}
           >
             ⌕

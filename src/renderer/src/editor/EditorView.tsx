@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabState } from '@shared/types'
 import type { monaco } from './monaco'
 import { CodeEditor } from './CodeEditor'
@@ -35,6 +36,7 @@ interface Props {
 }
 
 export function EditorView({ group, tabs, activeTabId, visible, home }: Props): React.JSX.Element | null {
+  const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
   const [quickOpen, setQuickOpen] = useState(false)
@@ -147,7 +149,8 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     window.addEventListener('mouseup', up)
   }
 
-  const key = (k: string): string => (IS_MAC ? `⌘${k}` : `Strg+Umschalt+${k}`)
+  const key = (k: string): string => (IS_MAC ? `⌘${k}` : t('keys.ctrlShift', { key: k }))
+  const searchKeys = IS_MAC ? '⇧⌘F' : t('keys.ctrlShift', { key: 'F' })
   const runningScripts = groupTabs.filter(
     (t) => t.customName && /^(pnpm|npm|yarn|bun) /.test(t.customName) && !isShell(t.process),
   ).length
@@ -158,19 +161,19 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <ActivityButton
           icon="files"
           active={g.panel === 'files'}
-          title={`Dateien`}
+          title={t('view.files')}
           onClick={() => openPanel('files')}
         />
         <ActivityButton
           icon="search"
           active={g.panel === 'search'}
-          title={`Im Projekt suchen (${IS_MAC ? '⇧⌘F' : 'Strg+Umschalt+F'})`}
+          title={t('view.searchProject', { keys: searchKeys })}
           onClick={() => openPanel('search')}
         />
         <ActivityButton
           icon="scripts"
           active={g.panel === 'scripts'}
-          title="Scripts (package.json)"
+          title={t('view.scripts')}
           badge={runningScripts || undefined}
           onClick={() => openPanel('scripts')}
         />
@@ -178,7 +181,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <ActivityButton
           icon="terminal"
           active={bottomOpen}
-          title={`Terminal-Panel (${key('J')})`}
+          title={t('view.terminalPanel', { keys: key('J') })}
           onClick={() => showBottom(!bottomOpen)}
         />
       </nav>
@@ -207,18 +210,18 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           <div className="editor-banner">
             <span className="banner-icon">↻</span>
             {deleted ? (
-              <span className="banner-text">Die Datei wurde auf der Platte gelöscht.</span>
+              <span className="banner-text">{t('view.deletedOnDisk')}</span>
             ) : (
-              <span className="banner-text">Auf der Platte geändert – hier ist noch ungespeichert.</span>
+              <span className="banner-text">{t('view.changedOnDisk')}</span>
             )}
             <span className="side-spacer" />
             {!deleted && (
               <button className="pill-btn" onClick={() => takeDiskVersion(group.id, active.path)}>
-                Neu laden
+                {t('view.reload')}
               </button>
             )}
             <button className="pill-btn" onClick={() => keepMine(group.id, active.path)}>
-              Meine behalten
+              {t('view.keepMine')}
             </button>
           </div>
         )}
@@ -230,12 +233,10 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
             <div className="editor-empty">
               <div className="empty-title">{baseName(active.path)}</div>
               <div className="empty-sub">
-                {unreadable === 'binary'
-                  ? 'Binärdatei – kann hier nicht angezeigt werden.'
-                  : 'Datei ist zu groß für den Editor (über 5 MB).'}
+                {unreadable === 'binary' ? t('view.binary') : t('view.tooLarge')}
               </div>
               <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, active.path)}>
-                Im Finder zeigen
+                {t('view.revealInFinder')}
               </button>
             </div>
           )}
@@ -245,16 +246,16 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               <div className="empty-title">{group.name}</div>
               <div className="empty-keys">
                 <button onClick={() => setQuickOpen(true)}>
-                  <kbd>{key('P')}</kbd> Datei öffnen
+                  <kbd>{key('P')}</kbd> {t('view.openFile')}
                 </button>
                 <button onClick={() => openPanel('search')}>
-                  <kbd>{IS_MAC ? '⇧⌘F' : 'Strg+Umschalt+F'}</kbd> Im Projekt suchen
+                  <kbd>{searchKeys}</kbd> {t('view.searchInProject')}
                 </button>
                 <button onClick={() => showBottom(!bottomOpen)}>
-                  <kbd>{key('J')}</kbd> Terminal-Panel
+                  <kbd>{key('J')}</kbd> {t('view.terminalPanelShort')}
                 </button>
                 <span>
-                  <kbd>{key('E')}</kbd> Zurück zum Terminal
+                  <kbd>{key('E')}</kbd> {t('view.backToTerminal')}
                 </span>
               </div>
             </div>
@@ -306,6 +307,7 @@ function ConfirmClose(p: {
   onDiscard(): void
   onCancel(): void
 }): React.JSX.Element {
+  const { t } = useTranslation('editor')
   return (
     <div
       className="overlay"
@@ -315,18 +317,18 @@ function ConfirmClose(p: {
       }}
     >
       <div className="confirm" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="confirm-title">„{p.name}“ hat ungespeicherte Änderungen</div>
-        <div className="confirm-sub">Speichern, bevor die Datei geschlossen wird?</div>
+        <div className="confirm-title">{t('confirmClose.title', { name: p.name })}</div>
+        <div className="confirm-sub">{t('confirmClose.sub')}</div>
         <div className="confirm-actions">
           <button className="pill-btn" onClick={p.onDiscard}>
-            Verwerfen
+            {t('confirmClose.discard')}
           </button>
           <span className="side-spacer" />
           <button className="pill-btn" onClick={p.onCancel}>
-            Abbrechen
+            {t('confirmClose.cancel')}
           </button>
           <button className="pill-btn primary" autoFocus onClick={p.onSave}>
-            Speichern
+            {t('confirmClose.save')}
           </button>
         </div>
       </div>

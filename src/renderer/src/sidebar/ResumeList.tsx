@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ResumeEntry } from '@shared/types'
 import { relativeTime, resumeName, shortPath } from '../format'
 import './resume.css'
@@ -18,6 +19,7 @@ export function ResumeList({
   history: ResumeEntry[]
   home: string
 }): React.JSX.Element | null {
+  const { t } = useTranslation('shell')
   const [open, setOpenState] = useState(() => localStorage.getItem(OPEN_KEY) === '1')
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -56,7 +58,7 @@ export function ResumeList({
             <input
               ref={searchRef}
               className="resume-search"
-              placeholder="Session suchen …"
+              placeholder={t('resume.search')}
               value={query}
               spellCheck={false}
               onChange={(e) => setQuery(e.target.value)}
@@ -79,7 +81,7 @@ export function ResumeList({
                   <span className="resume-when">{relativeTime(r.closedAt)}</span>
                   <button
                     className="tab-close"
-                    title="Aus der Liste entfernen"
+                    title={t('resume.remove')}
                     onClick={(e) => {
                       e.stopPropagation()
                       window.stellwerk.removeHistory(r.sessionId)
@@ -94,18 +96,18 @@ export function ResumeList({
                 </div>
               </li>
             ))}
-            {shown.length === 0 && <li className="resume-empty">Keine Treffer</li>}
+            {shown.length === 0 && <li className="resume-empty">{t('resume.empty')}</li>}
           </ul>
         </div>
       </div>
       <button
         className="resume-toggle"
         aria-expanded={open}
-        title={open ? 'Einklappen (Esc)' : 'Geschlossene Claude-Sessions wieder öffnen'}
+        title={open ? t('resume.collapse') : t('resume.expand')}
         onClick={() => setOpen(!open)}
       >
         <span className="resume-glyph">↺</span>
-        <span className="resume-label">Wiederaufnehmen</span>
+        <span className="resume-label">{t('resume.label')}</span>
         <span className="count">{history.length}</span>
         <span className="resume-chevron">▴</span>
       </button>

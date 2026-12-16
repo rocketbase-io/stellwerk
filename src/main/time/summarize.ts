@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { shellArgs, shellEnv, userShell } from '../pty/env'
+import { language, locale, t } from '@shared/i18n'
 
 // Kurze Titel und Beschreibungen für Zeitblöcke, geschrieben von Claude (`claude -p`, Haiku).
 
@@ -59,48 +60,64 @@ export function canSplit(i: SummaryInput): boolean {
   )
 }
 
+/** Name der UI-Sprache in ihr selbst („Deutsch“, „English“) – in dieser Sprache soll Claude antworten. */
+function outputLanguage(): string {
+  try {
+    return new Intl.DisplayNames([locale()], { type: 'language' }).of(language()) ?? language()
+  } catch {
+    return language()
+  }
+}
+
+/** Gemeinsame Angaben zum Block (Projekt bis Dateien); Texte in der UI-Sprache zum Zeitpunkt des Aufrufs. */
+function blockFacts(i: SummaryInput, kindLine: string): string[] {
+  const parts = [
+    i.projectDescription
+      ? t('time:summary.projectWithDescription', { name: i.project, description: i.projectDescription })
+      : t('time:summary.project', { name: i.project }),
+    kindLine,
+  ]
+  if (i.topic) parts.push(t('time:summary.topic', { topic: i.topic }))
+  if (i.planTitles.length) parts.push(t('time:summary.plans', { plans: i.planTitles.join(' | ') }))
+  if (i.commits.length)
+    parts.push(`${t('time:summary.commits')}\n${i.commits.map((c) => `- ${c}`).join('\n')}`)
+  if (i.files.length) parts.push(t('time:summary.files', { files: i.files.slice(0, 25).join(', ') }))
+  return parts
+}
+
+const kindText = (i: SummaryInput): string =>
+  i.kind === 'plan' ? t('time:summary.kindPlan') : t('time:summary.kindBuild')
+
 export function buildSummaryPrompt(i: SummaryInput): string {
   if (canSplit(i)) return buildSplitPrompt(i)
+  const lang = outputLanguage()
   const parts = [
-    'Du schreibst Einträge für eine Zeiterfassung. Fasse den folgenden Arbeitsblock eines Entwicklers zusammen,',
-    'der mit Claude Code gearbeitet hat. Antworte NUR mit JSON: {"title": "...", "description": "..."}.',
-    '- title: Deutsch, höchstens 60 Zeichen, sagt konkret, woran gearbeitet wurde (kein „Arbeit an …“, kein Projektname).',
-    '- description: Deutsch, 1–3 kurze Sätze: was gemacht/entschieden wurde und mit welchem Ergebnis. Keine Aufzählung der Prompts.',
+    t('time:summary.intro'),
+    t('time:summary.title', { language: lang }),
+    t('time:summary.description', { language: lang }),
     '',
-    `Projekt: ${i.project}${i.projectDescription ? ` – ${i.projectDescription}` : ''}`,
-    `Art: ${i.kind === 'plan' ? 'Planung (Plan-Modus)' : 'Umsetzung'}, Dauer ${i.minutes} min`,
+    ...blockFacts(i, t('time:summary.kind', { kind: kindText(i), minutes: i.minutes })),
   ]
-  if (i.topic) parts.push(`Thema/Ticket: ${i.topic}`)
-  if (i.planTitles.length) parts.push(`Pläne: ${i.planTitles.join(' | ')}`)
-  if (i.commits.length) parts.push(`Commits:\n${i.commits.map((c) => `- ${c}`).join('\n')}`)
-  if (i.files.length) parts.push(`Geänderte Dateien: ${i.files.slice(0, 25).join(', ')}`)
-  parts.push(`Prompts des Nutzers:\n${i.prompts.map((p) => `- ${p}`).join('\n')}`)
+  parts.push(`${t('time:summary.prompts')}\n${i.prompts.map((p) => `- ${p}`).join('\n')}`)
   const text = parts.join('\n')
   return text.length > MAX_INPUT ? `${text.slice(0, MAX_INPUT)}…` : text
 }
 
 /** Wie oben, aber Claude darf einen langen Block in wenige eigenständige Aufträge teilen. */
 function buildSplitPrompt(i: SummaryInput): string {
+  const lang = outputLanguage()
   const parts = [
-    'Du schreibst Einträge für eine Zeiterfassung. Unten steht ein Arbeitsblock eines Entwicklers, der mit Claude',
-    'Code gearbeitet hat (eine Session ohne längere Pause). Meist ist das EIN Auftrag – dann gib genau einen',
-    'Abschnitt zurück. Nur wenn klar ein ganz anderer, eigenständiger Auftrag beginnt (anderes Thema, nicht nur',
-    'Nachfrage, Korrektur, Test oder nächster Schritt desselben Vorhabens), beginnt ein neuer Abschnitt.',
-    `Höchstens ${MAX_SEGMENTS} Abschnitte, jeder mindestens ${SEGMENT_MIN_MS / 60_000} Minuten lang. Lieber zu grob als zu kleinteilig.`,
-    'Antworte NUR mit JSON: {"segments": [{"from": <Nummer des ersten Prompts>, "title": "...", "description": "..."}]}',
-    '- der erste Abschnitt hat from 1',
-    '- title: Deutsch, höchstens 60 Zeichen, konkret (kein „Arbeit an …“, kein Projektname)',
-    '- description: Deutsch, 1–3 kurze Sätze: was gemacht/entschieden wurde, mit welchem Ergebnis',
+    t('time:summary.splitIntro'),
+    t('time:summary.splitLimits', { max: MAX_SEGMENTS, min: SEGMENT_MIN_MS / 60_000 }),
+    t('time:summary.splitFormat'),
+    t('time:summary.splitFirst'),
+    t('time:summary.splitTitle', { language: lang }),
+    t('time:summary.splitDescription', { language: lang }),
     '',
-    `Projekt: ${i.project}${i.projectDescription ? ` – ${i.projectDescription}` : ''}`,
-    `Art: ${i.kind === 'plan' ? 'Planung (Plan-Modus)' : 'Umsetzung'}, Dauer ${i.minutes} min, Ende ${hhmm(i.end!)}`,
+    ...blockFacts(i, t('time:summary.kindEnd', { kind: kindText(i), minutes: i.minutes, end: hhmm(i.end!) })),
   ]
-  if (i.topic) parts.push(`Thema/Ticket: ${i.topic}`)
-  if (i.planTitles.length) parts.push(`Pläne: ${i.planTitles.join(' | ')}`)
-  if (i.commits.length) parts.push(`Commits:\n${i.commits.map((c) => `- ${c}`).join('\n')}`)
-  if (i.files.length) parts.push(`Geänderte Dateien: ${i.files.slice(0, 25).join(', ')}`)
   parts.push(
-    `Prompts des Nutzers (Nummer, Uhrzeit):\n${i.prompts
+    `${t('time:summary.promptsNumbered')}\n${i.prompts
       .map((p, n) => `${n + 1}. [${hhmm(i.turnStarts![n])}] ${p.slice(0, 400)}`)
       .join('\n')}`,
   )

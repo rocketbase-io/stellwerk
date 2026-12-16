@@ -88,7 +88,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   das Preset `stellwerk`. Standard für neue Installationen: `app` + Akzent `stellwerk`, dazu beim ersten Start die
   Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert in bestehenden Daten → keine Auswahl).
   Fehlende Werte in bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
-- Texte in der UI sind Deutsch.
+- Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
+  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
+  Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit
+  Du-Ansprache. React: `useTranslation('<ns>')`, sonst `t('<ns>:key')`; nie `t()` auf Modulebene (Sprache wird erst
+  nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
+  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Erweiterungen sollen
+  später eigene Namespaces mitbringen (`addTranslations`).
 
 ## Releases
 

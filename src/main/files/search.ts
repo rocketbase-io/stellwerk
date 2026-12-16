@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
+import { t } from '@shared/i18n'
 
 export const MAX_HITS = 2000
 const MAX_PER_FILE = 200
@@ -119,7 +120,7 @@ function findRg(): string | null {
 export async function searchFiles(root: string, o: SearchOptions): Promise<SearchResult> {
   if (!o.query) return { hits: [], truncated: false, error: null }
   const matcher = buildMatcher(o)
-  if (!matcher) return { hits: [], truncated: false, error: 'Ungültiger regulärer Ausdruck' }
+  if (!matcher) return { hits: [], truncated: false, error: t('editor:errors.invalidRegex') }
   const rg = findRg()
   if (rg) {
     const args = ['--json', '--max-count', String(MAX_PER_FILE), '--max-filesize', '5M']
@@ -143,5 +144,5 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     const hits = parseGitGrep(r.out, matcher)
     return { hits, truncated: hits.length >= MAX_HITS, error: null }
   }
-  return { hits: [], truncated: false, error: 'Suche nicht möglich (weder ripgrep noch git gefunden)' }
+  return { hits: [], truncated: false, error: t('editor:errors.searchUnavailable') }
 }

@@ -1,18 +1,19 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { t } from '@shared/i18n'
 import { groupMessages, hhmm, sessionName } from '@shared/peers'
 import type { AppState } from '@shared/types'
 
 // Kontext für Claude-Sessions einer Tab-Gruppe: wer arbeitet noch im Projekt und – nur wenn es sie gibt –
 // welche offenen Dateien sich mit anderen Sessions überschneiden (`conflicts.ts`).
 // stellwerk schreibt je Tab eine Datei; der Hook (`claude/hooks.ts`) gibt sie Claude als Kontext mit,
-// bei Prompts nur, wenn sich der Text geändert hat. Deshalb ist der Text ohne Konflikt kurz und stabil.
+// bei Prompts nur, wenn sich der Text geändert hat (Texte aus Namespace `claude`, in der Sprache der Oberfläche). Deshalb ist der Text ohne Konflikt kurz und stabil.
 
 /** Bei Konflikt: so viele letzte Absprachen mitgeben (ohne Konflikt keine – sie kosten bei jedem Versand Tokens). */
 const MAX_AGREEMENTS = 3
 const MAX_AGREEMENT_TEXT = 160
-const shorten = (t: string): string =>
-  t.length > MAX_AGREEMENT_TEXT ? `${t.slice(0, MAX_AGREEMENT_TEXT)}…` : t
+const shorten = (s: string): string =>
+  s.length > MAX_AGREEMENT_TEXT ? `${s.slice(0, MAX_AGREEMENT_TEXT)}…` : s
 
 /** Pfad relativ zum Ordner des Tabs, wenn er darin liegt. */
 const rel = (file: string, cwd: string): string =>
@@ -31,36 +32,34 @@ export function buildGroupContext(state: AppState, tabId: string): string | null
   const peers = members.filter((t) => t.id !== tabId)
   if (peers.length === 0) return null
 
-  const lines = [`[stellwerk] Projektgruppe „${group.name}“ (${group.cwd}). Weitere Claude-Sessions hier:`]
+  const quoted = (name: string): string => t('claude:context.quoted', { name })
+  const lines = [t('claude:context.header', { name: group.name, cwd: group.cwd })]
   for (const p of peers) {
     const parts = [
-      p.claude?.title && p.claude.title !== sessionName(p) && `Thema: ${p.claude.title}`,
-      `Ordner: ${p.cwd}`,
-      p.git?.branch && `Branch: ${p.git.branch}`,
-      p.git?.worktree && `Worktree: ${p.git.worktree}`,
+      p.claude?.title &&
+        p.claude.title !== sessionName(p) &&
+        t('claude:context.topic', { title: p.claude.title }),
+      t('claude:context.folder', { cwd: p.cwd }),
+      p.git?.branch && t('claude:context.branch', { branch: p.git.branch }),
+      p.git?.worktree && t('claude:context.worktree', { worktree: p.git.worktree }),
     ].filter(Boolean)
     const name = sessionName(p)
-    lines.push(`- ${name ? `„${name}“` : '(noch ohne Namen)'}: ${parts.join(' · ')}`)
+    lines.push(`- ${name ? quoted(name) : t('claude:context.unnamed')}: ${parts.join(' · ')}`)
   }
-  lines.push(
-    'Beim Committen nur eigene Dateien hinzufügen (kein `git add -A` / `git commit -a`). ' +
-      'stellwerk meldet sich hier, wenn eine andere Session dieselbe offene Datei ändert – bis dahin keine Abstimmung nötig. ' +
-      'Nachrichten an andere Sessions nur bei echtem Konflikt oder bei Entscheidungen, die sie betreffen (z. B. geänderte Schnittstelle); ' +
-      'keine Ankündigungen, Bestätigungen oder „fertig/frei/übernehme“-Meldungen. Solche Entscheidungen mit „Absprache:“ beginnen.',
-  )
+  lines.push(t('claude:context.rules'))
 
   if (tab.conflicts.length > 0) {
-    lines.push('⚠ Konflikt – noch nicht committete Dateien, die auch andere Sessions geändert haben:')
+    lines.push(t('claude:conflict.header'))
     for (const c of tab.conflicts) {
-      const who = c.peers.map((n) => `„${n}“`).join(', ')
-      lines.push(`- \`${rel(c.file, tab.cwd)}\` – auch geändert von ${who}`)
+      const who = c.peers.map(quoted).join(', ')
+      lines.push(t('claude:conflict.file', { file: rel(c.file, tab.cwd), who }))
     }
-    lines.push('Vor dem Weiterarbeiten an diesen Dateien mit der anderen Session per SendMessage abstimmen.')
+    lines.push(t('claude:conflict.advice'))
     const agreements = groupMessages(members)
       .filter((m) => m.agreement)
       .slice(-MAX_AGREEMENTS)
     if (agreements.length > 0) {
-      lines.push('Letzte Absprachen:')
+      lines.push(t('claude:conflict.agreements'))
       for (const a of agreements) {
         lines.push(`- ${hhmm(a.at)} ${a.from} → ${a.to}: ${shorten(a.text.replace(/\s+/g, ' '))}`)
       }

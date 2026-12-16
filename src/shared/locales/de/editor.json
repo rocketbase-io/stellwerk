@@ -1,1 +1,103 @@
-{}
+{
+  "keys": {
+    "ctrlShift": "Strg+Umschalt+{{key}}"
+  },
+  "view": {
+    "files": "Dateien",
+    "searchProject": "Im Projekt suchen ({{keys}})",
+    "scripts": "Scripts (package.json)",
+    "terminalPanel": "Terminal-Panel ({{keys}})",
+    "deletedOnDisk": "Die Datei wurde auf der Platte gelöscht.",
+    "changedOnDisk": "Auf der Platte geändert – hier ist noch ungespeichert.",
+    "reload": "Neu laden",
+    "keepMine": "Meine behalten",
+    "binary": "Binärdatei – kann hier nicht angezeigt werden.",
+    "tooLarge": "Datei ist zu groß für den Editor (über 5 MB).",
+    "revealInFinder": "Im Finder zeigen",
+    "openFile": "Datei öffnen",
+    "searchInProject": "Im Projekt suchen",
+    "terminalPanelShort": "Terminal-Panel",
+    "backToTerminal": "Zurück zum Terminal"
+  },
+  "confirmClose": {
+    "title": "„{{name}}“ hat ungespeicherte Änderungen",
+    "sub": "Speichern, bevor die Datei geschlossen wird?",
+    "discard": "Verwerfen",
+    "cancel": "Abbrechen",
+    "save": "Speichern"
+  },
+  "bottom": {
+    "newTerminal": "Neues Terminal in der Gruppe",
+    "closePanel": "Panel schließen (⌘J)"
+  },
+  "code": {
+    "newFile": "Neue Datei – gibt es im letzten Commit noch nicht"
+  },
+  "tabs": {
+    "diff": "Diff",
+    "closeUnsaved": "Ungespeichert – schließen",
+    "close": "Schließen (⌘W)",
+    "saved": "gespeichert",
+    "diffTitle": "Änderungen gegenüber dem letzten Commit anzeigen",
+    "diffButton": "± Änderungen",
+    "revealInFinder": "Im Finder zeigen"
+  },
+  "tree": {
+    "marks": {
+      "M": "Geändert",
+      "A": "Hinzugefügt",
+      "D": "Gelöscht",
+      "U": "Neu (nicht in git)",
+      "R": "Umbenannt",
+      "C": "Konflikt"
+    },
+    "changedCount_one": "{{count}} geänderte Datei (git)",
+    "changedCount_other": "{{count}} geänderte Dateien (git)",
+    "collapseAll": "Alle zuklappen",
+    "loading": "Lade Dateien …",
+    "empty": "Keine Dateien gefunden",
+    "containsChanges": "Enthält Änderungen",
+    "unsaved": "Ungespeicherte Änderungen",
+    "conflict": "⚠ Auch eine andere Claude-Session der Gruppe hat diese Datei geändert"
+  },
+  "quickOpen": {
+    "placeholder": "Datei suchen …",
+    "empty": "Keine Datei gefunden",
+    "recent": "Zuletzt geöffnet",
+    "files": "Dateien",
+    "select": "↑↓ auswählen",
+    "open": "↵ öffnen",
+    "close": "esc schließen"
+  },
+  "scripts": {
+    "title": "Scripts",
+    "loading": "Lade …",
+    "noPackageJson": "Keine package.json im Projektordner",
+    "filter": "Script filtern",
+    "noScripts": "package.json hat keine Scripts",
+    "running": "Läuft – Terminal zeigen",
+    "start": "Starten: {{command}}",
+    "stop": "Stoppen (Ctrl+C)",
+    "showOutput": "Letzte Ausgabe zeigen"
+  },
+  "search": {
+    "title": "Suchen",
+    "placeholder": "Im Projekt suchen",
+    "caseSensitive": "Groß-/Kleinschreibung",
+    "wholeWord": "Ganzes Wort",
+    "regex": "Regulärer Ausdruck",
+    "noHits": "Keine Treffer",
+    "summary": "{{matches}} {{files}}",
+    "matches_one": "{{count}}{{plus}} Treffer",
+    "matches_other": "{{count}}{{plus}} Treffer",
+    "inFiles_one": "in {{count}} Datei",
+    "inFiles_other": "in {{count}} Dateien",
+    "hint": "Groß/klein · ganzes Wort · Regex – rechts im Feld"
+  },
+  "errors": {
+    "invalidPath": "Ungültiger Pfad",
+    "outsideProject": "Pfad außerhalb des Projekts: {{path}}",
+    "invalidRegex": "Ungültiger regulärer Ausdruck",
+    "searchUnavailable": "Suche nicht möglich (weder ripgrep noch git gefunden)"
+  }
+}

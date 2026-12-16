@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AppState, TabGroup } from '@shared/types'
 import { shortPath } from '../format'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
@@ -6,11 +7,7 @@ import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 type Tab = TimesMode | 'settings'
 const TAB_KEY = 'stellwerk.projectTab'
 
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'calendar', label: 'Zeiten' },
-  { id: 'report', label: 'Report' },
-  { id: 'settings', label: 'Einstellungen' },
-]
+const TABS: Tab[] = ['calendar', 'report', 'settings']
 
 /** Hauptfenster-Sicht eines Projekts (Gruppe): Zeiten, Report, Einstellungen. */
 export function ProjectView({
@@ -24,6 +21,7 @@ export function ProjectView({
   home: string
   visible: boolean
 }): React.JSX.Element {
+  const { t } = useTranslation('time')
   const [tab, setTabState] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab | null) ?? 'calendar')
   const setTab = (t: Tab): void => {
     setTabState(t)
@@ -31,7 +29,12 @@ export function ProjectView({
   }
   return (
     <div className={`project-view ${visible ? '' : 'away'}`}>
-      <SubTabs tabs={TABS} value={tab} onChange={setTab} title={group.name} />
+      <SubTabs
+        tabs={TABS.map((id) => ({ id, label: t(`project.tabs.${id}`) }))}
+        value={tab}
+        onChange={setTab}
+        title={group.name}
+      />
       {tab === 'settings' ? (
         <ProjectSettings key={`${group.id}|${group.name}|${group.description}`} group={group} home={home} />
       ) : (
@@ -51,17 +54,18 @@ export function AllTimesView({
   visible: boolean
   onOpenProject(groupId: string): void
 }): React.JSX.Element {
+  const { t } = useTranslation('time')
   const [tab, setTab] = useState<TimesMode>('calendar')
   return (
     <div className={`project-view ${visible ? '' : 'away'}`}>
       <SubTabs<TimesMode>
         tabs={[
-          { id: 'calendar', label: 'Kalender' },
-          { id: 'report', label: 'Report' },
+          { id: 'calendar', label: t('project.tabs.calendarAll') },
+          { id: 'report', label: t('project.tabs.report') },
         ]}
         value={tab}
         onChange={setTab}
-        title="Alle Projekte"
+        title={t('project.allProjects')}
       />
       <TimesPanel app={app} mode={tab} onOpenProject={onOpenProject} />
     </div>
@@ -82,9 +86,9 @@ function SubTabs<T extends string>({
   return (
     <nav className="sub-tabs">
       <span className="sub-title">{title}</span>
-      {tabs.map((t) => (
-        <button key={t.id} className={value === t.id ? 'on' : ''} onClick={() => onChange(t.id)}>
-          {t.label}
+      {tabs.map((x) => (
+        <button key={x.id} className={value === x.id ? 'on' : ''} onClick={() => onChange(x.id)}>
+          {x.label}
         </button>
       ))}
     </nav>
@@ -95,6 +99,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
   const [name, setName] = useState(group.name)
   const [description, setDescription] = useState(group.description)
   const [saved, setSaved] = useState(false)
+  const { t } = useTranslation('time')
 
   const dirty = name.trim() !== group.name || description !== group.description
   const save = (): void => {
@@ -113,33 +118,33 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
           save()
         }}
       >
-        <h2>Projekt</h2>
+        <h2>{t('project.heading')}</h2>
         <label className="field">
-          <span>Name</span>
+          <span>{t('project.name')}</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder={group.name} />
-          <small>So heißt die Gruppe links in der Seitenleiste und in der Zeiterfassung.</small>
+          <small>{t('project.nameHint')}</small>
         </label>
         <label className="field">
-          <span>Beschreibung</span>
+          <span>{t('project.description')}</span>
           <textarea
             rows={5}
             value={description}
-            placeholder="Worum geht es in diesem Projekt? Hilft auch Claude beim Zusammenfassen der Zeiten."
+            placeholder={t('project.descriptionPlaceholder')}
             onChange={(e) => setDescription(e.target.value)}
           />
         </label>
         <div className="field">
-          <span>Ordner</span>
+          <span>{t('project.folder')}</span>
           <code className="settings-path" title={group.cwd}>
             {shortPath(group.cwd, home)}
           </code>
-          <small>Ändern über Rechtsklick auf die Gruppe → „Projektordner ändern…“.</small>
+          <small>{t('project.folderHint')}</small>
         </div>
         <div className="settings-actions">
           <button type="submit" className="btn primary" disabled={!dirty || !name.trim()}>
-            Speichern
+            {t('project.save')}
           </button>
-          {saved && <span className="saved">gespeichert ✓</span>}
+          {saved && <span className="saved">{t('project.saved')}</span>}
         </div>
       </form>
     </div>

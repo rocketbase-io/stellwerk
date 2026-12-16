@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { locale } from '@shared/i18n'
 import type { TabState } from '@shared/types'
 import { dotState, formatTokens, isShell, shortPath, tabName, tabShortcut } from '../format'
 import { ToolIcon } from './ToolIcon'
@@ -20,6 +22,7 @@ interface Props {
 }
 
 export function TabItem(p: Props): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const { tab, home } = p
   const name = tabName(tab, home)
   const [dragOver, setDragOver] = useState(false)
@@ -41,20 +44,20 @@ export function TabItem(p: Props): React.JSX.Element {
   if (asks) {
     meta.push(
       <span key="asks" className="asks">
-        {tab.claude?.waitingFor === 'permission prompt' ? '? Freigabe' : '? wartet'}
+        {tab.claude?.waitingFor === 'permission prompt' ? t('tab.approval') : t('tab.waiting')}
       </span>,
     )
   } else if (tab.unseen === 'done' && tab.claude?.status === 'idle') {
     meta.push(
       <span key="done" className="done-badge">
-        ✓ fertig
+        {t('tab.done')}
       </span>,
     )
   }
   if (tab.pendingResume && !tab.claude) {
     meta.push(
       <span key="pending" className="pending">
-        setzt fort…
+        {t('tab.resuming')}
       </span>,
     )
   }
@@ -70,7 +73,7 @@ export function TabItem(p: Props): React.JSX.Element {
       <span
         key="branch"
         className="branch"
-        title={tab.git.worktree ? `Worktree ${tab.git.worktree}` : undefined}
+        title={tab.git.worktree ? t('worktree', { name: tab.git.worktree }) : undefined}
       >
         {tab.git.worktree ? '⑂' : '⎇'} {tab.git.branch}
       </span>,
@@ -81,7 +84,11 @@ export function TabItem(p: Props): React.JSX.Element {
       <span
         key="tokens"
         className="tokens"
-        title={`Kontext ${tokens.context.toLocaleString('de-DE')} · Output ${tokens.output.toLocaleString('de-DE')} · gesamt ${tokens.total.toLocaleString('de-DE')} Tokens`}
+        title={t('tab.tokens', {
+          ctx: tokens.context.toLocaleString(locale()),
+          output: tokens.output.toLocaleString(locale()),
+          total: tokens.total.toLocaleString(locale()),
+        })}
       >
         {formatTokens(tokens.context)}
       </span>,
@@ -124,7 +131,7 @@ export function TabItem(p: Props): React.JSX.Element {
         <span className="tab-key">{tabShortcut(p.index)}</span>
         <button
           className="tab-close"
-          title="Tab schließen"
+          title={t('tab.close')}
           onMouseDown={(e) => e.stopPropagation()}
           onClick={p.onClose}
         >

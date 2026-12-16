@@ -10,7 +10,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { setLanguage } from '../src/shared/i18n'
 import { TranscriptState } from '../src/main/claude/transcript'
 import { installStatusLine } from '../src/main/claude/statusline'
 import { buildGroupContext, GroupContextWriter } from '../src/main/groupContext'
@@ -142,6 +143,8 @@ describe('groupMessages', () => {
 })
 
 describe('buildGroupContext', () => {
+  beforeAll(() => setLanguage('de'))
+  afterAll(() => setLanguage('en'))
   it('ohne Konflikt: nur die anderen Sessions und die Commit-Regel, keine Absprachen', () => {
     const ctx = buildGroupContext(state(), 'a')!
     expect(ctx).toContain('„stellwerk“')
@@ -176,6 +179,21 @@ describe('buildGroupContext', () => {
     expect(ctx).toContain('„B“: Ordner: /p/wt')
     expect(ctx).toMatch(/x…\n/)
     expect(ctx).not.toContain('x'.repeat(200))
+  })
+  it('englisch: dieselben Bausteine, Absprachen heißen „Agreement:“', () => {
+    setLanguage('en')
+    try {
+      const s = state()
+      s.tabs[0].conflicts = [{ file: '/p/src/main/TabManager.ts', peerTabIds: ['b'], peers: ['B'] }]
+      const ctx = buildGroupContext(s, 'a')!
+      expect(ctx).toContain('[stellwerk] Project “stellwerk”')
+      expect(ctx).toContain('“B”: Topic: Tab-Gruppen · Folder: /p/wt · Branch: feature · Worktree: wt')
+      expect(ctx).toContain('Start such decisions with “Agreement:”')
+      expect(ctx).toContain('- `src/main/TabManager.ts` – also changed by “B”')
+      expect(ctx).toContain('Recent agreements:')
+    } finally {
+      setLanguage('de')
+    }
   })
   it('null ohne Gruppe, ohne Claude oder ohne andere Sessions', () => {
     expect(buildGroupContext(state(), 'c')).toBeNull()
@@ -317,7 +335,7 @@ describe('Gruppen-Hook', () => {
     await installGroupHook(dir)
     const writer = new GroupContextWriter(join(dir, CONTEXT_DIR_NAME))
     await writer.update(state())
-    expect(runHook('start', 'a')).toContain('„B“')
+    expect(runHook('start', 'a')).toContain('“B”')
     expect(runHook('prompt', 'a')).toBe('')
     expect(runHook('prompt', 'c')).toBe('')
     expect(runHook('prompt', 'unbekannt')).toBe('')
@@ -338,7 +356,7 @@ describe('Gruppen-Hook', () => {
     const dev = join(root, 'stellwerk dev')
     await new GroupContextWriter(join(dev, CONTEXT_DIR_NAME)).update(state())
     expect(runHook('start', 'a')).toBe('')
-    expect(runHook('start', 'a', dev)).toContain('„B“')
+    expect(runHook('start', 'a', dev)).toContain('“B”')
     expect(runHook('prompt', 'a', dev)).toBe('')
   })
 })

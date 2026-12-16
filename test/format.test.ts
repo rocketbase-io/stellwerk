@@ -3,12 +3,14 @@ import {
   blockBar,
   formatTokens,
   levelClass,
+  relativeTime,
   resetLabel,
   resetShort,
   shortPath,
   tabName,
 } from '../src/renderer/src/format'
 import type { TabState } from '../src/shared/types'
+import { setLanguage } from '../src/shared/i18n'
 
 const tab = (over: Partial<TabState>): TabState => ({
   id: '1',
@@ -53,11 +55,31 @@ describe('format', () => {
     const now = new Date(2026, 11, 4, 12, 0).getTime()
     expect(resetLabel(now + 5 * 60_000, now)).toBe('Reset in 5 min')
     expect(resetLabel(now + 134 * 60_000, now)).toBe('Reset in 2 h 14 min')
-    expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Di 01:00')
+    expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Tue 01:00')
     expect(resetShort(now + 5 * 60_000, now)).toBe('5 min')
     expect(resetShort(now + 125 * 60_000, now)).toBe('2 h 05')
-    expect(resetShort(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Di 01:00')
-    expect(resetShort(now - 1, now)).toBe('jetzt')
+    expect(resetShort(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Tue 01:00')
+    expect(resetShort(now - 1, now)).toBe('now')
+  })
+  it('Reset-Text und relative Zeit auf Deutsch', () => {
+    const now = new Date(2026, 11, 4, 12, 0).getTime()
+    setLanguage('de')
+    try {
+      expect(resetLabel(new Date(2026, 11, 8, 1, 0).getTime(), now)).toBe('Reset Di 01:00')
+      expect(resetShort(now - 1, now)).toBe('jetzt')
+      expect(relativeTime(now - 5 * 60_000, now)).toBe('vor 5 min')
+      expect(relativeTime(now - 3 * 86_400_000, now)).toBe('vor 3 Tagen')
+    } finally {
+      setLanguage('en')
+    }
+  })
+  it('Relative Zeit', () => {
+    const now = new Date(2026, 11, 4, 12, 0).getTime()
+    expect(relativeTime(now - 10_000, now)).toBe('just now')
+    expect(relativeTime(now - 5 * 60_000, now)).toBe('5 min ago')
+    expect(relativeTime(now - 2 * 3_600_000, now)).toBe('2 h ago')
+    expect(relativeTime(now - 86_400_000, now)).toBe('yesterday')
+    expect(relativeTime(now - 3 * 86_400_000, now)).toBe('3 days ago')
   })
   it('Pfade', () => {
     expect(shortPath('/Users/x/workspace/rocketbase/rcktbs-content', '/Users/x')).toBe('~/w/r/rcktbs-content')

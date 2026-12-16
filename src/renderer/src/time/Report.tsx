@@ -1,11 +1,22 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { locale } from '@shared/i18n'
 import { dayStart, formatHours, hhmm, HOUR } from '@shared/time'
 import type { TabGroup, TimeBlock, TimeKind } from '@shared/types'
-import { dailyBars, delta, heatmap, KIND_LABEL, summarize, topicRows, type TopicRow } from './stats'
+import {
+  dailyBars,
+  dayOfMonth,
+  delta,
+  heatmap,
+  kindLabel,
+  summarize,
+  topicRows,
+  weekdayShort,
+  type TopicRow,
+} from './stats'
 import { KIND_COLOR, projectColor, useNow } from './useTimeBlocks'
 
 const KINDS: TimeKind[] = ['plan', 'build', 'manual']
-const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
 interface Props {
   blocks: TimeBlock[]
@@ -23,16 +34,14 @@ export function Report(p: Props): React.JSX.Element {
   const cur = useMemo(() => summarize(p.blocks, p.from, p.to), [p.blocks, p.from, p.to])
   const prev = useMemo(() => summarize(p.prevBlocks, p.prevFrom, p.from), [p.prevBlocks, p.prevFrom, p.from])
   const empty = cur.blocks === 0
+  const { t } = useTranslation('time')
 
   if (empty)
     return (
       <div className="report">
         <div className="report-empty">
-          <div className="report-empty-title">Noch keine Zeiten in diesem Zeitraum</div>
-          <div>
-            Erfasst wird, sobald Claude in einem Tab einer Gruppe arbeitet. Arbeit ohne Claude kannst du im
-            Kalender durch Ziehen über eine freie Fläche eintragen.
-          </div>
+          <div className="report-empty-title">{t('report.emptyTitle')}</div>
+          <div>{t('report.emptyText')}</div>
         </div>
       </div>
     )
@@ -69,13 +78,14 @@ function Delta({
   prev: number
   invert?: boolean
 }): React.JSX.Element | null {
+  const { t } = useTranslation('time')
   const d = delta(cur, prev)
-  if (d === null) return <span className="kpi-delta none">kein Vergleich</span>
+  if (d === null) return <span className="kpi-delta none">{t('report.noComparison')}</span>
   const up = d > 0
   return (
     <span
       className={`kpi-delta ${d === 0 ? 'flat' : up !== !!invert ? 'up' : 'down'}`}
-      title="gegenüber dem Vorzeitraum"
+      title={t('report.vsPrevious')}
     >
       {d === 0 ? '±0' : `${up ? '↑' : '↓'} ${Math.abs(d)} %`}
     </span>
@@ -89,21 +99,22 @@ function Kpis({
   cur: ReturnType<typeof summarize>
   prev: ReturnType<typeof summarize>
 }): React.JSX.Element {
+  const { t } = useTranslation('time')
   const kindSum = KINDS.reduce((s, k) => s + cur.byKind[k], 0) || 1
   return (
     <div className="kpis">
       <div className="kpi hero">
-        <span className="kpi-label">Deine Zeit</span>
+        <span className="kpi-label">{t('report.yourTime')}</span>
         <span className="kpi-value">{formatHours(cur.total)}</span>
         <Delta cur={cur.total} prev={prev.total} />
       </div>
       <div className="kpi">
-        <span className="kpi-label">Claude hat gearbeitet</span>
+        <span className="kpi-label">{t('report.claudeWorked')}</span>
         <span className="kpi-value">{formatHours(cur.agent)}</span>
         <span className="kpi-sub">
           {cur.leverage !== null ? (
-            <span title="Claude-Laufzeit ÷ deine Zeit mit Claude – über 1 heißt: parallele Sessions oder lange Läufe">
-              Hebel <b>×{cur.leverage.toFixed(1)}</b>
+            <span title={t('report.leverageTitle')}>
+              {t('report.leverage')} <b>×{cur.leverage.toFixed(1)}</b>
             </span>
           ) : (
             '–'
@@ -111,13 +122,13 @@ function Kpis({
         </span>
       </div>
       <div className="kpi wide">
-        <span className="kpi-label">Aufteilung</span>
+        <span className="kpi-label">{t('report.split')}</span>
         <div className="split-bar">
           {KINDS.filter((k) => cur.byKind[k] > 0).map((k) => (
             <span
               key={k}
               style={{ flexGrow: cur.byKind[k] / kindSum, background: KIND_COLOR[k] }}
-              title={`${KIND_LABEL[k]}: ${formatHours(cur.byKind[k])}`}
+              title={`${kindLabel(k)}: ${formatHours(cur.byKind[k])}`}
             />
           ))}
         </div>
@@ -125,20 +136,20 @@ function Kpis({
           {KINDS.map((k) => (
             <span key={k} className={cur.byKind[k] ? '' : 'none'}>
               <i style={{ background: KIND_COLOR[k] }} />
-              {KIND_LABEL[k]} <b>{formatHours(cur.byKind[k])}</b>
+              {kindLabel(k)} <b>{formatHours(cur.byKind[k])}</b>
             </span>
           ))}
         </div>
       </div>
       <div className="kpi">
-        <span className="kpi-label">Commits</span>
+        <span className="kpi-label">{t('report.commits')}</span>
         <span className="kpi-value">{cur.commits}</span>
         <Delta cur={cur.commits} prev={prev.commits} />
       </div>
       <div className="kpi">
-        <span className="kpi-label">Themen</span>
+        <span className="kpi-label">{t('report.topics')}</span>
         <span className="kpi-value">{cur.topics}</span>
-        <span className="kpi-sub">{cur.blocks} Blöcke</span>
+        <span className="kpi-sub">{t('report.blocks', { count: cur.blocks })}</span>
       </div>
     </div>
   )
@@ -147,6 +158,7 @@ function Kpis({
 // ---------- Verlauf ----------
 
 function Trend(p: Props): React.JSX.Element {
+  const { t } = useTranslation('time')
   const [hover, setHover] = useState<number | null>(null)
   const bars = useMemo(
     () => dailyBars(p.blocks, p.from, p.to, p.allProjects ? (b) => b.groupId : (b) => b.kind),
@@ -158,7 +170,7 @@ function Trend(p: Props): React.JSX.Element {
         .map((g) => ({ key: g.id, label: g.name, color: projectColor(p.groups, g.id) }))
     : KINDS.filter((k) => bars.some((b) => b.parts[k])).map((k) => ({
         key: k,
-        label: KIND_LABEL[k],
+        label: kindLabel(k),
         color: KIND_COLOR[k],
       }))
   const maxMs = Math.max(HOUR, ...bars.map((b) => Object.values(b.parts).reduce((s, v) => s + v, 0)))
@@ -170,7 +182,7 @@ function Trend(p: Props): React.JSX.Element {
   return (
     <>
       <div className="card-head">
-        <h3>Verlauf</h3>
+        <h3>{t('report.trend')}</h3>
         {keys.length > 1 && (
           <div className="legend">
             {keys.map((k) => (
@@ -184,15 +196,15 @@ function Trend(p: Props): React.JSX.Element {
       </div>
       <div className="trend">
         <div className="trend-axis">
-          {ticks.map((t) => (
-            <span key={t} style={{ bottom: `${((t * HOUR) / maxMs) * 100}%` }}>
-              {t} h
+          {ticks.map((x) => (
+            <span key={x} style={{ bottom: `${((x * HOUR) / maxMs) * 100}%` }}>
+              {x} h
             </span>
           ))}
         </div>
         <div className="trend-plot">
-          {ticks.map((t) => (
-            <div key={t} className="trend-grid" style={{ bottom: `${((t * HOUR) / maxMs) * 100}%` }} />
+          {ticks.map((x) => (
+            <div key={x} className="trend-grid" style={{ bottom: `${((x * HOUR) / maxMs) * 100}%` }} />
           ))}
           {bars.map((b, i) => (
             <div
@@ -214,12 +226,12 @@ function Trend(p: Props): React.JSX.Element {
               <span className={`trend-label ${b.day === today ? 'today' : ''}`}>
                 {many
                   ? new Date(b.day).getDate()
-                  : `${WEEKDAYS[(new Date(b.day).getDay() + 6) % 7]} ${new Date(b.day).getDate()}.`}
+                  : `${weekdayShort((new Date(b.day).getDay() + 6) % 7)} ${dayOfMonth(b.day)}`}
               </span>
               {hover === i && b.total > 0 && (
                 <div className="tip">
                   <div className="tip-head">
-                    {new Date(b.day).toLocaleDateString('de-DE', {
+                    {new Date(b.day).toLocaleDateString(locale(), {
                       weekday: 'short',
                       day: 'numeric',
                       month: 'short',
@@ -251,11 +263,12 @@ function Topics(p: Props): React.JSX.Element {
   const rows = useMemo(() => topicRows(p.blocks, p.from, p.to), [p.blocks, p.from, p.to])
   const [open, setOpen] = useState<string | null | undefined>(undefined)
   const max = Math.max(1, ...rows.map((r) => r.ms))
+  const { t } = useTranslation('time')
   return (
     <>
       <div className="card-head">
-        <h3>Themen</h3>
-        <span className="card-sub">Ticket oder Branch</span>
+        <h3>{t('report.topics')}</h3>
+        <span className="card-sub">{t('report.topicsSub')}</span>
       </div>
       <div className="topics">
         {rows.slice(0, 12).map((r) => (
@@ -285,6 +298,7 @@ function TopicLine({
 }: Props & { r: TopicRow; max: number; open: boolean; onToggle(): void }): React.JSX.Element {
   const kindSum = KINDS.reduce((s, k) => s + r.kinds[k], 0) || 1
   const items = open ? blocks.filter((b) => b.topic === r.topic) : []
+  const { t } = useTranslation('time')
   return (
     <div className={`topic ${open ? 'open' : ''}`}>
       <button className="topic-row" onClick={onToggle}>
@@ -293,7 +307,7 @@ function TopicLine({
             r.groupIds.map((g) => (
               <i key={g} className="td-dot" style={{ background: projectColor(groups, g) }} />
             ))}
-          {r.topic ?? 'Ohne Thema'}
+          {r.topic ?? t('report.noTopic')}
         </span>
         <span className="topic-val">{formatHours(r.ms)}</span>
         <span className="topic-bar" style={{ width: `${(r.ms / max) * 100}%` }}>
@@ -302,8 +316,8 @@ function TopicLine({
           ))}
         </span>
         <span className="topic-meta">
-          {r.blocks} {r.blocks === 1 ? 'Block' : 'Blöcke'}
-          {r.commits > 0 && ` · ${r.commits} Commits`}
+          {t('report.blocks', { count: r.blocks })}
+          {r.commits > 0 && ` · ${t('report.topicCommits', { count: r.commits })}`}
         </span>
       </button>
       {open && (
@@ -311,7 +325,7 @@ function TopicLine({
           {items.map((b) => (
             <button key={b.id} className="topic-item" onClick={() => onSelect(b.id)}>
               <span>
-                {new Date(b.start).toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}
+                {new Date(b.start).toLocaleDateString(locale(), { day: 'numeric', month: 'numeric' })}
               </span>
               <span className="ti-title">{b.title}</span>
               <span>{formatHours(b.end - b.start)}</span>
@@ -341,18 +355,19 @@ function Rhythm(p: Props & { focus: number }): React.JSX.Element {
   last = Math.max(last, 18)
   const hours = Array.from({ length: last - first + 1 }, (_, i) => first + i)
   const max = Math.max(1, ...grid.flat())
+  const { t } = useTranslation('time')
   return (
     <>
       <div className="card-head">
-        <h3>Rhythmus</h3>
-        <span className="card-sub" title="Anteil deiner Zeit in Blöcken von mindestens 45 Minuten">
-          Fokus <b>{Math.round(p.focus * 100)} %</b>
+        <h3>{t('report.rhythm')}</h3>
+        <span className="card-sub" title={t('report.focusTitle')}>
+          {t('report.focus')} <b>{Math.round(p.focus * 100)} %</b>
         </span>
       </div>
       <div className="heat" style={{ gridTemplateColumns: `24px repeat(${hours.length}, 1fr)` }}>
         {grid.map((row, d) => (
           <div key={d} className="heat-row">
-            <span className="heat-day">{WEEKDAYS[d]}</span>
+            <span className="heat-day">{weekdayShort(d)}</span>
             {hours.map((h) => {
               const v = row[h]
               return (
@@ -363,7 +378,12 @@ function Rhythm(p: Props & { focus: number }): React.JSX.Element {
                     opacity: v ? 0.18 + 0.82 * (v / max) : 1,
                     background: v ? KIND_COLOR.plan : undefined,
                   }}
-                  title={`${WEEKDAYS[d]} ${h}–${h + 1} Uhr: ${Math.round(v)} min`}
+                  title={t('report.heatCell', {
+                    day: weekdayShort(d),
+                    from: h,
+                    to: h + 1,
+                    min: Math.round(v),
+                  })}
                 />
               )
             })}
@@ -385,6 +405,7 @@ function Rhythm(p: Props & { focus: number }): React.JSX.Element {
 // ---------- Liste ----------
 
 function BlockList(p: Props): React.JSX.Element {
+  const { t } = useTranslation('time')
   const byDay = new Map<number, TimeBlock[]>()
   for (const b of [...p.blocks].sort((a, b) => b.start - a.start)) {
     if (b.end <= p.from || b.start >= p.to) continue
@@ -394,13 +415,13 @@ function BlockList(p: Props): React.JSX.Element {
   return (
     <>
       <div className="card-head">
-        <h3>Was du gemacht hast</h3>
+        <h3>{t('report.list')}</h3>
       </div>
       <div className="blist">
         {[...byDay.entries()].map(([d, list]) => (
           <div key={d} className="blist-day">
             <div className="blist-date">
-              {new Date(d).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+              {new Date(d).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })}
             </div>
             {list.map((b) => (
               <button key={b.id} className="blist-item" onClick={() => p.onSelect(b.id)}>
@@ -410,7 +431,7 @@ function BlockList(p: Props): React.JSX.Element {
                 <span
                   className="bl-kind"
                   style={{ background: KIND_COLOR[b.kind] }}
-                  title={KIND_LABEL[b.kind]}
+                  title={kindLabel(b.kind)}
                 />
                 <span className="bl-main">
                   <span className="bl-title">{b.title}</span>

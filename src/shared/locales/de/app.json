@@ -1,6 +1,122 @@
 {
   "menu": {
     "language": "Sprache",
-    "languageSystem": "Wie System"
+    "languageSystem": "Wie System",
+    "shell": "Shell",
+    "newTab": "Neuer Tab",
+    "newGroup": "Neue Gruppe…",
+    "closeTab": "Tab schließen",
+    "renameTab": "Tab umbenennen",
+    "notifications": "Benachrichtigungen",
+    "liveLimits": "Limits live mitlesen (Claude-Statusline)",
+    "groupSync": "Sessions einer Gruppe abstimmen (Claude-Hook)",
+    "timeSummaries": "Zeitblöcke von Claude zusammenfassen",
+    "testNotification": "Benachrichtigung testen",
+    "edit": "Bearbeiten",
+    "copy": "Kopieren",
+    "paste": "Einsetzen",
+    "selectAll": "Alles auswählen",
+    "clearTerminal": "Terminal leeren",
+    "editor": "Editor",
+    "toggleEditor": "Terminal / Editor umschalten",
+    "openFile": "Datei öffnen…",
+    "searchProject": "Im Projekt suchen",
+    "save": "Speichern",
+    "togglePanel": "Terminal-Panel ein/aus",
+    "gitView": "Git-Ansicht",
+    "times": "Zeiten",
+    "projectTimes": "Projekt: Zeiten & Einstellungen",
+    "timeTracking": "Zeiterfassung (alle Projekte)",
+    "view": "Darstellung",
+    "appearance": "Erscheinungsbild",
+    "appearanceSystem": "Wie System",
+    "appearanceLight": "Hell",
+    "appearanceDark": "Dunkel",
+    "style": "Stil",
+    "familyTerminal": "Terminal",
+    "familyApp": "Anwendung",
+    "styles": {
+      "terminal": "Retro",
+      "terminal-modern": "Modern",
+      "terminal-blocks": "Blöcke",
+      "app": "Classic",
+      "app-web": "Web-App",
+      "app-native": "macOS"
+    },
+    "accent": "Akzentfarbe",
+    "accents": {
+      "green": "Grün",
+      "stellwerk": "Stellwerk",
+      "purple": "Violett",
+      "pink": "Pink",
+      "graphite": "Graphit",
+      "system": "Systemfarbe",
+      "systemClash": "Systemfarbe (zu nah an Status – Grün)"
+    },
+    "fontBigger": "Schrift größer",
+    "fontSmaller": "Schrift kleiner",
+    "fontReset": "Originalgröße",
+    "fullscreen": "Vollbild",
+    "window": "Fenster",
+    "nextTab": "Nächster Tab",
+    "prevTab": "Vorheriger Tab",
+    "tabN": "Tab {{n}}",
+    "minimizeDock": "Im Dock ablegen",
+    "minimize": "Minimieren",
+    "zoom": "Zoomen",
+    "quit": "Beenden"
+  },
+  "groupMenu": {
+    "newTerminal": "Neues Terminal in der Gruppe",
+    "addSubgroup": "Untergruppe anlegen",
+    "rename": "Umbenennen",
+    "changeFolder": "Projektordner ändern…",
+    "timesSettings": "Zeiten & Einstellungen",
+    "moveUp": "Nach oben",
+    "moveDown": "Nach unten",
+    "dissolve": "Gruppe auflösen (Terminals behalten)",
+    "deleteWithTabs": "Gruppe löschen und Terminals schließen…",
+    "delete": "Gruppe löschen"
+  },
+  "sectionMenu": {
+    "newTerminal": "Neues Terminal hier",
+    "dissolve": "Untergruppe auflösen (Terminals bleiben im Projekt)"
+  },
+  "tabMenu": {
+    "moveToSubgroup": "In Untergruppe verschieben",
+    "noSubgroup": "Ohne Untergruppe",
+    "moveToGroup": "In Gruppe verschieben",
+    "noGroup": "Ohne Gruppe",
+    "newGroupFromTab": "Neue Gruppe aus diesem Tab"
+  },
+  "dialog": {
+    "cancel": "Abbrechen",
+    "discard": "Verwerfen",
+    "delete": "Löschen",
+    "choose": "Auswählen",
+    "unsaved_one": "Eine Datei im Editor ist nicht gespeichert.",
+    "unsaved_other": "{{count}} Dateien im Editor sind nicht gespeichert.",
+    "unsavedDetail": "Die Änderungen gehen verloren.",
+    "newGroupFolder": "Projektordner für die neue Gruppe",
+    "groupFolder": "Projektordner der Gruppe",
+    "deleteGroup": "Gruppe „{{name}}“ löschen?",
+    "deleteGroupDetail_one": "Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.",
+    "deleteGroupDetail_other": "Alle {{count}} Terminals der Gruppe werden geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen."
+  },
+  "errors": {
+    "groupGone": "Gruppe gibt es nicht mehr"
+  },
+  "notify": {
+    "doneAfter": "Fertig nach {{duration}}",
+    "needsApproval": "Braucht deine Freigabe",
+    "waitingFor": "Wartet: {{what}}",
+    "waitingAnswer": "Wartet auf deine Antwort",
+    "sampleSession": "Beispiel-Session",
+    "otherSession": "Andere Session",
+    "sampleProject": "projekt"
+  },
+  "tabs": {
+    "newSubgroup": "Neue Untergruppe",
+    "unnamed": "unbenannt"
   }
 }

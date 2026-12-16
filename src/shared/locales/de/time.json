@@ -1,1 +1,150 @@
-{}
+{
+  "kind": {
+    "build": "Umsetzung",
+    "plan": "Planung",
+    "manual": "Eigene"
+  },
+  "source": {
+    "auto": "automatisch erstellt",
+    "claude": "von Claude zusammengefasst",
+    "manual": "von dir bearbeitet"
+  },
+  "openProject": "Projekt öffnen",
+  "detail": {
+    "bundleKind_one": "Arbeitsphase · {{count}} Block",
+    "bundleKind_other": "Arbeitsphase · {{count}} Blöcke",
+    "running": "läuft",
+    "close": "Schließen",
+    "agentSessions_one": "{{hours}} in {{count}} Session",
+    "agentSessions_other": "{{hours}} in {{count}} Sessions",
+    "back": "‹ Arbeitsphase",
+    "project": "Projekt",
+    "topic": "Thema",
+    "noTopic": "kein Thema",
+    "worked": "{{hours}} gearbeitet",
+    "prompts_one": "{{count}} Prompt",
+    "prompts_other": "{{count}} Prompts",
+    "files_one": "{{count}} Datei",
+    "files_other": "{{count}} Dateien",
+    "description": "Beschreibung",
+    "resummarize": "neu zusammenfassen",
+    "pending": "Zusammenfassung folgt …",
+    "commits": "Commits",
+    "openSession": "Session öffnen",
+    "delete": "Löschen"
+  },
+  "draft": {
+    "title": "Neuer Eintrag",
+    "cancel": "Abbrechen",
+    "placeholder": "Was hast du gemacht?",
+    "project": "Projekt",
+    "topic": "Thema",
+    "optional": "optional",
+    "description": "Beschreibung (optional)",
+    "submit": "Eintragen"
+  },
+  "manual": {
+    "defaultTitle": "Eigener Eintrag"
+  },
+  "entry": {
+    "title": "Zeiterfassung über alle Projekte",
+    "label": "Zeiterfassung",
+    "live": "Gerade wird gearbeitet",
+    "thisWeek": "{{hours}} diese Woche",
+    "thisWeekNone": "diese Woche –"
+  },
+  "panel": {
+    "period": {
+      "week": "Woche",
+      "month": "Monat",
+      "days30": "30 Tage"
+    },
+    "weekRange": "KW {{week}} · {{span}}",
+    "back": "Zurück",
+    "today": "Heute",
+    "forward": "Weiter",
+    "bundleTitle": "Parallele Sessions eines Projekts zu Arbeitsphasen bündeln",
+    "bundled": "Gebündelt",
+    "single": "Sessions einzeln",
+    "totalTitle": "Deine Zeit (parallele Sessions zählen einmal)",
+    "agentTitle": "Summe der Claude-Laufzeit aller Sessions",
+    "show": "Einblenden",
+    "hide": "Ausblenden",
+    "hintPlan": "Planung schraffiert",
+    "hintManual": "eigene gestrichelt"
+  },
+  "report": {
+    "emptyTitle": "Noch keine Zeiten in diesem Zeitraum",
+    "emptyText": "Erfasst wird, sobald Claude in einem Tab einer Gruppe arbeitet. Arbeit ohne Claude kannst du im Kalender durch Ziehen über eine freie Fläche eintragen.",
+    "noComparison": "kein Vergleich",
+    "vsPrevious": "gegenüber dem Vorzeitraum",
+    "yourTime": "Deine Zeit",
+    "claudeWorked": "Claude hat gearbeitet",
+    "leverageTitle": "Claude-Laufzeit ÷ deine Zeit mit Claude – über 1 heißt: parallele Sessions oder lange Läufe",
+    "leverage": "Hebel",
+    "split": "Aufteilung",
+    "commits": "Commits",
+    "topics": "Themen",
+    "blocks_one": "{{count}} Block",
+    "blocks_other": "{{count}} Blöcke",
+    "trend": "Verlauf",
+    "topicsSub": "Ticket oder Branch",
+    "noTopic": "Ohne Thema",
+    "topicCommits_one": "{{count}} Commit",
+    "topicCommits_other": "{{count}} Commits",
+    "rhythm": "Rhythmus",
+    "focusTitle": "Anteil deiner Zeit in Blöcken von mindestens 45 Minuten",
+    "focus": "Fokus",
+    "heatCell": "{{day}} {{from}}–{{to}} Uhr: {{min}} min",
+    "list": "Was du gemacht hast"
+  },
+  "project": {
+    "tabs": {
+      "calendar": "Zeiten",
+      "report": "Report",
+      "settings": "Einstellungen",
+      "calendarAll": "Kalender"
+    },
+    "allProjects": "Alle Projekte",
+    "heading": "Projekt",
+    "name": "Name",
+    "nameHint": "So heißt die Gruppe links in der Seitenleiste und in der Zeiterfassung.",
+    "description": "Beschreibung",
+    "descriptionPlaceholder": "Worum geht es in diesem Projekt? Hilft auch Claude beim Zusammenfassen der Zeiten.",
+    "folder": "Ordner",
+    "folderHint": "Ändern über Rechtsklick auf die Gruppe → „Projektordner ändern…“.",
+    "save": "Speichern",
+    "saved": "gespeichert ✓"
+  },
+  "auto": {
+    "pasted": "[eingefügt]",
+    "quote": "„{{text}}“",
+    "morePrompts_one": "… und {{count}} weiterer Prompt",
+    "morePrompts_other": "… und {{count}} weitere Prompts",
+    "filesChanged_one": "{{count}} Datei geändert: {{files}}",
+    "filesChanged_other": "{{count}} Dateien geändert: {{files}}"
+  },
+  "summary": {
+    "intro": "Du schreibst Einträge für eine Zeiterfassung. Fasse den folgenden Arbeitsblock eines Entwicklers zusammen,\nder mit Claude Code gearbeitet hat. Antworte NUR mit JSON: {\"title\": \"...\", \"description\": \"...\"}.",
+    "title": "- title: {{language}}, höchstens 60 Zeichen, sagt konkret, woran gearbeitet wurde (kein „Arbeit an …“, kein Projektname).",
+    "description": "- description: {{language}}, 1–3 kurze Sätze: was gemacht/entschieden wurde und mit welchem Ergebnis. Keine Aufzählung der Prompts.",
+    "splitIntro": "Du schreibst Einträge für eine Zeiterfassung. Unten steht ein Arbeitsblock eines Entwicklers, der mit Claude\nCode gearbeitet hat (eine Session ohne längere Pause). Meist ist das EIN Auftrag – dann gib genau einen\nAbschnitt zurück. Nur wenn klar ein ganz anderer, eigenständiger Auftrag beginnt (anderes Thema, nicht nur\nNachfrage, Korrektur, Test oder nächster Schritt desselben Vorhabens), beginnt ein neuer Abschnitt.",
+    "splitLimits": "Höchstens {{max}} Abschnitte, jeder mindestens {{min}} Minuten lang. Lieber zu grob als zu kleinteilig.",
+    "splitFormat": "Antworte NUR mit JSON: {\"segments\": [{\"from\": <Nummer des ersten Prompts>, \"title\": \"...\", \"description\": \"...\"}]}",
+    "splitFirst": "- der erste Abschnitt hat from 1",
+    "splitTitle": "- title: {{language}}, höchstens 60 Zeichen, konkret (kein „Arbeit an …“, kein Projektname)",
+    "splitDescription": "- description: {{language}}, 1–3 kurze Sätze: was gemacht/entschieden wurde, mit welchem Ergebnis",
+    "project": "Projekt: {{name}}",
+    "projectWithDescription": "Projekt: {{name}} – {{description}}",
+    "kind": "Art: {{kind}}, Dauer {{minutes}} min",
+    "kindEnd": "Art: {{kind}}, Dauer {{minutes}} min, Ende {{end}}",
+    "kindPlan": "Planung (Plan-Modus)",
+    "kindBuild": "Umsetzung",
+    "topic": "Thema/Ticket: {{topic}}",
+    "plans": "Pläne: {{plans}}",
+    "commits": "Commits:",
+    "files": "Geänderte Dateien: {{files}}",
+    "prompts": "Prompts des Nutzers:",
+    "promptsNumbered": "Prompts des Nutzers (Nummer, Uhrzeit):"
+  }
+}

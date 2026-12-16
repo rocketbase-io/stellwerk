@@ -1,19 +1,11 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { GitMark } from '@shared/types'
 import { baseName, buildTree, dirMarks, type TreeDir } from './tree'
 import { fileIcon } from './icons'
 import { collapseAll, openFile, toggleDir, type GroupEditor } from './state'
 
 const INDENT = 12
-
-const MARK_TITLE: Record<GitMark, string> = {
-  M: 'Geändert',
-  A: 'Hinzugefügt',
-  D: 'Gelöscht',
-  U: 'Neu (nicht in git)',
-  R: 'Umbenannt',
-  C: 'Konflikt',
-}
 
 interface Props {
   g: GroupEditor
@@ -23,6 +15,7 @@ interface Props {
 }
 
 export function FileTree({ g, name, conflicts }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const tree = useMemo(() => buildTree(g.files), [g.files])
   const dMarks = useMemo(() => dirMarks(g.marks), [g.marks])
   const expanded = useMemo(() => new Set(g.expanded), [g.expanded])
@@ -33,8 +26,8 @@ export function FileTree({ g, name, conflicts }: Props): React.JSX.Element {
     const el = ref.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(g.revealInTree.path)}"]`)
     el?.scrollIntoView({ block: 'center' })
     el?.classList.add('revealed')
-    const t = window.setTimeout(() => el?.classList.remove('revealed'), 1200)
-    return () => window.clearTimeout(t)
+    const timer = window.setTimeout(() => el?.classList.remove('revealed'), 1200)
+    return () => window.clearTimeout(timer)
   }, [g.revealInTree])
 
   const changed = Object.keys(g.marks).length
@@ -46,18 +39,18 @@ export function FileTree({ g, name, conflicts }: Props): React.JSX.Element {
           {name}
         </span>
         {changed > 0 && (
-          <span className="side-badge" title={`${changed} geänderte Dateien (git)`}>
+          <span className="side-badge" title={t('tree.changedCount', { count: changed })}>
             {changed}
           </span>
         )}
         <span className="side-spacer" />
-        <button className="icon-btn" title="Alle zuklappen" onClick={() => collapseAll(g.groupId)}>
+        <button className="icon-btn" title={t('tree.collapseAll')} onClick={() => collapseAll(g.groupId)}>
           ⊟
         </button>
       </div>
       <div className="file-tree" ref={ref} role="tree">
-        {!g.filesLoaded && <div className="side-empty">Lade Dateien …</div>}
-        {g.filesLoaded && g.files.length === 0 && <div className="side-empty">Keine Dateien gefunden</div>}
+        {!g.filesLoaded && <div className="side-empty">{t('tree.loading')}</div>}
+        {g.filesLoaded && g.files.length === 0 && <div className="side-empty">{t('tree.empty')}</div>}
         <DirChildren
           dir={tree}
           depth={0}
@@ -84,6 +77,7 @@ interface ChildProps {
 
 function DirChildren(p: ChildProps): React.JSX.Element {
   const { dir, depth, g } = p
+  const { t } = useTranslation('editor')
   return (
     <>
       {dir.dirs.map((d) => {
@@ -102,7 +96,7 @@ function DirChildren(p: ChildProps): React.JSX.Element {
               <Guides depth={depth} />
               <span className={`chev-icon ${open ? 'open' : ''}`}>›</span>
               <span className="tree-name">{d.name}</span>
-              {mark && <span className="dir-dot" title="Enthält Änderungen" />}
+              {mark && <span className="dir-dot" title={t('tree.containsChanges')} />}
             </div>
             {open && <DirChildren {...p} dir={d} depth={depth + 1} />}
           </div>
@@ -148,12 +142,13 @@ interface FileRowProps {
 }
 
 const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const icon = fileIcon(p.path)
   const title = [
     p.path,
-    p.mark && MARK_TITLE[p.mark],
-    p.dirty && 'Ungespeicherte Änderungen',
-    p.conflict && '⚠ Auch eine andere Claude-Session der Gruppe hat diese Datei geändert',
+    p.mark && t(`tree.marks.${p.mark}`),
+    p.dirty && t('tree.unsaved'),
+    p.conflict && t('tree.conflict'),
   ]
     .filter(Boolean)
     .join(' · ')

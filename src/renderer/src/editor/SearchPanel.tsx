@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
@@ -13,6 +14,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   { g },
   ref,
 ) {
+  const { t: tr } = useTranslation('editor')
   const [opts, setOpts] = useState<SearchOptions>({
     query: '',
     caseSensitive: false,
@@ -69,14 +71,14 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   return (
     <div className="side-panel">
       <div className="side-head">
-        <span className="side-title">Suchen</span>
+        <span className="side-title">{tr('search.title')}</span>
         {busy && <span className="spinner" />}
       </div>
       <div className="search-box">
         <input
           ref={inputRef}
           className="search-input"
-          placeholder="Im Projekt suchen"
+          placeholder={tr('search.placeholder')}
           spellCheck={false}
           value={opts.query}
           onChange={(e) => setOpts((o) => ({ ...o, query: e.target.value }))}
@@ -91,21 +93,21 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
         <div className="search-toggles">
           <button
             className={opts.caseSensitive ? 'on' : ''}
-            title="Groß-/Kleinschreibung"
+            title={tr('search.caseSensitive')}
             onClick={() => toggle('caseSensitive')}
           >
             Aa
           </button>
           <button
             className={opts.wholeWord ? 'on' : ''}
-            title="Ganzes Wort"
+            title={tr('search.wholeWord')}
             onClick={() => toggle('wholeWord')}
           >
             ab
           </button>
           <button
             className={opts.regex ? 'on' : ''}
-            title="Regulärer Ausdruck"
+            title={tr('search.regex')}
             onClick={() => toggle('regex')}
           >
             .*
@@ -117,12 +119,15 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           <span className="err">{result.error}</span>
         ) : result ? (
           result.hits.length === 0 ? (
-            'Keine Treffer'
+            tr('search.noHits')
           ) : (
-            `${result.hits.length}${result.truncated ? '+' : ''} Treffer in ${byFile.size} ${byFile.size === 1 ? 'Datei' : 'Dateien'}`
+            tr('search.summary', {
+              matches: tr('search.matches', { count: result.hits.length, plus: result.truncated ? '+' : '' }),
+              files: tr('search.inFiles', { count: byFile.size }),
+            })
           )
         ) : (
-          <span className="hint">Groß/klein · ganzes Wort · Regex – rechts im Feld</span>
+          <span className="hint">{tr('search.hint')}</span>
         )}
       </div>
       <div className="search-results">

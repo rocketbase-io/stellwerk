@@ -124,12 +124,12 @@ const tabs = new TabManager(store, profile.userData, {
     if (store.data.notifications) {
       const detail =
         e.kind === 'done'
-          ? `Fertig nach ${formatDuration(e.busyMs)}`
+          ? t('app:notify.doneAfter', { duration: formatDuration(e.busyMs) })
           : e.waitingFor === 'permission prompt'
-            ? 'Braucht deine Freigabe'
+            ? t('app:notify.needsApproval')
             : e.waitingFor
-              ? `Wartet: ${e.waitingFor}`
-              : 'Wartet auf deine Antwort'
+              ? t('app:notify.waitingFor', { what: e.waitingFor })
+              : t('app:notify.waitingAnswer')
       const where = [folderName(e.cwd, homedir()), e.branch && `⎇ ${e.branch}`].filter(Boolean).join('  ')
       notifier.show(e.kind, e.tabId, e.name, detail, where)
     }
@@ -164,12 +164,9 @@ function confirmDiscardUnsaved(): boolean {
   if (unsavedCount === 0 || closeConfirmed || !win || win.isDestroyed()) return true
   const r = dialog.showMessageBoxSync(win, {
     type: 'warning',
-    message:
-      unsavedCount === 1
-        ? 'Eine Datei im Editor ist nicht gespeichert.'
-        : `${unsavedCount} Dateien im Editor sind nicht gespeichert.`,
-    detail: 'Die Änderungen gehen verloren.',
-    buttons: ['Abbrechen', 'Verwerfen'],
+    message: t('app:dialog.unsaved', { count: unsavedCount }),
+    detail: t('app:dialog.unsavedDetail'),
+    buttons: [t('app:dialog.cancel'), t('app:dialog.discard')],
     defaultId: 0,
     cancelId: 0,
   })
@@ -180,7 +177,7 @@ function confirmDiscardUnsaved(): boolean {
 
 function groupRoot(groupId: string): string {
   const info = tabs.groupInfo(groupId)
-  if (!info) throw new Error('Gruppe gibt es nicht mehr')
+  if (!info) throw new Error(t('app:errors.groupGone'))
   return info.group.cwd
 }
 
@@ -201,7 +198,7 @@ const gitService = new GitService({
       type: 'warning',
       message,
       detail,
-      buttons: ['Abbrechen', ok],
+      buttons: [t('app:dialog.cancel'), ok],
       defaultId: 0,
       cancelId: 0,
     }
@@ -319,15 +316,21 @@ function menuCmd(cmd: MenuCommand): () => void {
 function showTestNotifications(): void {
   const id = tabs.activeTabId
   if (!id) return
-  notifier.show('done', id, 'Beispiel-Session', 'Fertig nach 2 min 14 s', '~  ⎇ main')
+  notifier.show(
+    'done',
+    id,
+    t('app:notify.sampleSession'),
+    t('app:notify.doneAfter', { duration: '2 min 14 s' }),
+    '~  ⎇ main',
+  )
   setTimeout(
     () =>
       notifier.show(
         'question',
         `${id}-test`,
-        'Andere Session',
-        'Braucht deine Freigabe',
-        'projekt  ⎇ feature',
+        t('app:notify.otherSession'),
+        t('app:notify.needsApproval'),
+        `${t('app:notify.sampleProject')}  ⎇ feature`,
       ),
     400,
   )
@@ -338,7 +341,7 @@ async function pickFolder(title: string, defaultPath: string | undefined): Promi
   const opts: Electron.OpenDialogOptions = {
     title,
     defaultPath,
-    buttonLabel: 'Auswählen',
+    buttonLabel: t('app:dialog.choose'),
     properties: ['openDirectory', 'createDirectory'],
   }
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
@@ -347,7 +350,7 @@ async function pickFolder(title: string, defaultPath: string | undefined): Promi
 
 async function createGroupInteractive(): Promise<void> {
   const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
-  const cwd = await pickFolder('Projektordner für die neue Gruppe', active?.cwd ?? homedir())
+  const cwd = await pickFolder(t('app:dialog.newGroupFolder'), active?.cwd ?? homedir())
   if (cwd) tabs.createGroup(cwd)
 }
 
@@ -357,12 +360,9 @@ async function closeGroupInteractive(id: string): Promise<void> {
   if (info.tabCount > 0) {
     const opts: Electron.MessageBoxOptions = {
       type: 'warning',
-      message: `Gruppe „${info.group.name}“ löschen?`,
-      detail:
-        info.tabCount === 1
-          ? 'Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.'
-          : `Alle ${info.tabCount} Terminals der Gruppe werden geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.`,
-      buttons: ['Löschen', 'Abbrechen'],
+      message: t('app:dialog.deleteGroup', { name: info.group.name }),
+      detail: t('app:dialog.deleteGroupDetail', { count: info.tabCount }),
+      buttons: [t('app:dialog.delete'), t('app:dialog.cancel')],
       defaultId: 0,
       cancelId: 1,
     }
@@ -378,35 +378,39 @@ function showGroupMenu(id: string): void {
   const groups = tabs.groupList()
   const idx = groups.findIndex((g) => g.id === id)
   Menu.buildFromTemplate([
-    { label: 'Neues Terminal in der Gruppe', click: () => tabs.create({ groupId: id }) },
+    { label: t('app:groupMenu.newTerminal'), click: () => tabs.create({ groupId: id }) },
     {
-      label: 'Untergruppe anlegen',
+      label: t('app:groupMenu.addSubgroup'),
       click: () => {
         const sec = tabs.createSection(id)
         if (sec) send(IPC.menu, { type: 'rename-section', id: sec } satisfies MenuCommand)
       },
     },
-    { label: 'Umbenennen', click: menuCmd({ type: 'rename-group', id }) },
+    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-group', id }) },
     {
-      label: 'Projektordner ändern…',
+      label: t('app:groupMenu.changeFolder'),
       click: async () => {
-        const cwd = await pickFolder('Projektordner der Gruppe', info.group.cwd)
+        const cwd = await pickFolder(t('app:dialog.groupFolder'), info.group.cwd)
         if (cwd) tabs.setGroupCwd(id, cwd)
       },
     },
     { type: 'separator' },
-    { label: 'Zeiten & Einstellungen', click: menuCmd({ type: 'open-project', id }) },
+    { label: t('app:groupMenu.timesSettings'), click: menuCmd({ type: 'open-project', id }) },
     { type: 'separator' },
-    { label: 'Nach oben', enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
-    { label: 'Nach unten', enabled: idx < groups.length - 1, click: () => tabs.moveGroup(id, 1) },
+    { label: t('app:groupMenu.moveUp'), enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
+    {
+      label: t('app:groupMenu.moveDown'),
+      enabled: idx < groups.length - 1,
+      click: () => tabs.moveGroup(id, 1),
+    },
     { type: 'separator' },
     {
-      label: 'Gruppe auflösen (Terminals behalten)',
+      label: t('app:groupMenu.dissolve'),
       enabled: info.tabCount > 0,
       click: () => tabs.dissolveGroup(id),
     },
     {
-      label: info.tabCount > 0 ? 'Gruppe löschen und Terminals schließen…' : 'Gruppe löschen',
+      label: info.tabCount > 0 ? t('app:groupMenu.deleteWithTabs') : t('app:groupMenu.delete'),
       click: () => void closeGroupInteractive(id),
     },
   ]).popup({ window: win ?? undefined })
@@ -417,18 +421,22 @@ function showSectionMenu(groupId: string, sectionId: string): void {
   if (!info) return
   const count = info.group.sections.length
   Menu.buildFromTemplate([
-    { label: 'Neues Terminal hier', click: () => tabs.create({ groupId, sectionId }) },
-    { label: 'Umbenennen', click: menuCmd({ type: 'rename-section', id: sectionId }) },
+    { label: t('app:sectionMenu.newTerminal'), click: () => tabs.create({ groupId, sectionId }) },
+    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-section', id: sectionId }) },
     { type: 'separator' },
-    { label: 'Nach oben', enabled: info.index > 0, click: () => tabs.moveSection(groupId, sectionId, -1) },
     {
-      label: 'Nach unten',
+      label: t('app:groupMenu.moveUp'),
+      enabled: info.index > 0,
+      click: () => tabs.moveSection(groupId, sectionId, -1),
+    },
+    {
+      label: t('app:groupMenu.moveDown'),
       enabled: info.index < count - 1,
       click: () => tabs.moveSection(groupId, sectionId, 1),
     },
     { type: 'separator' },
     {
-      label: 'Untergruppe auflösen (Terminals bleiben im Projekt)',
+      label: t('app:sectionMenu.dissolve'),
       click: () => tabs.dissolveSection(groupId, sectionId),
     },
   ]).popup({ window: win ?? undefined })
@@ -441,11 +449,11 @@ function showTabMenu(id: string): void {
   const sections = current ? (groups.find((g) => g.id === current)?.sections ?? []) : []
   const currentSection = tabs.tabSection(id)?.sectionId ?? null
   Menu.buildFromTemplate([
-    { label: 'Umbenennen', click: menuCmd({ type: 'rename-tab', id }) },
+    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-tab', id }) },
     ...(sections.length
       ? ([
           {
-            label: 'In Untergruppe verschieben',
+            label: t('app:tabMenu.moveToSubgroup'),
             submenu: [
               ...sections.map((sec): MenuItemConstructorOptions => ({
                 label: sec.name,
@@ -455,7 +463,7 @@ function showTabMenu(id: string): void {
               })),
               { type: 'separator' },
               {
-                label: 'Ohne Untergruppe',
+                label: t('app:tabMenu.noSubgroup'),
                 type: 'radio',
                 checked: currentSection === null,
                 click: () => tabs.setTabSection(id, null),
@@ -465,7 +473,7 @@ function showTabMenu(id: string): void {
         ] as MenuItemConstructorOptions[])
       : []),
     {
-      label: 'In Gruppe verschieben',
+      label: t('app:tabMenu.moveToGroup'),
       submenu: [
         ...groups.map((g): MenuItemConstructorOptions => ({
           label: g.name,
@@ -475,17 +483,17 @@ function showTabMenu(id: string): void {
         })),
         ...(groups.length ? [{ type: 'separator' } as const] : []),
         {
-          label: 'Ohne Gruppe',
+          label: t('app:tabMenu.noGroup'),
           type: 'radio',
           checked: current === null,
           click: () => tabs.setTabGroup(id, null),
         },
         { type: 'separator' },
-        { label: 'Neue Gruppe aus diesem Tab', click: () => tabs.groupFromTab(id) },
+        { label: t('app:tabMenu.newGroupFromTab'), click: () => tabs.groupFromTab(id) },
       ],
     },
     { type: 'separator' },
-    { label: 'Tab schließen', click: () => tabs.close(id) },
+    { label: t('app:menu.closeTab'), click: () => tabs.close(id) },
   ]).popup({ window: win ?? undefined })
 }
 
@@ -494,28 +502,28 @@ function buildMenu(): void {
   const template: MenuItemConstructorOptions[] = [
     ...(isMac ? ([{ role: 'appMenu' }] as MenuItemConstructorOptions[]) : []),
     {
-      label: 'Shell',
+      label: t('app:menu.shell'),
       submenu: [
-        { label: 'Neuer Tab', accelerator: key('T'), click: () => tabs.create() },
+        { label: t('app:menu.newTab'), accelerator: key('T'), click: () => tabs.create() },
         {
-          label: 'Neue Gruppe…',
+          label: t('app:menu.newGroup'),
           accelerator: isMac ? 'Cmd+Shift+T' : 'Ctrl+Shift+G',
           click: () => void createGroupInteractive(),
         },
         {
-          label: 'Tab schließen',
+          label: t('app:menu.closeTab'),
           accelerator: key('W'),
           // Der Renderer entscheidet: in der Editor-Sicht schließt das die Datei, sonst das Terminal.
           click: menuCmd({ type: 'close' }),
         },
         {
-          label: 'Tab umbenennen',
+          label: t('app:menu.renameTab'),
           accelerator: isMac ? 'Cmd+Shift+R' : 'F2',
           click: menuCmd({ type: 'rename-active' }),
         },
         { type: 'separator' },
         {
-          label: 'Benachrichtigungen',
+          label: t('app:menu.notifications'),
           type: 'checkbox',
           checked: store.data.notifications,
           click: (item) =>
@@ -524,7 +532,7 @@ function buildMenu(): void {
             }),
         },
         {
-          label: 'Limits live mitlesen (Claude-Statusline)',
+          label: t('app:menu.liveLimits'),
           type: 'checkbox',
           checked: store.data.liveLimits,
           click: (item) => {
@@ -535,7 +543,7 @@ function buildMenu(): void {
           },
         },
         {
-          label: 'Sessions einer Gruppe abstimmen (Claude-Hook)',
+          label: t('app:menu.groupSync'),
           type: 'checkbox',
           checked: store.data.groupSync,
           click: (item) => {
@@ -546,7 +554,7 @@ function buildMenu(): void {
           },
         },
         {
-          label: 'Zeitblöcke von Claude zusammenfassen',
+          label: t('app:menu.timeSummaries'),
           type: 'checkbox',
           checked: store.data.timeSummaries,
           click: (item) => {
@@ -557,72 +565,72 @@ function buildMenu(): void {
           },
         },
         {
-          label: 'Benachrichtigung testen',
+          label: t('app:menu.testNotification'),
           click: showTestNotifications,
         },
       ],
     },
     {
-      label: 'Bearbeiten',
+      label: t('app:menu.edit'),
       submenu: [
-        { label: 'Kopieren', accelerator: key('C'), click: menuCmd({ type: 'copy' }) },
-        { label: 'Einsetzen', role: 'paste', accelerator: key('V') },
-        { label: 'Alles auswählen', accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
+        { label: t('app:menu.copy'), accelerator: key('C'), click: menuCmd({ type: 'copy' }) },
+        { label: t('app:menu.paste'), role: 'paste', accelerator: key('V') },
+        { label: t('app:menu.selectAll'), accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
         { type: 'separator' },
-        { label: 'Terminal leeren', accelerator: key('K'), click: menuCmd({ type: 'clear' }) },
+        { label: t('app:menu.clearTerminal'), accelerator: key('K'), click: menuCmd({ type: 'clear' }) },
       ],
     },
     {
-      label: 'Editor',
+      label: t('app:menu.editor'),
       submenu: [
         {
-          label: 'Terminal / Editor umschalten',
+          label: t('app:menu.toggleEditor'),
           accelerator: key('E'),
           click: menuCmd({ type: 'toggle-view' }),
         },
         { type: 'separator' },
-        { label: 'Datei öffnen…', accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
+        { label: t('app:menu.openFile'), accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
         {
-          label: 'Im Projekt suchen',
+          label: t('app:menu.searchProject'),
           accelerator: isMac ? 'Cmd+Shift+F' : 'Ctrl+Shift+F',
           click: menuCmd({ type: 'search' }),
         },
-        { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
+        { label: t('app:menu.save'), accelerator: key('S'), click: menuCmd({ type: 'save' }) },
         { type: 'separator' },
-        { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
+        { label: t('app:menu.togglePanel'), accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
         { type: 'separator' },
         {
-          label: 'Git-Ansicht',
+          label: t('app:menu.gitView'),
           accelerator: isMac ? 'Cmd+Shift+G' : 'Ctrl+Alt+G',
           click: menuCmd({ type: 'toggle-git' }),
         },
       ],
     },
     {
-      label: 'Zeiten',
+      label: t('app:menu.times'),
       submenu: [
         {
-          label: 'Projekt: Zeiten & Einstellungen',
+          label: t('app:menu.projectTimes'),
           accelerator: isMac ? 'Cmd+Shift+E' : 'Ctrl+Alt+E',
           click: menuCmd({ type: 'open-project', id: null }),
         },
         {
-          label: 'Zeiterfassung (alle Projekte)',
+          label: t('app:menu.timeTracking'),
           accelerator: isMac ? 'Cmd+Shift+U' : 'Ctrl+Alt+U',
           click: menuCmd({ type: 'open-times' }),
         },
       ],
     },
     {
-      label: 'Darstellung',
+      label: t('app:menu.view'),
       submenu: [
         {
-          label: 'Erscheinungsbild',
+          label: t('app:menu.appearance'),
           submenu: (
             [
-              ['system', 'Wie System'],
-              ['light', 'Hell'],
-              ['dark', 'Dunkel'],
+              ['system', t('app:menu.appearanceSystem')],
+              ['light', t('app:menu.appearanceLight')],
+              ['dark', t('app:menu.appearanceDark')],
             ] as const
           ).map(([value, label]) => ({
             label,
@@ -632,14 +640,17 @@ function buildMenu(): void {
           })),
         },
         {
-          label: 'Stil',
+          label: t('app:menu.style'),
           submenu: (['terminal', 'app'] as const).flatMap((family, i): MenuItemConstructorOptions[] => [
             ...(i > 0 ? [{ type: 'separator' as const }] : []),
-            { label: family === 'terminal' ? 'Terminal' : 'Anwendung', enabled: false },
+            {
+              label: family === 'terminal' ? t('app:menu.familyTerminal') : t('app:menu.familyApp'),
+              enabled: false,
+            },
             ...(Object.entries(LOOK_STYLES) as [LookStyle, (typeof LOOK_STYLES)[LookStyle]][])
               .filter(([, l]) => l.family === family)
-              .map(([value, l]) => ({
-                label: l.label,
+              .map(([value]) => ({
+                label: t(`app:menu.styles.${value}`),
                 type: 'radio' as const,
                 checked: store.data.look === value,
                 click: () => setLook({ look: value }),
@@ -647,16 +658,16 @@ function buildMenu(): void {
           ]),
         },
         {
-          label: 'Akzentfarbe',
+          label: t('app:menu.accent'),
           submenu: [
-            ...(
-              [
-                ['green', 'Grün'],
-                ...Object.entries(ACCENT_PRESETS).map(([value, p]) => [value as AccentPreset, p.label]),
-              ] as [AccentChoice, string][]
-            ).map(([value, label]) => accentItem(value, label)),
+            ...(['green', ...Object.keys(ACCENT_PRESETS)] as (AccentPreset | 'green')[]).map((value) =>
+              accentItem(value, t(`app:menu.accents.${value}`)),
+            ),
             { type: 'separator' },
-            accentItem('system', systemAccent() ? 'Systemfarbe' : 'Systemfarbe (zu nah an Status – Grün)'),
+            accentItem(
+              'system',
+              systemAccent() ? t('app:menu.accents.system') : t('app:menu.accents.systemClash'),
+            ),
           ],
         },
         {
@@ -679,68 +690,71 @@ function buildMenu(): void {
         },
         { type: 'separator' },
         {
-          label: 'Schrift größer',
+          label: t('app:menu.fontBigger'),
           accelerator: 'CmdOrCtrl+Plus',
           click: menuCmd({ type: 'font-size', delta: 1 }),
         },
         {
-          label: 'Schrift größer',
+          label: t('app:menu.fontBigger'),
           accelerator: 'CmdOrCtrl+=',
           visible: false,
           click: menuCmd({ type: 'font-size', delta: 1 }),
         },
         {
-          label: 'Schrift kleiner',
+          label: t('app:menu.fontSmaller'),
           accelerator: 'CmdOrCtrl+-',
           click: menuCmd({ type: 'font-size', delta: -1 }),
         },
         {
-          label: 'Originalgröße',
+          label: t('app:menu.fontReset'),
           accelerator: 'CmdOrCtrl+0',
           click: menuCmd({ type: 'font-size', delta: 0 }),
         },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: 'Vollbild' },
+        { role: 'togglefullscreen', label: t('app:menu.fullscreen') },
         ...(isDev ? ([{ role: 'reload' }, { role: 'toggleDevTools' }] as MenuItemConstructorOptions[]) : []),
       ],
     },
     {
-      label: 'Fenster',
+      label: t('app:menu.window'),
       submenu: [
         {
-          label: 'Nächster Tab',
+          label: t('app:menu.nextTab'),
           accelerator: isMac ? 'Cmd+Shift+]' : 'Ctrl+PageDown',
           click: menuCmd({ type: 'select-next' }),
         },
         {
-          label: 'Vorheriger Tab',
+          label: t('app:menu.prevTab'),
           accelerator: isMac ? 'Cmd+Shift+[' : 'Ctrl+PageUp',
           click: menuCmd({ type: 'select-prev' }),
         },
         {
-          label: 'Nächster Tab',
+          label: t('app:menu.nextTab'),
           accelerator: 'Ctrl+Tab',
           visible: false,
           click: menuCmd({ type: 'select-next' }),
         },
         {
-          label: 'Vorheriger Tab',
+          label: t('app:menu.prevTab'),
           accelerator: 'Ctrl+Shift+Tab',
           visible: false,
           click: menuCmd({ type: 'select-prev' }),
         },
         { type: 'separator' },
         ...Array.from({ length: 9 }, (_, i) => ({
-          label: `Tab ${i + 1}`,
+          label: t('app:menu.tabN', { n: i + 1 }),
           accelerator: isMac ? `Cmd+${i + 1}` : `Alt+${i + 1}`,
           click: menuCmd({ type: 'select-index', index: i === 8 ? -1 : i }),
         })),
         { type: 'separator' },
-        { role: 'minimize', label: isMac ? 'Im Dock ablegen' : 'Minimieren' },
-        ...(isMac ? ([{ role: 'zoom', label: 'Zoomen' }] as MenuItemConstructorOptions[]) : []),
+        { role: 'minimize', label: isMac ? t('app:menu.minimizeDock') : t('app:menu.minimize') },
+        ...(isMac ? ([{ role: 'zoom', label: t('app:menu.zoom') }] as MenuItemConstructorOptions[]) : []),
         ...(isMac
           ? []
-          : ([{ type: 'separator' }, { role: 'quit', label: 'Beenden' }] as MenuItemConstructorOptions[])),
+          : ([
+              { type: 'separator' },
+              { role: 'quit', label: t('app:menu.quit') },
+            ] as MenuItemConstructorOptions[])),
       ],
     },
   ]

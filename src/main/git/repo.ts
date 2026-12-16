@@ -15,6 +15,7 @@ import type {
   GitResult,
   GitWorkdir,
 } from '@shared/types'
+import { t } from '@shared/i18n'
 import { resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
@@ -55,7 +56,7 @@ const LOG_PAGE = 100
 
 const ok = (message: string): GitResult => ({ ok: true, message })
 const fail = (message: string): GitResult => ({ ok: false, message })
-const cancelled = (): GitResult => ({ ok: false, message: 'Abgebrochen', cancelled: true })
+const cancelled = (): GitResult => ({ ok: false, message: t('git:main.cancelled'), cancelled: true })
 
 function real(p: string): string {
   try {
@@ -72,12 +73,12 @@ function isBinary(buf: Buffer): boolean {
 /** Ein Ref-Name, der nicht wie eine Option aussieht (git bekommt ihn zusätzlich hinter --end-of-options). */
 function plainRef(ref: unknown): string {
   if (typeof ref !== 'string' || !ref || ref.startsWith('-') || /[\0\n\r]/.test(ref))
-    throw new Error(`Ungültiger Ref: ${String(ref)}`)
+    throw new Error(t('git:main.invalidRef', { ref: String(ref) }))
   return ref
 }
 
 function plainHash(h: unknown): string {
-  if (typeof h !== 'string' || !/^[0-9a-f]{7,64}$/.test(h)) throw new Error('Ungültiger Commit')
+  if (typeof h !== 'string' || !/^[0-9a-f]{7,64}$/.test(h)) throw new Error(t('git:main.invalidCommit'))
   return h
 }
 
@@ -140,22 +141,22 @@ export class GitService {
 
   /** Prüft, dass `wd` ein Arbeitsordner der Gruppe ist. */
   private async wd(groupId: string, wd: unknown): Promise<WorkdirEntry> {
-    if (typeof wd !== 'string') throw new Error('Ungültiger Ordner')
+    if (typeof wd !== 'string') throw new Error(t('git:main.invalidFolder'))
     let e = (await this.workdirs(groupId)).list.find((x) => x.path === wd)
     e ??= (await this.workdirs(groupId, true)).list.find((x) => x.path === wd)
-    if (!e) throw new Error(`Kein Arbeitsordner dieses Projekts: ${wd}`)
+    if (!e) throw new Error(t('git:main.notAWorkdir', { path: wd }))
     return e
   }
 
   private async repoOf(groupId: string): Promise<string> {
     const { repo } = await this.workdirs(groupId)
-    if (!repo) throw new Error('Der Projektordner ist kein git-Repo')
+    if (!repo) throw new Error(t('git:main.notARepo'))
     return repo
   }
 
   /** Relative Pfade prüfen (bleiben im Arbeitsordner). */
   private paths(wd: string, paths: unknown): string[] {
-    if (!Array.isArray(paths) || paths.length === 0) throw new Error('Keine Dateien angegeben')
+    if (!Array.isArray(paths) || paths.length === 0) throw new Error(t('git:main.noFiles'))
     return paths.map((p) => {
       resolveInside(wd, String(p))
       return String(p)
@@ -242,14 +243,14 @@ export class GitService {
       prunable: e.prunable,
       error: null,
     }
-    if (!existsSync(e.path)) return { ...base, error: 'Ordner fehlt' }
+    if (!existsSync(e.path)) return { ...base, error: t('git:main.folderMissing') }
     const [st, merge] = await Promise.all([
       git(e.path, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], {
         timeoutMs: 10_000,
       }),
       git(e.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { timeoutMs: 5000 }),
     ])
-    if (!st.ok) return { ...base, error: errorText(st, 'git status fehlgeschlagen') }
+    if (!st.ok) return { ...base, error: errorText(st, t('git:main.statusFailed')) }
     const s = parseStatusV2(st.stdout)
     return {
       ...base,
@@ -270,7 +271,7 @@ export class GitService {
       git(wd, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { timeoutMs: 10_000 }),
       git(wd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { timeoutMs: 5000 }),
     ])
-    if (!st.ok) throw new Error(errorText(st, 'git status fehlgeschlagen'))
+    if (!st.ok) throw new Error(errorText(st, t('git:main.statusFailed')))
     let mergeSource: string | null = null
     if (merge.ok) {
       const name = await git(wd, [
@@ -302,7 +303,7 @@ export class GitService {
       git(wd, ['rev-list', '-n2000', ref, '--not', '--remotes'], { timeoutMs: 15_000 }),
       git(wd, ['remote'], { timeoutMs: 5000 }),
     ])
-    if (!out.ok) throw new Error(errorText(out, 'git log fehlgeschlagen'))
+    if (!out.ok) throw new Error(errorText(out, t('git:main.logFailed')))
     const hasRemote = remotes.ok && remotes.stdout.trim() !== ''
     const open = new Set(unpushed.ok && hasRemote ? unpushed.stdout.split('\n').filter(Boolean) : [])
     return parseLog(out.stdout).map((c) => ({ ...c, pushed: !open.has(c.hash) }))
@@ -318,7 +319,7 @@ export class GitService {
       : await git(wd, ['diff-tree', '--root', '--no-commit-id', '-r', '--name-status', '-z', '-M', hash], {
           timeoutMs: 15_000,
         })
-    if (!r.ok) throw new Error(errorText(r, 'Dateien des Commits nicht lesbar'))
+    if (!r.ok) throw new Error(errorText(r, t('git:main.commitFilesFailed')))
     return parseNameStatus(r.stdout)
   }
 
@@ -360,8 +361,8 @@ export class GitService {
     const empty = { text: '', binary: false, tooLarge: false }
     let a = empty
     let b = empty
-    let originalLabel = 'Vorher'
-    let modifiedLabel = 'Nachher'
+    let originalLabel = t('git:main.label.before')
+    let modifiedLabel = t('git:main.label.after')
     if (spec.source === 'commit') {
       const hash = plainHash(spec.hash)
       if (spec.kind !== 'A') a = await this.blob(wd, `${hash}^:${from}`)
@@ -370,20 +371,20 @@ export class GitService {
       if (spec.kind !== 'A') a = await this.blob(wd, `HEAD:${from}`)
       if (spec.kind !== 'D') b = await this.blob(wd, `:${spec.path}`)
       originalLabel = 'HEAD'
-      modifiedLabel = 'Gestaged'
+      modifiedLabel = t('git:main.label.staged')
     } else if (spec.area === 'unstaged') {
       a = await this.blob(wd, `:${spec.path}`)
       if (spec.kind !== 'D') b = await this.file(wd, spec.path)
-      originalLabel = 'Gestaged/HEAD'
-      modifiedLabel = 'Arbeitsordner'
+      originalLabel = t('git:main.label.stagedOrHead')
+      modifiedLabel = t('git:main.label.workdir')
     } else if (spec.area === 'untracked') {
       b = await this.file(wd, spec.path)
-      modifiedLabel = 'Neu'
+      modifiedLabel = t('git:main.label.untracked')
     } else if (spec.area === 'conflict') {
       a = await this.blob(wd, `:2:${spec.path}`)
       b = await this.blob(wd, `:3:${spec.path}`)
-      originalLabel = 'Ours (dein Branch)'
-      modifiedLabel = 'Theirs (hereinkommend)'
+      originalLabel = t('git:main.label.ours')
+      modifiedLabel = t('git:main.label.theirs')
     }
     return {
       original: a.text,
@@ -405,7 +406,7 @@ export class GitService {
       '--end-of-options',
       `${source}^{commit}`,
     ])
-    if (!exists.ok) throw new Error(`Branch nicht gefunden: ${source}`)
+    if (!exists.ok) throw new Error(t('git:main.branchNotFound', { branch: source }))
     const [upToDate, ff] = await Promise.all([
       git(wd, ['merge-base', '--is-ancestor', source, 'HEAD']),
       git(wd, ['merge-base', '--is-ancestor', 'HEAD', source]),
@@ -443,28 +444,28 @@ export class GitService {
   }
 
   /** Arbeitet Claude gerade in `wd`? Dann vorher nachfragen. */
-  private async busyOk(wd: string, what: string): Promise<boolean> {
+  private async busyOk(wd: string, what: 'pull' | 'switch' | 'remove' | 'merge'): Promise<boolean> {
     const names = this.deps.busyIn(wd)
     if (names.length === 0) return true
     return this.deps.confirm({
-      message: `Claude arbeitet gerade in ${basename(wd)}`,
-      detail: `${names.join(', ')} ist beschäftigt. ${what} ändert Dateien, an denen Claude gerade arbeitet.`,
-      ok: 'Trotzdem',
+      message: t('git:main.busy.message', { folder: basename(wd) }),
+      detail: t(`git:main.busy.${what}`, { names: names.join(', ') }),
+      ok: t('git:main.busy.ok'),
     })
   }
 
   private async validBranchName(wd: string, name: unknown): Promise<string> {
-    if (typeof name !== 'string' || !name.trim()) throw new Error('Branch-Name fehlt')
+    if (typeof name !== 'string' || !name.trim()) throw new Error(t('git:main.branchNameMissing'))
     const n = name.trim()
     const r = await git(wd, ['check-ref-format', '--branch', n])
-    if (!r.ok || n.startsWith('-')) throw new Error(`Ungültiger Branch-Name: ${n}`)
+    if (!r.ok || n.startsWith('-')) throw new Error(t('git:main.invalidBranchName', { name: n }))
     return n
   }
 
   private async validCommitish(wd: string, ref: unknown): Promise<string> {
     const r = plainRef(ref)
     const v = await git(wd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${r}^{commit}`])
-    if (!v.ok) throw new Error(`Nicht gefunden: ${r}`)
+    if (!v.ok) throw new Error(t('git:main.notFound', { ref: r }))
     return r
   }
 
@@ -485,7 +486,7 @@ export class GitService {
       case 'stage': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const r = await git(wd, ['add', '-A', '--', ...this.paths(wd, a.paths)])
-        return r.ok ? ok('Gestaged') : fail(errorText(r, 'Stagen fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.staged')) : fail(errorText(r, t('git:main.stageFailed')))
       }
       case 'unstage': {
         const { path: wd } = await this.wd(groupId, a.wd)
@@ -494,73 +495,76 @@ export class GitService {
         const r = hasHead
           ? await git(wd, ['restore', '--staged', '--', ...paths])
           : await git(wd, ['rm', '--cached', '-r', '-q', '--', ...paths])
-        return r.ok ? ok('Aus dem Index genommen') : fail(errorText(r, 'Unstagen fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.unstaged')) : fail(errorText(r, t('git:main.unstageFailed')))
       }
       case 'discard': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const paths = this.paths(wd, a.paths)
         const st = await git(wd, ['status', '--porcelain=v2', '-z', '--untracked-files=all', '--', ...paths])
-        if (!st.ok) return fail(errorText(st, 'git status fehlgeschlagen'))
+        if (!st.ok) return fail(errorText(st, t('git:main.statusFailed')))
         const changes = parseStatusV2(st.stdout).changes
         const untracked = paths.filter((p) => changes.some((c) => c.path === p && c.area === 'untracked'))
         const tracked = paths.filter((p) => !untracked.includes(p))
         const sure = await this.deps.confirm({
           message:
             paths.length === 1
-              ? `Änderungen an ${basename(paths[0])} verwerfen?`
-              : `Änderungen an ${paths.length} Dateien verwerfen?`,
+              ? t('git:main.discardOne', { name: basename(paths[0]) })
+              : t('git:main.discardMany', { n: paths.length }),
           detail:
-            (untracked.length ? `Neue Dateien werden gelöscht: ${untracked.join(', ')}. ` : '') +
-            'Nicht gestagte Änderungen gehen verloren. Das lässt sich nicht rückgängig machen.',
-          ok: 'Verwerfen',
+            (untracked.length ? t('git:main.discardNewFiles', { files: untracked.join(', ') }) : '') +
+            t('git:main.discardLost'),
+          ok: t('git:main.discardOk'),
         })
         if (!sure) return cancelled()
         if (tracked.length) {
           const r = await git(wd, ['restore', '--worktree', '--', ...tracked])
-          if (!r.ok) return fail(errorText(r, 'Verwerfen fehlgeschlagen'))
+          if (!r.ok) return fail(errorText(r, t('git:main.discardFailed')))
         }
         if (untracked.length) {
           const r = await git(wd, ['clean', '-f', '-q', '--', ...untracked])
-          if (!r.ok) return fail(errorText(r, 'Löschen fehlgeschlagen'))
+          if (!r.ok) return fail(errorText(r, t('git:main.deleteFailed')))
         }
-        return ok('Verworfen')
+        return ok(t('git:main.discarded'))
       }
       case 'commit': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const msg = typeof a.message === 'string' ? a.message.trim() : ''
-        if (!msg) return fail('Commit-Nachricht fehlt')
+        if (!msg) return fail(t('git:main.commitMessageMissing'))
         const r = await git(wd, ['commit', '-F', '-'], { input: `${msg}\n`, timeoutMs: HOOK_TIMEOUT })
-        if (!r.ok) return fail(errorText(r, 'Commit fehlgeschlagen'))
+        if (!r.ok) return fail(errorText(r, t('git:main.commitFailed')))
         const head = await git(wd, ['log', '-1', '--format=%h'])
-        return ok(`Committet ${head.stdout.trim()}`)
+        return ok(t('git:main.committed', { hash: head.stdout.trim() }))
       }
       case 'push': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const st = parseStatusV2((await git(wd, ['status', '--porcelain=v2', '-z', '--branch'])).stdout)
-        if (!st.branch) return fail('Kein Branch ausgecheckt (detached HEAD)')
+        if (!st.branch) return fail(t('git:main.detached'))
         let r
         if (st.upstream) r = await git(wd, ['push'], { timeoutMs: NET_TIMEOUT })
         else {
           const remote = await this.remoteFor(wd, st.branch)
-          if (!remote) return fail('Kein Remote eingerichtet')
+          if (!remote) return fail(t('git:main.noRemote'))
           r = await git(wd, ['push', '-u', remote, st.branch], { timeoutMs: NET_TIMEOUT })
         }
-        return r.ok ? ok(`${st.branch} gepusht`) : fail(errorText(r, 'Push fehlgeschlagen'))
+        return r.ok
+          ? ok(t('git:main.pushed', { branch: st.branch }))
+          : fail(errorText(r, t('git:main.pushFailed')))
       }
       case 'push-branch': {
         const repo = await this.repoOf(groupId)
         const branch = plainRef(a.branch)
-        if (!(await this.localBranchExists(repo, branch))) return fail(`Branch gibt es nicht: ${branch}`)
+        if (!(await this.localBranchExists(repo, branch)))
+          return fail(t('git:main.branchMissing', { branch }))
         const remote = await this.remoteFor(repo, branch)
-        if (!remote) return fail('Kein Remote eingerichtet')
+        if (!remote) return fail(t('git:main.noRemote'))
         const r = await git(repo, ['push', '-u', remote, branch], { timeoutMs: NET_TIMEOUT })
-        return r.ok ? ok(`${branch} gepusht`) : fail(errorText(r, 'Push fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.pushed', { branch })) : fail(errorText(r, t('git:main.pushFailed')))
       }
       case 'pull': {
         const { path: wd } = await this.wd(groupId, a.wd)
-        if (!(await this.busyOk(wd, 'Pull'))) return cancelled()
+        if (!(await this.busyOk(wd, 'pull'))) return cancelled()
         const r = await git(wd, ['pull', '--ff-only'], { timeoutMs: NET_TIMEOUT })
-        return r.ok ? ok('Aktualisiert') : fail(errorText(r, 'Pull fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.pulled')) : fail(errorText(r, t('git:main.pullFailed')))
       }
       case 'fetch': {
         const { repo, list } = await this.workdirs(groupId)
@@ -569,67 +573,75 @@ export class GitService {
         await Promise.all(
           dirs.map(async (d) => {
             const r = await git(d, ['fetch', '--all', '--prune'], { timeoutMs: NET_TIMEOUT })
-            if (!r.ok) errors.push(`${basename(d)}: ${errorText(r, 'Fetch fehlgeschlagen')}`)
+            if (!r.ok) errors.push(`${basename(d)}: ${errorText(r, t('git:main.fetchFailed'))}`)
           }),
         )
-        return errors.length ? fail(errors.join('\n')) : ok('Abgerufen')
+        return errors.length ? fail(errors.join('\n')) : ok(t('git:main.fetched'))
       }
       case 'create-branch': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const name = await this.validBranchName(wd, a.name)
         const from = await this.validCommitish(wd, a.from)
         if (a.checkout) {
-          if (!(await this.busyOk(wd, 'Der Branch-Wechsel'))) return cancelled()
+          if (!(await this.busyOk(wd, 'switch'))) return cancelled()
           const r = await git(wd, ['switch', '-c', name, from])
           return r.ok
-            ? ok(`${name} angelegt und ausgecheckt`)
-            : fail(errorText(r, 'Branch anlegen fehlgeschlagen'))
+            ? ok(t('git:main.createdCheckedOut', { name }))
+            : fail(errorText(r, t('git:main.createBranchFailed')))
         }
         const r = await git(wd, ['branch', name, from])
-        return r.ok ? ok(`${name} angelegt`) : fail(errorText(r, 'Branch anlegen fehlgeschlagen'))
+        return r.ok
+          ? ok(t('git:main.created', { name }))
+          : fail(errorText(r, t('git:main.createBranchFailed')))
       }
       case 'switch': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const branch = plainRef(a.branch)
-        if (!(await this.busyOk(wd, 'Der Branch-Wechsel'))) return cancelled()
+        if (!(await this.busyOk(wd, 'switch'))) return cancelled()
         if (await this.localBranchExists(wd, branch)) {
           const r = await git(wd, ['switch', branch])
-          return r.ok ? ok(`Auf ${branch} gewechselt`) : fail(errorText(r, 'Wechsel fehlgeschlagen'))
+          return r.ok
+            ? ok(t('git:main.switched', { branch }))
+            : fail(errorText(r, t('git:main.switchFailed')))
         }
         // Remote-Branch: lokalen Branch mit Tracking anlegen (oder vorhandenen nutzen).
         const remoteRef = await git(wd, ['show-ref', '--verify', '--quiet', `refs/remotes/${branch}`])
-        if (!remoteRef.ok) return fail(`Branch nicht gefunden: ${branch}`)
+        if (!remoteRef.ok) return fail(t('git:main.branchNotFound', { branch }))
         const local = branch.split('/').slice(1).join('/')
         if (local && (await this.localBranchExists(wd, local))) {
           const r = await git(wd, ['switch', local])
-          return r.ok ? ok(`Auf ${local} gewechselt`) : fail(errorText(r, 'Wechsel fehlgeschlagen'))
+          return r.ok
+            ? ok(t('git:main.switched', { branch: local }))
+            : fail(errorText(r, t('git:main.switchFailed')))
         }
         const r = await git(wd, ['switch', '--track', branch])
-        return r.ok ? ok(`${local} angelegt (folgt ${branch})`) : fail(errorText(r, 'Wechsel fehlgeschlagen'))
+        return r.ok
+          ? ok(t('git:main.createdTracking', { local, branch }))
+          : fail(errorText(r, t('git:main.switchFailed')))
       }
       case 'delete-branch': {
         const repo = await this.repoOf(groupId)
         const branch = plainRef(a.branch)
-        if (!(await this.localBranchExists(repo, branch))) return fail(`Branch gibt es nicht: ${branch}`)
+        if (!(await this.localBranchExists(repo, branch)))
+          return fail(t('git:main.branchMissing', { branch }))
         const r = await git(repo, ['branch', '-d', branch])
-        if (r.ok) return ok(`${branch} gelöscht`)
-        if (!/not fully merged/.test(r.stderr)) return fail(errorText(r, 'Löschen fehlgeschlagen'))
+        if (r.ok) return ok(t('git:main.deleted', { branch }))
+        if (!/not fully merged/.test(r.stderr)) return fail(errorText(r, t('git:main.deleteFailed')))
         const sure = await this.deps.confirm({
-          message: `${branch} ist nicht gemergt – trotzdem löschen?`,
-          detail:
-            'Commits, die nur auf diesem Branch liegen, sind danach nur noch über das Reflog erreichbar.',
-          ok: 'Löschen',
+          message: t('git:main.notMerged', { branch }),
+          detail: t('git:main.notMergedDetail'),
+          ok: t('git:main.deleteOk'),
         })
         if (!sure) return cancelled()
         const f = await git(repo, ['branch', '-D', branch])
-        return f.ok ? ok(`${branch} gelöscht`) : fail(errorText(f, 'Löschen fehlgeschlagen'))
+        return f.ok ? ok(t('git:main.deleted', { branch })) : fail(errorText(f, t('git:main.deleteFailed')))
       }
       case 'add-worktree': {
         const repo = await this.repoOf(groupId)
         const branch = a.newBranch ? await this.validBranchName(repo, a.branch) : plainRef(a.branch)
         const from = a.newBranch ? await this.validCommitish(repo, a.from) : null
         if (!a.newBranch && !(await this.localBranchExists(repo, branch)))
-          return fail(`Branch gibt es nicht: ${branch}`)
+          return fail(t('git:main.branchMissing', { branch }))
         const name = worktreeDirName(basename(repo), branch)
         let target = join(dirname(repo), name)
         for (let i = 2; existsSync(target); i++) target = join(dirname(repo), `${name}-${i}`)
@@ -639,74 +651,74 @@ export class GitService {
         const r = await git(repo, args, { timeoutMs: HOOK_TIMEOUT })
         this.entries.delete(groupId)
         return r.ok
-          ? ok(`Worktree angelegt: ${target}`)
-          : fail(errorText(r, 'Worktree anlegen fehlgeschlagen'))
+          ? ok(t('git:main.worktreeCreated', { path: target }))
+          : fail(errorText(r, t('git:main.worktreeCreateFailed')))
       }
       case 'remove-worktree': {
         const e = await this.wd(groupId, a.wd)
-        if (e.kind !== 'worktree') return fail('Nur verknüpfte Worktrees lassen sich entfernen')
-        if (!(await this.busyOk(e.path, 'Das Entfernen'))) return cancelled()
+        if (e.kind !== 'worktree') return fail(t('git:main.onlyLinkedWorktrees'))
+        if (!(await this.busyOk(e.path, 'remove'))) return cancelled()
         const sure = await this.deps.confirm({
-          message: `Worktree ${e.name} entfernen?`,
-          detail: `Der Ordner ${e.path} wird gelöscht. Der Branch bleibt erhalten. Mit offenen Änderungen lehnt git ab.`,
-          ok: 'Entfernen',
+          message: t('git:main.removeWorktree', { name: e.name }),
+          detail: t('git:main.removeWorktreeDetail', { path: e.path }),
+          ok: t('git:main.removeOk'),
         })
         if (!sure) return cancelled()
         const repo = await this.repoOf(groupId)
         const r = await git(repo, ['worktree', 'remove', e.path])
         this.entries.delete(groupId)
-        return r.ok ? ok(`${e.name} entfernt`) : fail(errorText(r, 'Entfernen fehlgeschlagen'))
+        return r.ok
+          ? ok(t('git:main.removed', { name: e.name }))
+          : fail(errorText(r, t('git:main.removeFailed')))
       }
       case 'merge': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const source = await this.validCommitish(wd, a.source)
-        if (!(await this.busyOk(wd, 'Der Merge'))) return cancelled()
+        if (!(await this.busyOk(wd, 'merge'))) return cancelled()
         const r = await git(wd, ['merge', '--no-edit', a.ff ? '--ff-only' : '--no-ff', source], {
           timeoutMs: HOOK_TIMEOUT,
         })
-        if (r.ok) return ok(`${source} gemergt`)
+        if (r.ok) return ok(t('git:main.merged', { source }))
         const conflicts = parseStatusV2(
           (await git(wd, ['status', '--porcelain=v2', '-z'])).stdout,
         ).changes.filter((c) => c.area === 'conflict')
-        if (conflicts.length)
-          return fail(
-            `Konflikte in ${conflicts.length} Datei${conflicts.length === 1 ? '' : 'en'} – bitte auflösen.`,
-          )
-        return fail(errorText(r, 'Merge fehlgeschlagen'))
+        if (conflicts.length) return fail(t('git:main.mergeConflicts', { count: conflicts.length }))
+        return fail(errorText(r, t('git:main.mergeFailed')))
       }
       case 'merge-abort': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const sure = await this.deps.confirm({
-          message: 'Merge abbrechen?',
-          detail:
-            'Der Stand vor dem Merge wird wiederhergestellt; bereits aufgelöste Konflikte gehen verloren.',
-          ok: 'Merge abbrechen',
+          message: t('git:main.abortMerge'),
+          detail: t('git:main.abortMergeDetail'),
+          ok: t('git:main.abortMergeOk'),
         })
         if (!sure) return cancelled()
         const r = await git(wd, ['merge', '--abort'])
-        return r.ok ? ok('Merge abgebrochen') : fail(errorText(r, 'Abbrechen fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.mergeAborted')) : fail(errorText(r, t('git:main.abortFailed')))
       }
       case 'merge-continue': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const r = await git(wd, ['commit', '--no-edit'], { timeoutMs: HOOK_TIMEOUT })
-        return r.ok ? ok('Merge abgeschlossen') : fail(errorText(r, 'Abschließen fehlgeschlagen'))
+        return r.ok ? ok(t('git:main.mergeCompleted')) : fail(errorText(r, t('git:main.completeFailed')))
       }
       case 'resolve': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const [path] = this.paths(wd, [a.path])
         if (a.side === 'ours' || a.side === 'theirs') {
           const r = await git(wd, ['checkout', `--${a.side}`, '--', path])
-          if (!r.ok) return fail(errorText(r, 'Übernehmen fehlgeschlagen'))
+          if (!r.ok) return fail(errorText(r, t('git:main.resolveFailed')))
         }
         const r = await git(wd, ['add', '--', path])
-        return r.ok ? ok(`${basename(path)} aufgelöst`) : fail(errorText(r, 'Markieren fehlgeschlagen'))
+        return r.ok
+          ? ok(t('git:main.resolved', { name: basename(path) }))
+          : fail(errorText(r, t('git:main.markFailed')))
       }
       case 'open-terminal': {
         const { path: wd } = await this.wd(groupId, a.wd)
         this.deps.openTerminal(groupId, wd)
-        return ok('Terminal geöffnet')
+        return ok(t('git:main.terminalOpened'))
       }
     }
-    return fail('Unbekannte Aktion')
+    return fail(t('git:main.unknownAction'))
   }
 }

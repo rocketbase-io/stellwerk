@@ -14,6 +14,7 @@ import {
   worktreeDirName,
 } from '../src/main/git/parse'
 import { GitService, type GitDeps } from '../src/main/git/repo'
+import { setLanguage, t } from '../src/shared/i18n'
 
 describe('Parser', () => {
   it('worktree list --porcelain', () => {
@@ -177,10 +178,10 @@ describe('GitService', () => {
   })
 
   it('fremde Ordner werden abgelehnt', async () => {
-    await expect(svc.changes('g', outside)).rejects.toThrow(/Kein Arbeitsordner/)
+    await expect(svc.changes('g', outside)).rejects.toThrow(/Not a working folder/)
     const r = await svc.action('g', { type: 'stage', wd: repo, paths: ['../fremd/x'] })
     expect(r.ok).toBe(false)
-    expect(r.message).toMatch(/außerhalb/)
+    expect(r.message).toMatch(/outside|außerhalb/)
   })
 
   it('ändern, stagen, Diff, committen, Log mit „nicht gepusht“', async () => {
@@ -291,13 +292,13 @@ describe('GitService', () => {
     expect((await svc.action('g', { type: 'merge', wd: repo, source: 'feat/b', ff: false })).cancelled).toBe(
       true,
     )
-    expect(confirms.at(-1)).toMatch(/Claude arbeitet/)
+    expect(confirms.at(-1)).toMatch(/Claude is working/)
     busy = []
     confirmAnswer = true
 
     const m = await svc.action('g', { type: 'merge', wd: repo, source: 'feat/b', ff: false })
     expect(m.ok).toBe(false)
-    expect(m.message).toMatch(/Konflikte in 1 Datei/)
+    expect(m.message).toMatch(/Conflicts in 1 file/)
     const ch = await svc.changes('g', repo)
     expect(ch.merging).toBe(true)
     expect(ch.mergeSource).toBe('feat/b')
@@ -361,5 +362,18 @@ describe('GitService', () => {
     expect(existsSync(wtPath)).toBe(false)
     expect((await svc.action('g', { type: 'open-terminal', wd: repo })).ok).toBe(true)
     expect(opened).toEqual([repo])
+  })
+})
+
+describe('Texte', () => {
+  it('Mehrzahl und Deutsch', () => {
+    expect(t('git:main.mergeConflicts', { count: 2 })).toBe('Conflicts in 2 files – please resolve.')
+    setLanguage('de')
+    try {
+      expect(t('git:main.mergeConflicts', { count: 1 })).toBe('Konflikte in 1 Datei – bitte auflösen.')
+      expect(t('git:main.mergeConflicts', { count: 3 })).toBe('Konflikte in 3 Dateien – bitte auflösen.')
+    } finally {
+      setLanguage('en')
+    }
   })
 })

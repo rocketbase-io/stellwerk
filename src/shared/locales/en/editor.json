@@ -1,1 +1,103 @@
-{}
+{
+  "keys": {
+    "ctrlShift": "Ctrl+Shift+{{key}}"
+  },
+  "view": {
+    "files": "Files",
+    "searchProject": "Search in project ({{keys}})",
+    "scripts": "Scripts (package.json)",
+    "terminalPanel": "Terminal panel ({{keys}})",
+    "deletedOnDisk": "The file was deleted on disk.",
+    "changedOnDisk": "Changed on disk – still unsaved here.",
+    "reload": "Reload",
+    "keepMine": "Keep mine",
+    "binary": "Binary file – can't be shown here.",
+    "tooLarge": "File is too large for the editor (over 5 MB).",
+    "revealInFinder": "Show in Finder",
+    "openFile": "Open file",
+    "searchInProject": "Search in project",
+    "terminalPanelShort": "Terminal panel",
+    "backToTerminal": "Back to terminal"
+  },
+  "confirmClose": {
+    "title": "“{{name}}” has unsaved changes",
+    "sub": "Save before closing the file?",
+    "discard": "Discard",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "bottom": {
+    "newTerminal": "New terminal in this project",
+    "closePanel": "Close panel (⌘J)"
+  },
+  "code": {
+    "newFile": "New file – not in the last commit yet"
+  },
+  "tabs": {
+    "diff": "Diff",
+    "closeUnsaved": "Unsaved – close",
+    "close": "Close (⌘W)",
+    "saved": "saved",
+    "diffTitle": "Show changes since the last commit",
+    "diffButton": "± Changes",
+    "revealInFinder": "Show in Finder"
+  },
+  "tree": {
+    "marks": {
+      "M": "Changed",
+      "A": "Added",
+      "D": "Deleted",
+      "U": "New (not in git)",
+      "R": "Renamed",
+      "C": "Conflict"
+    },
+    "changedCount_one": "{{count}} changed file (git)",
+    "changedCount_other": "{{count}} changed files (git)",
+    "collapseAll": "Collapse all",
+    "loading": "Loading files …",
+    "empty": "No files found",
+    "containsChanges": "Contains changes",
+    "unsaved": "Unsaved changes",
+    "conflict": "⚠ Another Claude session in this project also changed this file"
+  },
+  "quickOpen": {
+    "placeholder": "Search files …",
+    "empty": "No file found",
+    "recent": "Recently opened",
+    "files": "Files",
+    "select": "↑↓ select",
+    "open": "↵ open",
+    "close": "esc close"
+  },
+  "scripts": {
+    "title": "Scripts",
+    "loading": "Loading …",
+    "noPackageJson": "No package.json in the project folder",
+    "filter": "Filter scripts",
+    "noScripts": "package.json has no scripts",
+    "running": "Running – show terminal",
+    "start": "Start: {{command}}",
+    "stop": "Stop (Ctrl+C)",
+    "showOutput": "Show last output"
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search in project",
+    "caseSensitive": "Match case",
+    "wholeWord": "Whole word",
+    "regex": "Regular expression",
+    "noHits": "No matches",
+    "summary": "{{matches}} {{files}}",
+    "matches_one": "{{count}}{{plus}} match",
+    "matches_other": "{{count}}{{plus}} matches",
+    "inFiles_one": "in {{count}} file",
+    "inFiles_other": "in {{count}} files",
+    "hint": "Match case · whole word · regex – toggles in the field"
+  },
+  "errors": {
+    "invalidPath": "Invalid path",
+    "outsideProject": "Path outside the project: {{path}}",
+    "invalidRegex": "Invalid regular expression",
+    "searchUnavailable": "Search not possible (neither ripgrep nor git found)"
+  }
+}

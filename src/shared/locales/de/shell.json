@@ -1,1 +1,128 @@
-{}
+{
+  "shortcut": {
+    "ctrlShift": "Strg+Umschalt+",
+    "ctrlAlt": "Strg+Alt+"
+  },
+  "worktree": "Worktree {{name}}",
+  "sidebar": {
+    "newProject": "Neues Projekt",
+    "newProjectTitle": "Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe",
+    "terminal": "Terminal",
+    "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)"
+  },
+  "header": {
+    "dot": {
+      "question": "Claude wartet auf dich",
+      "busy": "Claude arbeitet",
+      "done": "Claude ist fertig",
+      "idle": "Claude ist bereit"
+    },
+    "noGroup": "Den Editor gibt es für Gruppen – Tab einer Gruppe zuordnen (Rechtsklick auf den Tab)",
+    "terminal": "Terminal",
+    "terminalTitle": "Terminal ({{key}})",
+    "editor": "Editor",
+    "editorTitle": "Editor ({{key}})",
+    "unsaved": "{{count}} ungespeichert",
+    "git": "Git",
+    "gitTitle": "Git: Änderungen, Branches, Worktrees ({{key}})",
+    "project": "Projekt",
+    "projectTitle": "Projekt: Zeiten, Report, Einstellungen ({{key}})",
+    "timeTracking": "Zeiterfassung",
+    "allProjects": "alle Projekte",
+    "revealFile": "Im Dateibaum zeigen",
+    "revealFolder": "Ordner im Dateibaum aufklappen"
+  },
+  "groupBar": {
+    "status": {
+      "busy": "arbeitet",
+      "idle": "bereit",
+      "waiting": "wartet auf dich"
+    },
+    "labelTitle": "Claude-Sessions in der Gruppe „{{name}}“ wissen voneinander und können sich abstimmen.",
+    "connected": "Verbundene Sessions",
+    "noPeers": "keine weitere aktiv",
+    "hideMessages": "Nachrichten ausblenden",
+    "showMessages": "Nachrichten und Absprachen der Sessions anzeigen",
+    "messages": "Nachrichten",
+    "agreementsOf": "Davon Absprachen",
+    "agreements": "Absprachen",
+    "history": "Verlauf · neueste zuerst",
+    "bothChanged": "⚠ Ihr habt beide geändert (noch nicht committet):",
+    "switchTo": "Klicken, um zu diesem Tab zu wechseln.",
+    "files_one": "{{count}} Datei",
+    "files_other": "{{count}} Dateien",
+    "expand": "Klicken für die ganze Nachricht"
+  },
+  "statusBar": {
+    "status": {
+      "question": "Claude wartet auf dich",
+      "busy": "Claude arbeitet",
+      "done": "Claude ist fertig",
+      "idle": "Claude bereit",
+      "pending": "Session wird fortgesetzt"
+    },
+    "noProject": "Ohne Projekt",
+    "working_one": "{{count}} Session arbeitet",
+    "working_other": "{{count}} Sessions arbeiten",
+    "context": "Kontext {{tokens}}"
+  },
+  "lookPicker": {
+    "dark": {
+      "title": "Classic dunkel",
+      "sub": "Nacht und Schiefer"
+    },
+    "light": {
+      "title": "Classic hell",
+      "sub": "Papier und Stahl"
+    },
+    "welcome": "Willkommen bei stellwerk",
+    "hint": "Hell oder dunkel? Später unter Darstellung › Erscheinungsbild und Stil änderbar.",
+    "start": "Los geht's"
+  },
+  "account": {
+    "expired": "Zurückgesetzt – der neue Wert kommt mit der nächsten Antwort einer Claude-Session.",
+    "new": "neu",
+    "notLoggedIn": "nicht angemeldet – im Terminal `claude` und `/login`",
+    "fetchedAt": "Stand der Limits: {{date}}",
+    "fiveHour": "5h",
+    "week": "Woche"
+  },
+  "resume": {
+    "search": "Session suchen …",
+    "remove": "Aus der Liste entfernen",
+    "empty": "Keine Treffer",
+    "collapse": "Einklappen (Esc)",
+    "expand": "Geschlossene Claude-Sessions wieder öffnen",
+    "label": "Wiederaufnehmen"
+  },
+  "tab": {
+    "approval": "? Freigabe",
+    "waiting": "? wartet",
+    "done": "✓ fertig",
+    "resuming": "setzt fort…",
+    "tokens": "Kontext {{ctx}} · Output {{output}} · gesamt {{total}} Tokens",
+    "close": "Tab schließen"
+  },
+  "tabList": {
+    "groupTitle": "{{cwd}}\nZiehen zum Sortieren",
+    "waiting_one": "{{count}} wartet auf dich",
+    "waiting_other": "{{count}} warten auf dich",
+    "working_one": "{{count}} arbeitet",
+    "working_other": "{{count}} arbeiten",
+    "doneUnseen": "{{count}} fertig, noch nicht angesehen",
+    "tabs_one": "{{count}} Tabs",
+    "tabs_other": "{{count}} Tabs",
+    "projectTimes": "Zeiten & Einstellungen des Projekts",
+    "newTerminalGroup": "Neues Terminal in dieser Gruppe",
+    "emptyGroup": "leer – + startet ein Terminal",
+    "sectionTitle": "Klicken zum Ein-/Ausklappen, Tabs hierher ziehen",
+    "newTerminalSection": "Neues Terminal in dieser Untergruppe",
+    "emptySection": "leer – Tabs hierher ziehen"
+  },
+  "toast": {
+    "windowTitle": "stellwerk – Hinweise",
+    "done": "fertig",
+    "question": "nachfrage",
+    "close": "Schließen"
+  }
+}

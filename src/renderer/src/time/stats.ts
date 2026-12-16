@@ -1,13 +1,21 @@
 import { addDays, BLOCK_GAP_MS, dayStart, HOUR, unionMs, type Interval } from '@shared/time'
 import type { TimeBlock, TimeKind } from '@shared/types'
+import { locale, t } from '@shared/i18n'
 
 // Kennzahlen für Kalender und Report (reine Funktionen).
 
-export const KIND_LABEL: Record<TimeKind, string> = {
-  build: 'Umsetzung',
-  plan: 'Planung',
-  manual: 'Eigene',
+/** Name einer Art (Umsetzung, Planung, Eigene) in der UI-Sprache. */
+export const kindLabel = (k: TimeKind): string => t(`time:kind.${k}`)
+
+/** Kurzer Wochentag, 0 = Montag („Mo“, „Mon“). */
+export function weekdayShort(i: number): string {
+  // 1. Januar 2024 war ein Montag.
+  return new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'short' }).replace(/\.$/, '')
 }
+
+/** Tag des Monats wie im Kalenderkopf („7.“, „7“). */
+export const dayOfMonth = (ms: number): string =>
+  new Date(ms).toLocaleDateString(locale(), { day: 'numeric' })
 
 const clip = (b: Interval, from: number, to: number): Interval => ({
   start: Math.max(b.start, from),
