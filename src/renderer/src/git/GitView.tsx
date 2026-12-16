@@ -4,7 +4,8 @@ import type { GitAction, GitOverview, GitResult, TabGroup, TabState } from '@sha
 import { relativeTime } from '../format'
 import { ChangesPanel } from './ChangesPanel'
 import { CommitsPanel } from './CommitsPanel'
-import { MergeDialog, NewBranchDialog } from './dialogs'
+import { MergeDialog, NewBranchDialog, TagDialog } from './dialogs'
+import { popupChoices, workdirChoices } from './actions'
 import { GitSide } from './GitSide'
 import { errMsg, inside, lastFetch, uiState, wdLabel } from './util'
 
@@ -18,7 +19,11 @@ interface Props {
   onOpenFile(abs: string): void
 }
 
-type Dialog = { type: 'branch'; from: string | null } | { type: 'merge'; source: string } | null
+type Dialog =
+  | { type: 'branch'; from: string | null }
+  | { type: 'merge'; source: string }
+  | { type: 'tag'; target: string }
+  | null
 
 /** Git-Sicht einer Gruppe: Worktrees/Klone, Branches, Änderungen, Verlauf, Aktionen. */
 export function GitView(p: Props): React.JSX.Element {
@@ -35,6 +40,7 @@ export function GitView(p: Props): React.JSX.Element {
   const [running, setRunning] = useState<string | null>(null)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
+  const [panel, setPanel] = useState<HTMLElement | null>(null)
   const [tick, setTick] = useState(0)
   const [fetching, setFetching] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -43,9 +49,11 @@ export function GitView(p: Props): React.JSX.Element {
     Object.assign(ui, { wd: wdPath, tab, logRef, sideWidth, remotesOpen })
   }, [ui, wdPath, tab, logRef, sideWidth, remotesOpen])
 
+  // Branches und Remotes gehören zum Repo des gewählten Arbeitsordners (ein Klon hat eigene).
+  const ctxWd = useRef<string | null>(wdPath)
   const loadOverview = useCallback(() => {
     window.stellwerk
-      .gitOverview(group.id)
+      .gitOverview(group.id, ctxWd.current)
       .then((o) => {
         setOverview(o)
         setLoadError(null)
@@ -128,6 +136,27 @@ export function GitView(p: Props): React.JSX.Element {
     workdirs[0] ??
     null
   const wd = workdirs.find((w) => w.path === wdPath) ?? fallback
+  const wdKey = wd?.path ?? null
+  useEffect(() => {
+    if (ctxWd.current === wdKey) return
+    ctxWd.current = wdKey
+    loadOverview()
+  }, [wdKey, loadOverview])
+
+  // Stand aller Branches: ändert er sich (Commit im Terminal, Fetch), lädt der Verlauf neu.
+  const refSig = overview
+    ? [
+        wd?.head,
+        ...overview.branches.map((b) => b.hash),
+        ...overview.remoteBranches.map((b) => b.hash),
+        ...overview.tags.map((x) => x.name),
+      ].join(',')
+    : ''
+  const remote = !!overview?.remotes.length
+  const diverged = !!wd && !!wd.upstream && wd.ahead > 0 && wd.behind > 0 && !wd.op
+  const canPull = !!wd?.upstream && !wd.op
+  const canPush = !!wd?.branch && remote && !wd.op
+  const pushWanted = !!wd && canPush && wd.behind === 0 && (wd.ahead > 0 || !wd.upstream)
 
   const startResize = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -150,11 +179,7 @@ export function GitView(p: Props): React.JSX.Element {
   }
 
   const last = lastFetch.get(group.id)
-  const fetchInfo = fetchError
-    ? t('view.fetchFailed', { error: fetchError })
-    : last
-      ? t('view.fetchInfoLast', { time: relativeTime(last) })
-      : t('view.fetchInfo')
+  const fetchInfo = last ? t('view.fetchInfoLast', { time: relativeTime(last) }) : t('view.fetchInfo')
 
   if (overview && !overview.repo && workdirs.length === 0) {
     return (
@@ -179,6 +204,7 @@ export function GitView(p: Props): React.JSX.Element {
             remotesOpen={remotesOpen}
             fetching={fetching}
             fetchInfo={fetchInfo}
+            fetchError={fetchError}
             onSelectWd={(path) => {
               setWdPath(path)
               setLogRef(null)
@@ -192,6 +218,7 @@ export function GitView(p: Props): React.JSX.Element {
             onNewBranch={(from) => setDialog({ type: 'branch', from })}
             onMerge={(source) => setDialog({ type: 'merge', source })}
             act={act}
+            panel={panel}
           />
         ) : (
           <div className="side-empty">{loadError ?? t('view.loading')}</div>
@@ -206,20 +233,31 @@ export function GitView(p: Props): React.JSX.Element {
               {wd.name}
             </span>
             <span className="git-dir">{wdLabel(wd)}</span>
-            {wd.branch && <span className="crumb branch">⎇ {wd.branch}</span>}
-            {wd.upstream && <span className="git-dir">→ {wd.upstream}</span>}
-            {wd.ahead > 0 && <span className="git-ahead">↑{wd.ahead}</span>}
-            {wd.behind > 0 && <span className="git-behind">↓{wd.behind}</span>}
+            {wd.branch ? (
+              <span className="crumb branch" title={t('view.branchTitle', { wd: wd.name })}>
+                ⎇ {wd.branch}
+              </span>
+            ) : (
+              wd.head && <span className="git-dir">{t('side.detached', { hash: wd.head.slice(0, 7) })}</span>
+            )}
+            {wd.branch &&
+              (wd.upstream ? (
+                <span className="git-dir" title={t('view.upstreamTitle', { upstream: wd.upstream })}>
+                  → {wd.upstream}
+                </span>
+              ) : (
+                remote && <span className="git-local">{t('view.notPublished')}</span>
+              ))}
+            {wd.op && (
+              <button className="git-op-chip" onClick={() => setTab('changes')}>
+                {t(`view.op.${wd.op}`)}
+              </button>
+            )}
             <div className="git-tabs" role="tablist">
               <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
                 {wd.changes ? t('view.tabChangesCount', { n: wd.changes }) : t('view.tabChanges')}
               </button>
-              <button
-                className={tab === 'commits' ? 'on' : ''}
-                onClick={() => {
-                  setTab('commits')
-                }}
-              >
+              <button className={tab === 'commits' ? 'on' : ''} onClick={() => setTab('commits')}>
                 {t('view.tabCommits')}
               </button>
             </div>
@@ -230,22 +268,79 @@ export function GitView(p: Props): React.JSX.Element {
               </span>
             )}
             <button
-              className="pill-btn"
-              disabled={!!running || !wd.upstream}
+              className={`pill-btn ${wd.behind > 0 && wd.ahead === 0 ? 'primary' : ''}`}
+              disabled={!!running || !canPull}
               onClick={() => void act({ type: 'pull', wd: wd.path }, t('action.pull'))}
-              title={t('side.pullTitle')}
+              title={wd.upstream ? t('view.pullTitle', { upstream: wd.upstream }) : t('view.pullNoUpstream')}
             >
-              ↓ Pull
+              ↓ {t('action.pull')}
+              {wd.behind > 0 && <span className="git-btn-count">{wd.behind}</span>}
             </button>
             <button
-              className={`pill-btn ${wd.ahead > 0 || (!wd.upstream && wd.branch) ? 'primary' : ''}`}
-              disabled={!!running || !wd.branch || !overview?.remotes.length}
+              className={`pill-btn ${pushWanted ? 'primary' : ''}`}
+              disabled={!!running || !canPush}
               onClick={() => void act({ type: 'push', wd: wd.path }, t('action.push'))}
-              title={wd.upstream ? t('side.pushTo', { upstream: wd.upstream }) : t('side.pushNew')}
+              title={wd.upstream ? t('view.pushTitle', { upstream: wd.upstream }) : t('side.pushNew')}
             >
-              ↑ Push
+              ↑ {wd.upstream || !remote ? t('action.push') : t('view.publish')}
+              {wd.ahead > 0 && <span className="git-btn-count">{wd.ahead}</span>}
             </button>
+            <button
+              className="pill-btn"
+              title={t('side.openTerminal')}
+              onClick={() => void act({ type: 'open-terminal', wd: wd.path }, t('action.terminal'))}
+            >
+              {t('action.terminal')}
+            </button>
+            {wd.kind === 'worktree' && (
+              <button
+                className="icon-btn"
+                title={t('changes.more')}
+                onClick={() =>
+                  void popupChoices(
+                    workdirChoices(wd, {
+                      overview: overview!,
+                      wd,
+                      act,
+                      onSelectWd: setWdPath,
+                      onShowLog: () => undefined,
+                      onNewBranch: () => undefined,
+                      onMerge: () => undefined,
+                    }).filter((c) => c.id !== 'terminal'),
+                  )
+                }
+              >
+                ⋯
+              </button>
+            )}
           </header>
+        )}
+        <div ref={setPanel} />
+        {wd && diverged && wd.upstream && (
+          <div className="git-sync">
+            <div>
+              <b>{t('view.divergedTitle', { branch: wd.branch, upstream: wd.upstream })}</b>{' '}
+              {t('view.divergedDetail', { ahead: wd.ahead, behind: wd.behind })}
+            </div>
+            <div className="git-banner-actions">
+              <button
+                className="pill-btn primary"
+                disabled={!!running}
+                title={t('choice.syncMergeHint')}
+                onClick={() => setDialog({ type: 'merge', source: wd.upstream! })}
+              >
+                {t('view.divergedMerge', { upstream: wd.upstream })}
+              </button>
+              <button
+                className="pill-btn"
+                disabled={!!running}
+                title={t('choice.rebaseHint', { count: wd.ahead })}
+                onClick={() => void act({ type: 'pull-rebase', wd: wd.path }, t('action.rebase'))}
+              >
+                {t('view.divergedRebase', { upstream: wd.upstream })}
+              </button>
+            </div>
+          </div>
         )}
         {status && (
           <div className={`git-status ${status.ok ? 'ok' : 'error'}`}>
@@ -258,6 +353,7 @@ export function GitView(p: Props): React.JSX.Element {
         {wd && !wd.error ? (
           tab === 'changes' ? (
             <ChangesPanel
+              panel={panel}
               key={wd.path}
               groupId={group.id}
               wd={wd}
@@ -275,7 +371,10 @@ export function GitView(p: Props): React.JSX.Element {
               remotes={overview?.remotes ?? []}
               visible={p.visible}
               tick={tick}
+              refSig={refSig}
               onClearRef={() => setLogRef(null)}
+              onNewBranch={(from) => setDialog({ type: 'branch', from })}
+              onNewTag={(target) => setDialog({ type: 'tag', target })}
             />
           )
         ) : (
@@ -292,11 +391,21 @@ export function GitView(p: Props): React.JSX.Element {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.type === 'tag' && wd && (
+        <TagDialog
+          wd={wd}
+          target={dialog.target}
+          taken={overview?.tags.map((x) => x.name) ?? []}
+          act={act}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.type === 'merge' && wd && (
         <MergeDialog
           groupId={group.id}
           wd={wd}
           source={dialog.source}
+          sync={dialog.source === wd.upstream}
           act={act}
           onClose={() => setDialog(null)}
         />

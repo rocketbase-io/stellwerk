@@ -40,6 +40,7 @@ import {
   type CreateTabOptions,
   type GitAction,
   type GitDiffSpec,
+  type GitLogOptions,
   type InitialState,
   type LookSettings,
   LOOK_MENU,
@@ -351,13 +352,14 @@ function initPlugins(): Plugins {
 }
 
 function registerGitIpc(): void {
-  ipcMain.handle(IPC.gitOverview, (_e, g: string) => gitService.overview(g))
+  ipcMain.handle(IPC.gitOverview, (_e, g: string, wd?: string | null) => gitService.overview(g, wd))
   ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
-  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, ref: string, skip: number) =>
-    gitService.log(g, wd, ref, skip),
+  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, opts: GitLogOptions) => gitService.log(g, wd, opts))
+  ipcMain.handle(IPC.gitCommitDetail, (_e, g: string, wd: string, hash: string) =>
+    gitService.commitDetail(g, wd, hash),
   )
-  ipcMain.handle(IPC.gitCommitFiles, (_e, g: string, wd: string, hash: string) =>
-    gitService.commitFiles(g, wd, hash),
+  ipcMain.handle(IPC.gitHunks, (_e, g: string, wd: string, path: string, staged: boolean) =>
+    gitService.hunks(g, wd, path, staged),
   )
   ipcMain.handle(IPC.gitDiff, (_e, g: string, spec: GitDiffSpec) => gitService.diff(g, spec))
   ipcMain.handle(IPC.gitMergePreview, (_e, g: string, wd: string, source: string) =>

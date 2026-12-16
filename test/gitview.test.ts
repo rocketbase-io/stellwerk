@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -14,6 +23,7 @@ import {
   worktreeDirName,
 } from '../src/main/git/parse'
 import { GitService, type GitDeps } from '../src/main/git/repo'
+import { layoutGraph } from '../src/shared/gitgraph'
 import { setLanguage, t } from '../src/shared/i18n'
 
 describe('Parser', () => {
@@ -100,7 +110,9 @@ describe('Parser', () => {
     expect(log[0]).toMatchObject({
       hash: 'h1',
       parents: ['p1', 'p2'],
-      refs: ['main', 'origin/main', 'v1'],
+      refs: ['main', 'origin/main'],
+      tags: ['v1'],
+      head: true,
       subject: 'Merge x',
     })
     expect(parseNameStatus('M\0a.ts\0R087\0alt.ts\0neu.ts\0D\0weg.ts\0')).toEqual([
@@ -211,13 +223,15 @@ describe('GitService', () => {
     const c = await svc.action('g', { type: 'commit', wd: repo, message: 'Zweite Zeile' })
     expect(c).toMatchObject({ ok: true })
 
-    const log = await svc.log('g', repo, 'HEAD', 0)
-    expect(log.map((l) => [l.subject, l.pushed])).toEqual([
-      ['Zweite Zeile', false],
-      ['init', true],
+    const { commits: log, more } = await svc.log('g', repo, { ref: 'HEAD', remotes: false, limit: 50 })
+    expect(more).toBe(false)
+    expect(log.map((l) => [l.subject, l.pushed, l.head])).toEqual([
+      ['Zweite Zeile', false, true],
+      ['init', true, false],
     ])
-    const files = await svc.commitFiles('g', repo, log[0].hash)
-    expect(files).toEqual([{ path: 'a.txt', origPath: null, kind: 'M', area: 'commit' }])
+    const detail = await svc.commitDetail('g', repo, log[0].hash)
+    expect(detail).toMatchObject({ message: 'Zweite Zeile', author: 't', email: 't@t' })
+    expect(detail.files).toEqual([{ path: 'a.txt', origPath: null, kind: 'M', area: 'commit' }])
     const cd = await svc.diff('g', {
       source: 'commit',
       wd: repo,
@@ -245,8 +259,8 @@ describe('GitService', () => {
   it('push ohne Passwortabfrage, danach alles gepusht', async () => {
     const r = await svc.action('g', { type: 'push', wd: repo })
     expect(r).toMatchObject({ ok: true })
-    const log = await svc.log('g', repo, 'HEAD', 0)
-    expect(log.every((l) => l.pushed)).toBe(true)
+    const log = await svc.log('g', repo, { ref: null, remotes: false, limit: 50 })
+    expect(log.commits.every((l) => l.pushed)).toBe(true)
   })
 
   it('Branch anlegen, Worktree anlegen, Merge-Vorschau mit Konflikt, Merge, auflösen', async () => {
@@ -300,8 +314,7 @@ describe('GitService', () => {
     expect(m.ok).toBe(false)
     expect(m.message).toMatch(/Conflicts in 1 file/)
     const ch = await svc.changes('g', repo)
-    expect(ch.merging).toBe(true)
-    expect(ch.mergeSource).toBe('feat/b')
+    expect(ch).toMatchObject({ merging: true, mergeSource: 'feat/b', op: 'merge', opLabel: 'feat/b' })
     expect(ch.changes).toContainEqual({ path: 'a.txt', origPath: null, kind: '!', area: 'conflict' })
     const cd = await svc.diff('g', {
       source: 'change',
@@ -316,7 +329,7 @@ describe('GitService', () => {
     expect((await svc.action('g', { type: 'resolve', wd: repo, path: 'a.txt', side: 'theirs' })).ok).toBe(
       true,
     )
-    expect((await svc.action('g', { type: 'merge-continue', wd: repo })).ok).toBe(true)
+    expect((await svc.action('g', { type: 'op-continue', wd: repo })).ok).toBe(true)
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('eins\nZWEI (feat)\n')
     expect((await svc.changes('g', repo)).merging).toBe(false)
   })
@@ -349,7 +362,141 @@ describe('GitService', () => {
     confirmAnswer = false
     expect((await svc.action('g', { type: 'delete-branch', branch: 'lose' })).cancelled).toBe(true)
     confirmAnswer = true
+    confirms.length = 0
     expect((await svc.action('g', { type: 'delete-branch', branch: 'lose' })).ok).toBe(true)
+    expect(confirms).toHaveLength(2)
+  })
+
+  it('gemergter Branch: Löschen fragt trotzdem nach', async () => {
+    git(repo, 'branch', 'fertig', 'main')
+    confirmAnswer = false
+    expect((await svc.action('g', { type: 'delete-branch', branch: 'fertig' })).cancelled).toBe(true)
+    expect(confirms.at(-1)).toMatch(/Delete branch fertig/)
+    expect(git(repo, 'branch', '--list', 'fertig')).toMatch(/fertig/)
+    confirmAnswer = true
+    expect((await svc.action('g', { type: 'delete-branch', branch: 'fertig' })).ok).toBe(true)
+  })
+
+  it('Branch von origin/main folgt ihm nicht – Push veröffentlicht unter eigenem Namen', async () => {
+    const c = await svc.action('g', {
+      type: 'create-branch',
+      wd: repo,
+      name: 'feat/neu',
+      from: 'origin/main',
+      checkout: true,
+    })
+    expect(c.ok).toBe(true)
+    expect((await svc.overview('g')).workdirs[0]).toMatchObject({ branch: 'feat/neu', upstream: null })
+    writeFileSync(join(repo, 'n.txt'), 'n\n')
+    await svc.action('g', { type: 'stage', wd: repo, paths: ['n.txt'] })
+    await svc.action('g', { type: 'commit', wd: repo, message: 'n' })
+    expect((await svc.action('g', { type: 'push', wd: repo })).ok).toBe(true)
+    expect((await svc.overview('g')).workdirs[0].upstream).toBe('origin/feat/neu')
+    // Auch ein schon falsch verknüpfter Branch (alter Stand) lässt sich pushen.
+    git(repo, 'switch', '-q', '-c', 'feat/alt', '--track', 'origin/main')
+    expect((await svc.action('g', { type: 'push', wd: repo })).ok).toBe(true)
+    expect(git(repo, 'rev-parse', '--abbrev-ref', '@{u}').trim()).toBe('origin/feat/alt')
+    git(repo, 'switch', '-q', 'main')
+  })
+
+  it('Umbenennung aus dem Index nehmen, Symlink nach außen stagen', async () => {
+    renameSync(join(repo, 'b.txt'), join(repo, 'b2.txt'))
+    await svc.action('g', { type: 'stage', wd: repo, paths: ['b.txt', 'b2.txt'] })
+    const staged = (await svc.changes('g', repo)).changes
+    expect(staged).toEqual([{ path: 'b2.txt', origPath: 'b.txt', kind: 'R', area: 'staged' }])
+    await svc.action('g', { type: 'unstage', wd: repo, paths: ['b2.txt'] })
+    expect((await svc.changes('g', repo)).changes.every((c) => c.area !== 'staged')).toBe(true)
+    renameSync(join(repo, 'b2.txt'), join(repo, 'b.txt'))
+
+    symlinkSync('/etc/hosts', join(repo, 'link'))
+    expect((await svc.action('g', { type: 'stage', wd: repo, paths: ['link'] })).ok).toBe(true)
+    const d = await svc.diff('g', {
+      source: 'change',
+      wd: repo,
+      path: 'link',
+      origPath: null,
+      area: 'staged',
+      kind: 'A',
+    })
+    expect(d.modified).toBe('/etc/hosts')
+    expect((await svc.action('g', { type: 'stage', wd: repo, paths: ['../fremd/x'] })).ok).toBe(false)
+    git(repo, 'rm', '-q', '--cached', 'link')
+    rmSync(join(repo, 'link'))
+  })
+
+  it('auseinandergelaufen: Pull erklärt es, Rebase löst es; Update ohne Auschecken', async () => {
+    expect((await svc.action('g', { type: 'push', wd: repo })).ok).toBe(true)
+    git(clone, 'switch', '-q', 'main')
+    git(clone, 'pull', '-q')
+    writeFileSync(join(clone, 'remote.txt'), 'r\n')
+    git(clone, 'add', '.')
+    git(clone, 'commit', '-q', '-m', 'vom Remote')
+    git(clone, 'push', '-q')
+    await svc.action('g', { type: 'fetch' })
+    // main ist nirgends sonst nötig: von einem anderen Branch aus auf den Remote-Stand bringen
+    git(repo, 'switch', '-q', 'ff-ziel')
+    expect((await svc.action('g', { type: 'update-branch', branch: 'main' })).ok).toBe(true)
+    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('vom Remote')
+    expect((await svc.action('g', { type: 'update-branch', branch: 'ff-ziel' })).ok).toBe(false)
+    git(repo, 'switch', '-q', 'main')
+
+    writeFileSync(join(clone, 'remote2.txt'), 'r\n')
+    git(clone, 'add', '.')
+    git(clone, 'commit', '-q', '-m', 'noch einer')
+    git(clone, 'push', '-q')
+    writeFileSync(join(repo, 'lokal.txt'), 'l\n')
+    await svc.action('g', { type: 'stage', wd: repo, paths: ['lokal.txt'] })
+    await svc.action('g', { type: 'commit', wd: repo, message: 'lokal' })
+    await svc.action('g', { type: 'fetch' })
+    expect((await svc.overview('g')).workdirs[0]).toMatchObject({ ahead: 1, behind: 1 })
+    expect((await svc.action('g', { type: 'pull', wd: repo })).message).toMatch(/have diverged/)
+    expect((await svc.action('g', { type: 'push', wd: repo })).message).toMatch(/Push rejected/)
+    expect((await svc.action('g', { type: 'pull-rebase', wd: repo })).ok).toBe(true)
+    expect((await svc.overview('g')).workdirs[0]).toMatchObject({ ahead: 1, behind: 0, op: null })
+    expect((await svc.action('g', { type: 'push', wd: repo })).ok).toBe(true)
+  })
+
+  it('Rebase mit Konflikt: erkannt, Marker-Rückfrage, fortsetzen', async () => {
+    git(repo, 'switch', '-q', '-c', 'rb', 'HEAD~1')
+    writeFileSync(join(repo, 'lokal.txt'), 'anders\n')
+    git(repo, 'add', '.')
+    git(repo, 'commit', '-q', '-m', 'rb')
+    expect(() => git(repo, 'rebase', 'main')).toThrow()
+    expect((await svc.overview('g')).workdirs[0]).toMatchObject({ op: 'rebase', branch: null, conflicts: 1 })
+    expect(await svc.changes('g', repo)).toMatchObject({ op: 'rebase', opLabel: 'rb', merging: false })
+    // Datei enthält noch Marker → Rückfrage
+    confirmAnswer = false
+    const mark = await svc.action('g', { type: 'resolve', wd: repo, path: 'lokal.txt', side: 'mark' })
+    expect(mark.cancelled).toBe(true)
+    expect(confirms.at(-1)).toMatch(/conflict markers/)
+    confirmAnswer = true
+    // „meine“ Version ist im Rebase --theirs
+    expect((await svc.action('g', { type: 'resolve', wd: repo, path: 'lokal.txt', side: 'theirs' })).ok).toBe(
+      true,
+    )
+    expect((await svc.action('g', { type: 'op-continue', wd: repo })).ok).toBe(true)
+    expect((await svc.overview('g')).workdirs[0]).toMatchObject({ op: null, branch: 'rb' })
+    expect(readFileSync(join(repo, 'lokal.txt'), 'utf8')).toBe('anders\n')
+    expect((await svc.action('g', { type: 'op-continue', wd: repo })).ok).toBe(false)
+    git(repo, 'switch', '-q', 'main')
+  })
+
+  it('Verlauf über alle lokalen Branches; Klon hat eigene Branches', async () => {
+    const all = await svc.log('g', repo, { ref: null, remotes: false, limit: 100 })
+    const subjects = all.commits.map((c) => c.subject)
+    expect(subjects).toContain('rb')
+    expect(subjects).toContain('lokal')
+    expect(all.commits.find((c) => c.head)?.refs).toContain('main')
+    const one = await svc.log('g', repo, { ref: 'main', remotes: false, limit: 2 })
+    expect(one.commits).toHaveLength(2)
+    expect(one.more).toBe(true)
+    expect(one.commits.map((c) => c.subject)).not.toContain('rb')
+
+    const o = await svc.overview('g', clone)
+    expect(o).toMatchObject({ repo: clone, main: false })
+    expect(o.branches.map((b) => b.name).sort()).toEqual(['ff-ziel', 'main'])
+    expect((await svc.overview('g', repo)).main).toBe(true)
+    expect((await svc.action('g', { type: 'push-branch', branch: 'ff-ziel', repo: clone })).ok).toBe(true)
   })
 
   it('Worktree entfernen nur mit Rückfrage; Terminal öffnen', async () => {
@@ -362,6 +509,177 @@ describe('GitService', () => {
     expect(existsSync(wtPath)).toBe(false)
     expect((await svc.action('g', { type: 'open-terminal', wd: repo })).ok).toBe(true)
     expect(opened).toEqual([repo])
+  })
+
+  it('einzelne Blöcke stagen, herausnehmen, verwerfen', async () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `zeile ${i + 1}`)
+    writeFileSync(join(repo, 'lang.txt'), `${lines.join('\n')}\n`)
+    await svc.action('g', { type: 'stage', wd: repo, paths: ['lang.txt'] })
+    await svc.action('g', { type: 'commit', wd: repo, message: 'lang' })
+    lines[1] = 'OBEN'
+    lines[27] = 'UNTEN'
+    writeFileSync(join(repo, 'lang.txt'), `${lines.join('\n')}\n`)
+    const hunks = await svc.hunks('g', repo, 'lang.txt', false)
+    expect(hunks.map((h) => [h.added, h.removed])).toEqual([
+      [1, 1],
+      [1, 1],
+    ])
+    expect(hunks[1].from).toBeLessThanOrEqual(28)
+    expect(hunks[1].to).toBeGreaterThanOrEqual(28)
+    const stage = {
+      type: 'hunk',
+      wd: repo,
+      path: 'lang.txt',
+      header: hunks[1].header,
+      mode: 'stage',
+    } as const
+    expect((await svc.action('g', stage)).ok).toBe(true)
+    expect(git(repo, 'diff', '--cached')).toMatch(/\+UNTEN/)
+    expect(git(repo, 'diff', '--cached')).not.toMatch(/OBEN/)
+    // derselbe Block ist jetzt weg → klare Meldung statt eines falschen Blocks
+    expect((await svc.action('g', stage)).ok).toBe(false)
+    const staged = await svc.hunks('g', repo, 'lang.txt', true)
+    expect(staged).toHaveLength(1)
+    expect((await svc.action('g', { ...stage, header: staged[0].header, mode: 'unstage' })).ok).toBe(true)
+    expect(git(repo, 'diff', '--cached')).toBe('')
+    const open = await svc.hunks('g', repo, 'lang.txt', false)
+    confirmAnswer = false
+    expect((await svc.action('g', { ...stage, header: open[0].header, mode: 'discard' })).cancelled).toBe(
+      true,
+    )
+    confirmAnswer = true
+    expect((await svc.action('g', { ...stage, header: open[0].header, mode: 'discard' })).ok).toBe(true)
+    expect(readFileSync(join(repo, 'lang.txt'), 'utf8')).toMatch(/zeile 2\n[^]*UNTEN/)
+    git(repo, 'checkout', '-q', '--', 'lang.txt')
+  })
+
+  it('Stash: beiseitelegen, zurückholen, verwerfen', async () => {
+    expect((await svc.action('g', { type: 'stash', wd: repo, message: '' })).ok).toBe(false)
+    writeFileSync(join(repo, 'a.txt'), 'stash\n')
+    writeFileSync(join(repo, 'neu-im-stash.txt'), 'x\n')
+    expect((await svc.action('g', { type: 'stash', wd: repo, message: 'halb fertig' })).ok).toBe(true)
+    let ch = await svc.changes('g', repo)
+    expect(ch.changes).toEqual([])
+    expect(ch.stashes).toHaveLength(1)
+    expect(ch.stashes[0].message).toMatch(/halb fertig/)
+    const hash = ch.stashes[0].hash
+    expect((await svc.action('g', { type: 'stash-apply', wd: repo, hash, drop: false })).ok).toBe(true)
+    ch = await svc.changes('g', repo)
+    expect(ch.changes.map((c) => c.path).sort()).toEqual(['a.txt', 'neu-im-stash.txt'])
+    expect(ch.stashes).toHaveLength(1)
+    confirmAnswer = false
+    expect((await svc.action('g', { type: 'stash-drop', wd: repo, hash })).cancelled).toBe(true)
+    confirmAnswer = true
+    expect((await svc.action('g', { type: 'stash-drop', wd: repo, hash })).ok).toBe(true)
+    expect((await svc.action('g', { type: 'stash-drop', wd: repo, hash })).ok).toBe(false)
+    expect((await svc.changes('g', repo)).stashes).toEqual([])
+    git(repo, 'checkout', '-q', '--', 'a.txt')
+    rmSync(join(repo, 'neu-im-stash.txt'))
+  })
+
+  it('Commit ändern: Nachricht, Rückfrage bei gepushtem Commit', async () => {
+    writeFileSync(join(repo, 'amend.txt'), 'a\n')
+    await svc.action('g', { type: 'stage', wd: repo, paths: ['amend.txt'] })
+    await svc.action('g', { type: 'commit', wd: repo, message: 'tipfehler' })
+    expect((await svc.changes('g', repo)).lastMessage).toBe('tipfehler')
+    const before = git(repo, 'rev-list', '--count', 'HEAD').trim()
+    confirms.length = 0
+    const r = await svc.action('g', { type: 'commit', wd: repo, message: 'Tippfehler', amend: true })
+    expect(r).toMatchObject({ ok: true })
+    expect(confirms).toEqual([])
+    expect(git(repo, 'log', '-1', '--format=%s').trim()).toBe('Tippfehler')
+    expect(git(repo, 'rev-list', '--count', 'HEAD').trim()).toBe(before)
+    await svc.action('g', { type: 'push', wd: repo })
+    confirmAnswer = false
+    const again = await svc.action('g', { type: 'commit', wd: repo, message: 'nochmal', amend: true })
+    expect(again.cancelled).toBe(true)
+    expect(confirms.at(-1)).toMatch(/already on the remote/)
+    confirmAnswer = true
+  })
+
+  it('Tags: setzen, auflisten, pushen, löschen; Suche im Verlauf', async () => {
+    const head = git(repo, 'rev-parse', 'HEAD').trim()
+    const tag = { type: 'create-tag', wd: repo, target: head } as const
+    expect((await svc.action('g', { ...tag, name: 'v 1', message: '' })).ok).toBe(false)
+    expect((await svc.action('g', { ...tag, name: 'v1.0.0', message: '' })).ok).toBe(true)
+    expect((await svc.action('g', { ...tag, name: 'v1.1.0', message: 'Erste Ausgabe' })).ok).toBe(true)
+    expect(git(repo, 'cat-file', '-t', 'v1.1.0').trim()).toBe('tag')
+    const o = await svc.overview('g')
+    expect(o.tags.map((x) => x.name).sort()).toEqual(['v1.0.0', 'v1.1.0'])
+    const log = await svc.log('g', repo, { ref: 'v1.0.0', remotes: false, limit: 5 })
+    expect(log.commits[0].tags.sort()).toEqual(['v1.0.0', 'v1.1.0'])
+    expect((await svc.action('g', { type: 'push-tag', name: 'v1.0.0' })).ok).toBe(true)
+    confirmAnswer = false
+    expect((await svc.action('g', { type: 'delete-tag', name: 'v1.0.0' })).cancelled).toBe(true)
+    confirmAnswer = true
+    expect((await svc.action('g', { type: 'delete-tag', name: 'v1.0.0' })).ok).toBe(true)
+    expect((await svc.overview('g')).tags.map((x) => x.name)).toEqual(['v1.1.0'])
+
+    const find = (query: string): Promise<string[]> =>
+      svc
+        .log('g', repo, { ref: null, remotes: false, limit: 50, query })
+        .then((r) => r.commits.map((c) => c.subject))
+    expect(await find('tippFEHLER')).toEqual(['Tippfehler'])
+    expect(await find(head.slice(0, 8))).toEqual(['Tippfehler'])
+    expect(await find('gibt es nicht')).toEqual([])
+    expect((await find('t')).length).toBeGreaterThan(3)
+  })
+})
+
+describe('Graph', () => {
+  it('gerade Linie', () => {
+    const rows = layoutGraph([
+      { hash: 'c', parents: ['b'] },
+      { hash: 'b', parents: ['a'] },
+      { hash: 'a', parents: [] },
+    ])
+    expect(rows.map((r) => [r.col, r.top, r.out.map((o) => o.lane), r.lanes])).toEqual([
+      [0, false, [0], 1],
+      [0, true, [0], 1],
+      [0, true, [], 1],
+    ])
+  })
+
+  it('Abzweig und Merge', () => {
+    // m = Merge von f in die Hauptlinie; f zweigt von a ab.
+    const rows = layoutGraph([
+      { hash: 'm', parents: ['b', 'f'] },
+      { hash: 'b', parents: ['a'] },
+      { hash: 'f', parents: ['a'] },
+      { hash: 'a', parents: [] },
+    ])
+    expect(rows[0]).toMatchObject({ col: 0, out: [{ lane: 0 }, { lane: 1 }], lanes: 2 })
+    expect(rows[0].out[0].color).not.toBe(rows[0].out[1].color)
+    expect(rows[1]).toMatchObject({ col: 0, through: [{ lane: 1 }], out: [{ lane: 0 }] })
+    // f bleibt in seiner Spur; beide Spuren enden an a – die Hauptlinie gerade, f als Bogen
+    expect(rows[2]).toMatchObject({ col: 1, top: true, through: [{ lane: 0 }], out: [{ lane: 1 }] })
+    expect(rows[3]).toMatchObject({ col: 0, top: true, joins: [{ lane: 1, color: rows[2].color }] })
+    expect(rows[3].lanes).toBe(2)
+  })
+
+  it('Merge in eine Linie, die schon läuft: die Hauptlinie bleibt in ihrer Spur', () => {
+    // x (anderer Branch) und m hängen beide an b; m merged zusätzlich f.
+    const rows = layoutGraph([
+      { hash: 'm', parents: ['b', 'f'] },
+      { hash: 'x', parents: ['b'] },
+      { hash: 'f', parents: ['a'] },
+      { hash: 'b', parents: ['a'] },
+      { hash: 'a', parents: [] },
+    ])
+    expect(rows.map((r) => r.col)).toEqual([0, 2, 1, 0, 0])
+    expect(rows[3]).toMatchObject({ joins: [{ lane: 2 }], out: [{ lane: 0 }] })
+    expect(rows[4]).toMatchObject({ joins: [{ lane: 1 }], out: [] })
+  })
+
+  it('zwei Branch-Spitzen ohne gemeinsames Kind', () => {
+    const rows = layoutGraph([
+      { hash: 'x', parents: ['a'] },
+      { hash: 'y', parents: ['a'] },
+      { hash: 'a', parents: [] },
+    ])
+    expect(rows.map((r) => r.col)).toEqual([0, 1, 0])
+    expect(rows[1]).toMatchObject({ top: false, out: [{ lane: 1 }] })
+    expect(rows[2].joins).toEqual([{ lane: 1, color: rows[1].color }])
   })
 })
 

@@ -159,8 +159,20 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Git-Sicht je Gruppe (`⌘⇧G`, Renderer `git/`): Main `src/main/git/` ist der **einzige** Ort, der dafür git ausführt
   (`run.ts`: feste Argumente ohne Shell, PATH der Login-Shell für Hooks, `GIT_TERMINAL_PROMPT=0`, ohne Terminal).
   Arbeitsordner = Worktrees des Repos im Gruppenordner + Klone aus Tab-Ordnern der Gruppe; jeder `wd` aus dem
-  Renderer wird dagegen geprüft, Pfade über `resolveInside()`. Aktionen je Gruppe nacheinander; nie `--force`,
-  nie `reset --hard`; Verwerfen/Löschen/Merge abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
+  Renderer wird dagegen geprüft, Pfade nur lexikalisch (`rel()`: git folgt Symlinks nicht, ein versionierter Link
+  nach außen muss sich stagen lassen). Aktionen je Gruppe nacheinander (nur Fetch läuft daneben); nie `--force`,
+  nie `reset --hard`; Verwerfen/Löschen/Abbrechen fragen per Dialog, arbeitet Claude im Ordner, auch.
+  Branches/Remotes gehören zum Repo des gewählten Arbeitsordners (`ctx()`: Klon hat eigene, `GitOverview.main`).
+  Seitenleiste ohne Symbol-Knöpfe: Klick auf Branch/Tag/Stash zeigt die Aktionen ausgeschrieben als Leiste
+  unter der Kopfzeile (`Choices.tsx`, Portal in den Hauptbereich; Liste aus `git/actions.ts`, dieselbe als Kontextmenü). Neue Branches immer `--no-track` (sonst folgt einer von `origin/main` eben
+  `origin/main` und Push scheitert). Angefangene Vorgänge (`GitOp`: Merge, Rebase, Cherry-pick, Revert) erkennt
+  `opState()` am git-Verzeichnis; im Rebase sind ours/theirs vertauscht (Renderer rechnet „meine/eingehende“ um).
+  Verlauf = Graph: `log()` liefert Commits in Datumsfolge mit Eltern, `shared/gitgraph.ts` (`layoutGraph`) ordnet
+  sie in Spuren, `CommitsPanel.tsx` zeichnet je Zeile ein SVG; neu geladen wird, wenn sich ein Branch-Stand ändert.
+  Suche im Verlauf (`GitLogOptions.query`) liefert eine Liste ohne Linien. Einzelne Blöcke (`HunkBar.tsx`): Main
+  zerlegt `git diff` der Datei (`splitPatch`), erkennt den Block an seiner `@@`-Zeile wieder und gibt Kopf + Block an
+  `git apply` (`--cached`, `--cached -R`, `-R`). Stash-Einträge laufen über ihren Commit-Hash (Nummern verschieben
+  sich). Amend fragt nach, wenn der Commit schon auf einem Remote liegt, und pusht danach nie von selbst.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach

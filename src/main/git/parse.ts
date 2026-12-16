@@ -175,18 +175,20 @@ export function parseLog(output: string): GitCommit[] {
     if (!r) continue
     const [hash, short, author, at, parents, refs, ...subject] = r.split('\x1f')
     if (!hash) continue
+    const deco = refs ? refs.split(', ').filter(Boolean) : []
     out.push({
       hash,
       short: short ?? hash.slice(0, 7),
       author: author ?? '',
       date: Number(at) * 1000 || 0,
       parents: parents ? parents.split(' ').filter(Boolean) : [],
-      refs: refs
-        ? refs
-            .split(', ')
-            .map((s) => s.replace(/^HEAD -> /, '').replace(/^tag: /, ''))
-            .filter((s) => s && s !== 'HEAD')
-        : [],
+      // „origin/HEAD“ ist nur ein Zeiger auf den Standard-Branch des Remotes – kein eigener Branch.
+      refs: deco
+        .filter((s) => !s.startsWith('tag: '))
+        .map((s) => s.replace(/^HEAD -> /, ''))
+        .filter((s) => s !== 'HEAD' && !s.endsWith('/HEAD')),
+      tags: deco.filter((s) => s.startsWith('tag: ')).map((s) => s.slice(5)),
+      head: deco.some((s) => s === 'HEAD' || s.startsWith('HEAD -> ')),
       subject: subject.join('\x1f'),
       pushed: true,
     })
@@ -213,6 +215,49 @@ export function parseNameStatus(output: string): GitChange[] {
     }
   }
   return out
+}
+
+export interface PatchHunk {
+  header: string
+  /** Der Block samt `@@`-Zeile, so wie git ihn ausgibt. */
+  text: string
+  from: number
+  to: number
+  added: number
+  removed: number
+}
+
+/** Zerlegt `git diff` einer einzelnen Datei in Kopf (bis zum ersten `@@`) und Blöcke. */
+export function splitPatch(diff: string): { head: string; hunks: PatchHunk[] } {
+  const lines = diff.split('\n')
+  if (lines[lines.length - 1] === '') lines.pop()
+  const first = lines.findIndex((l) => l.startsWith('@@ '))
+  if (first < 0) return { head: '', hunks: [] }
+  const head = `${lines.slice(0, first).join('\n')}\n`
+  const hunks: PatchHunk[] = []
+  let cur: string[] = []
+  const flush = (): void => {
+    if (!cur.length) return
+    const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(cur[0])
+    const start = m ? Number(m[1]) : 0
+    const count = m ? (m[2] === undefined ? 1 : Number(m[2])) : 0
+    const body = cur.slice(1)
+    hunks.push({
+      header: cur[0],
+      text: `${cur.join('\n')}\n`,
+      from: start,
+      to: Math.max(start, start + count - 1),
+      added: body.filter((l) => l.startsWith('+')).length,
+      removed: body.filter((l) => l.startsWith('-')).length,
+    })
+    cur = []
+  }
+  for (const l of lines.slice(first)) {
+    if (l.startsWith('@@ ')) flush()
+    cur.push(l)
+  }
+  flush()
+  return { head, hunks }
 }
 
 /** Dateien mit Konflikt aus `git merge-tree --write-tree --name-only --no-messages` (erste Zeile = Tree). */

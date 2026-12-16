@@ -4,15 +4,19 @@ import type { GitMergePreview, GitOverview, GitWorkdir } from '@shared/types'
 import { relativeTime } from '../format'
 import { errMsg, type Act } from './util'
 
-function Overlay({ onClose, children }: { onClose(): void; children: React.ReactNode }): React.JSX.Element {
+function Overlay(p: { onClose(): void; onEnter?(): void; children: React.ReactNode }): React.JSX.Element {
+  const { onClose, onEnter, children } = p
+  // Am Fenster lauschen: der Dialog hat nicht immer ein Feld mit Fokus.
+  useEffect(() => {
+    const key = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose()
+      else if (e.key === 'Enter' && onEnter && !(e.target instanceof HTMLButtonElement)) onEnter()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose, onEnter])
   return (
-    <div
-      className="overlay"
-      onMouseDown={onClose}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose()
-      }}
-    >
+    <div className="overlay" onMouseDown={onClose}>
       <div className="confirm git-dialog" onMouseDown={(e) => e.stopPropagation()}>
         {children}
       </div>
@@ -36,9 +40,16 @@ export function NewBranchDialog(p: {
   const [mode, setMode] = useState<Mode>(p.wd ? 'checkout' : 'branch')
   const [busy, setBusy] = useState(false)
   const valid = /^[^\s~^:?*[\\]+$/.test(name.trim()) && !name.startsWith('-')
+  const taken = p.overview.branches.some((b) => b.name === name.trim())
+  // „Von“ kann auch ein Commit aus dem Verlauf sein.
+  const isTag = p.overview.tags.some((x) => x.name === from)
+  const fromCommit =
+    !isTag &&
+    !p.overview.branches.some((b) => b.name === from) &&
+    !p.overview.remoteBranches.some((b) => b.name === from)
 
   const submit = async (): Promise<void> => {
-    if (!valid || busy) return
+    if (!valid || taken || busy) return
     setBusy(true)
     const n = name.trim()
     const r =
@@ -59,7 +70,7 @@ export function NewBranchDialog(p: {
   }
 
   return (
-    <Overlay onClose={p.onClose}>
+    <Overlay onClose={p.onClose} onEnter={() => void submit()}>
       <div className="confirm-title">{t('dialog.newBranch.title')}</div>
       <label className="git-field">
         <span>{t('dialog.newBranch.name')}</span>
@@ -70,12 +81,20 @@ export function NewBranchDialog(p: {
           spellCheck={false}
           placeholder={t('dialog.newBranch.placeholder')}
           onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void submit()}
         />
       </label>
+      {name.trim() !== '' && (!valid || taken) && (
+        <div className="git-field-error">
+          {taken ? t('dialog.newBranch.taken') : t('dialog.newBranch.invalid')}
+        </div>
+      )}
       <label className="git-field">
         <span>{t('dialog.newBranch.from')}</span>
         <select className="search-input" value={from} onChange={(e) => setFrom(e.target.value)}>
+          {isTag && <option value={from}>{t('dialog.newBranch.tag', { name: from })}</option>}
+          {fromCommit && (
+            <option value={from}>{t('dialog.newBranch.commit', { hash: from.slice(0, 8) })}</option>
+          )}
           <optgroup label={t('dialog.newBranch.local')}>
             {p.overview.branches.map((b) => (
               <option key={b.name} value={b.name}>
@@ -106,10 +125,12 @@ export function NewBranchDialog(p: {
             />
           </label>
         )}
-        <label>
-          <input type="radio" checked={mode === 'worktree'} onChange={() => setMode('worktree')} />
-          {t('dialog.newBranch.modeWorktree')}
-        </label>
+        {p.overview.main && (
+          <label>
+            <input type="radio" checked={mode === 'worktree'} onChange={() => setMode('worktree')} />
+            {t('dialog.newBranch.modeWorktree')}
+          </label>
+        )}
         <label>
           <input type="radio" checked={mode === 'branch'} onChange={() => setMode('branch')} />
           {t('dialog.newBranch.modeBranch')}
@@ -120,8 +141,75 @@ export function NewBranchDialog(p: {
         <button className="pill-btn" onClick={p.onClose}>
           {t('dialog.cancel')}
         </button>
-        <button className="pill-btn primary" disabled={!valid || busy} onClick={() => void submit()}>
+        <button className="pill-btn primary" disabled={!valid || taken || busy} onClick={() => void submit()}>
           {busy ? <span className="spinner" /> : t('dialog.newBranch.create')}
+        </button>
+      </div>
+    </Overlay>
+  )
+}
+
+/** Tag auf einen Commit setzen; mit Beschreibung wird es ein annotiertes Tag. */
+export function TagDialog(p: {
+  wd: GitWorkdir
+  target: string
+  taken: string[]
+  act: Act
+  onClose(): void
+}): React.JSX.Element {
+  const { t } = useTranslation('git')
+  const [name, setName] = useState('')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const n = name.trim()
+  const valid = /^[^\s~^:?*[\\]+$/.test(n) && !n.startsWith('-')
+  const taken = p.taken.includes(n)
+
+  const submit = async (): Promise<void> => {
+    if (!valid || taken || busy) return
+    setBusy(true)
+    const r = await p.act(
+      { type: 'create-tag', wd: p.wd.path, name: n, target: p.target, message },
+      t('action.createTag'),
+    )
+    setBusy(false)
+    if (r?.ok || r?.cancelled) p.onClose()
+  }
+
+  return (
+    <Overlay onClose={p.onClose} onEnter={() => void submit()}>
+      <div className="confirm-title">{t('dialog.tag.title')}</div>
+      <div className="confirm-sub">{t('dialog.tag.on', { hash: p.target.slice(0, 8) })}</div>
+      <label className="git-field">
+        <span>{t('dialog.newBranch.name')}</span>
+        <input
+          autoFocus
+          className="search-input"
+          value={name}
+          spellCheck={false}
+          placeholder="v1.2.0"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      {n !== '' && (!valid || taken) && (
+        <div className="git-field-error">{taken ? t('dialog.tag.taken') : t('dialog.tag.invalid')}</div>
+      )}
+      <label className="git-field">
+        <span>{t('dialog.tag.message')}</span>
+        <input
+          className="search-input"
+          value={message}
+          placeholder={t('dialog.tag.messagePlaceholder')}
+          onChange={(e) => setMessage(e.target.value)}
+        />
+      </label>
+      <div className="confirm-actions">
+        <span className="side-spacer" />
+        <button className="pill-btn" onClick={p.onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <button className="pill-btn primary" disabled={!valid || taken || busy} onClick={() => void submit()}>
+          {busy ? <span className="spinner" /> : t('dialog.tag.create')}
         </button>
       </div>
     </Overlay>
@@ -133,13 +221,15 @@ export function MergeDialog(p: {
   groupId: string
   wd: GitWorkdir
   source: string
+  /** Quelle ist der Remote-Stand des eigenen Branches: dann ist ein Fast-forward der Normalfall. */
+  sync: boolean
   act: Act
   onClose(): void
 }): React.JSX.Element {
   const { t } = useTranslation('git')
   const [preview, setPreview] = useState<GitMergePreview | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [noFf, setNoFf] = useState(true)
+  const [noFf, setNoFf] = useState(!p.sync)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -166,9 +256,9 @@ export function MergeDialog(p: {
   }
 
   return (
-    <Overlay onClose={p.onClose}>
+    <Overlay onClose={p.onClose} onEnter={() => void submit()}>
       <div className="confirm-title">
-        <b>{p.source}</b> → <b>{p.wd.branch ?? p.wd.name}</b>
+        {t('dialog.merge.title', { source: p.source, target: p.wd.branch ?? p.wd.name })}
       </div>
       <div className="confirm-sub">{t('dialog.merge.in', { name: p.wd.name })}</div>
       {error && <div className="git-error git-dialog-block">{error}</div>}

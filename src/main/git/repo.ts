@@ -1,22 +1,27 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { lstat, readFile, readlink } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import type {
   GitAction,
   GitBranch,
-  GitChange,
   GitChanges,
-  GitCommit,
+  GitCommitDetail,
   GitDiff,
   GitDiffSpec,
+  GitHunk,
+  GitLog,
+  GitLogOptions,
   GitMergePreview,
+  GitOp,
   GitOverview,
   GitRemoteBranch,
+  GitStash,
+  GitTag,
   GitResult,
   GitWorkdir,
 } from '@shared/types'
 import { t } from '@shared/i18n'
-import { resolveInside } from '../files/guard'
+import { isInside, resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
   REF_FORMAT,
@@ -26,9 +31,10 @@ import {
   parseRefs,
   parseStatusV2,
   parseWorktrees,
+  splitPatch,
   worktreeDirName,
 } from './parse'
-import { errorText, git, gitBuffer } from './run'
+import { errorText, git, gitBuffer, type GitOut } from './run'
 
 export interface GitDeps {
   /** Projektordner der Gruppe (wirft, wenn es die Gruppe nicht gibt). */
@@ -52,7 +58,25 @@ interface WorkdirEntry {
 const MAX_FILE = 3 * 1024 * 1024
 const NET_TIMEOUT = 120_000
 const HOOK_TIMEOUT = 180_000
-const LOG_PAGE = 100
+const LOG_MAX = 2000
+/** `rebase --continue` & Co. öffnen sonst einen Editor für die Nachricht. */
+const NO_EDITOR = ['-c', 'core.editor=true']
+const OP_CMD: Record<GitOp, string> = {
+  merge: 'merge',
+  rebase: 'rebase',
+  'cherry-pick': 'cherry-pick',
+  revert: 'revert',
+}
+
+/** Häufige Fehler von git in einem Satz, der sagt, was zu tun ist; sonst die Ausgabe von git. */
+function explain(r: GitOut, fallback: string): string {
+  const out = `${r.stderr}\n${r.stdout}`
+  if (/non-fast-forward|\(fetch first\)/.test(out)) return t('git:main.pushRejected')
+  if (/Not possible to fast-forward|Diverging branches/i.test(out)) return t('git:main.diverged')
+  if (/You have unstaged changes|Please commit or stash them|index contains uncommitted changes/.test(out))
+    return t('git:main.dirtyTree')
+  return errorText(r, fallback)
+}
 
 const ok = (message: string): GitResult => ({ ok: true, message })
 const fail = (message: string): GitResult => ({ ok: false, message })
@@ -154,27 +178,91 @@ export class GitService {
     return repo
   }
 
+  /**
+   * Ein relativer Pfad, der im Arbeitsordner bleibt. Bewusst ohne Symlinks aufzulösen: git behandelt einen Link als
+   * Datei und folgt ihm nicht – ein versionierter Link nach außen muss sich stagen und verwerfen lassen.
+   */
+  private rel(wd: string, p: unknown): string {
+    const s = typeof p === 'string' ? p : ''
+    const abs = resolve(wd, s)
+    if (!s || s.includes('\0') || abs === wd || !isInside(wd, abs))
+      throw new Error(t('editor:errors.outsideProject', { path: s }))
+    return s
+  }
+
   /** Relative Pfade prüfen (bleiben im Arbeitsordner). */
   private paths(wd: string, paths: unknown): string[] {
     if (!Array.isArray(paths) || paths.length === 0) throw new Error(t('git:main.noFiles'))
-    return paths.map((p) => {
-      resolveInside(wd, String(p))
-      return String(p)
-    })
+    return paths.map((p) => this.rel(wd, p))
+  }
+
+  /**
+   * Repo, auf das sich Branch-Aktionen beziehen: das des Projektordners – oder ein Klon der Gruppe, wenn `sel`
+   * einer ist (bzw. es kein Repo im Projektordner gibt).
+   */
+  private async ctx(groupId: string, sel: unknown): Promise<{ repo: string | null; main: boolean }> {
+    const { repo, list } = await this.workdirs(groupId)
+    const hit = typeof sel === 'string' ? list.find((e) => e.path === sel) : undefined
+    if (hit?.kind === 'clone') return { repo: hit.path, main: false }
+    if (repo) return { repo, main: true }
+    const first = list.find((e) => e.kind === 'clone')
+    return { repo: first?.path ?? null, main: false }
+  }
+
+  private async ctxRepo(groupId: string, sel: unknown): Promise<string> {
+    const { repo } = await this.ctx(groupId, sel)
+    if (!repo) throw new Error(t('git:main.notARepo'))
+    return repo
+  }
+
+  /** Angefangener Vorgang im Arbeitsordner (aus dem git-Verzeichnis dieses Worktrees). */
+  private async opState(wd: string): Promise<{ op: GitOp | null; dir: string | null }> {
+    const r = await git(wd, ['rev-parse', '--absolute-git-dir'], { timeoutMs: 5000 })
+    const dir = r.ok ? r.stdout.trim() : null
+    if (!dir) return { op: null, dir }
+    const has = (f: string): boolean => existsSync(join(dir, f))
+    const op: GitOp | null =
+      has('rebase-merge') || has('rebase-apply')
+        ? 'rebase'
+        : has('MERGE_HEAD')
+          ? 'merge'
+          : has('CHERRY_PICK_HEAD')
+            ? 'cherry-pick'
+            : has('REVERT_HEAD')
+              ? 'revert'
+              : null
+    return { op, dir }
   }
 
   // ---------- Lesen ----------
 
-  async overview(groupId: string): Promise<GitOverview> {
-    const { repo, list } = await this.workdirs(groupId, true)
+  async overview(groupId: string, wdSel?: unknown): Promise<GitOverview> {
+    const { list } = await this.workdirs(groupId, true)
     const workdirs = await Promise.all(list.map((e) => this.workdirState(e)))
-    if (!repo) return { repo: null, workdirs, branches: [], remoteBranches: [], remotes: [] }
-    const [refsOut, remotesOut] = await Promise.all([
+    const { repo, main } = await this.ctx(groupId, wdSel)
+    if (!repo)
+      return { repo: null, main: false, workdirs, branches: [], remoteBranches: [], remotes: [], tags: [] }
+    const [refsOut, remotesOut, tagsOut] = await Promise.all([
       git(repo, ['for-each-ref', `--format=${REF_FORMAT}`, 'refs/heads', 'refs/remotes'], {
         timeoutMs: 10_000,
       }),
       git(repo, ['remote'], { timeoutMs: 5000 }),
+      git(
+        repo,
+        [
+          'for-each-ref',
+          '--sort=-creatordate',
+          '--count=200',
+          '--format=%(refname:short)%00%(objectname:short)%00%(creatordate:unix)%00%(contents:subject)',
+          'refs/tags',
+        ],
+        { timeoutMs: 10_000 },
+      ),
     ])
+    const tags: GitTag[] = (tagsOut.ok ? tagsOut.stdout.split('\n') : []).filter(Boolean).map((l) => {
+      const [name, hash, date, ...subject] = l.split('\0')
+      return { name, hash: hash ?? '', date: Number(date) * 1000 || 0, subject: subject.join('\0') }
+    })
     const remotes = remotesOut.ok ? remotesOut.stdout.split('\n').filter(Boolean) : []
     const refs = refsOut.ok ? parseRefs(refsOut.stdout) : []
     const local = refs.filter((r) => r.ref.startsWith('refs/heads/'))
@@ -213,7 +301,7 @@ export class GitService {
         subject: r.subject,
       }))
       .sort((a, b) => b.date - a.date)
-    return { repo, workdirs, branches, remoteBranches, remotes }
+    return { repo, main, workdirs, branches, remoteBranches, remotes, tags }
   }
 
   private async countUnpushed(repo: string, ref: string, hash: string): Promise<number | null> {
@@ -239,16 +327,17 @@ export class GitService {
       changes: 0,
       conflicts: 0,
       merging: false,
+      op: null,
       locked: e.locked,
       prunable: e.prunable,
       error: null,
     }
     if (!existsSync(e.path)) return { ...base, error: t('git:main.folderMissing') }
-    const [st, merge] = await Promise.all([
+    const [st, { op }] = await Promise.all([
       git(e.path, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], {
         timeoutMs: 10_000,
       }),
-      git(e.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { timeoutMs: 5000 }),
+      this.opState(e.path),
     ])
     if (!st.ok) return { ...base, error: errorText(st, t('git:main.statusFailed')) }
     const s = parseStatusV2(st.stdout)
@@ -261,58 +350,184 @@ export class GitService {
       behind: s.behind,
       changes: new Set(s.changes.map((c) => c.path)).size,
       conflicts: s.changes.filter((c) => c.area === 'conflict').length,
-      merging: merge.ok,
+      merging: op === 'merge',
+      op,
     }
   }
 
   async changes(groupId: string, wdPath: string): Promise<GitChanges> {
     const { path: wd } = await this.wd(groupId, wdPath)
-    const [st, merge] = await Promise.all([
+    const [st, { op, dir }, stash, last] = await Promise.all([
       git(wd, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { timeoutMs: 10_000 }),
-      git(wd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { timeoutMs: 5000 }),
+      this.opState(wd),
+      git(wd, ['stash', 'list', '--format=%H%x1f%ct%x1f%gs'], { timeoutMs: 5000 }),
+      git(wd, ['log', '-1', '--format=%B'], { timeoutMs: 5000 }),
     ])
     if (!st.ok) throw new Error(errorText(st, t('git:main.statusFailed')))
-    let mergeSource: string | null = null
-    if (merge.ok) {
-      const name = await git(wd, [
-        'name-rev',
-        '--name-only',
-        '--refs=refs/heads/*',
-        '--refs=refs/remotes/*',
-        'MERGE_HEAD',
-      ])
-      const n = name.ok ? name.stdout.trim().replace(/^remotes\//, '') : ''
-      mergeSource = n && n !== 'undefined' ? n : merge.stdout.trim().slice(0, 8)
+    const stashes: GitStash[] = (stash.ok ? stash.stdout.split('\n') : []).filter(Boolean).map((l) => {
+      const [hash, at, ...msg] = l.split('\x1f')
+      return { hash, date: Number(at) * 1000 || 0, message: msg.join('\x1f') }
+    })
+    let opLabel: string | null = null
+    if (op === 'rebase' && dir) {
+      // Der Branch, der gerade umgesetzt wird (HEAD ist währenddessen losgelöst).
+      for (const f of ['rebase-merge/head-name', 'rebase-apply/head-name']) {
+        const name = await readFile(join(dir, f), 'utf8').catch(() => '')
+        if (name.trim()) opLabel = name.trim().replace(/^refs\/heads\//, '')
+      }
+    } else if (op) {
+      const head = op === 'merge' ? 'MERGE_HEAD' : op === 'cherry-pick' ? 'CHERRY_PICK_HEAD' : 'REVERT_HEAD'
+      const hash = await git(wd, ['rev-parse', '-q', '--verify', head], { timeoutMs: 5000 })
+      const name =
+        op === 'merge'
+          ? await git(wd, ['name-rev', '--name-only', '--refs=refs/heads/*', '--refs=refs/remotes/*', head])
+          : null
+      const n = name?.ok ? name.stdout.trim().replace(/^remotes\//, '') : ''
+      opLabel = n && n !== 'undefined' ? n : hash.stdout.trim().slice(0, 8) || null
     }
-    return { changes: parseStatusV2(st.stdout).changes, merging: merge.ok, mergeSource }
+    return {
+      changes: parseStatusV2(st.stdout).changes,
+      merging: op === 'merge',
+      mergeSource: op === 'merge' ? opLabel : null,
+      op,
+      opLabel,
+      stashes,
+      lastMessage: last.ok && last.stdout.trim() ? last.stdout.trim() : null,
+    }
   }
 
-  async log(groupId: string, wdPath: string, refIn: string, skip: number): Promise<GitCommit[]> {
+  /** Diff einer Datei als Patch: Index gegen HEAD (`staged`) oder Arbeitsordner gegen Index. */
+  private async patch(wd: string, path: string, staged: boolean): Promise<ReturnType<typeof splitPatch>> {
+    const r = await git(
+      wd,
+      ['diff', '--no-color', '--no-ext-diff', '--no-renames', ...(staged ? ['--cached'] : []), '--', path],
+      { timeoutMs: 10_000, maxBytes: MAX_FILE * 2 },
+    )
+    return r.ok ? splitPatch(r.stdout) : { head: '', hunks: [] }
+  }
+
+  async hunks(groupId: string, wdPath: string, pathIn: string, staged: boolean): Promise<GitHunk[]> {
     const { path: wd } = await this.wd(groupId, wdPath)
-    const ref = plainRef(refIn)
-    const n = Math.max(0, Math.floor(Number(skip) || 0))
+    const { hunks } = await this.patch(wd, this.rel(wd, pathIn), staged === true)
+    return hunks.map(({ header, from, to, added, removed }) => ({ header, from, to, added, removed }))
+  }
+
+  /** Nummer eines Stash-Eintrags (`stash@{n}`) zu seinem Commit – die Nummern verschieben sich. */
+  private async stashRef(wd: string, hash: unknown): Promise<string | null> {
+    const h = plainHash(hash)
+    const list = await git(wd, ['stash', 'list', '--format=%H'], { timeoutMs: 5000 })
+    const i = list.ok ? list.stdout.split('\n').indexOf(h) : -1
+    return i < 0 ? null : `stash@{${i}}`
+  }
+
+  private async validTagName(wd: string, name: unknown): Promise<string> {
+    const n = typeof name === 'string' ? name.trim() : ''
+    const r = n ? await git(wd, ['check-ref-format', `refs/tags/${n}`]) : null
+    if (!r?.ok || n.startsWith('-')) throw new Error(t('git:main.invalidTagName', { name: n }))
+    return n
+  }
+
+  /** Refs, deren Linien der Verlauf zeigt (hinter `--end-of-options`), und Schalter davor. */
+  private async logRefs(wd: string, o: GitLogOptions): Promise<{ flags: string[]; refs: string[] } | null> {
+    if (o.ref) {
+      const ref = plainRef(o.ref)
+      const up = await git(wd, [
+        'rev-parse',
+        '--verify',
+        '--quiet',
+        '--symbolic-full-name',
+        `${ref}@{upstream}`,
+      ])
+      return { flags: [], refs: [ref, ...(up.ok && up.stdout.trim() ? [up.stdout.trim()] : [])] }
+    }
+    const [head, ups] = await Promise.all([
+      git(wd, ['rev-parse', '--verify', '--quiet', 'HEAD']),
+      git(wd, ['for-each-ref', '--format=%(upstream)', 'refs/heads'], { timeoutMs: 5000 }),
+    ])
+    const upstreams = ups.ok ? [...new Set(ups.stdout.split('\n').filter(Boolean))] : []
+    const known: string[] = []
+    for (const u of upstreams) if ((await git(wd, ['show-ref', '--verify', '--quiet', u])).ok) known.push(u)
+    const flags = ['--branches', ...(o.remotes ? ['--remotes'] : [])]
+    const refs = [...(head.ok ? ['HEAD'] : []), ...(o.remotes ? [] : known)]
+    if (!head.ok && !(await git(wd, ['for-each-ref', '--count=1', 'refs/heads'])).stdout.trim()) return null
+    return { flags, refs }
+  }
+
+  /** Verlauf als Liste in Datumsfolge (mit Eltern – daraus zeichnet der Renderer den Graphen). */
+  async log(groupId: string, wdPath: string, o: GitLogOptions): Promise<GitLog> {
+    const { path: wd } = await this.wd(groupId, wdPath)
+    const limit = Math.min(LOG_MAX, Math.max(1, Math.floor(Number(o?.limit) || 200)))
+    const sel = await this.logRefs(wd, { ref: o?.ref ?? null, remotes: o?.remotes === true, limit })
+    if (!sel) return { commits: [], more: false }
+    const query = typeof o?.query === 'string' ? o.query.trim().slice(0, 200) : ''
+    if (query) return this.search(wd, sel, query, limit)
     const [out, unpushed, remotes] = await Promise.all([
       git(
         wd,
-        ['log', `--format=${LOG_FORMAT}`, `-n${LOG_PAGE}`, `--skip=${n}`, '--end-of-options', ref, '--'],
-        {
-          timeoutMs: 15_000,
-        },
+        [
+          'log',
+          `--format=${LOG_FORMAT}`,
+          '--date-order',
+          `-n${limit + 1}`,
+          ...sel.flags,
+          '--end-of-options',
+          ...sel.refs,
+          '--',
+        ],
+        { timeoutMs: 15_000 },
       ),
-      // ref beginnt nie mit '-' (plainRef); --end-of-options ginge hier nicht, danach wäre --not ein Ref-Name.
-      git(wd, ['rev-list', '-n2000', ref, '--not', '--remotes'], { timeoutMs: 15_000 }),
+      // Refs beginnen nie mit '-' (plainRef bzw. volle Namen); --end-of-options ginge hier nicht, danach wäre --not ein Ref-Name.
+      git(wd, ['rev-list', '-n2000', ...sel.refs, '--branches', '--not', '--remotes'], { timeoutMs: 15_000 }),
       git(wd, ['remote'], { timeoutMs: 5000 }),
     ])
     if (!out.ok) throw new Error(errorText(out, t('git:main.logFailed')))
     const hasRemote = remotes.ok && remotes.stdout.trim() !== ''
     const open = new Set(unpushed.ok && hasRemote ? unpushed.stdout.split('\n').filter(Boolean) : [])
-    return parseLog(out.stdout).map((c) => ({ ...c, pushed: !open.has(c.hash) }))
+    const all = parseLog(out.stdout).map((c) => ({ ...c, pushed: !open.has(c.hash) }))
+    return { commits: all.slice(0, limit), more: all.length > limit }
   }
 
-  async commitFiles(groupId: string, wdPath: string, hashIn: string): Promise<GitChange[]> {
+  /** Suche in Nachricht und Autor (ohne Groß/Klein), dazu ein Treffer auf den Hash. Liste nach Datum, ohne Linien. */
+  private async search(
+    wd: string,
+    sel: { flags: string[]; refs: string[] },
+    query: string,
+    limit: number,
+  ): Promise<GitLog> {
+    const base = ['log', `--format=${LOG_FORMAT}`, `-n${limit}`, '-i', '--fixed-strings']
+    const tail = [...sel.flags, '--end-of-options', ...sel.refs, '--']
+    const [byMessage, byAuthor, byHash, unpushed] = await Promise.all([
+      git(wd, [...base, `--grep=${query}`, ...tail], { timeoutMs: 15_000 }),
+      git(wd, [...base, `--author=${query}`, ...tail], { timeoutMs: 15_000 }),
+      /^[0-9a-f]{4,64}$/i.test(query)
+        ? git(wd, [
+            'log',
+            `--format=${LOG_FORMAT}`,
+            '-n1',
+            '--end-of-options',
+            `${query.toLowerCase()}^{commit}`,
+            '--',
+          ])
+        : null,
+      git(wd, ['rev-list', '-n2000', ...sel.refs, '--branches', '--not', '--remotes'], { timeoutMs: 15_000 }),
+    ])
+    const open = new Set(unpushed.ok ? unpushed.stdout.split('\n').filter(Boolean) : [])
+    const seen = new Map<string, GitLog['commits'][number]>()
+    for (const r of [byHash, byMessage, byAuthor])
+      if (r?.ok) for (const c of parseLog(r.stdout)) seen.set(c.hash, { ...c, pushed: !open.has(c.hash) })
+    const commits = [...seen.values()].sort((a, b) => b.date - a.date).slice(0, limit)
+    return { commits, more: false }
+  }
+
+  async commitDetail(groupId: string, wdPath: string, hashIn: string): Promise<GitCommitDetail> {
     const { path: wd } = await this.wd(groupId, wdPath)
     const hash = plainHash(hashIn)
-    const parents = await git(wd, ['rev-list', '--parents', '-n1', hash], { timeoutMs: 5000 })
+    const [meta, parents] = await Promise.all([
+      git(wd, ['show', '-s', '--format=%an%x1f%ae%x1f%at%x1f%B', hash], { timeoutMs: 5000 }),
+      git(wd, ['rev-list', '--parents', '-n1', hash], { timeoutMs: 5000 }),
+    ])
+    if (!meta.ok) throw new Error(errorText(meta, t('git:main.commitFilesFailed')))
+    const [author, email, at, ...body] = meta.stdout.split('\x1f')
     const parent = parents.ok ? parents.stdout.trim().split(' ')[1] : undefined
     const r = parent
       ? await git(wd, ['diff', '--name-status', '-z', '-M', parent, hash], { timeoutMs: 15_000 })
@@ -320,7 +535,13 @@ export class GitService {
           timeoutMs: 15_000,
         })
     if (!r.ok) throw new Error(errorText(r, t('git:main.commitFilesFailed')))
-    return parseNameStatus(r.stdout)
+    return {
+      message: body.join('\x1f').trim(),
+      author: author ?? '',
+      email: email ?? '',
+      date: Number(at) * 1000 || 0,
+      files: parseNameStatus(r.stdout),
+    }
   }
 
   /** Inhalt `rev:path` aus git; '' wenn es ihn nicht gibt. */
@@ -338,25 +559,27 @@ export class GitService {
       : { text: buf.toString('utf8'), binary: false, tooLarge: false }
   }
 
+  /** Inhalt im Arbeitsordner. Ein Symlink zählt wie bei git als sein Ziel-Pfad, nicht als die Datei dahinter. */
   private async file(wd: string, rel: string): Promise<{ text: string; binary: boolean; tooLarge: boolean }> {
-    const abs = resolveInside(wd, rel)
+    const none = { text: '', binary: false, tooLarge: false }
     try {
-      const s = await stat(abs)
-      if (!s.isFile()) return { text: '', binary: false, tooLarge: false }
-      if (s.size > MAX_FILE) return { text: '', binary: false, tooLarge: true }
+      const dir = dirname(rel)
+      const abs = join(dir === '.' ? wd : resolveInside(wd, dir), basename(rel))
+      const s = await lstat(abs)
+      if (s.isSymbolicLink()) return { ...none, text: await readlink(abs) }
+      if (!s.isFile()) return none
+      if (s.size > MAX_FILE) return { ...none, tooLarge: true }
       const buf = await readFile(abs)
-      return isBinary(buf)
-        ? { text: '', binary: true, tooLarge: false }
-        : { text: buf.toString('utf8'), binary: false, tooLarge: false }
+      return isBinary(buf) ? { ...none, binary: true } : { ...none, text: buf.toString('utf8') }
     } catch {
-      return { text: '', binary: false, tooLarge: false }
+      return none
     }
   }
 
   async diff(groupId: string, spec: GitDiffSpec): Promise<GitDiff> {
     const { path: wd } = await this.wd(groupId, spec.wd)
-    resolveInside(wd, spec.path)
-    if (spec.origPath) resolveInside(wd, spec.origPath)
+    this.rel(wd, spec.path)
+    if (spec.origPath) this.rel(wd, spec.origPath)
     const from = spec.origPath ?? spec.path
     const empty = { text: '', binary: false, tooLarge: false }
     let a = empty
@@ -434,6 +657,9 @@ export class GitService {
 
   /** Aktionen einer Gruppe laufen nacheinander (sonst stolpert git über index.lock). */
   action(groupId: string, a: GitAction): Promise<GitResult> {
+    // Abrufen fasst weder Index noch Arbeitsordner an – es soll bei langsamem Netz nichts anderes aufhalten.
+    if (a?.type === 'fetch')
+      return this.run(groupId, a).catch((e: unknown) => fail(e instanceof Error ? e.message : String(e)))
     const prev = this.chains.get(groupId) ?? Promise.resolve()
     const next = prev
       .catch(() => undefined)
@@ -481,6 +707,11 @@ export class GitService {
     return list.includes('origin') ? 'origin' : (list[0] ?? null)
   }
 
+  private async conflictCount(wd: string): Promise<number> {
+    const st = await git(wd, ['status', '--porcelain=v2', '-z'])
+    return st.ok ? parseStatusV2(st.stdout).changes.filter((c) => c.area === 'conflict').length : 0
+  }
+
   private async run(groupId: string, a: GitAction): Promise<GitResult> {
     switch (a.type) {
       case 'stage': {
@@ -491,6 +722,11 @@ export class GitService {
       case 'unstage': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const paths = this.paths(wd, a.paths)
+        // Eine gestagte Umbenennung besteht aus zwei Einträgen: ohne den alten Pfad bliebe „gelöscht“ gestaged.
+        const st = await git(wd, ['status', '--porcelain=v2', '-z'])
+        for (const c of st.ok ? parseStatusV2(st.stdout).changes : [])
+          if (c.area === 'staged' && c.origPath && paths.includes(c.path) && !paths.includes(c.origPath))
+            paths.push(c.origPath)
         const hasHead = (await git(wd, ['rev-parse', '--verify', '--quiet', 'HEAD'])).ok
         const r = hasHead
           ? await git(wd, ['restore', '--staged', '--', ...paths])
@@ -530,41 +766,188 @@ export class GitService {
         const { path: wd } = await this.wd(groupId, a.wd)
         const msg = typeof a.message === 'string' ? a.message.trim() : ''
         if (!msg) return fail(t('git:main.commitMessageMissing'))
-        const r = await git(wd, ['commit', '-F', '-'], { input: `${msg}\n`, timeoutMs: HOOK_TIMEOUT })
+        if (a.amend === true) {
+          // Liegt der Commit schon auf einem Remote, passt der Branch danach nicht mehr dazu.
+          const local = await git(wd, ['rev-list', '-n1', 'HEAD', '--not', '--remotes'])
+          const remotes = await git(wd, ['remote'])
+          if (local.ok && !local.stdout.trim() && remotes.stdout.trim()) {
+            const sure = await this.deps.confirm({
+              message: t('git:main.amendPushed'),
+              detail: t('git:main.amendPushedDetail'),
+              ok: t('git:main.amendPushedOk'),
+            })
+            if (!sure) return cancelled()
+          }
+        }
+        const r = await git(wd, ['commit', ...(a.amend === true ? ['--amend'] : []), '-F', '-'], {
+          input: `${msg}\n`,
+          timeoutMs: HOOK_TIMEOUT,
+        })
         if (!r.ok) return fail(errorText(r, t('git:main.commitFailed')))
         const head = await git(wd, ['log', '-1', '--format=%h'])
-        return ok(t('git:main.committed', { hash: head.stdout.trim() }))
+        return ok(
+          t(a.amend === true ? 'git:main.amended' : 'git:main.committed', { hash: head.stdout.trim() }),
+        )
+      }
+      case 'hunk': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        const path = this.rel(wd, a.path)
+        const staged = a.mode === 'unstage'
+        const { head, hunks } = await this.patch(wd, path, staged)
+        const hunk = hunks.find((h) => h.header === a.header)
+        if (!head || !hunk) return fail(t('git:main.hunkGone'))
+        if (a.mode === 'discard') {
+          const sure = await this.deps.confirm({
+            message: t('git:main.discardHunk', { name: basename(path), from: hunk.from, to: hunk.to }),
+            detail: t('git:main.discardLost'),
+            ok: t('git:main.discardOk'),
+          })
+          if (!sure) return cancelled()
+        }
+        // stage: Block in den Index; unstage: Block aus dem Index zurück; discard: Block im Arbeitsordner zurück.
+        const flags = a.mode === 'stage' ? ['--cached'] : a.mode === 'unstage' ? ['--cached', '-R'] : ['-R']
+        const r = await git(wd, ['apply', '--whitespace=nowarn', ...flags, '-'], { input: head + hunk.text })
+        if (!r.ok) return fail(errorText(r, t('git:main.hunkFailed')))
+        return ok(
+          t(
+            a.mode === 'stage'
+              ? 'git:main.staged'
+              : a.mode === 'unstage'
+                ? 'git:main.unstaged'
+                : 'git:main.discarded',
+          ),
+        )
+      }
+      case 'stash': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        const msg = typeof a.message === 'string' ? a.message.trim() : ''
+        const r = await git(wd, ['stash', 'push', '--include-untracked', ...(msg ? ['-m', msg] : [])])
+        if (!r.ok) return fail(errorText(r, t('git:main.stashFailed')))
+        return /No local changes/i.test(r.stdout + r.stderr)
+          ? fail(t('git:main.stashNothing'))
+          : ok(t('git:main.stashed'))
+      }
+      case 'stash-apply': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        const ref = await this.stashRef(wd, a.hash)
+        if (!ref) return fail(t('git:main.stashGone'))
+        if (!(await this.busyOk(wd, 'pull'))) return cancelled()
+        const r = await git(wd, ['stash', a.drop === true ? 'pop' : 'apply', ref])
+        if (r.ok) return ok(t('git:main.stashApplied'))
+        const n = await this.conflictCount(wd)
+        return fail(
+          n
+            ? t('git:main.stashConflicts', { count: n })
+            : t('git:main.stashApplyFailed', { text: errorText(r, '') }),
+        )
+      }
+      case 'stash-drop': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        const ref = await this.stashRef(wd, a.hash)
+        if (!ref) return fail(t('git:main.stashGone'))
+        const sure = await this.deps.confirm({
+          message: t('git:main.stashDrop'),
+          detail: t('git:main.stashDropDetail'),
+          ok: t('git:main.discardOk'),
+        })
+        if (!sure) return cancelled()
+        const r = await git(wd, ['stash', 'drop', ref])
+        return r.ok ? ok(t('git:main.stashDropped')) : fail(errorText(r, t('git:main.deleteFailed')))
+      }
+      case 'create-tag': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        const name = await this.validTagName(wd, a.name)
+        const target = await this.validCommitish(wd, a.target)
+        const msg = typeof a.message === 'string' ? a.message.trim() : ''
+        const r = msg
+          ? await git(wd, ['tag', '-a', '-F', '-', name, target], { input: `${msg}\n` })
+          : await git(wd, ['tag', name, target])
+        return r.ok ? ok(t('git:main.tagCreated', { name })) : fail(errorText(r, t('git:main.tagFailed')))
+      }
+      case 'delete-tag': {
+        const repo = await this.ctxRepo(groupId, a.repo)
+        const name = await this.validTagName(repo, a.name)
+        const sure = await this.deps.confirm({
+          message: t('git:main.deleteTag', { name }),
+          detail: t('git:main.deleteTagDetail'),
+          ok: t('git:main.deleteOk'),
+        })
+        if (!sure) return cancelled()
+        const r = await git(repo, ['tag', '-d', name])
+        return r.ok ? ok(t('git:main.tagDeleted', { name })) : fail(errorText(r, t('git:main.deleteFailed')))
+      }
+      case 'push-tag': {
+        const repo = await this.ctxRepo(groupId, a.repo)
+        const name = await this.validTagName(repo, a.name)
+        const remotes = await git(repo, ['remote'])
+        const list = remotes.ok ? remotes.stdout.split('\n').filter(Boolean) : []
+        const remote = list.includes('origin') ? 'origin' : list[0]
+        if (!remote) return fail(t('git:main.noRemote'))
+        const r = await git(repo, ['push', remote, `refs/tags/${name}`], { timeoutMs: NET_TIMEOUT })
+        return r.ok
+          ? ok(t('git:main.tagPushed', { name, remote }))
+          : fail(explain(r, t('git:main.pushFailed')))
       }
       case 'push': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const st = parseStatusV2((await git(wd, ['status', '--porcelain=v2', '-z', '--branch'])).stdout)
         if (!st.branch) return fail(t('git:main.detached'))
+        // Folgt der Branch einem anders benannten (z. B. von origin/main abgezweigt), lehnt `git push` ab –
+        // dann wie bei einem neuen Branch unter dem eigenen Namen veröffentlichen.
+        const merge = await git(wd, ['config', '--get', `branch.${st.branch}.merge`])
+        const sameName = merge.ok && merge.stdout.trim() === `refs/heads/${st.branch}`
         let r
-        if (st.upstream) r = await git(wd, ['push'], { timeoutMs: NET_TIMEOUT })
+        if (st.upstream && sameName) r = await git(wd, ['push'], { timeoutMs: NET_TIMEOUT })
         else {
           const remote = await this.remoteFor(wd, st.branch)
-          if (!remote) return fail(t('git:main.noRemote'))
+          if (!remote || remote === '.') return fail(t('git:main.noRemote'))
           r = await git(wd, ['push', '-u', remote, st.branch], { timeoutMs: NET_TIMEOUT })
         }
         return r.ok
           ? ok(t('git:main.pushed', { branch: st.branch }))
-          : fail(errorText(r, t('git:main.pushFailed')))
+          : fail(explain(r, t('git:main.pushFailed')))
       }
       case 'push-branch': {
-        const repo = await this.repoOf(groupId)
+        const repo = await this.ctxRepo(groupId, a.repo)
         const branch = plainRef(a.branch)
         if (!(await this.localBranchExists(repo, branch)))
           return fail(t('git:main.branchMissing', { branch }))
         const remote = await this.remoteFor(repo, branch)
-        if (!remote) return fail(t('git:main.noRemote'))
+        if (!remote || remote === '.') return fail(t('git:main.noRemote'))
         const r = await git(repo, ['push', '-u', remote, branch], { timeoutMs: NET_TIMEOUT })
-        return r.ok ? ok(t('git:main.pushed', { branch })) : fail(errorText(r, t('git:main.pushFailed')))
+        return r.ok ? ok(t('git:main.pushed', { branch })) : fail(explain(r, t('git:main.pushFailed')))
+      }
+      case 'update-branch': {
+        // Einen Branch, der nirgends ausgecheckt ist, auf den Stand seines Upstreams bringen (nur Fast-forward).
+        const repo = await this.ctxRepo(groupId, a.repo)
+        const branch = plainRef(a.branch)
+        const info = await git(repo, [
+          'for-each-ref',
+          '--format=%(worktreepath)%00%(upstream:remotename)%00%(upstream:remoteref)',
+          `refs/heads/${branch}`,
+        ])
+        const [worktree, remote, remoteRef] = info.stdout.trim().split('\0')
+        if (!info.ok || !info.stdout.trim()) return fail(t('git:main.branchMissing', { branch }))
+        if (worktree) return fail(t('git:main.updateCheckedOut', { branch }))
+        if (!remote || !remoteRef || remote === '.') return fail(t('git:main.noUpstream', { branch }))
+        const r = await git(repo, ['fetch', remote, `${remoteRef}:refs/heads/${branch}`], {
+          timeoutMs: NET_TIMEOUT,
+        })
+        return r.ok ? ok(t('git:main.branchUpdated', { branch })) : fail(explain(r, t('git:main.pullFailed')))
       }
       case 'pull': {
         const { path: wd } = await this.wd(groupId, a.wd)
         if (!(await this.busyOk(wd, 'pull'))) return cancelled()
         const r = await git(wd, ['pull', '--ff-only'], { timeoutMs: NET_TIMEOUT })
-        return r.ok ? ok(t('git:main.pulled')) : fail(errorText(r, t('git:main.pullFailed')))
+        return r.ok ? ok(t('git:main.pulled')) : fail(explain(r, t('git:main.pullFailed')))
+      }
+      case 'pull-rebase': {
+        const { path: wd } = await this.wd(groupId, a.wd)
+        if (!(await this.busyOk(wd, 'pull'))) return cancelled()
+        const r = await git(wd, [...NO_EDITOR, 'pull', '--rebase'], { timeoutMs: NET_TIMEOUT })
+        if (r.ok) return ok(t('git:main.rebased'))
+        const n = await this.conflictCount(wd)
+        return fail(n ? t('git:main.mergeConflicts', { count: n }) : explain(r, t('git:main.pullFailed')))
       }
       case 'fetch': {
         const { repo, list } = await this.workdirs(groupId)
@@ -584,12 +967,13 @@ export class GitService {
         const from = await this.validCommitish(wd, a.from)
         if (a.checkout) {
           if (!(await this.busyOk(wd, 'switch'))) return cancelled()
-          const r = await git(wd, ['switch', '-c', name, from])
+          // Ohne Tracking: sonst folgt ein Branch von origin/main eben origin/main, und Push scheitert.
+          const r = await git(wd, ['switch', '--no-track', '-c', name, from])
           return r.ok
             ? ok(t('git:main.createdCheckedOut', { name }))
             : fail(errorText(r, t('git:main.createBranchFailed')))
         }
-        const r = await git(wd, ['branch', name, from])
+        const r = await git(wd, ['branch', '--no-track', name, from])
         return r.ok
           ? ok(t('git:main.created', { name }))
           : fail(errorText(r, t('git:main.createBranchFailed')))
@@ -620,10 +1004,24 @@ export class GitService {
           : fail(errorText(r, t('git:main.switchFailed')))
       }
       case 'delete-branch': {
-        const repo = await this.repoOf(groupId)
+        const repo = await this.ctxRepo(groupId, a.repo)
         const branch = plainRef(a.branch)
         if (!(await this.localBranchExists(repo, branch)))
           return fail(t('git:main.branchMissing', { branch }))
+        const last = await git(repo, [
+          'log',
+          '-1',
+          '--format=%h %s',
+          '--end-of-options',
+          `refs/heads/${branch}`,
+          '--',
+        ])
+        const first = await this.deps.confirm({
+          message: t('git:main.deleteBranch', { branch }),
+          detail: t('git:main.deleteBranchDetail', { commit: last.stdout.trim() }),
+          ok: t('git:main.deleteOk'),
+        })
+        if (!first) return cancelled()
         const r = await git(repo, ['branch', '-d', branch])
         if (r.ok) return ok(t('git:main.deleted', { branch }))
         if (!/not fully merged/.test(r.stderr)) return fail(errorText(r, t('git:main.deleteFailed')))
@@ -646,7 +1044,7 @@ export class GitService {
         let target = join(dirname(repo), name)
         for (let i = 2; existsSync(target); i++) target = join(dirname(repo), `${name}-${i}`)
         const args = a.newBranch
-          ? ['worktree', 'add', '-b', branch, target, from!]
+          ? ['worktree', 'add', '--no-track', '-b', branch, target, from!]
           : ['worktree', 'add', target, branch]
         const r = await git(repo, args, { timeoutMs: HOOK_TIMEOUT })
         this.entries.delete(groupId)
@@ -679,27 +1077,36 @@ export class GitService {
           timeoutMs: HOOK_TIMEOUT,
         })
         if (r.ok) return ok(t('git:main.merged', { source }))
-        const conflicts = parseStatusV2(
-          (await git(wd, ['status', '--porcelain=v2', '-z'])).stdout,
-        ).changes.filter((c) => c.area === 'conflict')
-        if (conflicts.length) return fail(t('git:main.mergeConflicts', { count: conflicts.length }))
-        return fail(errorText(r, t('git:main.mergeFailed')))
+        const n = await this.conflictCount(wd)
+        return fail(n ? t('git:main.mergeConflicts', { count: n }) : explain(r, t('git:main.mergeFailed')))
       }
-      case 'merge-abort': {
+      case 'op-abort': {
         const { path: wd } = await this.wd(groupId, a.wd)
+        const { op } = await this.opState(wd)
+        if (!op) return fail(t('git:main.nothingRunning'))
         const sure = await this.deps.confirm({
-          message: t('git:main.abortMerge'),
-          detail: t('git:main.abortMergeDetail'),
-          ok: t('git:main.abortMergeOk'),
+          message: t(`git:main.abort.${op}`),
+          detail: t('git:main.abortDetail'),
+          ok: t(`git:main.abort.${op}Ok`),
         })
         if (!sure) return cancelled()
-        const r = await git(wd, ['merge', '--abort'])
-        return r.ok ? ok(t('git:main.mergeAborted')) : fail(errorText(r, t('git:main.abortFailed')))
+        const r = await git(wd, [OP_CMD[op], '--abort'])
+        return r.ok ? ok(t('git:main.aborted')) : fail(errorText(r, t('git:main.abortFailed')))
       }
-      case 'merge-continue': {
+      case 'op-continue': {
         const { path: wd } = await this.wd(groupId, a.wd)
-        const r = await git(wd, ['commit', '--no-edit'], { timeoutMs: HOOK_TIMEOUT })
-        return r.ok ? ok(t('git:main.mergeCompleted')) : fail(errorText(r, t('git:main.completeFailed')))
+        const { op } = await this.opState(wd)
+        if (!op) return fail(t('git:main.nothingRunning'))
+        const r =
+          op === 'merge'
+            ? await git(wd, ['commit', '--no-edit'], { timeoutMs: HOOK_TIMEOUT })
+            : await git(wd, [...NO_EDITOR, OP_CMD[op], '--continue'], { timeoutMs: HOOK_TIMEOUT })
+        if (r.ok) return ok(t(`git:main.completed.${op}`))
+        // Ein Rebase hält beim nächsten Commit mit Konflikt wieder an.
+        const n = await this.conflictCount(wd)
+        return fail(
+          n ? t('git:main.mergeConflicts', { count: n }) : errorText(r, t('git:main.completeFailed')),
+        )
       }
       case 'resolve': {
         const { path: wd } = await this.wd(groupId, a.wd)
@@ -707,6 +1114,14 @@ export class GitService {
         if (a.side === 'ours' || a.side === 'theirs') {
           const r = await git(wd, ['checkout', `--${a.side}`, '--', path])
           if (!r.ok) return fail(errorText(r, t('git:main.resolveFailed')))
+        } else if (/^(<{7}|>{7}) /m.test((await this.file(wd, path)).text)) {
+          // „Gelöst“ staget die Datei, wie sie ist – mit Markern wäre der Konflikt committet.
+          const sure = await this.deps.confirm({
+            message: t('git:main.markersLeft', { name: basename(path) }),
+            detail: t('git:main.markersLeftDetail'),
+            ok: t('git:main.markersLeftOk'),
+          })
+          if (!sure) return cancelled()
         }
         const r = await git(wd, ['add', '--', path])
         return r.ok

@@ -600,11 +600,15 @@ export interface GitWorkdir {
   conflicts: number
   /** Merge läuft (MERGE_HEAD vorhanden). */
   merging: boolean
+  /** Angefangener Vorgang (Merge, Rebase, Cherry-pick, Revert), der fortgesetzt oder abgebrochen werden muss. */
+  op: GitOp | null
   locked: boolean
   prunable: boolean
   /** Fehlertext, falls der Ordner nicht lesbar ist (z. B. gelöscht). */
   error: string | null
 }
+
+export type GitOp = 'merge' | 'rebase' | 'cherry-pick' | 'revert'
 
 export interface GitBranch {
   name: string
@@ -630,9 +634,42 @@ export interface GitRemoteBranch {
   subject: string
 }
 
+export interface GitTag {
+  name: string
+  hash: string
+  date: number
+  subject: string
+}
+
+/** Beiseitegelegte Änderungen (`git stash`); gilt für das ganze Repo, nicht nur einen Arbeitsordner. */
+export interface GitStash {
+  /** Commit des Stash-Eintrags – die Nummer verschiebt sich, sobald ein Eintrag wegfällt. */
+  hash: string
+  message: string
+  date: number
+}
+
+/** Ein zusammenhängender Block geänderter Zeilen einer Datei (zum einzelnen Stagen). */
+export interface GitHunk {
+  /** Die `@@ … @@`-Zeile; daran erkennt Main den Block wieder. */
+  header: string
+  /** Erste und letzte betroffene Zeile im neuen Stand. */
+  from: number
+  to: number
+  added: number
+  removed: number
+}
+
 export interface GitOverview {
-  /** Wurzel des Repos im Projektordner; null, wenn der Ordner kein git-Repo ist. */
+  /**
+   * Repo, zu dem Branches und Remotes gehören: das des Projektordners – oder der Klon, wenn der gewählte
+   * Arbeitsordner einer ist. null, wenn es keines gibt.
+   */
   repo: string | null
+  /** `repo` ist das Repo des Projektordners (nur dort gibt es Worktrees). */
+  main: boolean
+  /** Neueste zuerst, höchstens 200. */
+  tags: GitTag[]
   workdirs: GitWorkdir[]
   branches: GitBranch[]
   remoteBranches: GitRemoteBranch[]
@@ -674,11 +711,38 @@ export interface GitCommit {
   author: string
   date: number
   parents: string[]
-  /** Branches/Tags, die auf den Commit zeigen. */
+  /** Branches (lokal und remote), die auf den Commit zeigen. */
   refs: string[]
+  tags: string[]
+  /** HEAD des Arbeitsordners. */
+  head: boolean
   subject: string
   /** Liegt auf einem Remote. */
   pushed: boolean
+}
+
+/** Welche Linien der Verlauf zeigt: ein Ref (mit Upstream) oder alle lokalen Branches, auf Wunsch mit allen Remote-Branches. */
+export interface GitLogOptions {
+  ref: string | null
+  remotes: boolean
+  limit: number
+  /** Suche in Nachricht, Autor und Hash – das Ergebnis ist eine Liste ohne Linien. */
+  query?: string
+}
+
+export interface GitLog {
+  commits: GitCommit[]
+  /** Es gibt ältere Commits als die geladenen. */
+  more: boolean
+}
+
+export interface GitCommitDetail {
+  /** Volle Nachricht (Betreff und Text). */
+  message: string
+  author: string
+  email: string
+  date: number
+  files: GitChange[]
 }
 
 export type GitDiffSpec =
@@ -707,6 +771,12 @@ export interface GitChanges {
   merging: boolean
   /** Kurzname des Branches, der gerade hereingemergt wird. */
   mergeSource: string | null
+  op: GitOp | null
+  /** Wozu der Vorgang gehört: Quelle des Merges, Branch im Rebase, Commit bei Cherry-pick/Revert. */
+  opLabel: string | null
+  stashes: GitStash[]
+  /** Nachricht des letzten Commits (Vorlage für „Commit ändern“). */
+  lastMessage: string | null
 }
 
 export interface GitMergePreview {
@@ -722,19 +792,28 @@ export type GitAction =
   | { type: 'stage'; wd: string; paths: string[] }
   | { type: 'unstage'; wd: string; paths: string[] }
   | { type: 'discard'; wd: string; paths: string[] }
-  | { type: 'commit'; wd: string; message: string }
+  | { type: 'commit'; wd: string; message: string; amend?: boolean }
+  | { type: 'hunk'; wd: string; path: string; header: string; mode: 'stage' | 'unstage' | 'discard' }
+  | { type: 'stash'; wd: string; message: string }
+  | { type: 'stash-apply'; wd: string; hash: string; drop: boolean }
+  | { type: 'stash-drop'; wd: string; hash: string }
+  | { type: 'create-tag'; wd: string; name: string; target: string; message: string }
+  | { type: 'delete-tag'; name: string; repo?: string | null }
+  | { type: 'push-tag'; name: string; repo?: string | null }
   | { type: 'push'; wd: string }
   | { type: 'pull'; wd: string }
+  | { type: 'pull-rebase'; wd: string }
   | { type: 'fetch' }
-  | { type: 'push-branch'; branch: string }
+  | { type: 'push-branch'; branch: string; repo?: string | null }
+  | { type: 'update-branch'; branch: string; repo?: string | null }
   | { type: 'create-branch'; wd: string; name: string; from: string; checkout: boolean }
   | { type: 'switch'; wd: string; branch: string }
-  | { type: 'delete-branch'; branch: string }
+  | { type: 'delete-branch'; branch: string; repo?: string | null }
   | { type: 'add-worktree'; branch: string; from: string; newBranch: boolean }
   | { type: 'remove-worktree'; wd: string }
   | { type: 'merge'; wd: string; source: string; ff: boolean }
-  | { type: 'merge-abort'; wd: string }
-  | { type: 'merge-continue'; wd: string }
+  | { type: 'op-abort'; wd: string }
+  | { type: 'op-continue'; wd: string }
   | { type: 'resolve'; wd: string; path: string; side: 'ours' | 'theirs' | 'mark' }
   | { type: 'open-terminal'; wd: string }
 
@@ -852,11 +931,13 @@ export interface StellwerkApi {
   saveAllDone(id: number, ok: boolean): void
 
   // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
-  gitOverview(groupId: string): Promise<GitOverview>
+  gitOverview(groupId: string, wd?: string | null): Promise<GitOverview>
   gitChanges(groupId: string, wd: string): Promise<GitChanges>
   /** Commits von `ref` (Branch-Name oder HEAD des Arbeitsordners). */
-  gitLog(groupId: string, wd: string, ref: string, skip: number): Promise<GitCommit[]>
-  gitCommitFiles(groupId: string, wd: string, hash: string): Promise<GitChange[]>
+  gitLog(groupId: string, wd: string, opts: GitLogOptions): Promise<GitLog>
+  gitCommitDetail(groupId: string, wd: string, hash: string): Promise<GitCommitDetail>
+  /** Blöcke einer geänderten Datei: `staged` = Index gegen HEAD, sonst Arbeitsordner gegen Index. */
+  gitHunks(groupId: string, wd: string, path: string, staged: boolean): Promise<GitHunk[]>
   gitDiff(groupId: string, spec: GitDiffSpec): Promise<GitDiff>
   gitMergePreview(groupId: string, wd: string, source: string): Promise<GitMergePreview>
   gitAction(groupId: string, action: GitAction): Promise<GitResult>
@@ -992,7 +1073,8 @@ export const IPC = {
   gitOverview: 'git:overview',
   gitChanges: 'git:changes',
   gitLog: 'git:log',
-  gitCommitFiles: 'git:commit-files',
+  gitCommitDetail: 'git:commit-detail',
+  gitHunks: 'git:hunks',
   gitDiff: 'git:diff',
   gitMergePreview: 'git:merge-preview',
   gitAction: 'git:action',

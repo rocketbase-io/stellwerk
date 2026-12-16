@@ -21,10 +21,12 @@ interface Props {
   /** Ändert sich, wenn der Inhalt neu geladen werden soll (z. B. nach Stagen). */
   reloadKey: number
   visible: boolean
+  /** Zeile (im neuen Stand), zu der der Diff springen soll; `n` zählt hoch, damit dieselbe Zeile erneut geht. */
+  reveal?: { line: number; n: number }
 }
 
 /** Schreibgeschützter Diff (Monaco) für eine Änderung oder eine Datei eines Commits. */
-export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JSX.Element {
+export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): React.JSX.Element {
   const { t } = useTranslation('git')
   const hostRef = useRef<HTMLDivElement>(null)
   const edRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
@@ -111,6 +113,10 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
   useEffect(() => {
     if (visible) requestAnimationFrame(() => edRef.current?.layout())
   }, [visible])
+
+  useEffect(() => {
+    if (reveal) edRef.current?.getModifiedEditor().revealLineInCenter(Math.max(1, reveal.line))
+  }, [reveal])
 
   const note = !spec
     ? t('diff.pickFile')

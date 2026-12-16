@@ -128,7 +128,7 @@ export function errorText(r: GitOut, fallback: string): string {
   const text = `${r.stderr}\n${r.stdout}`
     .split('\n')
     .map((l) => l.trimEnd())
-    .filter((l) => l && !/^hint: /.test(l))
+    .filter((l) => l && !/^hint:/.test(l))
     .join('\n')
     .trim()
   if (r.code === null && !text) return t('git:main.timeout', { text: fallback })
