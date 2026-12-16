@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as tr } from '@shared/i18n'
 import { lineChanges, revertLines } from '@shared/textdiff'
@@ -390,8 +390,21 @@ export function CodeEditor({
     if (model && visible) ed.focus()
   }, [model, path, diff, g.groupId, entry, visible])
 
-  // Diff gegen HEAD bzw. gegen den Stand auf der Platte; HEAD neu laden, wenn sich git ändert (Commit).
+  // Diff gegen HEAD bzw. gegen den Stand auf der Platte. Der Diff-Editor wird nur beim Öffnen aufgebaut; ändert sich
+  // git (Commit) oder die Platte, bekommt nur die linke Seite neuen Text – sonst flackert er und verliert die Position.
   const diffJumped = useRef('')
+  const originalRef = useRef<monaco.editor.ITextModel | null>(null)
+  const repoPath = diffSource?.repoPath
+  const loadBase = useCallback((): Promise<string | null> => {
+    if (!diff) return Promise.resolve(null)
+    return diff === 'head'
+      ? window.stellwerk.gitHead(g.groupId, path)
+      : diff.startsWith('rev:')
+        ? window.stellwerk.gitFileAt(g.groupId, path, diff.slice(4), repoPath).catch(() => null)
+        : diff.startsWith('local:')
+          ? window.stellwerk.historyRead(g.groupId, path, diff.slice(6)).catch(() => null)
+          : Promise.resolve(diskContentOf(g.groupId, path))
+  }, [diff, g.groupId, path, repoPath])
   useEffect(() => {
     if (!diff || !model) {
       diffJumped.current = ''
@@ -400,15 +413,7 @@ export function CodeEditor({
     let cancelled = false
     let original: monaco.editor.ITextModel | null = null
     let unhook: monaco.IDisposable | null = null
-    const load =
-      diff === 'head'
-        ? window.stellwerk.gitHead(g.groupId, path)
-        : diff.startsWith('rev:')
-          ? window.stellwerk.gitFileAt(g.groupId, path, diff.slice(4), diffSource?.repoPath).catch(() => null)
-          : diff.startsWith('local:')
-            ? window.stellwerk.historyRead(g.groupId, path, diff.slice(6)).catch(() => null)
-            : Promise.resolve(diskContentOf(g.groupId, path))
-    void load.then((base) => {
+    void loadBase().then((base) => {
       if (cancelled) return
       setHeadMissing(base === null)
       if (!diffRef.current) {
@@ -425,6 +430,7 @@ export function CodeEditor({
       const first = diffJumped.current !== `${path}|${diff}`
       diffJumped.current = `${path}|${diff}`
       original = monaco.editor.createModel(base ?? '', model.getLanguageId())
+      originalRef.current = original
       // Tab im Diff zu (Modell wird freigegeben, bevor dieser Effekt aufräumt): den Diff vorher lösen, sonst wirft
       // Monaco „TextModel got disposed before DiffEditorWidget model got reset“. Vor setModel anmelden, damit
       // dieser Hörer vor dem des Diff-Editors läuft.
@@ -445,10 +451,25 @@ export function CodeEditor({
       cancelled = true
       unhook?.dispose()
       diffRef.current?.setModel(null)
+      if (originalRef.current === original) originalRef.current = null
       original?.dispose()
     }
-    // gitVersion: nach einem Commit gegen das neue HEAD vergleichen; diskChanged: neuer Plattenstand.
-  }, [diff, diffSource, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
+  }, [diff, model, path, onEditor, loadBase])
+
+  // Nach einem Commit gegen das neue HEAD vergleichen bzw. den neuen Plattenstand zeigen – nur bei echter Änderung.
+  useEffect(() => {
+    if (!diff || !model) return
+    let cancelled = false
+    void loadBase().then((base) => {
+      const original = originalRef.current
+      if (cancelled || !original || original.isDisposed()) return
+      setHeadMissing(base === null)
+      if (original.getValue() !== (base ?? '')) original.setValue(base ?? '')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [diff, model, loadBase, g.gitVersion, g.diskChanged])
 
   useEffect(() => {
     if (!diff) onEditor(edRef.current)
