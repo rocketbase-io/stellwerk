@@ -291,7 +291,8 @@
       "no-node": "{{name}}: npm missing (install Node.js)",
       "download": "{{name}}: download failed",
       "install": "{{name}}: installation failed",
-      "crash": "{{name}}: language server crashed"
+      "crash": "{{name}}: language server crashed",
+      "missing": "{{name}}: language server not installed"
     },
     "start": "Start {{name}} language server",
     "restart": "Restart {{name}} language server",

@@ -384,10 +384,17 @@ export const LSP_SERVERS = [
   'sql',
   'spring',
   'xml',
+  'rust',
+  'go',
+  'cpp',
+  'swift',
+  'markdown',
+  'svelte',
+  'vue',
 ] as const
 export type LspLang = (typeof LSP_SERVERS)[number]
 
-export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash'
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing'
 
 export type LspStartResult =
   | {

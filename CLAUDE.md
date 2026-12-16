@@ -36,7 +36,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
   `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
 
-- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Python, YAML, XML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
+- Language Server im Editor (Java, Kotlin, Spring Boot, TypeScript/JS, Vue, Svelte, Astro, Python, Rust, Go, C/C++, Swift,
+  Markdown, YAML, XML, Shell, Dockerfile, JSON, SQL): Main `src/main/lsp/`
   startet je Gruppe und Sprache einen Server und reicht JSON-RPC nur durch (`LspManager`, Starts je Server
   nacheinander). Java = Eclipse jdtls (`jdtls.ts`: JDK ≥ 21, Download nach `userData/lsp/jdtls`, Lombok als Agent,
   `.project`/`.classpath` nur im Arbeitsbereich `jdtls-data/v2-…`, nie im Projekt). Übrige aus npm (`servers.ts`,
@@ -83,6 +84,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Mit Branch vergleichen. Diff gegen beliebige Stände: `DiffKind` `rev:<ref>`/`local:<id>` + `diffSource`
   (`showDiffAgainst`), Revisionen nur über `isSafeRev`. Lokaler Verlauf (`files/history.ts`, `userData/history`):
   beim Speichern, vor dem Zurücksetzen und wenn eine Änderung von außen den Editor ersetzt (`syncFromDisk`).
+  Eigenständige Server (`lsp/system.ts`): rust-analyzer, gopls, clangd, sourcekit-lsp, marksman – zuerst aus PATH der
+  Login-Shell/`xcrun`/`~/go/bin`, sonst rust-analyzer und marksman als feste Version mit SHA-256 nach `userData/lsp/bin`;
+  fehlt einer und ist nicht ladbar → Fehler `missing` mit Installationshinweis. TOML hat keinen Server (die npm-Version
+  von taplo enthält ihn nicht). Vue 3: `@vue/typescript-plugin` im tsserver (`paths.vuePlugin` → `plugins` von
+  typescript-language-server, .vue auch beim TypeScript-Server); `tsserver/request` des Vue-Servers →
+  `typescript.tsserverRequest` → `tsserver/response` (`wireVue`, Parameter doppelt verpackt: `[[id, Befehl, Arg.]]`).
+  Ohne Plugin wird der TypeScript-Server nach dem Start von Vue neu gestartet. Hauptserver einer Sprache =
+  `serverForLanguage` (eigene Sprache zuerst, `.vue` → Vue). Vue/Svelte/Astro sind eigene Monaco-Sprachen (HTML-Grammatik).
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

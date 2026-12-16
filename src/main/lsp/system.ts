@@ -1,0 +1,143 @@
+// Sprachserver als eigenständige Programme: Rust (rust-analyzer), Go (gopls), C/C++ (clangd), Swift (sourcekit-lsp),
+// Markdown (marksman). Zuerst das, was der Nutzer schon hat (PATH der Login-Shell, Xcode über xcrun, ~/go/bin) – so
+// passt die Version zur eigenen Toolchain. rust-analyzer und marksman lädt stellwerk sonst selbst (feste Version,
+// SHA-256, nur macOS); gopls lässt sich nur mit Go selbst bauen, also nur als Hinweis.
+import { execFile } from 'node:child_process'
+import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { createReadStream, createWriteStream, existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { createGunzip } from 'node:zlib'
+import type { LspLang } from '@shared/types'
+import { download } from './download'
+
+export type SystemLang = Extract<LspLang, 'rust' | 'go' | 'cpp' | 'swift' | 'markdown'>
+export const SYSTEM_LANGS: readonly SystemLang[] = ['rust', 'go', 'cpp', 'swift', 'markdown']
+export const isSystemLang = (l: LspLang): l is SystemLang => (SYSTEM_LANGS as readonly string[]).includes(l)
+
+interface Spec {
+  /** Programmname im PATH. */
+  bin: string
+  args: string[]
+  /** Über `xcrun --find` (Xcode-Toolchain). */
+  xcrun?: boolean
+  /** Weitere feste Orte. */
+  extra?: () => string[]
+  /** Hinweis, wie man ihn installiert (Statuszeile), wenn er fehlt und nicht ladbar ist. */
+  hint?: string
+  /** Download, wenn nichts gefunden (je `${platform}-${arch}`). */
+  download?: { version: string; files: Record<string, { url: string; sha256: string; gz?: boolean }> }
+}
+
+const RA = '2026-12-14'
+const MARKSMAN = '2026-02-08'
+
+export const SPECS: Record<SystemLang, Spec> = {
+  rust: {
+    bin: 'rust-analyzer',
+    args: [],
+    extra: () => [join(homedir(), '.cargo/bin/rust-analyzer')],
+    download: {
+      version: RA,
+      files: {
+        'darwin-arm64': {
+          url: `https://github.com/rust-lang/rust-analyzer/releases/download/${RA}/rust-analyzer-aarch64-apple-darwin.gz`,
+          sha256: 'ee92f8dc78d46b0e8929d18da8184f40f6e839c009a7bc1b64a3d4ad00ee9e4f',
+          gz: true,
+        },
+        'darwin-x64': {
+          url: `https://github.com/rust-lang/rust-analyzer/releases/download/${RA}/rust-analyzer-x86_64-apple-darwin.gz`,
+          sha256: '558f50537c3852ca9f911c08fbc9252def05aedfa45f9c0ad641e93b4eab04db',
+          gz: true,
+        },
+      },
+    },
+  },
+  go: {
+    bin: 'gopls',
+    args: [],
+    extra: () => [join(homedir(), 'go/bin/gopls')],
+    hint: 'go install golang.org/x/tools/gopls@latest',
+  },
+  cpp: {
+    bin: 'clangd',
+    args: ['--background-index', '--header-insertion=never'],
+    xcrun: true,
+    hint: 'xcode-select --install · brew install llvm',
+  },
+  swift: { bin: 'sourcekit-lsp', args: [], xcrun: true, hint: 'xcode-select --install' },
+  markdown: {
+    bin: 'marksman',
+    args: ['server'],
+    download: {
+      version: MARKSMAN,
+      files: Object.fromEntries(
+        ['darwin-arm64', 'darwin-x64'].map((k) => [
+          k,
+          {
+            url: `https://github.com/artempyanykh/marksman/releases/download/${MARKSMAN}/marksman-macos`,
+            sha256: '6a801c17b5ac0dba69787c5282b3b3bd416e66c96253fae098d311c6bbd1833b',
+          },
+        ]),
+      ),
+    },
+  },
+}
+
+const sh = (cmd: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> =>
+  new Promise((resolve) =>
+    execFile(cmd, args, { timeout: 5000, encoding: 'utf8', env }, (err, out) =>
+      resolve(err ? '' : out.trim()),
+    ),
+  )
+
+/** Ort des heruntergeladenen Programms. */
+const downloaded = (base: string, lang: SystemLang): string | null => {
+  const d = SPECS[lang].download
+  return d ? join(base, lang, d.version, SPECS[lang].bin) : null
+}
+
+/** Programm suchen: PATH der Login-Shell, feste Orte, Xcode, eigener Download. */
+export async function findSystem(base: string, lang: SystemLang, path: string): Promise<string | null> {
+  const spec = SPECS[lang]
+  for (const dir of path.split(delimiter)) {
+    const p = join(dir, spec.bin)
+    if (dir && existsSync(p)) return p
+  }
+  for (const p of spec.extra?.() ?? []) if (existsSync(p)) return p
+  if (spec.xcrun && process.platform === 'darwin') {
+    const p = await sh('/usr/bin/xcrun', ['--find', spec.bin])
+    if (p && existsSync(p)) return p
+  }
+  const own = downloaded(base, lang)
+  return own && existsSync(own) ? own : null
+}
+
+/** Kann stellwerk den Server selbst laden (auf dieser Plattform)? */
+export const canDownload = (lang: SystemLang): boolean =>
+  !!SPECS[lang].download?.files[`${process.platform}-${process.arch}`]
+
+export async function installSystem(
+  base: string,
+  lang: SystemLang,
+  onProgress: (pct: number) => void,
+): Promise<string> {
+  const spec = SPECS[lang]
+  const file = spec.download?.files[`${process.platform}-${process.arch}`]
+  const target = downloaded(base, lang)
+  if (!file || !target) throw new Error(`${spec.bin}: kein Download für ${process.platform}-${process.arch}`)
+  const dir = join(base, lang, spec.download!.version)
+  await rm(join(base, lang), { recursive: true, force: true })
+  await mkdir(dir, { recursive: true })
+  const tmp = `${target}.download`
+  await download(file.url, tmp, file.sha256, onProgress)
+  if (file.gz) {
+    await pipeline(createReadStream(tmp), createGunzip(), createWriteStream(`${target}.tmp`))
+    await rm(tmp, { force: true })
+    await rename(`${target}.tmp`, target)
+  } else await rename(tmp, target)
+  await chmod(target, 0o755)
+  await writeFile(join(base, lang, 'current'), spec.download!.version)
+  return target
+}

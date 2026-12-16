@@ -74,6 +74,8 @@ interface Session {
   caps: Record<string, unknown>
   /** Beim Server geöffnete Dokumente (absoluter Pfad). */
   open: Map<string, Doc>
+  /** Pfade aus dem Start (z. B. Vue-Plugin für den TypeScript-Server). */
+  paths: Record<string, string>
   subs: Map<string, monaco.IDisposable>
 }
 
@@ -116,6 +118,7 @@ function startSession(groupId: string, root: string, cfg: ServerConfig): Session
     ready: Promise.resolve(false),
     caps: {},
     open: new Map(),
+    paths: {},
     subs: new Map(),
   }
   sessions.set(key(groupId, lang), s)
@@ -129,6 +132,7 @@ function startSession(groupId: string, root: string, cfg: ServerConfig): Session
       setStatus(groupId, lang, { state: 'error', code: r.code, message: r.message })
       return false
     }
+    s.paths = r.paths ?? {}
     try {
       const init = await client.request<{ capabilities?: Record<string, unknown> }>(
         'initialize',
@@ -214,6 +218,7 @@ function wireClient(s: Session): void {
       return sp.client.request('workspace/executeCommand', { command, arguments: args ?? [] })
     })
   if (lang === 'spring') wireSpring(s)
+  if (lang === 'vue') wireVue(s)
   client.onRequest('workspace/configuration', (p) => {
     const files = getGroup(groupId)?.files ?? []
     return (p as { items: { section?: string; scopeUri?: string }[] }).items.map((i) =>
@@ -249,6 +254,40 @@ function wireClient(s: Session): void {
   client.onRequest('workspace/codeLens/refresh', () => {
     lensChanged.fire(undefined as unknown as monaco.languages.CodeLensProvider)
     return null
+  })
+}
+
+// ---------- Vue ⇄ TypeScript ----------
+
+/**
+ * Vue 3 fragt TypeScript-Wissen über `tsserver/request` an; der TypeScript-Server (mit Vue-Plugin) beantwortet es über
+ * `typescript.tsserverRequest`. Fehlt ihm das Plugin (Vue-Server eben erst installiert), wird er neu gestartet.
+ */
+function wireVue(s: Session): void {
+  const { client, groupId, root } = s
+  client.onNotification('tsserver/request', (p) => {
+    // vscode-jsonrpc verpackt ein Array als Parameter noch einmal: [[id, Befehl, Argumente]].
+    const [[id, command, args]] = p as [[number, string, unknown]]
+    void (async () => {
+      const ts = sessions.get(key(groupId, 'typescript'))
+      const body =
+        ts && (await ts.ready)
+          ? await ts.client
+              .request<{ body?: unknown } | null>('workspace/executeCommand', {
+                command: 'typescript.tsserverRequest',
+                arguments: [command, args, { isAsync: true, lowPriority: true }],
+              })
+              .then((r) => r?.body ?? null)
+              .catch(() => null)
+          : null
+      client.notify('tsserver/response', [[id, body]])
+    })()
+  })
+  void s.ready.then((ok) => {
+    if (!ok) return
+    const ts = sessions.get(key(groupId, 'typescript'))
+    if (!ts) startOrOffer(groupId, root, serverById('typescript'))
+    else void ts.ready.then(() => !ts.paths.vuePlugin && restartServer(groupId, root, 'typescript'))
   })
 }
 
@@ -505,6 +544,8 @@ function schedulePull(s: Session, abs: string, delay = 300): void {
 function openDoc(s: Session, model: monaco.editor.ITextModel): void {
   const abs = absPath(model)
   if (s.open.has(abs) || model.isDisposed() || (s.cfg.accepts && !s.cfg.accepts(abs))) return
+  // .vue beim TypeScript-Server nur mit Vue-Plugin (sonst versteht er die Datei nicht).
+  if (s.cfg.id === 'typescript' && abs.endsWith('.vue') && !s.paths.vuePlugin) return
   const doc: Doc = { version: 1 }
   s.open.set(abs, doc)
   s.client.notify('textDocument/didOpen', {

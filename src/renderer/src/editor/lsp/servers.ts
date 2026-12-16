@@ -211,8 +211,9 @@ export const SERVERS: ServerConfig[] = [
   {
     id: 'typescript',
     name: 'TypeScript',
-    monacoLangs: ['typescript', 'javascript'],
-    languageId: jsLanguageId,
+    // .vue nur mit dem Vue-Plugin im tsserver (Projekt nutzt Vue, Vue-Server installiert) – siehe `accepts`.
+    monacoLangs: ['typescript', 'javascript', 'vue'],
+    languageId: (p) => (p.endsWith('.vue') ? 'vue' : jsLanguageId(p)),
     proactive: /(^|\/)(tsconfig|jsconfig)\.json$/,
     triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ' '],
     signatureTriggers: ['(', ',', '<'],
@@ -222,6 +223,16 @@ export const SERVERS: ServerConfig[] = [
     }),
     initOptions: (_root, _uri, _files, paths) => ({
       hostInfo: 'stellwerk',
+      plugins: paths.vuePlugin
+        ? [
+            {
+              name: '@vue/typescript-plugin',
+              location: paths.vuePlugin,
+              languages: ['vue'],
+              configNamespace: 'typescript',
+            },
+          ]
+        : [],
       tsserver: { fallbackPath: paths.tsFallback, logVerbosity: 'off' },
       preferences: {
         includeCompletionsForModuleExports: true,
@@ -403,6 +414,91 @@ export const SERVERS: ServerConfig[] = [
     }),
   },
   {
+    id: 'rust',
+    name: 'Rust',
+    monacoLangs: ['rust'],
+    languageId: () => 'rust',
+    proactive: /(^|\/)Cargo\.toml$/,
+    triggerCharacters: ['.', ':', '<', "'", '"'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({
+      'rust-analyzer': {
+        checkOnSave: true,
+        inlayHints: {
+          parameterHints: { enable: true },
+          typeHints: { enable: false },
+          chainingHints: { enable: false },
+          closingBraceHints: { enable: false },
+        },
+      },
+    }),
+  },
+  {
+    id: 'go',
+    name: 'Go',
+    monacoLangs: ['go'],
+    languageId: () => 'go',
+    proactive: /(^|\/)go\.(mod|work)$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({ gopls: { hints: { parameterNames: true }, semanticTokens: true } }),
+  },
+  {
+    id: 'cpp',
+    name: 'C/C++',
+    monacoLangs: ['c', 'cpp', 'objective-c'],
+    languageId: (p) => {
+      const e = ext(p)
+      return e === 'c' ? 'c' : e === 'm' ? 'objective-c' : e === 'mm' ? 'objective-cpp' : 'cpp'
+    },
+    proactive: /(^|\/)(compile_commands\.json|CMakeLists\.txt|\.clangd)$/,
+    triggerCharacters: ['.', '>', ':', '"', '<', '/'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    id: 'swift',
+    name: 'Swift',
+    monacoLangs: ['swift'],
+    languageId: () => 'swift',
+    proactive: /(^|\/)Package\.swift$/,
+    triggerCharacters: ['.'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+  },
+  {
+    // marksman: Links und Überschriften-Verweise vervollständigen, kaputte Links finden, Gliederung.
+    id: 'markdown',
+    name: 'Markdown',
+    monacoLangs: ['markdown'],
+    languageId: () => 'markdown',
+    triggerCharacters: ['[', '(', '#', '/'],
+    settings: () => ({}),
+  },
+  {
+    id: 'svelte',
+    name: 'Svelte',
+    monacoLangs: ['svelte'],
+    languageId: () => 'svelte',
+    proactive: /(^|\/)svelte\.config\.[cm]?[jt]s$/,
+    triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ':', ' '],
+    signatureTriggers: ['(', ','],
+    settings: () => ({ svelte: { plugin: { svelte: { format: { enable: false } } } } }),
+    initOptions: () => ({ configuration: { svelte: { plugin: { svelte: { format: { enable: false } } } } } }),
+  },
+  {
+    // Vue 3 (Volar): Vorlagen und Komponenten; TypeScript in .vue liefert der TypeScript-Server mit dem Vue-Plugin –
+    // Anfragen dafür (`tsserver/request`) reicht der Renderer an ihn weiter.
+    id: 'vue',
+    name: 'Vue',
+    monacoLangs: ['vue'],
+    languageId: () => 'vue',
+    triggerCharacters: ['.', '"', "'", '`', '/', '@', '<', '#', ':', ' ', '-'],
+    signatureTriggers: ['(', ','],
+    settings: () => ({}),
+    initOptions: (_root, _uri, _files, paths) => ({ typescript: { tsdk: paths.tsdk } }),
+  },
+  {
     id: 'sql',
     name: 'SQL',
     monacoLangs: ['sql', 'pgsql'],
@@ -416,14 +512,18 @@ export const serverById = (id: LspLang): ServerConfig => SERVERS.find((s) => s.i
 
 /** Hauptserver einer Sprache (Statuszeile, Imports ordnen) – ohne Zusatzserver wie ESLint. */
 export function serverForLanguage(languageId: string): ServerConfig | null {
-  return SERVERS.find((s) => !s.secondary && s.monacoLangs.includes(languageId)) ?? null
+  const main = SERVERS.filter((s) => !s.secondary && s.monacoLangs.includes(languageId))
+  // Eigene Sprache zuerst (.vue → Vue, nicht der TypeScript-Server, der dort nur mithilft).
+  return main.find((s) => s.monacoLangs[0] === languageId) ?? main[0] ?? null
 }
 
 /** Alle Server für eine Sprache, Hauptserver zuerst (TypeScript, dann ESLint und Tailwind). */
-export const serversForLanguage = (languageId: string): ServerConfig[] =>
-  SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
-    (a, b) => Number(!!a.secondary) - Number(!!b.secondary),
+export function serversForLanguage(languageId: string): ServerConfig[] {
+  const main = serverForLanguage(languageId)
+  return SERVERS.filter((s) => s.monacoLangs.includes(languageId)).sort(
+    (a, b) => Number(a !== main) - Number(b !== main) || Number(!!a.secondary) - Number(!!b.secondary),
   )
+}
 
 /** Server, die beim Öffnen des Projekts gleich starten sollen. */
 export const projectServers = (files: readonly string[]): ServerConfig[] =>

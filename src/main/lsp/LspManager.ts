@@ -14,6 +14,7 @@ import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from '.
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
 import { installXml, installedXml, xmlArgs } from './xml'
+import { canDownload, findSystem, installSystem, isSystemLang, SPECS, type SystemLang } from './system'
 import {
   installSpring,
   installedSpring,
@@ -52,6 +53,13 @@ const WATCHED: Record<LspLang, RegExp> = {
   json: /\.jsonc?$/,
   sql: /\.sql$/,
   xml: /\.(xml|xsd|dtd)$/,
+  rust: /\.rs$|(^|\/)Cargo\.(toml|lock)$/,
+  go: /\.go$|(^|\/)go\.(mod|sum|work)$/,
+  cpp: /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|m|mm)$|(^|\/)(compile_commands\.json|CMakeLists\.txt|\.clangd)$/,
+  swift: /\.swift$|(^|\/)Package\.swift$/,
+  markdown: /\.(md|markdown)$/,
+  svelte: /\.(svelte|[jt]s)$|(^|\/)(svelte\.config\.[a-z]+|package\.json|tsconfig[^/]*\.json)$/,
+  vue: /\.(vue|[jt]sx?)$|(^|\/)(package\.json|tsconfig[^/]*\.json)$/,
   spring: /\.(java|properties|ya?ml)$|(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,
 }
 
@@ -102,6 +110,7 @@ export class LspManager {
     if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
     if (lang === 'spring') return this.startSpring(groupId, root, client, status)
     if (lang === 'xml') return this.startXml(groupId, root, client, status)
+    if (isSystemLang(lang)) return this.startSystem(groupId, root, lang, client, status)
     if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
@@ -178,6 +187,48 @@ export class LspManager {
       },
     )
     return this.installingSpring
+  }
+
+  private installingSystem = new Map<SystemLang, Promise<string>>()
+
+  /** Eigenständige Programme (rust-analyzer, gopls, clangd, sourcekit-lsp, marksman): vorhandenes, sonst laden. */
+  private async startSystem(
+    groupId: string,
+    root: string,
+    lang: SystemLang,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const base = join(this.deps.dataDir, 'bin')
+    const path = await loginPath()
+    let bin = await findSystem(base, lang, path)
+    if (!bin && canDownload(lang)) {
+      status('installing', { progress: 0 })
+      try {
+        let job = this.installingSystem.get(lang)
+        if (!job) {
+          job = installSystem(base, lang, (p) => status('installing', { progress: p })).finally(() =>
+            this.installingSystem.delete(lang),
+          )
+          this.installingSystem.set(lang, job)
+        }
+        bin = await job
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code: 'download', message })
+        return { ok: false, code: 'download', message }
+      }
+    }
+    if (!bin) {
+      const message = SPECS[lang].hint ?? SPECS[lang].bin
+      status('error', { code: 'missing', message })
+      return { ok: false, code: 'missing', message }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, lang, client, bin, SPECS[lang].args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
   private installingXml: Promise<string> | null = null
@@ -366,6 +417,7 @@ export class LspManager {
     if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
     if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
     if (lang === 'xml') return !!installedXml(join(this.deps.dataDir, 'xml'))
+    if (isSystemLang(lang)) return true
     if (lang === 'spring') return !!installedSpring(join(this.deps.dataDir, 'spring'))
     return installed(join(this.deps.dataDir, 'npm'), lang)
   }

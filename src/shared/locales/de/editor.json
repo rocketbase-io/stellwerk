@@ -291,7 +291,8 @@
       "no-node": "{{name}}: npm fehlt (Node.js installieren)",
       "download": "{{name}}: Download fehlgeschlagen",
       "install": "{{name}}: Installation fehlgeschlagen",
-      "crash": "{{name}}: Sprachserver abgestürzt"
+      "crash": "{{name}}: Sprachserver abgestürzt",
+      "missing": "{{name}}: Sprachserver nicht installiert"
     },
     "start": "{{name}}-Sprachserver starten",
     "restart": "{{name}}-Sprachserver neu starten",

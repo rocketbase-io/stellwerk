@@ -434,7 +434,6 @@ describe('languages: Erkennung über Monacos Registry', () => {
     expect(guess('/x/tsconfig.base.json')).toBe('json')
     expect(guess('/x/.prettierrc')).toBe('json')
     expect(guess('/x/a.jsonc')).toBe('json')
-    expect(guess('/x/App.vue')).toBe('html')
     // Bestehendes bleibt erhalten (Merge, kein Ersetzen)
     expect(guess('/x/a.sh')).toBe('shell')
     expect(guess('/x/a.json')).toBe('json')
