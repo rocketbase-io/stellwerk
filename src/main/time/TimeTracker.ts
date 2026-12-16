@@ -5,7 +5,7 @@ import { ActivityReader } from '../claude/activity'
 import { isObj, parseJson } from '../claude/util'
 import { run } from '../inspect/exec'
 import type { SessionSpan, Store } from '../store'
-import { autoText, blockFiles, buildBlocks, cleanPrompt, pickTopic, type RawBlock } from './blocks'
+import { autoText, blockFiles, buildBlocks, isNoise, pickTopic, turnPrompts, type RawBlock } from './blocks'
 import { Summarizer, normalizeSegments, runClaude, type Segment, type SummaryInput } from './summarize'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import { t } from '@shared/i18n'
@@ -23,6 +23,12 @@ const TICK_MS = 30_000
 /** So oft wird ein offener Span höchstens im Store gesichert. */
 const SPAN_SAVE_MS = 60_000
 const GIT_CACHE_MS = 60_000
+/** So oft sucht die Zeiterfassung im Hintergrund nach geschlossenen Blöcken ohne Zusammenfassung. */
+const SWEEP_MS = 5 * MIN
+/** So weit zurück; ältere bekommen ihren Text, sobald man sie ansieht. */
+const SWEEP_BACK_MS = 14 * 24 * 60 * MIN
+/** Platz für Claudes Ergebnisse im Prompt der Zusammenfassung (Zeichen, über alle Turns). */
+const RESULT_BUDGET = 5000
 
 /** Eigene Angaben zu einem Block; fehlende Felder kommen weiter automatisch. */
 interface TextOverride {
@@ -34,7 +40,12 @@ interface TextOverride {
   topic?: string | null
   /** Claude hat den Block in eigenständige Aufträge geteilt (erster Abschnitt = dieser Block). */
   segments?: Segment[]
+  /** Stand der Zusammenfassung (`SUMMARY_VERSION`); ältere Texte von Claude werden einmal neu geschrieben. */
+  v?: number
 }
+
+/** 2: Zusammenfassung kennt Claudes Ergebnisse, nicht nur die Prompts. */
+const SUMMARY_VERSION = 2
 
 interface ManualEntry extends ManualEntryInput {
   id: string
@@ -59,6 +70,7 @@ export class TimeTracker {
   private manual: ManualEntry[] = []
   private timer: NodeJS.Timeout | null = null
   private lastSpanSave = 0
+  private lastSweep = 0
   private gitCache = new Map<string, { at: number; commits: { commit: TimeCommit; files: string[] }[] }>()
   private repoCache = new Map<string, { email: string | null; root: string }>()
   private summarizer: Summarizer
@@ -81,6 +93,7 @@ export class TimeTracker {
           title: head.title,
           description: head.description,
           source: 'claude',
+          v: SUMMARY_VERSION,
           ...(segments ? { segments } : {}),
         }
         void this.saveFile()
@@ -160,6 +173,20 @@ export class TimeTracker {
     }
     // Offene Blöcke wachsen, geschlossene bekommen ihre Zusammenfassung → Renderer neu laden lassen.
     if (changed || this.live.size > 0) this.changed()
+    this.sweep()
+  }
+
+  /**
+   * Zusammenfassungen entstehen beim Abfragen der Blöcke – ohne offene Zeit-Ansicht fragt niemand. Darum hier
+   * regelmäßig selbst fragen, sonst stehen tagelang nur automatische Texte da.
+   */
+  private sweep(): void {
+    const now = Date.now()
+    if (!this.store.data.timeSummaries || now - this.lastSweep < SWEEP_MS) return
+    this.lastSweep = now
+    void this.blocks({ from: now - SWEEP_BACK_MS, to: now }).catch((e) =>
+      console.error('[stellwerk] Zeiterfassung: Zusammenfassungen', e),
+    )
   }
 
   private reader(sid: string): ActivityReader {
@@ -214,6 +241,8 @@ export class TimeTracker {
       const auto = autoText(b, session, commits)
       const text = this.texts[b.id] ?? segText.get(b.id)
       const open = now - b.end < BLOCK_GAP_MS && this.live.has(b.sessionId)
+      // Rückfrage nach einer Pause, einzelnes /compact …: kein Eintrag (außer er wurde von Hand beschriftet).
+      if (!open && !text?.source && isNoise(b, commits)) continue
       const topic = text?.topic !== undefined ? text.topic : pickTopic(b.turns, commits)
       result.push({
         id: b.id,
@@ -229,10 +258,17 @@ export class TimeTracker {
         source: text?.source ?? 'auto',
         commits,
         files: blockFiles(b.turns).length,
-        prompts: b.turns.filter((t) => t.prompt).length,
+        prompts: b.turns.reduce((n, t) => n + turnPrompts(t).length, 0),
         open,
       })
-      if (!open && !text?.source && this.store.data.timeSummaries && b.end - b.start >= 2 * MIN)
+      // Ältere Texte von Claude kannten nur die Prompts – neu schreiben, solange das Transcript das Ergebnis hergibt.
+      const own = this.texts[b.id]
+      const outdated =
+        own?.source === 'claude' &&
+        (own.v ?? 1) < SUMMARY_VERSION &&
+        !own.segments &&
+        b.turns.some((turn) => turn.reply)
+      if (!open && (!text?.source || outdated) && this.store.data.timeSummaries)
         this.summarizer.enqueue(b.id, this.summaryInput(b, group, commits, topic))
     }
     for (const m of this.manual) {
@@ -289,15 +325,19 @@ export class TimeTracker {
     commits: TimeCommit[],
     topic: string | null,
   ): SummaryInput {
-    // Nur echte Prompts (Task-Meldungen u. Ä. bleiben nach dem Bereinigen leer).
-    const asked = b.turns.filter((t) => t.prompt && cleanPrompt(t.prompt))
+    // Turns mit Prompt des Nutzers; ohne (Task-Meldung, Nachricht einer anderen Session) zählt nur, was Claude
+    // daraufhin gemeldet hat – sonst bliebe von selbstständiger Arbeit nichts übrig.
+    const asked = b.turns.filter((turn) => turnPrompts(turn).length > 0 || turn.reply)
+    const perResult = Math.max(120, Math.floor(RESULT_BUDGET / Math.max(1, asked.length)))
     return {
       project: group.name,
       projectDescription: group.description,
       kind: b.kind,
       minutes: Math.round((b.end - b.start) / MIN),
       topic,
-      prompts: asked.map((t) => cleanPrompt(t.prompt!)),
+      prompts: asked.map((turn) => turnPrompts(turn).join(' · ') || t('time:summary.noPrompt')),
+      results: asked.map((turn) => (turn.reply ? turn.reply.slice(0, perResult) : null)),
+      recaps: b.turns.flatMap((turn) => turn.recaps ?? []).slice(-3),
       turnIds: asked.map((t) => t.uuid),
       turnStarts: asked.map((t) => t.start),
       end: b.end,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ActivityParser, findTickets, type SessionActivity, type Turn } from '../src/main/claude/activity'
-import { autoText, buildBlocks, cleanPrompt, pickTopic } from '../src/main/time/blocks'
+import { autoText, buildBlocks, cleanPrompt, isNoise, pickTopic, turnPrompts } from '../src/main/time/blocks'
 import { buildSummaryPrompt, normalizeSegments, parseSummary, Summarizer } from '../src/main/time/summarize'
 import { unionMs, weekStart, isoWeek } from '../src/shared/time'
 import { setLanguage } from '../src/shared/i18n'
@@ -89,6 +89,40 @@ describe('ActivityParser', () => {
     expect(a.turns[0].end).toBe(T0 + 60_000)
     expect(a.turns[1].prompt).toBeNull()
     expect(a.turns[1].end).toBe(T0 + 3 * 60_000)
+  })
+
+  it('Claudes Ergebnis, nachgeschobene Prompts und Rückblicke', () => {
+    const queued = (min: number, prompt: string, kind = 'human'): string =>
+      JSON.stringify({
+        type: 'attachment',
+        timestamp: at(min),
+        attachment: { type: 'queued_command', commandMode: 'prompt', prompt, origin: { kind } },
+      })
+    const a = parse([
+      user(0, 'bau die Kopfzeile um'),
+      assistant(1),
+      queued(2, 'und teste es'),
+      queued(2, '<task-notification>fertig</task-notification>', 'task-notification'),
+      JSON.stringify({
+        type: 'assistant',
+        timestamp: at(3),
+        message: {
+          role: 'assistant',
+          content: [{ type: 'text', text: 'Kopfzeile  umgebaut,\nTests grün.' }],
+        },
+      }),
+      JSON.stringify({ type: 'system', subtype: 'away_summary', content: 'Ziel: schlanke Kopfzeile.' }),
+      queued(4, 'ist alles committed?'),
+      user(5, 'ist alles committed?'),
+    ])
+    expect(a.turns).toHaveLength(2)
+    expect(a.turns[0]).toMatchObject({
+      reply: 'Kopfzeile umgebaut, Tests grün.',
+      asides: ['und teste es'],
+      recaps: ['Ziel: schlanke Kopfzeile.'],
+    })
+    expect(turnPrompts(a.turns[0])).toEqual(['bau die Kopfzeile um', 'und teste es'])
+    expect(cleanPrompt('/compact')).toBe('')
   })
 
   it('Tickets', () => {
@@ -194,6 +228,22 @@ describe('Thema und Texte', () => {
     expect(cleanPrompt('<task-notification><task-id>x</task-id></task-notification>')).toBe('')
   })
 
+  it('automatischer Text: Commit vor Floskel, kurze Rückfrage nie als Titel; leere Blöcke sind kein Eintrag', () => {
+    const s = session([
+      turn(0, 12, { prompt: 'sry. computer is in ruhezustand.' }),
+      turn(60, 60.5, { prompt: 'ok ist alles committed?' }),
+      turn(120, 120.5, { prompt: 'mach das', files: ['/p/a.ts'] }),
+    ])
+    const [first, question, edit] = buildBlocks([s], [span(0, 130)])
+    const commit = { hash: 'h', subject: 'feat(editor): Phasen 0, 2 und 3', at: 0 }
+    expect(autoText(first, s, [commit]).title).toBe('Phasen 0, 2 und 3')
+    expect(autoText(question, { ...s, title: 'Editor als IDE' }, []).title).toBe('Editor als IDE')
+    expect(isNoise(question, [])).toBe(true)
+    expect(isNoise(question, [commit])).toBe(false)
+    expect(isNoise(edit, [])).toBe(false)
+    expect(isNoise(first, [])).toBe(false)
+  })
+
   it('Aufteilung durch Claude: nur lange Blöcke, Abschnitte mindestens 20 Min., höchstens 4', () => {
     const min = (m: number): number => T0 + m * 60_000
     const input = {
@@ -248,6 +298,21 @@ describe('Thema und Texte', () => {
     })
     expect(prompt).toContain('Project: stellwerk')
     expect(prompt).toContain('title: in English')
+    const rich = buildSummaryPrompt({
+      project: 'stellwerk',
+      projectDescription: '',
+      kind: 'build',
+      minutes: 30,
+      topic: null,
+      prompts: ['ok', 'mach'],
+      results: [null, 'Kopfzeile umgebaut'],
+      recaps: ['Ziel: schlanke Kopfzeile'],
+      planTitles: [],
+      commits: [],
+      files: [],
+    })
+    expect(rich).toContain('- ok\n- mach\n   → Kopfzeile umgebaut')
+    expect(rich).toContain('- Ziel: schlanke Kopfzeile')
     expect(parseSummary(JSON.stringify({ result: '```json\n{"title":"T","description":"D"}\n```' }))).toEqual(
       {
         title: 'T',

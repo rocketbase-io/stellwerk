@@ -12,6 +12,10 @@ export interface SummaryInput {
   minutes: number
   topic: string | null
   prompts: string[]
+  /** Je Prompt (gleiche Reihenfolge): was Claude am Ende dazu gesagt hat – das Ergebnis; null = unbekannt. */
+  results?: (string | null)[]
+  /** Claudes eigene Zwischenstände aus dem Transcript (Ziel, Stand, nächster Schritt). */
+  recaps?: string[]
   planTitles: string[]
   commits: string[]
   files: string[]
@@ -42,8 +46,17 @@ export const SPLIT_MIN_BLOCK_MS = 40 * 60_000
 export const SEGMENT_MIN_MS = 20 * 60_000
 const MAX_SEGMENTS = 4
 
-const MAX_INPUT = 5000
+const MAX_INPUT = 9000
+const MAX_RESULT = 320
+
+/** Prompt mit Claudes Ergebnis darunter (eingerückt, mit Pfeil). */
+const withResult = (i: SummaryInput, n: number, prompt: string): string => {
+  const r = i.results?.[n]
+  return r ? `${prompt}\n   → ${r.slice(0, MAX_RESULT)}` : prompt
+}
 const PAUSE_MS = 10 * 60_000
+/** Nach zwei Fehlschlägen bekommt ein Block so lange keinen neuen Versuch. */
+const RETRY_MS = 60 * 60_000
 
 const hhmm = (ms: number): string => {
   const d = new Date(ms)
@@ -82,6 +95,7 @@ function blockFacts(i: SummaryInput, kindLine: string): string[] {
   if (i.commits.length)
     parts.push(`${t('time:summary.commits')}\n${i.commits.map((c) => `- ${c}`).join('\n')}`)
   if (i.files.length) parts.push(t('time:summary.files', { files: i.files.slice(0, 25).join(', ') }))
+  if (i.recaps?.length) parts.push(`${t('time:summary.recaps')}\n${i.recaps.map((r) => `- ${r}`).join('\n')}`)
   return parts
 }
 
@@ -95,10 +109,14 @@ export function buildSummaryPrompt(i: SummaryInput): string {
     t('time:summary.intro'),
     t('time:summary.title', { language: lang }),
     t('time:summary.description', { language: lang }),
+    t('time:summary.rules'),
     '',
     ...blockFacts(i, t('time:summary.kind', { kind: kindText(i), minutes: i.minutes })),
   ]
-  parts.push(`${t('time:summary.prompts')}\n${i.prompts.map((p) => `- ${p}`).join('\n')}`)
+  if (i.prompts.length)
+    parts.push(
+      `${t('time:summary.prompts')}\n${i.prompts.map((p, n) => `- ${withResult(i, n, p)}`).join('\n')}`,
+    )
   const text = parts.join('\n')
   return text.length > MAX_INPUT ? `${text.slice(0, MAX_INPUT)}…` : text
 }
@@ -113,12 +131,13 @@ function buildSplitPrompt(i: SummaryInput): string {
     t('time:summary.splitFirst'),
     t('time:summary.splitTitle', { language: lang }),
     t('time:summary.splitDescription', { language: lang }),
+    t('time:summary.rules'),
     '',
     ...blockFacts(i, t('time:summary.kindEnd', { kind: kindText(i), minutes: i.minutes, end: hhmm(i.end!) })),
   ]
   parts.push(
     `${t('time:summary.promptsNumbered')}\n${i.prompts
-      .map((p, n) => `${n + 1}. [${hhmm(i.turnStarts![n])}] ${p.slice(0, 400)}`)
+      .map((p, n) => `${n + 1}. [${hhmm(i.turnStarts![n])}] ${withResult(i, n, p.slice(0, 400))}`)
       .join('\n')}`,
   )
   const text = parts.join('\n')
@@ -231,7 +250,7 @@ export function runClaude(prompt: string, cwd: string, timeoutMs = 120_000): Pro
 export class Summarizer {
   private queue: { id: string; input: SummaryInput }[] = []
   private busy = false
-  private failed = new Map<string, number>()
+  private failed = new Map<string, { n: number; at: number }>()
   /** Fehlschläge in Folge (z. B. nicht angemeldet) → Warteschlange eine Weile pausieren. */
   private streak = 0
   private pausedUntil = 0
@@ -246,7 +265,11 @@ export class Summarizer {
   }
 
   enqueue(id: string, input: SummaryInput): void {
-    if (this.has(id) || (this.failed.get(id) ?? 0) >= 2) return
+    const f = this.failed.get(id)
+    // Zweimal gescheitert → erst nach einer Weile wieder (nicht nie: sonst hilft nur ein Neustart der App).
+    if (f && f.n >= 2 && Date.now() - f.at < RETRY_MS) return
+    if (f && f.n >= 2) this.failed.delete(id)
+    if (this.has(id)) return
     this.queue.push({ id, input })
     void this.next()
   }
@@ -272,7 +295,8 @@ export class Summarizer {
         this.streak = 0
         this.onResult(job.id, s, job.input)
       } else {
-        this.failed.set(job.id, (this.failed.get(job.id) ?? 0) + 1)
+        this.failed.set(job.id, { n: (this.failed.get(job.id)?.n ?? 0) + 1, at: Date.now() })
+        if (out) console.error('[stellwerk] Zusammenfassung: Antwort nicht lesbar', out.slice(0, 300))
         if (++this.streak >= 3) {
           this.streak = 0
           this.pausedUntil = Date.now() + PAUSE_MS

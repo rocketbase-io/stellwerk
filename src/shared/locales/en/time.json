@@ -144,7 +144,10 @@
     "plans": "Plans: {{plans}}",
     "commits": "Commits:",
     "files": "Changed files: {{files}}",
-    "prompts": "User prompts:",
-    "promptsNumbered": "User prompts (number, time):"
+    "prompts": "History – what the user wanted (-) and below it what Claude reported at the end (→):",
+    "promptsNumbered": "History (number, time) – what the user wanted and below it what Claude reported at the end (→):",
+    "recaps": "Interim summaries Claude noted itself:",
+    "rules": "- Describe the work and its result, not the conversation: never take the title verbatim from a prompt, no questions, no greetings, no filler like \"ok\" or \"sorry\". Rely on the results Claude reported (→), commits and interim summaries; follow-ups like \"is everything committed?\" are not a topic of their own. The description is a time entry: what was achieved, in 1–2 sentences – no commit hashes, no status of tests, push or branch.",
+    "noPrompt": "(no prompt – Claude continued on its own after a notification)"
   }
 }

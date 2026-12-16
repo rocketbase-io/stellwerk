@@ -177,7 +177,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
   Plan-Freigabe beginnt ein Umsetzungs-Turn), `blocks.ts` baut Arbeitsblöcke (Pausen < 15 Min., Turns außerhalb
-  der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand;
+  der Spans fallen weg). Texte: automatisch → `claude -p --model haiku` für geschlossene Blöcke → von Hand.
+  Die Zusammenfassung bekommt je Turn den Prompt (samt nachgeschobener, `asides`) und Claudes letzte Antwort
+  (`reply`) sowie dessen Rückblicke (`recaps`) – nie nur die Prompts, sonst wird „ok“ zum Titel. Sie entsteht auch
+  ohne offene Zeit-Ansicht (`sweep` alle 5 Min.); Blöcke unter 1 Min. ohne Änderung und Commit sind kein Eintrag
+  (`isNoise`). Ältere Claude-Texte schreibt `SUMMARY_VERSION` einmal neu;
   Overrides + eigene Einträge in `userData/time/time.json`. Lange Blöcke (≥ 40 Min.) darf Claude dabei in ≤ 4 Aufträge à ≥ 20 Min.
   teilen (`segments`, geprüft in `normalizeSegments`; Abschnitt 2+ hat die id `session:turn`). Session-Titel
   gelten nur für den ersten Block einer Session. Der Kalender bündelt parallele Sessions eines

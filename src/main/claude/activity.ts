@@ -23,6 +23,12 @@ export interface Turn {
   tickets: string[]
   /** Offener `ExitPlanMode`-Aufruf – wird er freigegeben, beginnt die Umsetzung als eigener Turn. */
   planExitId?: string
+  /** Claudes letzte Antwort im Turn (gekürzt) – sagt, was herauskam; die Prompts allein sagen das oft nicht. */
+  reply?: string
+  /** Prompts, die der Nutzer während des laufenden Turns nachgeschoben hat (stehen im Transcript als Anhang). */
+  asides?: string[]
+  /** Claudes eigene Zwischenstände (`away_summary`): Ziel, Stand, nächster Schritt. */
+  recaps?: string[]
 }
 
 export interface SessionActivity {
@@ -35,8 +41,15 @@ export interface SessionActivity {
 }
 
 const MAX_PROMPT = 400
+const MAX_REPLY = 600
+const MAX_RECAPS = 3
 /** Typen, die mit `{"type":` beginnen und trotzdem gebraucht werden. */
-const META_TYPES = /^\{"type":"(user|assistant|ai-title|custom-title|agent-name)"/
+const META_TYPES = /^\{"type":"(user|assistant|system|attachment|ai-title|custom-title|agent-name)"/
+
+const clipText = (s: string, n: number): string => {
+  const one = s.replace(/\s+/g, ' ').trim()
+  return one.length > n ? `${one.slice(0, n)}…` : one
+}
 const TICKET_RE = /\b([A-Z][A-Z0-9]{1,9}-\d{1,6}(?:\.\d{1,3})?)\b/g
 /** Häufige Bezeichner, die wie Tickets aussehen, aber keine sind. */
 const NOT_TICKETS = new Set([
@@ -128,6 +141,12 @@ export class ActivityParser {
       case 'assistant':
         this.feedAssistant(d)
         return
+      case 'system':
+        this.feedSystem(d)
+        return
+      case 'attachment':
+        this.feedAttachment(d)
+        return
     }
   }
 
@@ -150,6 +169,9 @@ export class ActivityParser {
     }
     // Neuer Turn: echter Prompt oder Nachricht (z. B. einer anderen Session), die Claude arbeiten lässt.
     const human = d.isMeta !== true
+    // Derselbe Prompt stand eben schon als nachgeschobener im vorigen Turn (aus der Warteschlange) – nicht doppelt.
+    const prev = this.last
+    if (human && prev?.asides?.at(-1) === text) prev.asides.pop()
     this.activity.turns.push({
       uuid: str(d.uuid) ?? `${at}`,
       start: at,
@@ -185,12 +207,42 @@ export class ActivityParser {
     })
   }
 
+  /** Claudes Rückblick für den Nutzer, der gerade weg war – die beste fertige Kurzfassung im Transcript. */
+  private feedSystem(d: Obj): void {
+    const t = this.last
+    const text = d.subtype === 'away_summary' ? str(d.content) : null
+    if (!t || !text) return
+    const recap = clipText(text.replace(/\(turn off recaps in \/config\)\s*$/, ''), MAX_PROMPT)
+    if (!recap || t.recaps?.includes(recap)) return
+    t.recaps = [...(t.recaps ?? []), recap].slice(-MAX_RECAPS)
+  }
+
+  /** Prompt, den der Nutzer in den laufenden Turn nachgeschoben hat (kein eigener `user`-Eintrag). */
+  private feedAttachment(d: Obj): void {
+    const t = this.last
+    const a = d.attachment
+    if (!t || !isObj(a) || a.type !== 'queued_command' || a.commandMode !== 'prompt') return
+    if (!isObj(a.origin) || a.origin.kind !== 'human') return
+    const text = promptText(a.prompt)
+    // Meldungen von Hintergrund-Tasks und anderen Sessions kommen auf demselben Weg, sind aber keine Prompts.
+    if (!text || text.startsWith('<')) return
+    if (!t.asides?.includes(text)) t.asides = [...(t.asides ?? []), text]
+    for (const k of findTickets(text)) if (!t.tickets.includes(k)) t.tickets.push(k)
+  }
+
   private feedAssistant(d: Obj): void {
     const at = Date.parse(str(d.timestamp) ?? '') || 0
     if (at) this.extend(at)
     const t = this.last
     const msg = d.message
     if (!t || !isObj(msg) || !Array.isArray(msg.content)) return
+    if (d.isSidechain !== true) {
+      const said = msg.content
+        .filter((c): c is Obj => isObj(c) && c.type === 'text' && typeof c.text === 'string')
+        .map((c) => c.text as string)
+        .join('\n')
+      if (said.trim()) t.reply = clipText(said, MAX_REPLY)
+    }
     for (const c of msg.content) {
       if (!isObj(c) || c.type !== 'tool_use' || !isObj(c.input)) continue
       const name = String(c.name)
@@ -208,8 +260,11 @@ export class ActivityParser {
   }
 }
 
+/** v2: Turns tragen zusätzlich Antwort, nachgeschobene Prompts und Rückblicke. */
+const CACHE_VERSION = 2
+
 interface Cache {
-  v: 1
+  v: number
   path: string | null
   offset: number
   activity: SessionActivity
@@ -226,6 +281,8 @@ export class ActivityReader {
   private path: string | null = null
   private offset = 0
   private loaded = false
+  /** Cache aus älterer Version: einmal ganz neu lesen, sobald das Transcript erreichbar ist. */
+  private reparse = false
   private lastSearch = 0
   private dirty = false
 
@@ -248,11 +305,13 @@ export class ActivityReader {
     if (this.loaded) return
     this.loaded = true
     const raw = parseJson(await readFile(this.cacheFile, 'utf8').catch(() => ''))
-    if (isObj(raw) && raw.v === 1 && isObj(raw.activity) && Array.isArray(raw.activity.turns)) {
+    if (isObj(raw) && typeof raw.v === 'number' && isObj(raw.activity) && Array.isArray(raw.activity.turns)) {
       const c = raw as unknown as Cache
       this.path = c.path
       this.offset = c.offset
       this.parser = new ActivityParser(this.sessionId, c.activity)
+      // Ältere Turns bleiben stehen, falls es das Transcript nicht mehr gibt (aufgeräumt, Ordner umbenannt).
+      this.reparse = c.v < CACHE_VERSION
     }
   }
 
@@ -289,10 +348,12 @@ export class ActivityReader {
       this.path = null
       return false
     }
-    if (size < this.offset) {
-      // Datei ersetzt – neu anfangen.
+    if (size < this.offset || this.reparse) {
+      // Datei ersetzt oder Cache aus älterer Version – neu anfangen.
       this.offset = 0
       this.parser = new ActivityParser(this.sessionId)
+      this.reparse = false
+      this.dirty = true
     }
     if (size === this.offset) return false
     const fh = await open(this.path, 'r')
@@ -328,7 +389,7 @@ export class ActivityReader {
   private async write(): Promise<void> {
     if (!this.dirty) return
     this.dirty = false
-    const data: Cache = { v: 1, path: this.path, offset: this.offset, activity: this.activity }
+    const data: Cache = { v: CACHE_VERSION, path: this.path, offset: this.offset, activity: this.activity }
     try {
       await mkdir(this.cacheDir, { recursive: true })
       const tmp = `${this.cacheFile}.tmp`

@@ -144,7 +144,10 @@
     "plans": "Pläne: {{plans}}",
     "commits": "Commits:",
     "files": "Geänderte Dateien: {{files}}",
-    "prompts": "Prompts des Nutzers:",
-    "promptsNumbered": "Prompts des Nutzers (Nummer, Uhrzeit):"
+    "prompts": "Verlauf – was der Nutzer wollte (-) und darunter, was Claude am Ende dazu gemeldet hat (→):",
+    "promptsNumbered": "Verlauf (Nummer, Uhrzeit) – was der Nutzer wollte und darunter, was Claude am Ende dazu gemeldet hat (→):",
+    "recaps": "Zwischenstände, die Claude selbst festgehalten hat:",
+    "rules": "- Beschreibe die Arbeit und ihr Ergebnis, nicht das Gespräch: Titel nie wörtlich aus einem Prompt, keine Fragen, keine Anrede, keine Floskeln wie „ok“ oder „sorry“. Stütze dich auf Claudes Ergebnisse (→), Commits und Zwischenstände; Rückfragen wie „ist alles committed?“ sind kein eigenes Thema. Die Beschreibung ist ein Zeiteintrag: was erreicht wurde, in 1–2 Sätzen – keine Commit-Hashes, kein Stand von Tests, Push oder Branch.",
+    "noPrompt": "(kein Prompt – Claude hat nach einer Meldung selbstständig weitergearbeitet)"
   }
 }

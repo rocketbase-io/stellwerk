@@ -153,15 +153,32 @@ export function blockFiles(turns: Turn[]): string[] {
 /**
  * Prompt für Titel/Zusammenfassung: eingefügte Blöcke (`<pasted_content>`, auch abgeschnitten) werden zu
  * „[eingefügt]“ (in der UI-Sprache), damit Logs und Code nicht den Titel stellen; Meldungen von Hintergrund-Tasks
- * fallen weg.
+ * und bloße Befehle (`/compact`, `/clear`) fallen weg – sie sagen nichts über die Arbeit.
  */
 export function cleanPrompt(p: string): string {
   const pasted = ` ${t('time:auto.pasted')} `
-  return p
+  const text = p
     .replace(/<task-notification\b[\s\S]*?(<\/task-notification>|$)/g, ' ')
     .replace(/<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content>|$)/g, () => pasted)
     .replace(/\s+/g, ' ')
     .trim()
+  return /^\/[\w:-]+$/.test(text) ? '' : text
+}
+
+/** Alles, was der Nutzer in einem Turn geschrieben hat: der Prompt und was er währenddessen nachgeschoben hat. */
+export function turnPrompts(turn: Turn): string[] {
+  return [turn.prompt, ...(turn.asides ?? [])]
+    .filter((p): p is string => Boolean(p))
+    .map(cleanPrompt)
+    .filter(Boolean)
+}
+
+/**
+ * Block ohne Inhalt: unter einer Minute, nichts geändert, nichts committet (z. B. „ist alles committed?“ nach einer
+ * Pause oder ein einzelnes `/compact`). So etwas ist kein Zeiteintrag.
+ */
+export function isNoise(b: RawBlock, commits: TimeCommit[]): boolean {
+  return b.end - b.start < MIN && commits.length === 0 && blockFiles(b.turns).length === 0
 }
 
 /** Prompt als Titel: ohne eingefügten Text, erster Satz. */
@@ -173,7 +190,7 @@ function promptTitle(p: string): string | null {
 }
 
 /**
- * Text ohne Claude: Plan-Titel › erster Prompt des Blocks. Session-Name und KI-Titel beschreiben den Anfang
+ * Text ohne Claude: Plan-Titel › Commit › erster Prompt des Blocks, der ein Auftrag ist. Session-Name und KI-Titel beschreiben den Anfang
  * der Session – sie gelten nur für deren ersten Block (in einer fortgesetzten Session geht es oft um anderes).
  */
 export function autoText(
@@ -182,21 +199,28 @@ export function autoText(
   commits: TimeCommit[],
 ): { title: string; description: string } {
   const planTitle = b.turns.map((t) => t.planTitle).find(Boolean)
-  const prompts = b.turns.map((t) => t.prompt).filter((p): p is string => Boolean(p))
+  const prompts = b.turns.flatMap(turnPrompts)
   const firstPrompt = s.turns.find((t) => t.prompt)
   const opensSession = !firstPrompt || b.turns.some((t) => t.uuid === firstPrompt.uuid)
-  const fromPrompt = prompts.map(promptTitle).find(Boolean)
+  // Ein Prompt taugt nur als Titel, wenn er etwas sagt – „ok“, „ja mach“ oder „ist alles committed?“ nicht.
+  const titles = prompts.map(promptTitle).filter((p): p is string => Boolean(p))
+  const fromPrompt = titles.find((p) => p.split(' ').length >= 5)
+  const fromCommit = commits
+    .map((c) => c.subject.replace(/^\w+(\([^)]*\))?!?:\s*/, ''))
+    .find((c) => c && !/^Merge /.test(c))
   const sessionTitle = s.name ?? s.title
   const title = clip(
     planTitle ??
       (opensSession && sessionTitle ? sessionTitle : null) ??
+      fromCommit ??
       fromPrompt ??
       sessionTitle ??
+      titles[0] ??
       (b.kind === 'plan' ? t('time:kind.plan') : t('time:kind.build')),
     70,
   )
   const lines: string[] = []
-  const shown = prompts.map(cleanPrompt).filter(Boolean)
+  const shown = prompts
   for (const p of shown.slice(0, 3)) lines.push(t('time:auto.quote', { text: clip(p, 140) }))
   if (shown.length > 3) lines.push(t('time:auto.morePrompts', { count: shown.length - 3 }))
   for (const c of commits.slice(0, 5)) lines.push(`✓ ${c.subject}`)

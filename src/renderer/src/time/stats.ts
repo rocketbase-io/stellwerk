@@ -247,6 +247,7 @@ export function bundle(blocks: TimeBlock[]): TimeBlock[] {
 function merge(list: TimeBlock[]): TimeBlock {
   const dur = (b: TimeBlock): number => b.end - b.start
   const longest = [...list].sort((a, b) => dur(b) - dur(a))[0]
+  const others = new Set(list.map((b) => b.title)).size - 1
   const kindMs = { build: 0, plan: 0, manual: 0 }
   const topicMs = new Map<string, number>()
   for (const b of list) {
@@ -262,7 +263,8 @@ function merge(list: TimeBlock[]): TimeBlock {
     start: Math.min(...list.map((b) => b.start)),
     end: Math.max(...list.map((b) => b.end)),
     agentMs: list.reduce((s, b) => s + b.agentMs, 0),
-    title: longest.title,
+    // Eine Phase aus mehreren Themen heißt nicht nur wie ihr längster Block: „… +2“ zeigt, dass mehr darin steckt.
+    title: others > 0 ? `${longest.title} +${others}` : longest.title,
     description: list.map((b) => b.title).join('\n'),
     source: 'auto',
     commits: list.flatMap((b) => b.commits).sort((a, b) => a.at - b.at),
