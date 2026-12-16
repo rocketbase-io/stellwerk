@@ -6,13 +6,33 @@ import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { LspLang, LspStartResult, LspStatus } from '@shared/types'
+import type { BuiltinLsp, LspLang, LspStartResult, LspStatus } from '@shared/types'
+import { isPluginLspKey } from '@shared/plugins'
 import { loginPath } from '../git/run'
 import { userShell } from '../pty/env'
 import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
+import { installJavaDebug, installedJavaDebug } from './javaDebug'
+import { installXml, installedXml, xmlArgs } from './xml'
+import {
+  canDownload,
+  findSystem,
+  installSystem,
+  isSystemLang,
+  runnerMissing,
+  SPECS,
+  type SystemLang,
+} from './system'
+import {
+  installSpring,
+  installedSpring,
+  isSpringProject,
+  springArgs,
+  springBundles,
+  springJar,
+} from './spring'
 
 interface Server {
   groupId: string
@@ -24,12 +44,14 @@ interface Server {
 
 interface Deps {
   dataDir: string
+  /** Startbefehl eines Plugin-Sprachservers (null: Plugin aus oder ohne Zustimmung). */
+  pluginServer?(key: string): { command: string; args: string[]; extensions: string[] } | null
   message(groupId: string, lang: LspLang, msg: unknown): void
   status(s: LspStatus): void
 }
 
 /** Dateien, deren Änderung auf der Platte ein Server wissen muss (Claude ändert sie, ohne dass sie offen sind). */
-const WATCHED: Record<LspLang, RegExp> = {
+const WATCHED: Record<BuiltinLsp, RegExp> = {
   java: /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties)$/,
   kotlin: /\.(kt|kts|gradle|java)$|(^|\/)(pom\.xml|gradle\.properties|libs\.versions\.toml)$/,
   eslint: /\.(m|c)?[jt]sx?$|(^|\/)(eslint\.config\.[a-z]+|\.eslintrc[^/]*|package\.json)$/,
@@ -42,6 +64,28 @@ const WATCHED: Record<LspLang, RegExp> = {
   docker: /Dockerfile[^/]*$/,
   json: /\.jsonc?$/,
   sql: /\.sql$/,
+  xml: /\.(xml|xsd|dtd)$/,
+  rust: /\.rs$|(^|\/)Cargo\.(toml|lock)$/,
+  go: /\.go$|(^|\/)go\.(mod|sum|work)$/,
+  cpp: /\.(c|cc|cpp|cxx|h|hh|hpp|hxx|m|mm)$|(^|\/)(compile_commands\.json|CMakeLists\.txt|\.clangd)$/,
+  swift: /\.swift$|(^|\/)Package\.swift$/,
+  markdown: /\.(md|markdown)$/,
+  php: /\.php$|(^|\/)composer\.(json|lock)$/,
+  ruby: /\.(rb|rake|gemspec)$|(^|\/)Gemfile(\.lock)?$/,
+  csharp: /\.(cs|csproj|sln)$/,
+  dart: /\.dart$|(^|\/)pubspec\.yaml$/,
+  zig: /\.(zig|zon)$/,
+  lua: /\.lua$|(^|\/)\.luarc\.json$/,
+  elixir: /\.(ex|exs)$|(^|\/)mix\.lock$/,
+  haskell: /\.(hs|lhs|cabal)$|(^|\/)stack\.yaml$/,
+  scala: /\.(scala|sbt|sc)$/,
+  terraform: /\.(tf|tfvars)$/,
+  ocaml: /\.(ml|mli)$|(^|\/)dune(-project)?$/,
+  clojure: /\.(clj|cljs|cljc|edn)$/,
+  ruff: /\.pyi?$|(^|\/)(pyproject\.toml|ruff\.toml)$/,
+  svelte: /\.(svelte|[jt]s)$|(^|\/)(svelte\.config\.[a-z]+|package\.json|tsconfig[^/]*\.json)$/,
+  vue: /\.(vue|[jt]sx?)$|(^|\/)(package\.json|tsconfig[^/]*\.json)$/,
+  spring: /\.(java|properties|ya?ml)$|(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,
 }
 
 export class LspManager {
@@ -88,7 +132,11 @@ export class LspManager {
 
     const status = (state: LspStatus['state'], extra: Partial<LspStatus> = {}): void =>
       this.deps.status({ groupId, lang, state, ...extra })
+    if (isPluginLspKey(lang)) return this.startPlugin(groupId, root, lang, client, status)
     if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
+    if (lang === 'spring') return this.startSpring(groupId, root, client, status)
+    if (lang === 'xml') return this.startXml(groupId, root, client, status)
+    if (isSystemLang(lang)) return this.startSystem(groupId, root, lang, client, status)
     if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
@@ -110,6 +158,21 @@ export class LspManager {
         status('error', { code: 'download', message })
         return { ok: false, code: 'download', message }
       }
+    }
+    // Spring-Boot-Projekt: jdtls lädt die Erweiterungen der Spring Tools (Typen und Classpath für deren Server) –
+    // die müssen schon beim Start da sein, also vorher installieren.
+    let bundles: string[] = []
+    // Debugger (java-debug, ~3 MB) für jedes Java-Projekt – auch er muss beim Start von jdtls schon da sein.
+    const debugBase = join(this.deps.dataDir, 'java-debug')
+    const debugJar =
+      installedJavaDebug(debugBase) ??
+      (await (this.installingDebug ??= installJavaDebug(debugBase, () => {}).finally(() => {
+        this.installingDebug = null
+      })).catch(() => null))
+    if (debugJar) bundles.push(debugJar)
+    if (isSpringProject(root)) {
+      const spring = await this.ensureSpring(status).catch(() => null)
+      if (spring) bundles = [...bundles, ...springBundles(spring)]
     }
     // Arbeitsbereich je Projektordner (jdtls legt dort Index, Build-Ausgaben und – mit
     // `generatesMetadataFilesAtProjectRoot: false` – auch .project/.classpath/.settings ab, nicht im Projekt).
@@ -134,6 +197,172 @@ export class LspManager {
       return { ok: false, code: 'download', message }
     }
     this.run(groupId, root, lang, client, join(java.home, 'bin/java'), args, env, status)
+    return {
+      ok: true,
+      rootUri: pathToFileURL(root).href,
+      pid: process.pid,
+      paths: bundles.length ? { bundles: bundles.join('\n') } : undefined,
+    }
+  }
+
+  private installingSpring: Promise<string> | null = null
+  private installingDebug: Promise<string> | null = null
+
+  /** Spring Tools installiert? Sonst laden (~85 MB, nur für Spring-Boot-Projekte). */
+  private async ensureSpring(
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<string> {
+    const base = join(this.deps.dataDir, 'spring')
+    const dir = installedSpring(base)
+    if (dir) return dir
+    status('installing', { progress: 0 })
+    this.installingSpring ??= installSpring(base, (p) => status('installing', { progress: p })).finally(
+      () => {
+        this.installingSpring = null
+      },
+    )
+    return this.installingSpring
+  }
+
+  /** Sprachserver aus einem Plugin: Programm aus dem PATH der Login-Shell, Rechte prüft der PluginService. */
+  private async startPlugin(
+    groupId: string,
+    root: string,
+    lang: LspLang,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const spec = this.deps.pluginServer?.(lang)
+    if (!spec) {
+      status('error', { code: 'missing' })
+      return { ok: false, code: 'missing' }
+    }
+    const path = await loginPath()
+    const bin = path
+      .split(':')
+      .map((d) => join(d, spec.command))
+      .find((p) => existsSync(p))
+    if (!bin) {
+      status('error', { code: 'missing', message: spec.command })
+      return { ok: false, code: 'missing', message: spec.command }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, lang, client, bin, spec.args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+  }
+
+  private installingSystem = new Map<SystemLang, Promise<string>>()
+
+  /** Eigenständige Programme (rust-analyzer, gopls, clangd, sourcekit-lsp, marksman): vorhandenes, sonst laden. */
+  private async startSystem(
+    groupId: string,
+    root: string,
+    lang: SystemLang,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const base = join(this.deps.dataDir, 'bin')
+    const path = await loginPath()
+    let found = await findSystem(base, lang, path)
+    if (!found && canDownload(lang) && !runnerMissing(lang, path)) {
+      status('installing', { progress: 0 })
+      try {
+        let job = this.installingSystem.get(lang)
+        if (!job) {
+          job = installSystem(base, lang, (p) => status('installing', { progress: p })).finally(() =>
+            this.installingSystem.delete(lang),
+          )
+          this.installingSystem.set(lang, job)
+        }
+        await job
+        found = await findSystem(base, lang, path)
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code: 'download', message })
+        return { ok: false, code: 'download', message }
+      }
+    }
+    if (!found) {
+      const message = SPECS[lang].hint ?? SPECS[lang].bin
+      status('error', { code: 'missing', message })
+      return { ok: false, code: 'missing', message }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, lang, client, found.command, found.args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+  }
+
+  private installingXml: Promise<string> | null = null
+
+  /** XML (LemMinX mit Maven-Erweiterung): beim ersten Mal ~20 MB laden, dann mit dem JDK starten. */
+  private async startXml(
+    groupId: string,
+    root: string,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const java = await findJava(userShell())
+    if (!java) {
+      status('error', { code: 'no-java' })
+      return { ok: false, code: 'no-java' }
+    }
+    const base = join(this.deps.dataDir, 'xml')
+    let dir = installedXml(base)
+    if (!dir) {
+      status('installing', { progress: 0 })
+      try {
+        this.installingXml ??= installXml(base, (p) =>
+          status('installing', { progress: Math.round(p) }),
+        ).finally(() => {
+          this.installingXml = null
+        })
+        dir = await this.installingXml
+      } catch (e) {
+        const message = e instanceof Error ? e.message : String(e)
+        status('error', { code: 'download', message })
+        return { ok: false, code: 'download', message }
+      }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, 'xml', client, join(java.home, 'bin/java'), xmlArgs(dir), env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
+  }
+
+  /** Spring Boot Language Server (eigener Java-Prozess; spricht über den Renderer mit jdtls). */
+  private async startSpring(
+    groupId: string,
+    root: string,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const java = await findJava(userShell())
+    if (!java) {
+      status('error', { code: 'no-java' })
+      return { ok: false, code: 'no-java' }
+    }
+    let dir: string
+    try {
+      dir = await this.ensureSpring(status)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      status('error', { code: 'download', message })
+      return { ok: false, code: 'download', message }
+    }
+    const jar = springJar(dir)
+    if (!jar) {
+      status('error', { code: 'download', message: 'spring-boot-language-server.jar fehlt' })
+      return { ok: false, code: 'download' }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, 'spring', client, join(java.home, 'bin/java'), springArgs(jar), env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
@@ -250,8 +479,12 @@ export class LspManager {
 
   /** Schon installiert? (Kotlin fragt vorher, ~365 MB.) */
   isInstalled(lang: LspLang): boolean {
+    if (isPluginLspKey(lang)) return true
     if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
     if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
+    if (lang === 'xml') return !!installedXml(join(this.deps.dataDir, 'xml'))
+    if (isSystemLang(lang)) return true
+    if (lang === 'spring') return !!installedSpring(join(this.deps.dataDir, 'spring'))
     return installed(join(this.deps.dataDir, 'npm'), lang)
   }
 
@@ -265,7 +498,7 @@ export class LspManager {
     for (const s of this.servers.values()) {
       if (s.groupId !== groupId) continue
       const changes = paths
-        .filter((p) => WATCHED[s.lang].test(p))
+        .filter((p) => this.watches(s.lang, p))
         .map((p) => {
           const abs = join(s.root, p)
           // 2 = geändert (auch neu angelegt: Eclipse liest die Datei dann neu ein), 3 = gelöscht
@@ -278,8 +511,16 @@ export class LspManager {
     }
   }
 
-  stop(groupId: string): void {
-    for (const s of [...this.servers.values()]) if (s.groupId === groupId) this.kill(s)
+  private watches(lang: LspLang, path: string): boolean {
+    if (!isPluginLspKey(lang)) return WATCHED[lang].test(path)
+    const ext = this.deps.pluginServer?.(lang)?.extensions ?? []
+    return ext.some((e) => path.endsWith(e))
+  }
+
+  /** Server einer Gruppe beenden – nur `lang`, ohne alle der Gruppe. */
+  stop(groupId: string, lang?: LspLang): void {
+    for (const s of [...this.servers.values()])
+      if (s.groupId === groupId && (!lang || s.lang === lang)) this.kill(s)
   }
 
   stopAll(): void {

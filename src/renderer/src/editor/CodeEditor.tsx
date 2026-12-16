@@ -11,16 +11,32 @@ import {
   recordNav,
   saveViewState,
   showDiff,
+  toggleDiff,
   type DiffKind,
+  type DiffSource,
   type GroupEditor,
 } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { openHierarchy } from './Hierarchy'
+import {
+  breakpointsOf,
+  debugAction,
+  isDebugging,
+  setBreakpoints,
+  stoppedAt,
+  subscribeDebug,
+  toggleBreakpoint,
+} from './debug/debug'
+import { openHistory } from './History'
+import { requestBranchCompare } from './toolPanes'
+import type { BlameLine } from '@shared/types'
 import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
 
 interface Props {
   g: GroupEditor
   path: string
   diff: DiffKind
+  diffSource?: DiffSource
   visible: boolean
   readOnly: boolean
   /** Registriert Zugriff auf den aktiven Editor (für Befehle, Statuszeile und Fokus). */
@@ -37,6 +53,7 @@ function settingsOptions(s: EditorSettings): monaco.editor.IEditorOptions {
     minimap: { ...EDITOR_OPTIONS.minimap, enabled: s.minimap },
     renderWhitespace: s.whitespace ? 'all' : 'selection',
     inlayHints: { enabled: s.inlayHints ? 'on' : 'off', fontSize: 0, padding: true },
+    codeLens: s.codeLens,
   }
 }
 
@@ -45,6 +62,7 @@ export function CodeEditor({
   g,
   path,
   diff,
+  diffSource,
   visible,
   readOnly,
   onEditor,
@@ -103,6 +121,59 @@ export function CodeEditor({
       contextMenuOrder: 1,
       run: () => sendRef.current(),
     })
+    // Hierarchien wie in IntelliJ: ⌃⌥H Aufrufe, ⌃H Typen.
+    const hierarchy = (kind: 'call' | 'type') => async (e: monaco.editor.ICodeEditor) => {
+      const model = e.getModel()
+      const at = e.getPosition()
+      if (model && at && !(await openHierarchy(model, at, kind)))
+        notify(groupRef.current, tr('editor:hierarchy.none'))
+    }
+    const hierActions = [
+      ed.addAction({
+        id: 'stellwerk.callHierarchy',
+        label: tr('editor:hierarchy.showCall'),
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 90,
+        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+        run: hierarchy('call'),
+      }),
+      ed.addAction({
+        id: 'stellwerk.typeHierarchy',
+        label: tr('editor:hierarchy.showType'),
+        contextMenuGroupId: 'navigation',
+        contextMenuOrder: 91,
+        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyCode.KeyH],
+        run: hierarchy('type'),
+      }),
+    ]
+    // Debugger wie in IntelliJ: ⌘F8 Breakpoint, F9 weiter, F8 drüber, F7 hinein, ⇧F8 heraus, ⌘F2 beenden.
+    const debugging = ed.createContextKey<boolean>('stellwerkDebugging', false)
+    const offDebug = subscribeDebug(() => debugging.set(isDebugging(groupRef.current)))
+    const dbg = (id: string, key: number, a: Parameters<typeof debugAction>[1]): monaco.IDisposable =>
+      ed.addAction({
+        id: `stellwerk.debug.${id}`,
+        label: tr(`editor:debug.${id}` as 'editor:debug.continue'),
+        precondition: 'stellwerkDebugging',
+        keybindings: [key],
+        run: () => debugAction(groupRef.current, a),
+      })
+    const debugActions = [
+      dbg('continue', monaco.KeyCode.F9, 'continue'),
+      dbg('stepOver', monaco.KeyCode.F8, 'next'),
+      dbg('stepInto', monaco.KeyCode.F7, 'stepIn'),
+      dbg('stepOut', monaco.KeyMod.Shift | monaco.KeyCode.F8, 'stepOut'),
+      dbg('stop', monaco.KeyMod.CtrlCmd | monaco.KeyCode.F2, 'stop'),
+      ed.addAction({
+        id: 'stellwerk.debug.toggleBreakpoint',
+        label: tr('editor:debug.toggleBreakpoint'),
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.F8],
+        run: (e) => {
+          const p = currentPath.current
+          const at = e.getPosition()
+          if (p && at) toggleBreakpoint(groupRef.current, p, at.lineNumber)
+        },
+      }),
+    ]
     // Git zur offenen Datei (wie das Git-Untermenü in IntelliJ). Zurücksetzen ändert nur den Editor (⌘Z geht),
     // gespeichert wird wie sonst auch.
     const gitChanged = ed.createContextKey<boolean>('stellwerkGitChanged', false)
@@ -115,6 +186,50 @@ export function CodeEditor({
       const p = currentPath.current
       return p ? window.stellwerk.gitHead(groupRef.current, p).catch(() => null) : null
     }
+    // Annotieren (git blame) wie in IntelliJ: Datum und Autor je Zeile in der Spalte der Zeilennummern, Commit beim
+    // Überfahren. Bearbeiten oder Dateiwechsel blendet es aus (die Zeilen passen dann nicht mehr).
+    const blame = {
+      on: false,
+      decos: ed.createDecorationsCollection(),
+      off(): void {
+        if (!this.on) return
+        this.on = false
+        this.decos.clear()
+        ed.updateOptions({ lineNumbers: 'on', lineNumbersMinChars: EDITOR_OPTIONS.lineNumbersMinChars ?? 5 })
+      },
+      async show(): Promise<void> {
+        const p = currentPath.current
+        const model = ed.getModel()
+        if (!p || !model) return
+        const lines = await window.stellwerk.gitBlame(groupRef.current, p).catch(() => null)
+        if (!lines?.length || ed.getModel() !== model)
+          return notify(groupRef.current, tr('editor:git.blameNone'))
+        const byLine = new Map(lines.map((l) => [l.line, l]))
+        const label = (l: BlameLine | undefined): string => {
+          if (!l) return ''
+          if (/^0+$/.test(l.hash)) return tr('editor:git.uncommitted')
+          const d = new Date(l.time)
+          const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          return `${date} ${l.author.length > 14 ? `${l.author.slice(0, 13)}…` : l.author}`
+        }
+        this.on = true
+        ed.updateOptions({ lineNumbers: (n) => label(byLine.get(n)), lineNumbersMinChars: 22 })
+        this.decos.set(
+          lines
+            .filter((l) => !/^0+$/.test(l.hash))
+            .map((l) => ({
+              range: new monaco.Range(l.line, 1, l.line, 1),
+              options: {
+                lineNumberHoverMessage: {
+                  value: `**${l.summary.replace(/[*_`[\]]/g, '\\$&')}**\n\n${l.hash.slice(0, 10)} · ${l.author} · ${new Date(l.time).toLocaleString()}`,
+                },
+                lineNumberClassName: 'blame-on',
+              },
+            })),
+        )
+      },
+    }
+    const blameOff = [ed.onDidChangeModel(() => blame.off()), ed.onDidChangeModelContent(() => blame.off())]
     const gitActions = [
       ed.addAction({
         id: 'stellwerk.git.diff',
@@ -155,6 +270,10 @@ export function CodeEditor({
           const model = e.getModel()
           const base = await head()
           if (!model || base == null) return
+          if (currentPath.current)
+            void window.stellwerk
+              .historyRecord(groupRef.current, currentPath.current, model.getValue(), 'revert')
+              .catch(() => {})
           e.pushUndoStop()
           e.executeEdits('git-rollback', [{ range: model.getFullModelRange(), text: base }])
           e.pushUndoStop()
@@ -175,6 +294,31 @@ export function CodeEditor({
             .gitAction(g.groupId, { type: 'stage', wd: g.root, paths: [p] })
             .catch((err: unknown) => ({ ok: false, message: String(err) }))
           notify(g.groupId, r.ok ? tr('editor:git.staged') : r.message, !r.ok)
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.annotate',
+        label: tr('editor:git.annotate'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 5,
+        run: () => (blame.on ? blame.off() : blame.show()),
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.history',
+        label: tr('editor:git.history'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 6,
+        run: () => {
+          if (currentPath.current) openHistory(groupRef.current, currentPath.current)
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.compareBranch',
+        label: tr('editor:git.compareBranch'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 7,
+        run: () => {
+          if (currentPath.current) requestBranchCompare(groupRef.current, currentPath.current)
         },
       }),
     ]
@@ -210,6 +354,10 @@ export function CodeEditor({
       offSettings()
       send.dispose()
       gitActions.forEach((a) => a.dispose())
+      blameOff.forEach((d) => d.dispose())
+      hierActions.forEach((a) => a.dispose())
+      debugActions.forEach((a) => a.dispose())
+      offDebug()
       wrap.dispose()
       cursor.dispose()
       modelChange.dispose()
@@ -255,7 +403,11 @@ export function CodeEditor({
     const load =
       diff === 'head'
         ? window.stellwerk.gitHead(g.groupId, path)
-        : Promise.resolve(diskContentOf(g.groupId, path))
+        : diff.startsWith('rev:')
+          ? window.stellwerk.gitFileAt(g.groupId, path, diff.slice(4), diffSource?.repoPath).catch(() => null)
+          : diff.startsWith('local:')
+            ? window.stellwerk.historyRead(g.groupId, path, diff.slice(6)).catch(() => null)
+            : Promise.resolve(diskContentOf(g.groupId, path))
     void load.then((base) => {
       if (cancelled) return
       setHeadMissing(base === null)
@@ -296,7 +448,7 @@ export function CodeEditor({
       original?.dispose()
     }
     // gitVersion: nach einem Commit gegen das neue HEAD vergleichen; diskChanged: neuer Plattenstand.
-  }, [diff, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
+  }, [diff, diffSource, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
 
   useEffect(() => {
     if (!diff) onEditor(edRef.current)
@@ -313,6 +465,65 @@ export function CodeEditor({
     })
     return () => cancelAnimationFrame(frame)
   }, [visible, diff])
+
+  // Breakpoints (Klick in die Spalte links der Zeilennummern, ⌘F8) und die Zeile, an der der Debugger steht.
+  useEffect(() => {
+    const ed = edRef.current
+    if (!ed || !model || diff) return
+    const root = g.root
+    const groupId = g.groupId
+    const bpDeco = ed.createDecorationsCollection()
+    const atDeco = ed.createDecorationsCollection()
+    const render = (): void => {
+      if (ed.getModel() !== model) return
+      const lines = breakpointsOf(root, path)
+      ed.updateOptions({ glyphMargin: model.getLanguageId() === 'java' || lines.length > 0 })
+      bpDeco.set(
+        lines.map((l) => ({
+          range: new monaco.Range(l, 1, l, 1),
+          options: {
+            glyphMarginClassName: 'bp-glyph',
+            stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+          },
+        })),
+      )
+      const at = stoppedAt(groupId)
+      atDeco.set(
+        at && at.path === path
+          ? [
+              {
+                range: new monaco.Range(at.line, 1, at.line, 1),
+                options: { isWholeLine: true, className: 'dbg-line', glyphMarginClassName: 'dbg-arrow' },
+              },
+            ]
+          : [],
+      )
+    }
+    render()
+    const unsub = subscribeDebug(render)
+    const mouse = ed.onMouseDown((e) => {
+      if (e.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !e.target.position) return
+      toggleBreakpoint(groupId, path, e.target.position.lineNumber)
+    })
+    // Bearbeiten verschiebt Zeilen: die Breakpoints wandern mit ihren Dekorationen.
+    let timer = 0
+    const sub = model.onDidChangeContent(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (ed.getModel() !== model) return
+        const lines = bpDeco.getRanges().map((r) => r.startLineNumber)
+        if (lines.length) setBreakpoints(groupId, path, lines)
+      }, 300)
+    })
+    return () => {
+      window.clearTimeout(timer)
+      unsub()
+      mouse.dispose()
+      sub.dispose()
+      bpDeco.clear()
+      atDeco.clear()
+    }
+  }, [model, path, diff, g.groupId, g.root])
 
   // Git-Änderungen am Rand (gegen HEAD), nach Tippen kurz verzögert.
   const mark = g.marks[path]
@@ -417,7 +628,24 @@ export function CodeEditor({
       />
       {diff && (
         <div className="diff-note">
-          {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}
+          {diff === 'disk'
+            ? t('code.diskVsMine')
+            : diff !== 'head'
+              ? headMissing
+                ? t('code.missingAt', { label: diffSource?.label ?? '' })
+                : t('code.otherVsCurrent', { label: diffSource?.label ?? '' })
+              : headMissing
+                ? t('code.newFile')
+                : t('code.headVsCurrent')}
+          {diff !== 'disk' && (
+            <button
+              className="diff-close"
+              title={t('code.closeDiff')}
+              onClick={() => toggleDiff(g.groupId, path, diff)}
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
     </div>

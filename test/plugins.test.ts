@@ -423,3 +423,32 @@ describe('PluginService', () => {
     expect(s.pluginSettings).toEqual({ 'a.b': { n: 1 } })
   })
 })
+
+describe('Sprachserver aus Plugins', () => {
+  it('nimmt nur Programme mit Zustimmung über exec:<programm>', () => {
+    const r = parseManifest({
+      ...base,
+      main: undefined,
+      permissions: ['exec:zls'],
+      contributes: {
+        languageServers: [
+          {
+            id: 'zig',
+            name: 'Zig',
+            languages: ['zig'],
+            extensions: ['.zig', 'bad/../x'],
+            command: 'zls',
+            args: ['--stdio'],
+            rootPatterns: ['build.zig'],
+          },
+          { id: 'ohne-recht', languages: ['x'], command: 'other' },
+          { id: 'pfad', languages: ['x'], command: '/bin/sh' },
+          { id: 'ohne-sprache', languages: [], command: 'zls' },
+        ],
+      },
+    })
+    expect(r.manifest?.languageServers.map((l) => l.id)).toEqual(['zig'])
+    expect(r.manifest?.languageServers[0].extensions).toEqual(['.zig'])
+    expect(r.warnings.join('\n')).toMatch(/exec:other/)
+  })
+})

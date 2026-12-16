@@ -1,6 +1,6 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { run } from './exec'
-import type { GitInfo, GitMark } from '@shared/types'
+import type { BlameLine, FileCommit, GitInfo, GitMark } from '@shared/types'
 
 /**
  * Wertet `git rev-parse --abbrev-ref HEAD --git-dir --git-common-dir --show-toplevel` aus.
@@ -142,4 +142,100 @@ export async function readStatusMarks(base: string): Promise<Record<string, GitM
 /** Inhalt einer Datei (relativ zu `base`) im letzten Commit; null, wenn es sie dort nicht gibt. */
 export function readHeadFile(base: string, rel: string): Promise<string | null> {
   return run('git', ['-C', base, 'show', `HEAD:./${rel}`], 4000)
+}
+
+/** Revision für `git show`/Vergleiche: Hash, Branch, Tag, `HEAD~2` … – nie eine Option. */
+export const isSafeRev = (rev: string): boolean => /^[\w][\w./@{}^~-]*$/.test(rev) && !rev.includes('..')
+
+/** Inhalt einer Datei in einer beliebigen Revision; null, wenn es sie dort nicht gibt. */
+export function readFileAt(base: string, rel: string, rev: string): Promise<string | null> {
+  if (!isSafeRev(rev)) return Promise.resolve(null)
+  return run('git', ['-C', base, 'show', `${rev}:./${rel}`], 6000)
+}
+
+/** `git blame --porcelain` → je Zeile (ab 1) Commit, Autor, Zeit, Betreff. Nicht eingecheckte Zeilen: hash 0000…. */
+export function parseBlame(out: string): BlameLine[] {
+  const info = new Map<string, Omit<BlameLine, 'line' | 'hash'>>()
+  const lines: BlameLine[] = []
+  let cur: { hash: string; line: number } | null = null
+  let pending: Partial<Omit<BlameLine, 'line' | 'hash'>> = {}
+  for (const l of out.split('\n')) {
+    const head = /^([0-9a-f]{40}) \d+ (\d+)/.exec(l)
+    if (head) {
+      cur = { hash: head[1], line: Number(head[2]) }
+      pending = { ...(info.get(head[1]) ?? {}) }
+      continue
+    }
+    if (!cur) continue
+    if (l.startsWith('author ')) pending.author = l.slice(7)
+    else if (l.startsWith('author-time ')) pending.time = Number(l.slice(12)) * 1000
+    else if (l.startsWith('summary ')) pending.summary = l.slice(8)
+    else if (l.startsWith('\t')) {
+      const meta = { author: pending.author ?? '', time: pending.time ?? 0, summary: pending.summary ?? '' }
+      info.set(cur.hash, meta)
+      lines.push({ line: cur.line, hash: cur.hash, ...meta })
+      cur = null
+    }
+  }
+  return lines
+}
+
+export async function blameFile(base: string, rel: string): Promise<BlameLine[] | null> {
+  const out = await run('git', ['-C', base, 'blame', '--porcelain', '--', rel], 15000)
+  return out === null ? null : parseBlame(out)
+}
+
+/** Commits, die eine Datei geändert haben (auch über Umbenennungen), neueste zuerst. */
+export async function fileLog(base: string, rel: string, limit = 200): Promise<FileCommit[]> {
+  const out = await run(
+    'git',
+    [
+      '-C',
+      base,
+      'log',
+      '--follow',
+      `-n${limit}`,
+      '--format=%H%x1f%h%x1f%an%x1f%at%x1f%s',
+      '--name-only',
+      '--',
+      rel,
+    ],
+    15000,
+  )
+  if (!out) return []
+  const res: FileCommit[] = []
+  // eslint-disable-next-line no-control-regex -- Trennzeichen aus --format
+  for (const block of out.split(/\n(?=[0-9a-f]{40}\x1f)/)) {
+    const [head, ...rest] = block.trim().split('\n')
+    const [hash, short, author, at, subject] = head.split('\x1f')
+    if (!hash) continue
+    // Pfad der Datei in diesem Commit (vor Umbenennungen ein anderer), relativ zum Repo.
+    const path = rest.find((x) => x.trim())?.trim() ?? null
+    res.push({ hash, short, author, date: Number(at) * 1000, subject, path })
+  }
+  return res
+}
+
+/** Lokale und entfernte Branches (für „Mit Branch vergleichen“). */
+export async function listBranches(base: string): Promise<string[]> {
+  const out = await run('git', [
+    '-C',
+    base,
+    'for-each-ref',
+    '--sort=-committerdate',
+    '--format=%(refname:short)',
+    'refs/heads',
+    'refs/remotes',
+    'refs/tags',
+  ])
+  return (out ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter((s) => s && !s.endsWith('/HEAD'))
+}
+
+/** Datei im Stand eines Commits, dessen Pfad relativ zum Repo bekannt ist (Verlauf über Umbenennungen). */
+export async function readRepoFileAt(base: string, repoPath: string, rev: string): Promise<string | null> {
+  if (!isSafeRev(rev) || repoPath.startsWith('-')) return null
+  return run('git', ['-C', base, 'show', `${rev}:${repoPath}`], 6000)
 }

@@ -5,7 +5,7 @@ import { fileIcon } from './icons'
 import { IS_MAC } from '../format'
 
 /** Kurzzeichen je LSP-SymbolKind (Klasse, Methode, Feld …), wie in den Listen von IntelliJ. */
-const KIND: Record<number, string> = {
+export const KIND: Record<number, string> = {
   5: 'C',
   6: 'm',
   7: 'p',

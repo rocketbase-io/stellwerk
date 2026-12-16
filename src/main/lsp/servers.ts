@@ -6,10 +6,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LspLang } from '@shared/types'
+import type { BuiltinLsp } from '@shared/types'
 import { findDatasource, projectHasPgConfig } from './datasource'
+import type { SystemLang } from './system'
 
-export type NpmLang = Exclude<LspLang, 'java' | 'kotlin'>
+export type NpmLang = Exclude<BuiltinLsp, 'java' | 'kotlin' | 'spring' | 'xml' | SystemLang>
 
 /** npm-Pakete je Server (fest, damit ein Update bewusst passiert). */
 export const NPM_PACKAGES: Record<NpmLang, Record<string, string>> = {
@@ -26,6 +27,10 @@ export const NPM_PACKAGES: Record<NpmLang, Record<string, string>> = {
   docker: { 'dockerfile-language-server-nodejs': '0.15.0' },
   json: { 'vscode-langservers-extracted': '4.10.0' },
   sql: { '@postgres-language-server/cli': '0.28.2' },
+  svelte: { 'svelte-language-server': '0.19.1', typescript: '5.9.3' },
+  // Vue 3: der Vue-Server braucht für TypeScript den tsserver mit dem Vue-Plugin (über typescript-language-server,
+  // der Renderer reicht `tsserver/request` weiter). Das Plugin liegt deshalb neben dem TypeScript-Server.
+  vue: { '@vue/language-server': '3.4.2', '@vue/typescript-plugin': '3.4.2', typescript: '5.9.3' },
 }
 
 export interface Launch {
@@ -103,7 +108,11 @@ export async function launch(
     case 'typescript':
       return {
         ...electronNode(mod('typescript-language-server/lib/cli.mjs'), ['--stdio'], ctx.env),
-        paths: { tsFallback: mod('typescript/lib') },
+        // Vue-Plugin für den tsserver, sobald der Vue-Server installiert ist (`location` = Ordner mit node_modules).
+        paths: {
+          tsFallback: mod('typescript/lib'),
+          ...(existsSync(mod('@vue/typescript-plugin/package.json')) ? { vuePlugin: ctx.npmDir } : {}),
+        },
       }
     case 'eslint':
       return electronNode(
@@ -151,6 +160,20 @@ export async function launch(
         ['--stdio'],
         ctx.env,
       )
+    case 'svelte': {
+      const own = join(ctx.root, 'node_modules', 'typescript', 'lib')
+      return {
+        ...electronNode(mod('svelte-language-server/bin/server.js'), ['--stdio'], ctx.env),
+        paths: { tsdk: existsSync(own) ? own : mod('typescript/lib') },
+      }
+    }
+    case 'vue': {
+      const own = join(ctx.root, 'node_modules', 'typescript', 'lib')
+      return {
+        ...electronNode(mod('@vue/language-server/bin/vue-language-server.js'), ['--stdio'], ctx.env),
+        paths: { tsdk: existsSync(own) ? own : mod('typescript/lib') },
+      }
+    }
     case 'sql': {
       const arch = NATIVE_ARCH[plat] ?? 'aarch64-apple-darwin'
       const exe = mod(

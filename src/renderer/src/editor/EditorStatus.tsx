@@ -146,7 +146,7 @@ function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }):
       else if (choice === 'never') stopServer(p.groupId, lang)
       return
     }
-    const off = s.state === 'stopped' || s.state === 'error'
+    const off = s.state === 'stopped' || s.state === 'error' || s.state === 'idle'
     const choice = await window.stellwerk.popupMenu([
       { id: 'restart', label: off ? t('lsp.start', { name }) : t('lsp.restart', { name }) },
       ...(s.state === 'stopped' ? [] : [{ id: 'stop', label: t('lsp.stop', { name }) }]),

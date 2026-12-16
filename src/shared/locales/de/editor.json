@@ -6,7 +6,7 @@
   },
   "view": {
     "files": "Dateien",
-    "scripts": "Scripts (package.json)",
+    "scripts": "Builder & Scripts (npm, Maven, Gradle, Make …)",
     "terminalPanel": "Terminal-Panel ({{keys}})",
     "changedOnDisk": "Auf der Platte geändert – deine Änderungen sind noch nicht gespeichert.",
     "keepMine": "Meine behalten",
@@ -50,7 +50,10 @@
     "diskVsMine": "Links: Stand auf der Platte (z. B. von Claude) · rechts: deine ungespeicherte Version",
     "headVsCurrent": "Links: letzter Commit · rechts: aktueller Stand",
     "sendToClaude": "An Claude senden",
-    "toggleWrap": "Zeilenumbruch umschalten"
+    "toggleWrap": "Zeilenumbruch umschalten",
+    "missingAt": "Die Datei gab es in {{label}} noch nicht",
+    "otherVsCurrent": "Links: {{label}} · rechts: aktueller Stand",
+    "closeDiff": "Vergleich schließen"
   },
   "tabs": {
     "diff": "Diff",
@@ -122,7 +125,7 @@
     "close": "esc schließen"
   },
   "scripts": {
-    "title": "Scripts",
+    "title": "Builder & Scripts",
     "loading": "Lade …",
     "noPackageJson": "Keine package.json im Projektordner",
     "filter": "Script filtern",
@@ -130,7 +133,9 @@
     "running": "Läuft – Terminal zeigen",
     "start": "Starten: {{command}}",
     "stop": "Stoppen (Ctrl+C)",
-    "showOutput": "Letzte Ausgabe zeigen"
+    "showOutput": "Letzte Ausgabe zeigen",
+    "noBuilders": "Kein Builder gefunden (package.json, Maven, Gradle, Make, just, Cargo, Go, Composer)",
+    "root": "Projektordner"
   },
   "search": {
     "title": "Suchen",
@@ -263,7 +268,8 @@
     "compactFolders": "Leere Zwischenordner zusammenfassen (io.foo.bar)",
     "done": "Fertig",
     "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)",
-    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)"
+    "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)",
+    "codeLens": "Verwendungen über Deklarationen und „▶ Ausführen“ über Tests (Code Lens)"
   },
   "sessions": {
     "justNow": "gerade eben",
@@ -280,14 +286,16 @@
       "importing": "{{name}}: liest Projekt ein …",
       "ready": "{{name}} ✓",
       "stopped": "{{name}}: aus",
-      "offer": "{{name}}: installieren ({{size}})…"
+      "offer": "{{name}}: installieren ({{size}})…",
+      "idle": "{{name}}: pausiert (startet beim Öffnen einer Datei)"
     },
     "error": {
       "no-java": "{{name}}: kein JDK ≥ 21 gefunden",
       "no-node": "{{name}}: npm fehlt (Node.js installieren)",
       "download": "{{name}}: Download fehlgeschlagen",
       "install": "{{name}}: Installation fehlgeschlagen",
-      "crash": "{{name}}: Sprachserver abgestürzt"
+      "crash": "{{name}}: Sprachserver abgestürzt",
+      "missing": "{{name}}: Sprachserver nicht installiert"
     },
     "start": "{{name}}-Sprachserver starten",
     "restart": "{{name}}-Sprachserver neu starten",
@@ -307,6 +315,74 @@
     "stage": "Git: Datei stagen",
     "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
     "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
-    "staged": "Gestaged."
+    "staged": "Gestaged.",
+    "annotate": "Annotieren (Git Blame)",
+    "annotateOff": "Annotation ausblenden",
+    "history": "Verlauf der Datei",
+    "compareBranch": "Mit Branch vergleichen …",
+    "branchTitle": "Datei vergleichen mit …",
+    "noBranches": "Keine Branches gefunden",
+    "blameNone": "Keine Git-Annotation für diese Datei (nicht eingecheckt oder kein Repository).",
+    "uncommitted": "Noch nicht committet"
+  },
+  "hierarchy": {
+    "tab": "Hierarchie",
+    "call": "Aufrufhierarchie",
+    "type": "Typhierarchie",
+    "callers": "Aufrufer",
+    "callees": "Aufgerufene",
+    "supertypes": "Obertypen",
+    "subtypes": "Untertypen",
+    "close": "Hierarchie schließen",
+    "showCall": "Aufrufhierarchie",
+    "showType": "Typhierarchie",
+    "none": "Hier gibt es keine Hierarchie (oder der Sprachserver läuft noch nicht)."
+  },
+  "tests": {
+    "run": "Ausführen",
+    "runAll": "Alle ausführen",
+    "noTool": "Kein Testwerkzeug gefunden (Maven, Gradle, Vitest, Jest oder pytest)."
+  },
+  "lens": {
+    "usages_one": "1 Verwendung",
+    "usages_other": "{{count}} Verwendungen",
+    "implementations_one": "1 Implementierung",
+    "implementations_other": "{{count}} Implementierungen"
+  },
+  "history": {
+    "tab": "Verlauf",
+    "git": "Git",
+    "local": "Lokal",
+    "emptyGit": "Keine Commits zu dieser Datei.",
+    "emptyLocal": "Noch keine lokalen Stände (entstehen beim Speichern und bei Änderungen von außen).",
+    "save": "gespeichert",
+    "external": "von außen geändert",
+    "revert": "vor dem Zurücksetzen",
+    "close": "Verlauf schließen",
+    "hint": "Klick: mit dem aktuellen Stand vergleichen"
+  },
+  "debug": {
+    "run": "Ausführen",
+    "debug": "Debuggen",
+    "continue": "Fortsetzen",
+    "pause": "Anhalten",
+    "stepOver": "Überspringen",
+    "stepInto": "Hineinspringen",
+    "stepOut": "Herausspringen",
+    "stop": "Beenden",
+    "close": "Debug schließen",
+    "frames": "Aufrufstapel",
+    "variables": "Variablen",
+    "console": "Konsole",
+    "evaluate": "Ausdruck auswerten (↩)",
+    "notStopped": "Läuft – hält an Breakpoints an.",
+    "tab": "Debug",
+    "toggleBreakpoint": "Breakpoint umschalten",
+    "state": {
+      "starting": "startet …",
+      "running": "läuft",
+      "stopped": "angehalten",
+      "ended": "beendet"
+    }
   }
 }

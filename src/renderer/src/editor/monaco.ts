@@ -15,14 +15,29 @@ export { monaco }
 // Makefile, TOML, .env, .zshrc, Dockerfile.* … erkennen (vor dem ersten Modell).
 registerExtraLanguages(monaco)
 
-// Astro: eigene Sprache, damit der Astro-Sprachserver zuständig ist; Färbung wie HTML (den Rest liefert der Server).
-monaco.languages.register({ id: 'astro', extensions: ['.astro'], aliases: ['Astro', 'astro'] })
-monaco.languages.onLanguage('astro', () => {
-  void import('monaco-editor/languages/definitions/html/html.js').then(({ conf, language }) => {
-    monaco.languages.setMonarchTokensProvider('astro', language)
-    monaco.languages.setLanguageConfiguration('astro', conf)
+// Astro, Vue, Svelte: eigene Sprachen, damit ihr Sprachserver zuständig ist; Färbung wie HTML (den Rest liefert der
+// Server über semantische Tokens).
+for (const [id, alias] of [
+  ['astro', 'Astro'],
+  ['vue', 'Vue'],
+  ['svelte', 'Svelte'],
+] as const) {
+  monaco.languages.register({ id, extensions: [`.${id}`], aliases: [alias, id] })
+  monaco.languages.onLanguage(id, () => {
+    void import('monaco-editor/languages/definitions/html/html.js').then(({ conf, language }) => {
+      monaco.languages.setMonarchTokensProvider(id, language)
+      monaco.languages.setLanguageConfiguration(id, conf)
+    })
   })
-})
+}
+
+// Sprachen ohne eingebaute Färbung, aber mit Sprachserver (Färbung kommt dann als semantische Tokens).
+for (const [id, alias, extensions] of [
+  ['zig', 'Zig', ['.zig', '.zon']],
+  ['haskell', 'Haskell', ['.hs', '.lhs']],
+  ['ocaml', 'OCaml', ['.ml', '.mli']],
+] as const)
+  monaco.languages.register({ id, extensions: [...extensions], aliases: [alias, id] })
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string): Worker {
