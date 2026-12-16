@@ -104,8 +104,12 @@ Claude-Sessions einer Gruppe wissen voneinander. Ändern zwei Sessions dieselbe 
 
 ### { } Editor je Projekt
 
-`⌘E` schaltet zwischen Terminal und **Editor** um: Monaco mit Dateibaum und Git-Markierungen, Diff gegen `HEAD`,
-Schnellsuche `⌘P`, Projektsuche `⌘⇧F`, Scripts aus `package.json` und ein Terminal-Panel darunter.
+`⌘E` schaltet zwischen Terminal und **Editor** um: Monaco mit Dateibaum (anlegen, umbenennen, verschieben),
+Git-Änderungen am Rand, Diff gegen `HEAD`, Schnellsuche `⌘P`, Befehlspalette `⌘⇧P`, Suchen und Ersetzen im Projekt,
+Probleme, Statuszeile, Prettier und `.editorconfig`, Scripts aus `package.json` und ein Terminal-Panel darunter.
+Ändert Claude eine offene Datei, wird sie still nachgeladen; mit eigenen ungespeicherten Änderungen überschreibt
+Speichern nichts, sondern bietet Vergleichen an. Datei:Zeile im Terminal öffnet per `⌘`-Klick den Editor, `⌥⌘K`
+schickt die Auswahl als `@pfad#L…` an eine Claude-Session, „Folgen“ springt mit, wenn Claude schreibt.
 
 </td>
 </tr>
@@ -315,13 +319,16 @@ und danach löschen, sonst trägt es seine eigenen Einträge wieder ein.
 | `⌘T` / `⌘W`                | neuer Tab / Tab schließen                       |
 | `⌘⇧T`                      | neue Gruppe (Projektordner wählen)              |
 | `⌘1` … `⌘9`                | zu Tab springen (`⌘9` = letzter)                |
-| `⌘⇧[` / `⌘⇧]` · `Ctrl+Tab` | vorheriger / nächster Tab                       |
+| `⌘⇧[` / `⌘⇧]` · `Ctrl+Tab` | vorheriger / nächster Tab (im Editor: Datei)    |
 | `⌘⇧R` · Doppelklick        | Tab umbenennen                                  |
 | `⌘E`                       | Terminal / Editor umschalten                    |
 | `⌘⇧G`                      | Git-Sicht                                       |
 | `⌘⇧E` / `⌘⇧U`              | Projekt-Sicht / Zeiterfassung aller Projekte    |
 | `⌘P` / `⌘⇧F`               | Datei öffnen / im Projekt suchen                |
-| `⌘S` / `⌘J`                | speichern / Terminal-Panel im Editor            |
+| `⌘S` / `⌥⌘S` / `⌘J`        | speichern / alle speichern / Terminal-Panel     |
+| `⌘⇧P` / `⌘⇧O` / `⌃G`       | Befehlspalette / Symbol / Zeile im Editor       |
+| `⌃-` / `⌃⇧-`               | im Editor zurück / vorwärts                     |
+| `⇧⌥F` / `⌥⌘K` / `⌘,`       | formatieren / an Claude senden / Einstellungen  |
 | `⌘C` / `⌘V` / `⌘A` / `⌘K`  | kopieren / einsetzen / alles markieren / leeren |
 | `⌘+` / `⌘-` / `⌘0`         | Schrift größer / kleiner / normal               |
 | `⇧↩`                       | Zeilenumbruch in Claude                         |

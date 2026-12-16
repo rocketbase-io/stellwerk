@@ -1,0 +1,430 @@
+/* Editor-Sicht: Ergänzungen zu theme.css (Statuszeile, Probleme, Baum-Bearbeitung, Git-Rand, Sessions …).
+   Farben nur aus Variablen (theme.css), Bedienelemente mit --accent, Status mit --green/--amber/--red. */
+
+/* ---------- Git-Änderungen am Rand ---------- */
+.gutter-added,
+.gutter-modified,
+.gutter-deleted {
+  margin-left: 3px;
+}
+.gutter-added {
+  border-left: 3px solid var(--green-dim);
+}
+.gutter-modified {
+  border-left: 3px solid rgb(var(--amber-rgb) / 0.75);
+}
+.gutter-deleted::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  border: 4px solid transparent;
+  border-left-color: var(--red);
+}
+.gutter-deleted.top::after {
+  top: -4px;
+  bottom: auto;
+}
+
+/* ---------- Claude-Sessions an Dateien ---------- */
+.session-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0.85;
+}
+.session-dot.fresh {
+  animation: session-pulse 1.6s ease-out 2;
+}
+@keyframes session-pulse {
+  0% {
+    box-shadow: 0 0 0 0 currentColor;
+    transform: scale(1.5);
+  }
+  100% {
+    box-shadow: 0 0 0 4px transparent;
+    transform: none;
+  }
+}
+.editor-tab .session-dot {
+  margin-left: -2px;
+}
+.editor-tab-warn {
+  color: var(--amber);
+  font-size: 10px;
+}
+
+/* ---------- Banner & Hinweise ---------- */
+.editor-banner .pill-btn {
+  height: 22px;
+}
+.editor-banner.error {
+  border-bottom-color: rgb(var(--red-rgb) / 0.3);
+  background: rgb(var(--red-rgb) / 0.08);
+}
+.editor-banner.error .banner-icon {
+  color: var(--red);
+  font-weight: 700;
+}
+.editor-banner:not(.warn):not(.error) {
+  border-bottom-color: var(--line);
+  background: var(--bg-side);
+}
+.editor-banner:not(.warn):not(.error) .banner-icon {
+  color: var(--muted);
+}
+.editor-notice {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 20;
+  max-width: min(520px, 80%);
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg-pop);
+  color: var(--text);
+  font-size: 11px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / calc(0.35 * var(--shadow)));
+  animation: notice-in 160ms ease-out;
+}
+.editor-notice.error {
+  border-color: rgb(var(--red-rgb) / 0.4);
+}
+@keyframes notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.pill-btn.danger {
+  border-color: rgb(var(--red-rgb) / 0.45);
+  background: rgb(var(--red-rgb) / 0.1);
+  color: var(--red);
+}
+.pill-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- Statuszeile ---------- */
+.editor-status {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-side);
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.es-spacer {
+  flex: 1;
+}
+.es-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  color: inherit;
+  white-space: nowrap;
+}
+.es-item:not(.static):hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.es-item:disabled {
+  opacity: 0.6;
+}
+.es-err {
+  color: var(--red);
+}
+.es-warn {
+  color: var(--amber);
+}
+.es-follow-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.es-follow.on {
+  color: var(--accent);
+}
+.es-follow.on .es-follow-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18);
+}
+
+/* ---------- Unteres Panel: Probleme ---------- */
+.bottom-badge {
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgb(var(--red-rgb) / 0.15);
+  color: var(--red);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+.bottom-problems {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.problems-empty {
+  padding: 14px;
+  color: var(--faint);
+  font-size: 11px;
+}
+.problems {
+  padding: 4px 0 10px;
+}
+.problems-file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  color: var(--text);
+  font-size: 12px;
+}
+.problem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 12px 3px 32px;
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.problem:hover {
+  background: var(--bg-hover);
+}
+.problem-icon {
+  flex-shrink: 0;
+  width: 12px;
+}
+.problem.error .problem-icon {
+  color: var(--red);
+}
+.problem.warning .problem-icon {
+  color: var(--amber);
+}
+.problem.info .problem-icon {
+  color: var(--blue);
+}
+.problem-msg {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problem-pos {
+  flex-shrink: 0;
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* ---------- Dateibaum: Tastatur, Bearbeiten, Ziehen ---------- */
+.file-tree:focus {
+  outline: none;
+}
+.file-tree:focus-visible .tree-row.cursor,
+.file-tree:focus .tree-row.cursor {
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
+}
+.tree-row.drop,
+.file-tree.drop-root {
+  background: rgb(var(--accent-rgb) / 0.1);
+}
+.tree-row.edit {
+  cursor: default;
+}
+.tree-row.edit:hover {
+  background: none;
+}
+.tree-input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 4px;
+  outline: none;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  user-select: text;
+}
+.side-empty .pill-btn {
+  display: block;
+  margin-top: 10px;
+}
+.icon-btn.svg svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Suchen & Ersetzen ---------- */
+.search-box .search-input {
+  padding-left: 24px;
+}
+.replace-toggle {
+  position: absolute;
+  top: 5px;
+  left: 14px;
+  z-index: 1;
+  width: 16px;
+  height: 18px;
+  border-radius: 3px;
+  color: var(--muted);
+}
+.replace-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.replace-box {
+  display: flex;
+  gap: 6px;
+}
+.replace-box .search-input {
+  flex: 1;
+  padding-right: 9px;
+}
+.replace-box .pill-btn {
+  height: 28px;
+}
+.search-replace-file {
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.search-replace-file:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+.search-replace-file.danger {
+  color: var(--red);
+}
+.search-text mark.replaced {
+  background: rgb(var(--red-rgb) / 0.18);
+  color: var(--text);
+  text-decoration: line-through;
+}
+.search-text ins {
+  background: rgb(var(--green-rgb) / 0.16);
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+/* ---------- Befehlspalette ---------- */
+.qo-title {
+  padding: 8px 12px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.qo-keys {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 16px;
+}
+
+/* ---------- Einstellungen ---------- */
+.editor-settings {
+  width: 420px;
+}
+.es-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 12px 0 4px;
+  font-size: 12px;
+}
+.es-grid > label:not(.es-check) {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.es-row {
+  display: flex;
+  gap: 6px;
+}
+.es-row select {
+  flex: 1;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.es-help {
+  color: var(--faint);
+  font-size: 10px;
+}
+.es-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+.es-check:first-of-type {
+  margin-top: 8px;
+}
+.es-check input {
+  accent-color: var(--accent);
+}
+
+/* ---------- Fokus sichtbar (Tastaturbedienung) ---------- */
+.editor-view button:focus-visible,
+.editor-view select:focus-visible,
+.overlay button:focus-visible,
+.overlay select:focus-visible {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.6);
+  outline-offset: 1px;
+}
+
+/* Banner-Text darf umbrechen statt abgeschnitten zu werden. */
+.editor-banner .banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+.editor-banner .banner-text + .side-spacer {
+  display: none;
+}
+
+/* Hinweis im Diff unten statt über dem Code. */
+.code-editor .diff-note {
+  top: auto;
+  bottom: 10px;
+}

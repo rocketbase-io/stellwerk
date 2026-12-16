@@ -84,6 +84,14 @@ export interface TabState {
   unseen: ToastKind | null
   /** Dateien, die auch andere Claude-Sessions der Gruppe geändert haben und die noch offen sind. */
   conflicts: FileConflict[]
+  /** Zuletzt von dieser Claude-Session geänderte Dateien (absolut, neueste zuerst, begrenzt). */
+  edits: FileEdit[]
+}
+
+/** Von einer Claude-Session geänderte Datei (Edit/Write …) mit Zeitpunkt. */
+export interface FileEdit {
+  file: string
+  at: number
 }
 
 /** Noch nicht committete Datei, die mehrere Sessions einer Gruppe geändert haben. */
@@ -248,6 +256,18 @@ export type MenuCommand =
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'cut' }
+  | { type: 'save-all' }
+  | { type: 'command-palette' }
+  | { type: 'go-back' }
+  | { type: 'go-forward' }
+  | { type: 'format' }
+  | { type: 'send-to-claude' }
+  | { type: 'editor-settings' }
+  | { type: 'goto-symbol' }
+  | { type: 'goto-line' }
 
 export interface CreateTabOptions {
   cwd?: string
@@ -270,7 +290,17 @@ export interface CreateTabOptions {
 export type GitMark = 'M' | 'A' | 'D' | 'U' | 'R' | 'C'
 
 export type FileReadResult =
-  | { kind: 'text'; content: string; mtime: number }
+  | {
+      kind: 'text'
+      /** Ohne BOM. */
+      content: string
+      mtime: number
+      /** `contentHash(content)` – Grundlage für die Prüfung beim Speichern. */
+      hash: string
+      bom: boolean
+      /** latin1 = kein gültiges UTF-8 → nur lesend geöffnet. */
+      encoding: 'utf8' | 'latin1'
+    }
   | { kind: 'binary'; size: number }
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' }
@@ -305,6 +335,32 @@ export interface ProjectScripts {
   manager: PackageManager
   scripts: { name: string; command: string }[]
 }
+
+export interface FileWriteOptions {
+  /** Hash des Stands, auf dem die Änderung beruht; null = ohne Prüfung schreiben (neue Datei, bewusst überschreiben). */
+  expectedHash: string | null
+  bom: boolean
+}
+
+export type FileWriteResult =
+  | { ok: true; mtime: number; hash: string }
+  /** Auf der Platte liegt inzwischen ein anderer Stand – nichts geschrieben. */
+  | { ok: false; reason: 'conflict' }
+
+/** Einstellungen aus `.editorconfig` für eine Datei. */
+export interface EditorConfig {
+  indentStyle?: 'tab' | 'space'
+  indentSize?: number
+  tabWidth?: number
+  endOfLine?: 'lf' | 'crlf'
+  insertFinalNewline?: boolean
+  trimTrailingWhitespace?: boolean
+  charset?: string
+}
+
+/** Eintrag eines nativen Kontextmenüs, das der Renderer anfragt (`popupMenu`). */
+export type PopupItem =
+  { id: string; label: string; accelerator?: string; enabled?: boolean } | { separator: true }
 
 /** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
 export interface FilesChanged {
@@ -568,7 +624,18 @@ export interface StellwerkApi {
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
   filesList(groupId: string): Promise<string[]>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
-  filesWrite(groupId: string, rel: string, content: string): Promise<{ mtime: number }>
+  filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
+  /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
+  filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
+  /** Umbenennen/Verschieben innerhalb des Projekts (wirft, wenn das Ziel existiert). */
+  filesRename(groupId: string, from: string, to: string): Promise<void>
+  /** In den Papierkorb. */
+  filesTrash(groupId: string, rel: string): Promise<void>
+  /** Mit dem Prettier des Projekts formatieren; null = kein Prettier im Projekt bzw. Datei ignoriert. */
+  filesFormat(groupId: string, rel: string, content: string): Promise<string | null>
+  filesEditorConfig(groupId: string, rel: string): Promise<EditorConfig>
+  /** Natives Kontextmenü zeigen; liefert die id des gewählten Eintrags (null = abgebrochen). */
+  popupMenu(items: PopupItem[]): Promise<string | null>
   filesWatch(groupId: string): void
   filesUnwatch(groupId: string): void
   onFilesChanged(cb: (e: FilesChanged) => void): () => void
@@ -580,8 +647,11 @@ export interface StellwerkApi {
   /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
   runScript(groupId: string, name: string): Promise<string | null>
   revealFile(groupId: string, rel: string): void
-  /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
-  setUnsaved(count: number): void
+  /** Ungespeicherte Dateien je Gruppe (für Rückfragen beim Schließen, Beenden, Gruppe auflösen). */
+  setUnsaved(counts: Record<string, number>): void
+  /** Main bittet, ungespeicherte Dateien zu speichern (groupId null = alle); Antwort über `saveAllDone`. */
+  onSaveAll(cb: (req: { id: number; groupId: string | null }) => void): () => void
+  saveAllDone(id: number, ok: boolean): void
 
   // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
   gitOverview(groupId: string): Promise<GitOverview>
@@ -645,6 +715,14 @@ export const IPC = {
   filesList: 'files:list',
   filesRead: 'files:read',
   filesWrite: 'files:write',
+  filesCreate: 'files:create',
+  filesRename: 'files:rename',
+  filesTrash: 'files:trash',
+  filesFormat: 'files:format',
+  filesEditorConfig: 'files:editorconfig',
+  popupMenu: 'menu:popup',
+  saveAll: 'files:save-all',
+  saveAllDone: 'files:save-all-done',
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
   filesChanged: 'files:changed',

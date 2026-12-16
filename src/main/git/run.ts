@@ -15,7 +15,7 @@ let pathPromise: Promise<string> | null = null
  * PATH der Login-Shell (wie im Terminal). Aus dem Finder gestartet kennt die App nur /usr/bin usw. –
  * Hooks (husky, lint-staged) brauchen aber node/pnpm.
  */
-function loginPath(): Promise<string> {
+export function loginPath(): Promise<string> {
   pathPromise ??= new Promise((resolve) => {
     const fallback = process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin'
     if (process.platform === 'win32') return resolve(fallback)

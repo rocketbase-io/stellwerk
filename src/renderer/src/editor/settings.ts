@@ -1,0 +1,61 @@
+// Einstellungen des Editors (nur Renderer, localStorage). `.editorconfig` eines Projekts geht für Einrückung vor.
+import { useSyncExternalStore } from 'react'
+
+export type AutoSave = 'off' | 'delay' | 'focus'
+
+export interface EditorSettings {
+  /** null = wie das Terminal. */
+  fontSize: number | null
+  tabSize: number
+  insertSpaces: boolean
+  wordWrap: boolean
+  minimap: boolean
+  whitespace: boolean
+  /** Mit dem Prettier des Projekts formatieren (falls vorhanden). */
+  formatOnSave: boolean
+  autoSave: AutoSave
+  /** Git-Änderungen am Rand. */
+  gitGutter: boolean
+}
+
+export const DEFAULT_SETTINGS: EditorSettings = {
+  fontSize: null,
+  tabSize: 2,
+  insertSpaces: true,
+  wordWrap: false,
+  minimap: true,
+  whitespace: false,
+  formatOnSave: false,
+  autoSave: 'off',
+  gitGutter: true,
+}
+
+const KEY = 'stellwerk.editor.settings'
+const listeners = new Set<() => void>()
+
+function load(): EditorSettings {
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }
+  } catch {
+    return { ...DEFAULT_SETTINGS }
+  }
+}
+
+let current = load()
+
+export const getSettings = (): EditorSettings => current
+
+export function updateSettings(patch: Partial<EditorSettings>): void {
+  current = { ...current, ...patch }
+  localStorage.setItem(KEY, JSON.stringify(current))
+  for (const l of listeners) l()
+}
+
+export function onSettings(cb: () => void): () => void {
+  listeners.add(cb)
+  return () => listeners.delete(cb)
+}
+
+export function useSettings(): EditorSettings {
+  return useSyncExternalStore(onSettings, getSettings)
+}

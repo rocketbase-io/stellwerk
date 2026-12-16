@@ -7,8 +7,12 @@ import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
 import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { registerExtraLanguages } from './languages'
 
 export { monaco }
+
+// Makefile, TOML, .env, .zshrc, Dockerfile.* … erkennen (vor dem ersten Modell).
+registerExtraLanguages(monaco)
 
 self.MonacoEnvironment = {
   getWorker(_id: string, label: string): Worker {
@@ -134,10 +138,38 @@ const LIGHT_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#c3ccc466',
 }
 
+/** Akzentfarbe der Oberfläche (`--accent`, von appearance.ts gesetzt) als Hex – oder null. */
+function accentHex(): string | null {
+  const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
+  if (/^#[0-9a-f]{6}$/i.test(v)) return v.toLowerCase()
+  const m = /rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/.exec(v)
+  if (!m) return null
+  return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`
+}
+
+/** Bedienfarben (Cursor, Auswahl, Fokus) folgen dem Akzent – Statusfarben (Git-Rand) bleiben. */
+function accentColors(): monaco.editor.IColors {
+  const a = accentHex()
+  if (!a) return {}
+  return {
+    'editorCursor.foreground': a,
+    'editor.selectionBackground': `${a}33`,
+    'editor.inactiveSelectionBackground': `${a}1a`,
+    'editor.selectionHighlightBackground': `${a}14`,
+    'editor.wordHighlightBackground': `${a}14`,
+    'editorBracketMatch.background': `${a}1a`,
+    'editorBracketMatch.border': `${a}99`,
+    focusBorder: `${a}99`,
+    'editorSuggestWidget.selectedBackground': `${a}26`,
+    'list.activeSelectionBackground': `${a}26`,
+    'list.focusOutline': `${a}99`,
+  }
+}
+
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
-  const base = dark ? DARK_COLORS : LIGHT_COLORS
+  const base = { ...(dark ? DARK_COLORS : LIGHT_COLORS), ...accentColors() }
   // Stile mit eigener Fläche (alle außer Retro): Hintergrund wie Terminal und Oberfläche.
   const bg = surfaceBackground(dark)
   const colors = bg
@@ -189,8 +221,18 @@ const themeName = (dark = isDark()): string => {
   }
   return name
 }
-onSchemeChange((dark) => monaco.editor.setTheme(themeName(dark)))
-onStyleChange(() => monaco.editor.setTheme(themeName()))
+/** Theme neu aufbauen (Akzent/Fläche ändern sich mit Stil, Modus und Akzentwahl). */
+function refreshTheme(): void {
+  defined.clear()
+  monaco.editor.setTheme(themeName())
+}
+// Erst messen, wenn appearance.ts die Variablen umgestellt hat (dort ebenfalls per requestAnimationFrame).
+const later = (): void => {
+  requestAnimationFrame(() => requestAnimationFrame(refreshTheme))
+}
+onSchemeChange(later)
+onStyleChange(later)
+window.stellwerk.onLook(later)
 
 export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions = {
   // Getter: beim Erzeugen eines Editors (Spread) den aktuellen Stil lesen.

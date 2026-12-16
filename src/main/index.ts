@@ -37,13 +37,17 @@ import {
   type LookSettings,
   type LookStyle,
   type ManualEntryInput,
+  type FileWriteOptions,
   type MenuCommand,
+  type PopupItem,
   type SearchOptions,
   type TimeBlockEdit,
   type TimeQuery,
 } from '@shared/types'
 import { isInside, resolveInside } from './files/guard'
-import { readTextFile, writeTextFile } from './files/fs'
+import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
+import { formatWithPrettier } from './files/format'
+import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
 import { searchFiles } from './files/search'
@@ -146,27 +150,61 @@ const timeTracker = new TimeTracker(
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
 const watcher = new ProjectWatcher((e) => send(IPC.filesChanged, e))
-/** Ungespeicherte Dateien im Editor (meldet der Renderer) – fürs Nachfragen beim Schließen. */
-let unsavedCount = 0
+/** Ungespeicherte Dateien im Editor je Gruppe (meldet der Renderer) – fürs Nachfragen beim Schließen. */
+let unsavedCounts: Record<string, number> = {}
 let closeConfirmed = false
 
-/** Ungespeicherte Editor-Dateien: nachfragen. true = weitermachen (schließen/beenden). */
-function confirmDiscardUnsaved(): boolean {
-  if (unsavedCount === 0 || closeConfirmed || !win || win.isDestroyed()) return true
-  const r = dialog.showMessageBoxSync(win, {
+function unsavedIn(groupId: string | null): number {
+  if (groupId) return unsavedCounts[groupId] ?? 0
+  return Object.values(unsavedCounts).reduce((a, b) => a + b, 0)
+}
+
+/** Offene Anfragen „alles speichern“ an den Renderer. */
+const saveAllWaiting = new Map<number, (ok: boolean) => void>()
+let saveAllSeq = 0
+
+function requestSaveAll(groupId: string | null): Promise<boolean> {
+  if (!win || win.isDestroyed()) return Promise.resolve(false)
+  const id = ++saveAllSeq
+  return new Promise((resolve) => {
+    saveAllWaiting.set(id, resolve)
+    send(IPC.saveAll, { id, groupId })
+    // Antwortet der Renderer nicht (hängt), lieber nichts verlieren: als fehlgeschlagen werten.
+    setTimeout(() => {
+      if (saveAllWaiting.delete(id)) resolve(false)
+    }, 30_000)
+  })
+}
+
+/**
+ * Ungespeicherte Editor-Dateien (einer Gruppe oder aller): nachfragen – speichern, verwerfen oder abbrechen.
+ * true = weitermachen.
+ */
+async function confirmUnsaved(groupId: string | null, what: string): Promise<boolean> {
+  const n = unsavedIn(groupId)
+  if (n === 0 || !win || win.isDestroyed()) return true
+  const r = await dialog.showMessageBox(win, {
     type: 'warning',
     message:
-      unsavedCount === 1
+      n === 1
         ? 'Eine Datei im Editor ist nicht gespeichert.'
-        : `${unsavedCount} Dateien im Editor sind nicht gespeichert.`,
-    detail: 'Die Änderungen gehen verloren.',
-    buttons: ['Abbrechen', 'Verwerfen'],
+        : `${n} Dateien im Editor sind nicht gespeichert.`,
+    detail: `Vor dem ${what} speichern? Sonst gehen die Änderungen verloren.`,
+    buttons: ['Alle speichern', 'Abbrechen', 'Verwerfen'],
     defaultId: 0,
-    cancelId: 0,
+    cancelId: 1,
   })
-  if (r === 0) return false
-  closeConfirmed = true
-  return true
+  if (r.response === 1) return false
+  if (r.response === 2) return true
+  const ok = await requestSaveAll(groupId)
+  if (!ok) {
+    await dialog.showMessageBox(win, {
+      type: 'error',
+      message: 'Nicht alle Dateien konnten gespeichert werden.',
+      detail: 'Die betroffenen Dateien sind im Editor markiert (z. B. inzwischen auf der Platte geändert).',
+    })
+  }
+  return ok
 }
 
 function groupRoot(groupId: string): string {
@@ -225,9 +263,41 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
   )
-  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string) =>
-    writeTextFile(resolveInside(groupRoot(g), rel), String(content)),
+  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string, o: FileWriteOptions) =>
+    writeTextFile(resolveInside(groupRoot(g), rel), String(content), {
+      expectedHash: typeof o?.expectedHash === 'string' ? o.expectedHash : null,
+      bom: o?.bom === true,
+    }),
   )
+  ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') =>
+    createEntry(resolveInside(groupRoot(g), rel), kind === 'dir' ? 'dir' : 'file'),
+  )
+  ipcMain.handle(IPC.filesRename, (_e, g: string, from: string, to: string) => {
+    const root = groupRoot(g)
+    const src = resolveInside(root, from)
+    if (src === root) throw new Error('Der Projektordner selbst lässt sich nicht umbenennen')
+    return renameEntry(src, resolveInside(root, to))
+  })
+  ipcMain.handle(IPC.filesTrash, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    if (abs === root) throw new Error('Der Projektordner selbst lässt sich nicht löschen')
+    return shell.trashItem(abs)
+  })
+  ipcMain.handle(IPC.filesFormat, (_e, g: string, rel: string, content: string) => {
+    const root = groupRoot(g)
+    return formatWithPrettier(root, resolveInside(root, rel), String(content))
+  })
+  ipcMain.handle(IPC.filesEditorConfig, (_e, g: string, rel: string) => {
+    const root = groupRoot(g)
+    resolveInside(root, rel)
+    return editorConfigFor(root, rel)
+  })
+  ipcMain.handle(IPC.popupMenu, (_e, items: PopupItem[]) => popupChoice(items))
+  ipcMain.on(IPC.saveAllDone, (_e, id: number, ok: boolean) => {
+    saveAllWaiting.get(id)?.(ok === true)
+    saveAllWaiting.delete(id)
+  })
   ipcMain.on(IPC.filesWatch, (_e, g: string) => {
     const info = tabs.groupInfo(g)
     if (info) watcher.watch(g, info.group.cwd)
@@ -256,8 +326,14 @@ function registerFileIpc(): void {
   ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
     shell.showItemInFolder(resolveInside(groupRoot(g), rel))
   })
-  ipcMain.on(IPC.setUnsaved, (_e, n: number) => {
-    unsavedCount = Math.max(0, Math.floor(Number(n) || 0))
+  ipcMain.on(IPC.setUnsaved, (_e, counts: Record<string, number>) => {
+    const next: Record<string, number> = {}
+    if (counts && typeof counts === 'object')
+      for (const [g, n] of Object.entries(counts)) {
+        const v = Math.max(0, Math.floor(Number(n) || 0))
+        if (v) next[g] = v
+      }
+    unsavedCounts = next
   })
 }
 
@@ -342,9 +418,35 @@ async function createGroupInteractive(): Promise<void> {
   if (cwd) tabs.createGroup(cwd)
 }
 
+/** Natives Kontextmenü für den Renderer; liefert die gewählte id oder null. */
+function popupChoice(items: PopupItem[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    let chosen: string | null = null
+    const template: MenuItemConstructorOptions[] = (Array.isArray(items) ? items : []).map((it) =>
+      'separator' in it
+        ? { type: 'separator' }
+        : {
+            label: String(it.label),
+            accelerator: it.accelerator,
+            registerAccelerator: false,
+            enabled: it.enabled !== false,
+            click: () => {
+              chosen = String(it.id)
+            },
+          },
+    )
+    // `callback` kommt nach dem Klick-Handler (macOS) – dann steht die Wahl fest.
+    Menu.buildFromTemplate(template).popup({
+      window: win ?? undefined,
+      callback: () => setTimeout(() => resolve(chosen), 0),
+    })
+  })
+}
+
 async function closeGroupInteractive(id: string): Promise<void> {
   const info = tabs.groupInfo(id)
   if (!info) return
+  if (!(await confirmUnsaved(id, 'Löschen der Gruppe'))) return
   if (info.tabCount > 0) {
     const opts: Electron.MessageBoxOptions = {
       type: 'warning',
@@ -382,7 +484,8 @@ function showGroupMenu(id: string): void {
       label: 'Projektordner ändern…',
       click: async () => {
         const cwd = await pickFolder('Projektordner der Gruppe', info.group.cwd)
-        if (cwd) tabs.setGroupCwd(id, cwd)
+        if (cwd && cwd !== info.group.cwd && (await confirmUnsaved(id, 'Wechsel des Projektordners')))
+          tabs.setGroupCwd(id, cwd)
       },
     },
     { type: 'separator' },
@@ -394,7 +497,9 @@ function showGroupMenu(id: string): void {
     {
       label: 'Gruppe auflösen (Terminals behalten)',
       enabled: info.tabCount > 0,
-      click: () => tabs.dissolveGroup(id),
+      click: async () => {
+        if (await confirmUnsaved(id, 'Auflösen der Gruppe')) tabs.dissolveGroup(id)
+      },
     },
     {
       label: info.tabCount > 0 ? 'Gruppe löschen und Terminals schließen…' : 'Gruppe löschen',
@@ -556,11 +661,26 @@ function buildMenu(): void {
     {
       label: 'Bearbeiten',
       submenu: [
+        // Ohne diese Einträge wirken ⌘Z/⌘X unter macOS in Eingabefeldern nicht; der Renderer leitet weiter.
+        { label: 'Rückgängig', accelerator: 'CmdOrCtrl+Z', click: menuCmd({ type: 'undo' }) },
+        {
+          label: 'Wiederholen',
+          accelerator: isMac ? 'Cmd+Shift+Z' : 'Ctrl+Y',
+          click: menuCmd({ type: 'redo' }),
+        },
+        { type: 'separator' },
+        { label: 'Ausschneiden', accelerator: 'CmdOrCtrl+X', click: menuCmd({ type: 'cut' }) },
         { label: 'Kopieren', accelerator: key('C'), click: menuCmd({ type: 'copy' }) },
         { label: 'Einsetzen', role: 'paste', accelerator: key('V') },
         { label: 'Alles auswählen', accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
         { type: 'separator' },
-        { label: 'Terminal leeren', accelerator: key('K'), click: menuCmd({ type: 'clear' }) },
+        // Nur angezeigt: ⌘K gehört im Editor Monaco (⌘K ⌘C …), das Terminal fängt es selbst ab.
+        {
+          label: 'Terminal leeren',
+          accelerator: key('K'),
+          registerAccelerator: false,
+          click: menuCmd({ type: 'clear' }),
+        },
       ],
     },
     {
@@ -574,11 +694,54 @@ function buildMenu(): void {
         { type: 'separator' },
         { label: 'Datei öffnen…', accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
         {
+          label: 'Befehlspalette…',
+          accelerator: isMac ? 'Cmd+Shift+P' : 'Ctrl+Shift+P',
+          click: menuCmd({ type: 'command-palette' }),
+        },
+        {
+          label: 'Gehe zu Symbol…',
+          accelerator: isMac ? 'Cmd+Shift+O' : 'Ctrl+Shift+O',
+          click: menuCmd({ type: 'goto-symbol' }),
+        },
+        { label: 'Gehe zu Zeile…', accelerator: 'Ctrl+G', click: menuCmd({ type: 'goto-line' }) },
+        {
+          label: 'Zurück',
+          accelerator: isMac ? 'Ctrl+-' : 'Alt+Left',
+          click: menuCmd({ type: 'go-back' }),
+        },
+        {
+          label: 'Vorwärts',
+          accelerator: isMac ? 'Ctrl+Shift+-' : 'Alt+Right',
+          click: menuCmd({ type: 'go-forward' }),
+        },
+        { type: 'separator' },
+        {
           label: 'Im Projekt suchen',
           accelerator: isMac ? 'Cmd+Shift+F' : 'Ctrl+Shift+F',
           click: menuCmd({ type: 'search' }),
         },
         { label: 'Speichern', accelerator: key('S'), click: menuCmd({ type: 'save' }) },
+        {
+          label: 'Alle speichern',
+          accelerator: isMac ? 'Cmd+Alt+S' : 'Ctrl+Alt+S',
+          click: menuCmd({ type: 'save-all' }),
+        },
+        {
+          label: 'Dokument formatieren',
+          accelerator: 'Shift+Alt+F',
+          click: menuCmd({ type: 'format' }),
+        },
+        {
+          label: 'Auswahl an Claude senden',
+          accelerator: isMac ? 'Cmd+Alt+K' : 'Ctrl+Alt+K',
+          click: menuCmd({ type: 'send-to-claude' }),
+        },
+        { type: 'separator' },
+        {
+          label: 'Editor-Einstellungen…',
+          accelerator: 'CmdOrCtrl+,',
+          click: menuCmd({ type: 'editor-settings' }),
+        },
         { type: 'separator' },
         { label: 'Terminal-Panel ein/aus', accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
         { type: 'separator' },
@@ -913,7 +1076,13 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
 
   win.on('close', (e) => {
-    if (!confirmDiscardUnsaved()) e.preventDefault()
+    if (closeConfirmed || unsavedIn(null) === 0) return
+    e.preventDefault()
+    void confirmUnsaved(null, 'Schließen').then((ok) => {
+      if (!ok) return
+      closeConfirmed = true
+      win?.close()
+    })
   })
   win.on('focus', () => {
     tabs.markActiveSeen()
@@ -960,7 +1129,14 @@ app.on('before-quit', (e) => {
   e.preventDefault()
   if (shutdown === 'running') return
   // Vor dem Herunterfahren fragen – danach wären die Terminals schon beendet.
-  if (!confirmDiscardUnsaved()) return
+  if (!closeConfirmed && unsavedIn(null) > 0) {
+    void confirmUnsaved(null, 'Beenden').then((ok) => {
+      if (!ok) return
+      closeConfirmed = true
+      app.quit()
+    })
+    return
+  }
   shutdown = 'running'
   watcher.closeAll()
   account.stop()

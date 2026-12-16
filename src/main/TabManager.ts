@@ -16,6 +16,7 @@ import type {
   ClaudeInfo,
   CreateTabOptions,
   FileConflict,
+  FileEdit,
   GitInfo,
   ResumeEntry,
   TabGroup,
@@ -26,6 +27,9 @@ import type {
 } from '@shared/types'
 
 const HISTORY_MAX = 30
+/** Geänderte Dateien je Session im Zustand: höchstens so viele, nicht älter als 12 h. */
+const EDITS_MAX = 40
+const EDITS_MAX_AGE_MS = 12 * 3600_000
 const RESUME_TIMEOUT_MS = 60_000
 const POLL_MS = 1500
 /** So lange muss Claude gearbeitet haben, damit „fertig“ gemeldet wird. */
@@ -461,8 +465,21 @@ export class TabManager {
         pendingResume: t.pendingResume,
         unseen: t.unseen,
         conflicts: t.conflicts,
+        edits: this.recentEdits(t),
       })),
     }
+  }
+
+  /** Zuletzt von der Claude-Session des Tabs geänderte Dateien (für Markierungen im Editor). */
+  private recentEdits(t: RuntimeTab): FileEdit[] {
+    const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
+    if (!edited?.size) return []
+    const since = Date.now() - EDITS_MAX_AGE_MS
+    return [...edited]
+      .filter(([, at]) => at >= since)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, EDITS_MAX)
+      .map(([file, at]) => ({ file, at }))
   }
 
   history(): ResumeEntry[] {
