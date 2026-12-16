@@ -92,7 +92,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
   `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
   Grundlage). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
-  (Terminal/Monaco-Hintergrund), außer Retro neutrale xterm-Farben. Classic (`app-classic`; der frühere Stil IDE `app` ist
+  (Terminal/Monaco-Hintergrund; Retro ohne `surface` nimmt `bg`). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
+  Monaco (`CI_*_COLORS`) haben in allen Stilen dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
+  Auch die Flächen der Terminal-Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; der frühere Stil IDE `app` ist
   darin aufgegangen, gespeichertes `app` → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
   Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
   `app-classic`, dazu beim ersten Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert

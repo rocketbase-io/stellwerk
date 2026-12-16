@@ -1,16 +1,16 @@
 :root {
-  --bg: #0b0e0c;
-  --bg-side: #0e1210;
-  --bg-hover: #141a16;
-  --bg-active: #18211b;
-  --bg-deep: #0c100e;
-  --bg-pop: #121714;
-  --line: #1e2721;
-  --text: #cdd6c9;
-  --text-strong: #f2f7ef;
-  --text-soft: #b9c4b5;
-  --muted: #6f7d73;
-  --faint: #3c4740;
+  --bg: #131b2d;
+  --bg-side: #10172a;
+  --bg-hover: #1a2338;
+  --bg-active: #222c45;
+  --bg-deep: #0f1626;
+  --bg-pop: #182036;
+  --line: #27324a;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #7b8aa6;
+  --faint: #3a4866;
   --green: #3ee06b;
   --green-dim: #1f8a43;
   --green-soft: #9be8b2;
@@ -35,7 +35,7 @@
   --fg-rgb: 255 255 255;
   /* Stärke der Schatten */
   --shadow: 1;
-  --scrim: rgba(5, 7, 6, 0.55);
+  --scrim: rgba(10, 14, 26, 0.55);
   /* Diagrammfarben (Zeiterfassung), je Modus validiert mit dem dataviz-Skill */
   --viz-1: #338ced;
   --viz-2: #e76624;
@@ -45,7 +45,7 @@
   --viz-6: #0aac23;
   --viz-7: #9887ef;
   --viz-8: #eb6263;
-  --viz-other: #6f7d73;
+  --viz-other: #7b8aa6;
   --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
   /* Für Code-Stellen (Branches, Hashes, Pfade) – bleibt in jedem Stil Monospace. */
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
@@ -63,18 +63,18 @@
 /* Heller Modus: folgt nativeTheme (Menü Darstellung › Erscheinungsbild). */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f8f9f6;
-    --bg-side: #eff2ed;
-    --bg-hover: #e5eae3;
-    --bg-active: #dae4d9;
-    --bg-deep: #e9ede7;
+    --bg: #f4f9fc;
+    --bg-side: #eaf2f8;
+    --bg-hover: #e0ebf3;
+    --bg-active: #d2f0f6;
+    --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
-    --line: #c9d2c8;
-    --text: #18211b;
-    --text-strong: #121a14;
-    --text-soft: #2c372f;
-    --muted: #435047;
-    --faint: #6c7870;
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #7b8aa6;
     --green: #12924a;
     --green-dim: #7fc79b;
     --green-soft: #1d6b3d;
@@ -92,7 +92,7 @@
     --wait-rgb: 168 106 0;
     --fg-rgb: 0 0 0;
     --shadow: 0.3;
-    --scrim: rgba(40, 50, 44, 0.25);
+    --scrim: rgba(19, 27, 45, 0.22);
     --viz-1: #257de0;
     --viz-2: #f47230;
     --viz-3: #00b894;
@@ -101,7 +101,7 @@
     --viz-6: #008a17;
     --viz-7: #6a4ce2;
     --viz-8: #ec4647;
-    --viz-other: #8d988f;
+    --viz-other: #8a98b0;
     color-scheme: light;
   }
 }
@@ -215,37 +215,37 @@
 /* ===== Terminal · Modern: ruhiges, modernes Terminal – das Terminal steht im Mittelpunkt ===== */
 
 :root[data-variant='terminal-modern'] {
-  --bg: #16171d;
-  --surface: #16171d;
-  --bg-side: #121318;
-  --bg-hover: #1d1f26;
-  --bg-active: #252832;
-  --bg-deep: #101116;
-  --bg-pop: #1c1e25;
-  --line: #262832;
-  --text: #d6d7dc;
-  --text-strong: #f4f4f6;
-  --text-soft: #b8bac2;
-  --muted: #7c808c;
-  --faint: #4f535e;
-  --scrim: rgba(0, 0, 0, 0.5);
+  --bg: #18203a;
+  --surface: #18203a;
+  --bg-side: #141b30;
+  --bg-hover: #1f2840;
+  --bg-active: #27324a;
+  --bg-deep: #131b2d;
+  --bg-pop: #1f2840;
+  --line: #2c3753;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #5f6f8f;
+  --scrim: rgba(10, 14, 26, 0.55);
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='terminal-modern'] {
-    --bg: #fbfbfc;
-    --surface: #fbfbfc;
-    --bg-side: #f2f3f5;
-    --bg-hover: #e8e9ed;
-    --bg-active: #dfe1e7;
-    --bg-deep: #eceef1;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --bg-side: #f4f9fc;
+    --bg-hover: #e8f1f7;
+    --bg-active: #d2f0f6;
+    --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
-    --line: #dcdee3;
-    --text: #1f2328;
-    --text-strong: #0b0d10;
-    --text-soft: #3a3f47;
-    --muted: #5f6672;
-    --faint: #8d939e;
-    --scrim: rgba(0, 0, 0, 0.2);
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #7b8aa6;
+    --scrim: rgba(19, 27, 45, 0.22);
   }
 }
 [data-variant='terminal-modern'] .tab {
@@ -291,37 +291,37 @@
 /* ===== Terminal · Blöcke: Karten auf ruhigem Grund, runde Ecken ===== */
 
 :root[data-variant='terminal-blocks'] {
-  --bg: #101117;
-  --surface: #181a22;
-  --bg-side: #101117;
-  --bg-hover: #1a1c25;
-  --bg-active: #232736;
-  --bg-deep: #0d0e13;
-  --bg-pop: #1e2130;
-  --line: #262a37;
-  --text: #d8dae3;
-  --text-strong: #f5f6fa;
-  --text-soft: #b9bcc8;
-  --muted: #7d8294;
-  --faint: #4f5468;
-  --scrim: rgba(0, 0, 0, 0.5);
+  --bg: #131b2d;
+  --surface: #1b2440;
+  --bg-side: #131b2d;
+  --bg-hover: #1f2840;
+  --bg-active: #27324a;
+  --bg-deep: #0f1626;
+  --bg-pop: #222c45;
+  --line: #2c3753;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #5f6f8f;
+  --scrim: rgba(10, 14, 26, 0.55);
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='terminal-blocks'] {
-    --bg: #eef0f4;
+    --bg: #e8f1f7;
     --surface: #ffffff;
-    --bg-side: #eef0f4;
-    --bg-hover: #e3e6ec;
+    --bg-side: #e8f1f7;
+    --bg-hover: #dde9f2;
     --bg-active: #ffffff;
-    --bg-deep: #e6e9ef;
+    --bg-deep: #e0ebf3;
     --bg-pop: #ffffff;
-    --line: #d5d9e2;
-    --text: #1d2130;
-    --text-strong: #0a0c14;
-    --text-soft: #3b4052;
-    --muted: #5d6377;
-    --faint: #8b91a3;
-    --scrim: rgba(0, 0, 0, 0.2);
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #7b8aa6;
+    --scrim: rgba(19, 27, 45, 0.22);
   }
 }
 [data-variant='terminal-blocks'] .sidebar {

@@ -171,20 +171,20 @@ export const LOOK_STYLES = {
   terminal: {
     family: 'terminal',
     label: 'Retro',
-    bg: { dark: '#0b0e0c', light: '#f8f9f6' },
+    bg: { dark: '#131b2d', light: '#f4f9fc' },
     surface: null,
   },
   'terminal-modern': {
     family: 'terminal',
     label: 'Modern',
-    bg: { dark: '#16171d', light: '#fbfbfc' },
-    surface: { dark: '#16171d', light: '#fbfbfc' },
+    bg: { dark: '#18203a', light: '#ffffff' },
+    surface: { dark: '#18203a', light: '#ffffff' },
   },
   'terminal-blocks': {
     family: 'terminal',
     label: 'Blöcke',
-    bg: { dark: '#101117', light: '#eef0f4' },
-    surface: { dark: '#181a22', light: '#ffffff' },
+    bg: { dark: '#131b2d', light: '#e8f1f7' },
+    surface: { dark: '#1b2440', light: '#ffffff' },
   },
   /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
   'app-classic': {

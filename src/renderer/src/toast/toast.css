@@ -1,12 +1,12 @@
 :root {
-  --t-bg: rgba(14, 18, 16, 0.94);
-  --t-bg-hover: rgba(20, 26, 22, 0.97);
+  --t-bg: rgba(19, 27, 45, 0.94);
+  --t-bg-hover: rgba(24, 32, 58, 0.97);
   --t-border: rgba(255, 255, 255, 0.07);
   --t-shadow: rgba(0, 0, 0, 0.45);
-  --t-text: #cdd6c9;
-  --t-strong: #f2f7ef;
-  --t-muted: #6f7d73;
-  --t-faint: #56625a;
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #7b8aa6;
+  --t-faint: #5f6f8f;
   --t-hover: rgba(255, 255, 255, 0.08);
   /* Signalfarben aus dem Erscheinungsbild, fest in allen Stilen (wie theme.css) */
   --t-green: #3ee06b;
@@ -17,14 +17,14 @@
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --t-bg: rgba(250, 251, 249, 0.96);
+    --t-bg: rgba(244, 249, 252, 0.96);
     --t-bg-hover: rgba(255, 255, 255, 0.98);
     --t-border: rgba(0, 0, 0, 0.1);
     --t-shadow: rgba(0, 0, 0, 0.18);
-    --t-text: #18211b;
-    --t-strong: #121a14;
-    --t-muted: #435047;
-    --t-faint: #6c7870;
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #7b8aa6;
     --t-hover: rgba(0, 0, 0, 0.06);
     --t-green: #12924a;
     --t-green-glow: rgba(18, 146, 74, 0.08);

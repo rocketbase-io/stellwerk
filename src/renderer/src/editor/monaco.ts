@@ -6,7 +6,7 @@ import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker'
 import CssWorker from 'monaco-editor/language/css/css.worker.js?worker'
 import HtmlWorker from 'monaco-editor/language/html/html.worker.js?worker'
 import { FONT_FAMILY, terminalTheme } from '../terminal/registry'
-import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { isDark, lookStyle, onSchemeChange, onStyleChange } from '../appearance'
 import { registerExtraLanguages } from './languages'
 
 export { monaco }
@@ -46,100 +46,8 @@ monaco.json.jsonDefaults.setDiagnosticsOptions({
 
 const hex = (c: string | undefined): string => (c ?? '').replace('#', '')
 
-const DARK_COLORS: monaco.editor.IColors = {
-  'editor.background': '#0b0e0c',
-  'editor.foreground': '#cdd6c9',
-  'editorCursor.foreground': '#7dff9b',
-  'editor.lineHighlightBackground': '#111713',
-  'editor.lineHighlightBorder': '#00000000',
-  'editor.selectionBackground': '#7dff9b33',
-  'editor.inactiveSelectionBackground': '#7dff9b1a',
-  'editor.selectionHighlightBackground': '#7dff9b14',
-  'editor.wordHighlightBackground': '#7dff9b14',
-  'editor.findMatchBackground': '#ffc35a55',
-  'editor.findMatchHighlightBackground': '#ffc35a26',
-  'editorLineNumber.foreground': '#2f3933',
-  'editorLineNumber.activeForeground': '#6f7d73',
-  'editorIndentGuide.background1': '#161d18',
-  'editorIndentGuide.activeBackground1': '#2a352d',
-  'editorWhitespace.foreground': '#1e2721',
-  'editorBracketMatch.background': '#7dff9b1a',
-  'editorBracketMatch.border': '#3f8f55',
-  'editorGutter.background': '#0b0e0c',
-  'editorGutter.modifiedBackground': '#ffc35a',
-  'editorGutter.addedBackground': '#3f8f55',
-  'editorGutter.deletedBackground': '#ff6b5e',
-  'editorWidget.background': '#0e1210',
-  'editorWidget.border': '#1e2721',
-  'editorSuggestWidget.background': '#0e1210',
-  'editorSuggestWidget.border': '#1e2721',
-  'editorSuggestWidget.selectedBackground': '#18211b',
-  'editorHoverWidget.background': '#0e1210',
-  'editorHoverWidget.border': '#1e2721',
-  'input.background': '#0b0e0c',
-  'input.border': '#1e2721',
-  focusBorder: '#3f8f55',
-  'scrollbar.shadow': '#00000000',
-  'scrollbarSlider.background': '#1e272199',
-  'scrollbarSlider.hoverBackground': '#2a352d',
-  'scrollbarSlider.activeBackground': '#3c4740',
-  'minimap.background': '#0b0e0c',
-  'minimapSlider.background': '#1e272166',
-  'diffEditor.insertedTextBackground': '#7dff9b1f',
-  'diffEditor.removedTextBackground': '#ff6b5e24',
-  'diffEditor.insertedLineBackground': '#7dff9b0f',
-  'diffEditor.removedLineBackground': '#ff6b5e12',
-  'diffEditor.diagonalFill': '#1e272166',
-}
-
-const LIGHT_COLORS: monaco.editor.IColors = {
-  'editor.background': '#f8f9f6',
-  'editor.foreground': '#18211b',
-  'editorCursor.foreground': '#157a36',
-  'editor.lineHighlightBackground': '#eef2ec',
-  'editor.lineHighlightBorder': '#00000000',
-  'editor.selectionBackground': '#1e964633',
-  'editor.inactiveSelectionBackground': '#1e96461a',
-  'editor.selectionHighlightBackground': '#1e964614',
-  'editor.wordHighlightBackground': '#1e964614',
-  'editor.findMatchBackground': '#d6900055',
-  'editor.findMatchHighlightBackground': '#d6900026',
-  'editorLineNumber.foreground': '#929d95',
-  'editorLineNumber.activeForeground': '#435047',
-  'editorIndentGuide.background1': '#e3e8e1',
-  'editorIndentGuide.activeBackground1': '#c3ccc4',
-  'editorWhitespace.foreground': '#d4dcd3',
-  'editorBracketMatch.background': '#1e96461a',
-  'editorBracketMatch.border': '#6aa77c',
-  'editorGutter.background': '#f8f9f6',
-  'editorGutter.modifiedBackground': '#d69000',
-  'editorGutter.addedBackground': '#6aa77c',
-  'editorGutter.deletedBackground': '#c4342a',
-  'editorWidget.background': '#ffffff',
-  'editorWidget.border': '#d4dcd3',
-  'editorSuggestWidget.background': '#ffffff',
-  'editorSuggestWidget.border': '#d4dcd3',
-  'editorSuggestWidget.selectedBackground': '#dae4d9',
-  'editorHoverWidget.background': '#ffffff',
-  'editorHoverWidget.border': '#d4dcd3',
-  'input.background': '#ffffff',
-  'input.border': '#d4dcd3',
-  focusBorder: '#6aa77c',
-  'scrollbar.shadow': '#00000000',
-  'scrollbarSlider.background': '#c3ccc499',
-  'scrollbarSlider.hoverBackground': '#b3bdb5',
-  'scrollbarSlider.activeBackground': '#9ba69e',
-  'minimap.background': '#f8f9f6',
-  'minimapSlider.background': '#c3ccc466',
-  'diffEditor.insertedTextBackground': '#1e96461f',
-  'diffEditor.removedTextBackground': '#d23c3224',
-  'diffEditor.insertedLineBackground': '#1e96460f',
-  'diffEditor.removedLineBackground': '#d23c3212',
-  'diffEditor.diagonalFill': '#c3ccc466',
-}
-
-/** Classic: Bedienfarben aus dem Erscheinungsbild (Gleisblau, Schiefer, Stahl) statt Grün. */
-const CLASSIC_DARK_COLORS: monaco.editor.IColors = {
+/** Farben aus dem Erscheinungsbild (Gleisblau, Schiefer, Stahl) – in allen Stilen; den Grund setzt `themeData`. */
+const CI_DARK_COLORS: monaco.editor.IColors = {
   'editor.foreground': '#d9e6f2',
   'editorCursor.foreground': '#84d7f7',
   'editor.lineHighlightBackground': '#1f2840',
@@ -180,7 +88,7 @@ const CLASSIC_DARK_COLORS: monaco.editor.IColors = {
   'diffEditor.diagonalFill': '#2c375366',
 }
 
-const CLASSIC_LIGHT_COLORS: monaco.editor.IColors = {
+const CI_LIGHT_COLORS: monaco.editor.IColors = {
   'editor.foreground': '#131b2d',
   'editorCursor.foreground': '#3f79d6',
   'editor.lineHighlightBackground': '#f4f9fc',
@@ -252,17 +160,17 @@ function accentColors(): monaco.editor.IColors {
 /** Themes aus den Terminalfarben – damit der Wechsel Terminal ⇄ Editor keinen Bruch hat. */
 function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   const t = terminalTheme(dark)
-  // Classic bringt eigene Bedienfarben mit; der Akzent (Cursor, Auswahl, Fokus) gilt in allen Stilen.
-  const base = {
-    ...(dark ? DARK_COLORS : LIGHT_COLORS),
-    ...(lookStyle() === 'app-classic' ? (dark ? CLASSIC_DARK_COLORS : CLASSIC_LIGHT_COLORS) : {}),
+  // Grund wie das Terminal (Fläche des Stils), sonst überall dieselben Farben.
+  const bg = t.background!
+  const colors = {
+    ...(dark ? CI_DARK_COLORS : CI_LIGHT_COLORS),
     ...accentColors(),
+    'editor.lineHighlightBorder': '#00000000',
+    'scrollbar.shadow': '#00000000',
+    'editor.background': bg,
+    'editorGutter.background': bg,
+    'minimap.background': bg,
   }
-  // Stile mit eigener Fläche (alle außer Retro): Hintergrund wie Terminal und Oberfläche.
-  const bg = surfaceBackground(dark)
-  const colors = bg
-    ? { ...base, 'editor.background': bg, 'editorGutter.background': bg, 'minimap.background': bg }
-    : base
   return {
     base: dark ? 'vs-dark' : 'vs',
     inherit: true,
@@ -281,8 +189,8 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
       { token: 'type.identifier', foreground: hex(t.cyan) },
       { token: 'identifier', foreground: hex(t.foreground) },
       { token: 'function', foreground: hex(t.brightBlue) },
-      { token: 'delimiter', foreground: dark ? '8a978e' : '6b766e' },
-      { token: 'delimiter.bracket', foreground: dark ? '9aa79e' : '5d6a61' },
+      { token: 'delimiter', foreground: dark ? '7b8aa6' : '46567a' },
+      { token: 'delimiter.bracket', foreground: dark ? '9fb0cc' : '2b3650' },
       { token: 'tag', foreground: hex(t.blue) },
       { token: 'attribute.name', foreground: hex(t.cyan) },
       { token: 'attribute.value', foreground: hex(t.brightYellow) },

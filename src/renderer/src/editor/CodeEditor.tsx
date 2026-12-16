@@ -230,7 +230,7 @@ export function CodeEditor({
             isWholeLine: true,
             linesDecorationsClassName: `gutter-${c.kind}${c.kind === 'deleted' && c.start === 0 ? ' top' : ''}`,
             overviewRuler: {
-              color: c.kind === 'added' ? '#3f8f5599' : c.kind === 'deleted' ? '#ff6b5e99' : '#ffc35a99',
+              color: c.kind === 'added' ? '#1f8a4399' : c.kind === 'deleted' ? '#ff4b4b99' : '#ff7a3d99',
               position: monaco.editor.OverviewRulerLane.Left,
             },
           },
