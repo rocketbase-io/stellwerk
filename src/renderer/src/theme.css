@@ -246,26 +246,28 @@
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-ide'] {
-    --bg: #f7f8fa;
+    /* Etwas kräftiger als IntelliJ Light (#f7f8fa / Linien #ebecf0) – sonst verschwimmen die Spalten. */
+    --bg: #f2f3f5;
     --surface: #ffffff;
-    --bg-side: #f7f8fa;
-    --bg-hover: #ebecf0;
+    --bg-side: #f2f3f5;
+    --bg-hover: #e4e6eb;
     --bg-active: #d4e2ff;
-    --bg-deep: #ebecf0;
+    --bg-deep: #e9eaee;
     --bg-pop: #ffffff;
-    --line: #ebecf0;
+    --line: #dcdfe4;
     --text: #000000;
     --text-strong: #000000;
-    --text-soft: #383a42;
-    --muted: #5a5d6b;
-    --faint: #6c707e;
+    --text-soft: #2b2d33;
+    /* Nebentexte dunkler als in IntelliJ Light, sonst auf Grau kaum lesbar. */
+    --muted: #464953;
+    --faint: #555862;
     --scrim: rgba(0, 0, 0, 0.2);
     --accent: #3574f0;
     --accent-rgb: 53 116 240;
     --blue: #315fbd;
     --blue-rgb: 49 95 189;
     --viz-6: #46567a;
-    --ide-edge: #ebecf0;
+    --ide-edge: #dcdfe4;
   }
 }
 /* Mit einem Plugin-Theme über dem Stil folgt die Kante dessen Linienfarbe. */
@@ -3798,7 +3800,8 @@ body.resizing-row * {
   accent-color: var(--accent);
 }
 .git-log-search {
-  width: 240px;
+  flex: 0 1 300px;
+  min-width: 160px;
   height: 22px;
   font-size: 11px;
 }

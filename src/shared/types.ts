@@ -194,7 +194,7 @@ export const LOOK_STYLES = {
   'app-ide': {
     family: 'app',
     label: 'IDE',
-    bg: { dark: '#2b2d30', light: '#f7f8fa' },
+    bg: { dark: '#2b2d30', light: '#f2f3f5' },
     surface: { dark: '#1e1f22', light: '#ffffff' },
     blue: { bg: '#18203a', surface: '#18203a' },
   },

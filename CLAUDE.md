@@ -211,7 +211,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Modern `terminal-modern`, gespeichert und in Plugin-Themes → `app-ide` über `toLookStyle`) = Aussehen von IntelliJ
   (New UI) und einziger Stil mit eigenen Farben: Grautöne und Blau `#3574f0` als `--accent` aus IntelliJs Themes Dark/Light,
   dazu IntelliJs Editor- und Konsolenschema (`IDE_*` in `monaco.ts`/`registry.ts`, gewählt über `ideScheme()` in
-  `appearance.ts`); hell immer IntelliJ Light. Dunkel hat jeder Stil zwei Farbschemata (Menü Darstellung ›
+  `appearance.ts`); hell IntelliJ Light, Seitenflächen/Linien/Nebentexte etwas kräftiger (sonst kaum lesbar). Dunkel hat jeder Stil zwei Farbschemata (Menü Darstellung ›
   Farbschema, Store `darkPalette` je Stil, aufgelöst als `data-palette`): `ide` = Grautöne von IntelliJ samt dessen
   Editor- und Terminalschema, `blue` = Nacht samt CI-Farben in Terminal und Editor. Ohne Wahl IDE grau, Classic und
   Web-App blau (`defaultPalette`); der Wechsel auf einen anderen Stil verwirft dessen frühere Wahl (`setLook`), er
