@@ -56,7 +56,7 @@ import { PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
-import { formatWithPrettier } from './files/format'
+import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
 import { readProjectScripts, scriptCommand } from './files/scripts'
@@ -375,7 +375,7 @@ function registerFileIpc(): void {
   })
   ipcMain.handle(IPC.filesFormat, (_e, g: string, rel: string, content: string) => {
     const root = groupRoot(g)
-    return formatWithPrettier(root, resolveInside(root, rel), String(content))
+    return formatProject(root, resolveInside(root, rel), String(content))
   })
   ipcMain.handle(IPC.filesEditorConfig, (_e, g: string, rel: string) => {
     const root = groupRoot(g)
@@ -839,6 +839,11 @@ function buildMenu(): void {
           label: t('app:menu.gotoSymbol'),
           accelerator: isMac ? 'Cmd+Shift+O' : 'Ctrl+Shift+O',
           click: menuCmd({ type: 'goto-symbol' }),
+        },
+        {
+          label: t('app:menu.workspaceSymbol'),
+          accelerator: isMac ? 'Cmd+O' : 'Ctrl+Alt+Shift+N',
+          click: menuCmd({ type: 'workspace-symbol' }),
         },
         { label: t('app:menu.gotoLine'), accelerator: 'Ctrl+G', click: menuCmd({ type: 'goto-line' }) },
         {

@@ -255,7 +255,7 @@
     "off": "Aus",
     "afterDelay": "Nach 1 Sekunde",
     "onBlur": "Beim Verlassen des Editors",
-    "formatOnSave": "Beim Speichern formatieren (Prettier des Projekts)",
+    "formatOnSave": "Beim Speichern formatieren (Formatierer des Projekts: Spotless, Biome oder Prettier)",
     "wordWrap": "Zeilen umbrechen",
     "minimap": "Minimap",
     "whitespace": "Leerzeichen anzeigen",
@@ -290,5 +290,10 @@
     "start": "{{name}}-Sprachserver starten",
     "restart": "{{name}}-Sprachserver neu starten",
     "stop": "{{name}}-Sprachserver beenden"
+  },
+  "symbols": {
+    "placeholder": "Klasse, Methode oder Feld im Projekt suchen",
+    "hint": "Tippe einen Namen – gesucht wird über die Sprachserver (Java, TypeScript, Python …).",
+    "empty": "Nichts gefunden (läuft der Sprachserver schon?)"
   }
 }

@@ -258,6 +258,7 @@ export type MenuCommand =
   | { type: 'editor-settings' }
   | { type: 'goto-symbol' }
   | { type: 'goto-line' }
+  | { type: 'workspace-symbol' }
   | { type: 'dictate' }
 
 export interface CreateTabOptions {

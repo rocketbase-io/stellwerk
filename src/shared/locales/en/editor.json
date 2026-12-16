@@ -255,7 +255,7 @@
     "off": "Off",
     "afterDelay": "After 1 second",
     "onBlur": "When leaving the editor",
-    "formatOnSave": "Format on save (project's Prettier)",
+    "formatOnSave": "Format on save (project formatter: Spotless, Biome or Prettier)",
     "wordWrap": "Wrap lines",
     "minimap": "Minimap",
     "whitespace": "Show whitespace",
@@ -290,5 +290,10 @@
     "start": "Start {{name}} language server",
     "restart": "Restart {{name}} language server",
     "stop": "Stop {{name}} language server"
+  },
+  "symbols": {
+    "placeholder": "Search class, method or field in the project",
+    "hint": "Type a name – searched via the language servers (Java, TypeScript, Python …).",
+    "empty": "Nothing found (is the language server running yet?)"
   }
 }

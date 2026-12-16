@@ -67,6 +67,15 @@ interface Session {
 }
 
 const sessions = new Map<string, Session>()
+/** Legende der semantischen Tokens je Server (gleich für alle Gruppen). */
+const legends = new Map<LspLang, monaco.languages.SemanticTokensLegend>()
+/**
+ * Monaco fragt semantische Tokens einmal beim Anlegen des Modells ab – da kennt der Server die Datei oft noch nicht.
+ * Dieses Ereignis lässt Monaco neu fragen, sobald er sie kennt (oder selbst ein Refresh verlangt).
+ */
+const semanticChanged = new monaco.Emitter<void>()
+// Nur in der Entwicklung: Sitzungen für Tests über die Dev-Hooks (`js:`-Befehle).
+if (import.meta.env.DEV) (window as unknown as { __lsp: unknown }).__lsp = { sessions, statuses, legends }
 /** Letzte Diagnosen je Server und Datei (absoluter Pfad), auch für noch nicht offene Modelle. */
 const diagnostics = new Map<string, L.Diagnostic[]>()
 const diagKey = (lang: LspLang, path: string): string => `${lang}\0${path}`
@@ -122,6 +131,7 @@ function startSession(groupId: string, root: string, cfg: ServerConfig): Session
         ),
       )
       s.caps = init?.capabilities ?? {}
+      ensureSemanticProvider(cfg, s.caps)
     } catch (e) {
       setStatus(groupId, lang, { state: 'error', code: 'crash', message: String(e) })
       return false
@@ -202,11 +212,11 @@ function wireClient(s: Session): void {
     for (const abs of s.open.keys()) schedulePull(s, abs, 50)
     return null
   })
-  for (const m of [
-    'workspace/semanticTokens/refresh',
-    'workspace/inlayHint/refresh',
-    'workspace/codeLens/refresh',
-  ])
+  client.onRequest('workspace/semanticTokens/refresh', () => {
+    refreshSemantic()
+    return null
+  })
+  for (const m of ['workspace/inlayHint/refresh', 'workspace/codeLens/refresh'])
     client.onRequest(m, () => null)
 }
 
@@ -347,6 +357,7 @@ function openDoc(s: Session, model: monaco.editor.ITextModel): void {
   })
   const prev = diagnostics.get(diagKey(s.cfg.id, abs))
   if (prev) applyDiagnostics(s.cfg.id, model, prev)
+  if (s.caps.semanticTokensProvider) refreshSemantic()
   schedulePull(s, abs, 100)
   s.subs.get(abs)?.dispose()
   s.subs.set(
@@ -356,8 +367,13 @@ function openDoc(s: Session, model: monaco.editor.ITextModel): void {
       doc.version++
       s.client.notify('textDocument/didChange', {
         textDocument: { uri: docUri(abs), version: doc.version },
-        // Monaco liefert die Änderungen vom Dokumentende her – in dieser Reihenfolge anwendbar.
-        contentChanges: e.changes.map((c) => ({ range: L.toLspRange(c.range), text: c.text })),
+        // Eine Änderung: als Bereich (schnell). Mehrere auf einmal (Quick Fix, Mehrfachcursor) oder ein Austausch
+        // des ganzen Texts: vollständig senden – die Bereiche beziehen sich alle auf den Stand davor, LSP wendet
+        // sie aber nacheinander an; in falscher Reihenfolge liefen Editor und Server auseinander.
+        contentChanges:
+          e.changes.length === 1 && !e.isFlush
+            ? [{ range: L.toLspRange(e.changes[0].range), text: e.changes[0].text }]
+            : [{ text: model.getValue() }],
       })
       schedulePull(s, abs)
     }),
@@ -434,6 +450,7 @@ async function openTargets(s: Session, edit: L.WorkspaceEdit): Promise<boolean> 
 // ---------- Monaco-Anbindung ----------
 
 const EXEC = 'stellwerk.lsp.exec'
+const OPTIMIZE_IMPORTS = 'stellwerk.lsp.optimizeImports'
 
 async function provide<T>(
   model: monaco.editor.ITextModel,
@@ -480,6 +497,18 @@ export function registerLsp(): void {
   if (registered) return
   registered = true
   quietBuiltins()
+
+  // ⌃⌥O wie „Optimize Imports“ in IntelliJ: unbenutzte entfernen und ordnen. typescript-language-server trennt
+  // beides (sein „Organize Imports“ sortiert nur), die anderen Server erledigen es in einer Aktion.
+  monaco.editor.registerCommand(OPTIMIZE_IMPORTS, () => {
+    const ed = monaco.editor.getEditors().find((e) => e.hasTextFocus())
+    const model = ed?.getModel()
+    if (!ed || !model) return
+    if (serverForLanguage(model.getLanguageId())?.id === 'typescript') {
+      ed.trigger('lsp', 'editor.action.codeAction', { kind: 'source.removeUnusedImports', apply: 'first' })
+      window.setTimeout(() => ed.trigger('lsp', 'editor.action.organizeImports', null), 400)
+    } else ed.trigger('lsp', 'editor.action.organizeImports', null)
+  })
   monaco.editor.getModels().forEach(track)
   monaco.editor.onDidCreateModel(track)
   monaco.editor.onDidChangeModelLanguage(({ model }) => track(model))
@@ -527,7 +556,7 @@ export function registerLsp(): void {
     },
     {
       keybinding: monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyO,
-      command: 'editor.action.organizeImports',
+      command: OPTIMIZE_IMPORTS,
       when: 'textInputFocus && !editorReadonly',
     },
     {
@@ -538,6 +567,34 @@ export function registerLsp(): void {
   ])
 
   for (const cfg of SERVERS) for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
+}
+
+/**
+ * Semantische Färbung (Felder, Parameter, Typen, Methoden …), wo der Server sie liefert (Java, TypeScript).
+ * Monaco liest die Legende eines Providers einmal und merkt sie sich – deshalb erst anmelden, wenn der erste Server
+ * der Sprache läuft und seine Legende bekannt ist (alle Server einer Sprache sind dieselben).
+ */
+function ensureSemanticProvider(cfg: ServerConfig, caps: Record<string, unknown>): void {
+  const sem = caps.semanticTokensProvider as
+    { legend: monaco.languages.SemanticTokensLegend; full?: unknown } | undefined
+  if (!sem?.full || legends.has(cfg.id)) return
+  legends.set(cfg.id, sem.legend)
+  for (const language of cfg.monacoLangs)
+    monaco.languages.registerDocumentSemanticTokensProvider(language, {
+      getLegend: () => sem.legend,
+      provideDocumentSemanticTokens: (model, _lastResultId, token) =>
+        provide(model, async (s, uri) => {
+          if (!s.caps.semanticTokensProvider) return null
+          const r = await s.client.request<{ data: number[]; resultId?: string } | null>(
+            'textDocument/semanticTokens/full',
+            { textDocument: { uri } },
+            token,
+          )
+          return r ? { data: Uint32Array.from(r.data), resultId: r.resultId } : null
+        }),
+      releaseDocumentSemanticTokens: () => {},
+      onDidChange: semanticChanged.event,
+    })
 }
 
 function registerProviders(language: string, cfg: ServerConfig): void {
@@ -758,4 +815,59 @@ function registerProviders(language: string, cfg: ServerConfig): void {
     },
     { providedCodeActionKinds: ['quickfix', 'refactor', 'source', 'source.organizeImports'] },
   )
+}
+
+// ---------- Symbolsuche im Projekt (⌘O) ----------
+
+export interface SymbolHit {
+  name: string
+  kind: number
+  container: string
+  /** Pfad relativ zum Projekt. */
+  path: string
+  line: number
+  col: number
+  lang: LspLang
+}
+
+/** `workspace/symbol` bei allen laufenden Servern der Gruppe; Treffer außerhalb des Projekts fallen weg. */
+export async function searchSymbols(groupId: string, query: string): Promise<SymbolHit[]> {
+  const out: SymbolHit[] = []
+  await Promise.all(
+    [...sessions.values()]
+      .filter((s) => s.groupId === groupId && s.caps.workspaceSymbolProvider)
+      .map(async (s) => {
+        if (!(await s.ready)) return
+        try {
+          const r = await s.client.request<L.WorkspaceSymbol[] | null>('workspace/symbol', { query })
+          for (const sym of r ?? []) {
+            const path = pathOf(sym.location.uri)
+            if (!sym.location.uri.startsWith('file:') || !path.startsWith(`${s.root}/`)) continue
+            const start = sym.location.range?.start
+            out.push({
+              name: sym.name,
+              kind: sym.kind,
+              container: sym.containerName ?? '',
+              path: path.slice(s.root.length + 1),
+              line: (start?.line ?? 0) + 1,
+              col: (start?.character ?? 0) + 1,
+              lang: s.cfg.id,
+            })
+          }
+        } catch {
+          // Server antwortet nicht – andere Treffer trotzdem zeigen
+        }
+      }),
+  )
+  return out
+}
+
+export const openSymbol = (groupId: string, hit: SymbolHit): void =>
+  revealLine(groupId, hit.path, hit.line, '', hit.col)
+
+let semanticTimer = 0
+/** Monaco neu nach semantischen Tokens fragen lassen (gebündelt, z. B. beim Öffnen vieler Dateien). */
+function refreshSemantic(): void {
+  window.clearTimeout(semanticTimer)
+  semanticTimer = window.setTimeout(() => semanticChanged.fire(), 300)
 }

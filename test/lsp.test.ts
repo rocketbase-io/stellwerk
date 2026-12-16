@@ -124,3 +124,34 @@ describe('Datenbank für SQL erkennen', () => {
     rmSync(root, { recursive: true, force: true })
   })
 })
+
+describe('Formatierer des Projekts erkennen', () => {
+  it('nimmt Spotless für Java, Biome und Prettier für Web-Dateien, sonst keinen', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { detectFormatter } = await import('../src/main/files/format')
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-fmt-')))
+    const java = join(root, 'apps/backend/src/main/java/A.java')
+    mkdirSync(join(root, 'apps/backend/src/main/java'), { recursive: true })
+    writeFileSync(java, 'class A {}')
+    expect(await detectFormatter(root, java)).toBeNull()
+    writeFileSync(
+      join(root, 'apps/backend/pom.xml'),
+      '<plugin><artifactId>spotless-maven-plugin</artifactId></plugin>',
+    )
+    expect((await detectFormatter(root, java))?.name).toBe('Spotless')
+
+    const ts = join(root, 'web/src/a.ts')
+    mkdirSync(join(root, 'web/src'), { recursive: true })
+    writeFileSync(ts, 'export {}')
+    expect(await detectFormatter(root, ts)).toBeNull()
+    mkdirSync(join(root, 'web/node_modules/.bin'), { recursive: true })
+    writeFileSync(join(root, 'web/node_modules/.bin/prettier'), '')
+    expect((await detectFormatter(root, ts))?.name).toBe('Prettier')
+    writeFileSync(join(root, 'web/biome.json'), '{}')
+    writeFileSync(join(root, 'web/node_modules/.bin/biome'), '')
+    expect((await detectFormatter(root, ts))?.name).toBe('Biome')
+    rmSync(root, { recursive: true, force: true })
+  })
+})

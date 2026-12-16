@@ -446,3 +446,18 @@
   top: auto;
   bottom: 10px;
 }
+
+/* Symbolsuche (⌘O) */
+.sym-kind {
+  flex-shrink: 0;
+  width: 16px;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+.sym-file {
+  margin-left: auto;
+  flex-shrink: 0;
+}

@@ -549,6 +549,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'quick-open':
     case 'search':
+    case 'workspace-symbol':
       if (!groupId) return
       if (!inEditor) ctx.setView('editor')
       editorCommand(groupId, cmd.type)

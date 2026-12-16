@@ -47,8 +47,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `editor/lsp/`: `servers.ts` (je Sprache: Monaco-IDs, Einstellungen, proaktiver Start bei pom.xml/tsconfig),
   `session.ts` (Sitzungen, Push- und Pull-Diagnosen, alle Provider), `protocol.ts` (LSP ⇄ Monaco). Monacos eigene
   TS/JSON-Dienste sind beim Start abgeschaltet (sonst doppelt; Monaco liest das nur vor dem ersten Modell).
+  Symbolsuche ⌘O (`SymbolSearch.tsx`, `workspace/symbol` aller Server der Gruppe). Semantische Färbung: Provider erst
+  anmelden, wenn die Legende des Servers bekannt ist (Monaco merkt sich die erste), Regeln je Tokenart in `monaco.ts`.
+  Mehrere Änderungen in einem Monaco-Ereignis → voller Text an den Server (Reihenfolge der Bereiche nicht verlässlich).
+  ⌃⌥O = eigener Befehl „Optimize Imports“ (TypeScript: erst unbenutzte entfernen, dann ordnen).
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
   Beobachter doppelt an – nach Änderungen dort die App neu starten.
+- Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien
+  (Maven/Gradle, IDE-Hook über stdin/stdout, die Datei auf der Platte bleibt unberührt), sonst Biome, sonst Prettier.
+  Language Server formatieren nie; Monacos eigener Formatierer nur auf ausdrücklichen Befehl, wenn das Projekt keinen hat.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
   `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem

@@ -12,6 +12,7 @@ export type EditorCommand =
   | 'prev-tab'
   | 'command-palette'
   | 'goto-symbol'
+  | 'workspace-symbol'
   | 'goto-line'
   | 'go-back'
   | 'go-forward'

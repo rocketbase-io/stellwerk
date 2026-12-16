@@ -7,6 +7,7 @@ import { CodeEditor } from './CodeEditor'
 import { EditorTabs } from './EditorTabs'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
+import { SymbolSearch } from './SymbolSearch'
 import { SearchPanel, type SearchPanelHandle } from './SearchPanel'
 import { ScriptsPanel } from './ScriptsPanel'
 import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
@@ -89,6 +90,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     if (filesLoaded && cur) ensureProjectServers(group.id, cur.root, cur.files)
   }, [group.id, filesLoaded])
   const [quickOpen, setQuickOpen] = useState(false)
+  const [symbolSearch, setSymbolSearch] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
@@ -291,6 +293,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         return
       case 'quick-open':
         setQuickOpen(true)
+        return
+      case 'workspace-symbol':
+        setSymbolSearch(true)
         return
       case 'search':
         openPanel('search')
@@ -786,6 +791,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       </section>
 
       {quickOpen && visible && <QuickOpen g={g} onClose={() => setQuickOpen(false)} />}
+      {symbolSearch && visible && <SymbolSearch groupId={group.id} onClose={() => setSymbolSearch(false)} />}
       {palette && visible && (
         <CommandPalette
           title={

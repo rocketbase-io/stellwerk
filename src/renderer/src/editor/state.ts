@@ -591,7 +591,7 @@ function editTo(e: ModelEntry, next: string): void {
   )
 }
 
-/** Vor dem Speichern: .editorconfig (Leerzeichen am Zeilenende, letzte Zeile) und ggf. Prettier. */
+/** Vor dem Speichern: Formatierer des Projekts (Spotless, Biome, Prettier) und .editorconfig. */
 async function prepareSave(groupId: string, path: string, e: ModelEntry, format: boolean): Promise<void> {
   const c = e.config
   if (format) {
@@ -603,8 +603,8 @@ async function prepareSave(groupId: string, path: string, e: ModelEntry, format:
         err instanceof Error
           ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
           : ''
-      // Dateitypen ohne Prettier-Parser still überspringen.
-      if (!/No parser could be inferred/i.test(msg)) notify(groupId, `Prettier: ${msg}`, true)
+      // Dateitypen, die der Formatierer nicht kennt, still überspringen.
+      if (!/No parser could be inferred/i.test(msg)) notify(groupId, msg, true)
     }
   }
   if (c.trimTrailingWhitespace || c.insertFinalNewline) {
@@ -616,7 +616,7 @@ async function prepareSave(groupId: string, path: string, e: ModelEntry, format:
   }
 }
 
-/** „Dokument formatieren“: Prettier des Projekts. none = kein Prettier (dann formatiert Monaco selbst). */
+/** „Dokument formatieren“: Formatierer des Projekts. none = keiner (dann formatiert Monaco selbst, nur auf Befehl). */
 export async function formatWithPrettier(groupId: string, path: string): Promise<'done' | 'none' | 'error'> {
   const e = getModel(groupId, path)
   if (!e) return 'none'
@@ -631,7 +631,7 @@ export async function formatWithPrettier(groupId: string, path: string): Promise
   } catch (err) {
     const msg = errText(err)
     if (/No parser could be inferred/i.test(msg)) return 'none'
-    notify(groupId, `Prettier: ${msg}`, true)
+    notify(groupId, msg, true)
     return 'error'
   }
 }

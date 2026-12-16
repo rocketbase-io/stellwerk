@@ -92,6 +92,53 @@ export interface WorkspaceEdit {
   changes?: Record<string, TextEdit[]>
   documentChanges?: ({ textDocument: { uri: string }; edits: TextEdit[] } | { kind: string })[]
 }
+/** Tokenarten und -modifikatoren für semantische Färbung (Standard aus LSP 3.17). */
+export const SEMANTIC_TYPES = [
+  'namespace',
+  'type',
+  'class',
+  'enum',
+  'interface',
+  'struct',
+  'typeParameter',
+  'parameter',
+  'variable',
+  'property',
+  'enumMember',
+  'event',
+  'function',
+  'method',
+  'macro',
+  'keyword',
+  'modifier',
+  'comment',
+  'string',
+  'number',
+  'regexp',
+  'operator',
+  'decorator',
+  'annotation',
+]
+export const SEMANTIC_MODIFIERS = [
+  'declaration',
+  'definition',
+  'readonly',
+  'static',
+  'deprecated',
+  'abstract',
+  'async',
+  'modification',
+  'documentation',
+  'defaultLibrary',
+]
+
+export interface WorkspaceSymbol {
+  name: string
+  kind: number
+  containerName?: string
+  location: { uri: string; range?: Range }
+}
+
 export type DocumentDiagnosticReport =
   { kind: 'full'; resultId?: string; items: Diagnostic[] } | { kind: 'unchanged'; resultId: string }
 
@@ -469,6 +516,14 @@ export function initializeParams(
         rename: { prepareSupport: true },
         documentHighlight: {},
         typeDefinition: { linkSupport: true },
+        semanticTokens: {
+          requests: { full: { delta: false }, range: false },
+          tokenTypes: SEMANTIC_TYPES,
+          tokenModifiers: SEMANTIC_MODIFIERS,
+          formats: ['relative'],
+          overlappingTokenSupport: false,
+          multilineTokenSupport: false,
+        },
       },
       window: { workDoneProgress: true },
     },

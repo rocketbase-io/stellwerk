@@ -11,7 +11,7 @@ export interface EditorSettings {
   wordWrap: boolean
   minimap: boolean
   whitespace: boolean
-  /** Mit dem Prettier des Projekts formatieren (falls vorhanden). */
+  /** Beim Speichern mit dem Formatierer des Projekts formatieren (Spotless, Biome, Prettier – falls vorhanden). */
   formatOnSave: boolean
   autoSave: AutoSave
   /** Git-Änderungen am Rand. */
