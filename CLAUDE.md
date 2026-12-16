@@ -92,6 +92,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `typescript.tsserverRequest` → `tsserver/response` (`wireVue`, Parameter doppelt verpackt: `[[id, Befehl, Arg.]]`).
   Ohne Plugin wird der TypeScript-Server nach dem Start von Vue neu gestartet. Hauptserver einer Sprache =
   `serverForLanguage` (eigene Sprache zuerst, `.vue` → Vue). Vue/Svelte/Astro sind eigene Monaco-Sprachen (HTML-Grammatik).
+  Sprachserver aus Plugins: Manifest `contributes.languageServers` (Programm aus PATH, Recht `exec:<programm>`),
+  Schlüssel `plugin:<plugin>/<id>` statt eines eingebauten Namens (`LspLang`); Main fragt den Startbefehl beim
+  PluginService (`languageServer`, nur eingeschaltet + Zustimmung), der Renderer ergänzt/entfernt die Konfiguration
+  aus dem Plugin-Stand (`syncPluginServers`). `lspStop` beendet nur den genannten Server.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

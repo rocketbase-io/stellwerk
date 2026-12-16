@@ -6,11 +6,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { LspLang } from '@shared/types'
+import type { BuiltinLsp } from '@shared/types'
 import { findDatasource, projectHasPgConfig } from './datasource'
 import type { SystemLang } from './system'
 
-export type NpmLang = Exclude<LspLang, 'java' | 'kotlin' | 'spring' | 'xml' | SystemLang>
+export type NpmLang = Exclude<BuiltinLsp, 'java' | 'kotlin' | 'spring' | 'xml' | SystemLang>
 
 /** npm-Pakete je Server (fest, damit ein Update bewusst passiert). */
 export const NPM_PACKAGES: Record<NpmLang, Record<string, string>> = {

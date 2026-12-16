@@ -1,7 +1,7 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
-import type { PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
+import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 
 export type ToolKind = 'claude' | 'codex' | 'gemini' | 'aider' | 'opencode' | 'none'
@@ -392,7 +392,9 @@ export const LSP_SERVERS = [
   'svelte',
   'vue',
 ] as const
-export type LspLang = (typeof LSP_SERVERS)[number]
+export type BuiltinLsp = (typeof LSP_SERVERS)[number]
+/** Eingebauter Sprachserver oder einer aus einem Plugin (`plugin:<plugin>/<id>`). */
+export type LspLang = BuiltinLsp | PluginLspKey
 
 export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing'
 

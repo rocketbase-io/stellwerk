@@ -183,6 +183,44 @@ Placeholders are `{settings.<key>}` and `{project.name|branch|repo|host}`. A set
 login, too. Each plugin has its own lasting session. Some providers, Google among them, refuse logins in embedded
 browsers.
 
+## Language servers
+
+A plugin can add a language server for the editor without any code. stellwerk starts it once per project, like the
+built-in ones, and shows its state in the status bar.
+
+```json
+{
+  "id": "acme.zig",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "name": "Zig",
+  "permissions": ["exec:zls"],
+  "contributes": {
+    "languageServers": [
+      {
+        "id": "zls",
+        "name": "Zig",
+        "languages": ["zig"],
+        "extensions": [".zig", ".zon"],
+        "command": "zls",
+        "args": [],
+        "rootPatterns": ["build.zig"],
+        "settings": {},
+        "initializationOptions": {}
+      }
+    ]
+  }
+}
+```
+
+- `command` is a program name that stellwerk finds in the `PATH` of the login shell. It needs the permission
+  `exec:<command>`; without it the entry is skipped. The server speaks LSP over stdin and stdout.
+- `languages` are editor language ids. If one does not exist yet, stellwerk adds it for `extensions` and `filenames`
+  (without syntax colouring beyond what the server sends as semantic tokens).
+- `rootPatterns`: file names that mark a project. The server then starts as soon as the project opens in the editor,
+  otherwise with the first matching file.
+- `settings` answers `workspace/configuration`, `initializationOptions` goes into `initialize`.
+
 ## Themes
 
 A theme sits on a built-in style, which defines layout and fonts, and changes colors. `bg`, `text` and `accent` are

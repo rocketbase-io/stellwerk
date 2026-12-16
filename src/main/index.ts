@@ -53,7 +53,7 @@ import {
   type TestRun,
 } from '@shared/types'
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
-import { PLUGIN_SCHEME } from '@shared/plugins'
+import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
@@ -183,6 +183,7 @@ const lsp = new LspManager({
   dataDir: join(profile.userData, 'lsp'),
   message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
   status: (st) => send(IPC.lspStatus, st),
+  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
 })
 const watcher = new ProjectWatcher((e) => {
   send(IPC.filesChanged, e)
@@ -459,12 +460,12 @@ function registerFileIpc(): void {
     lsp.stop(g)
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
-    if (!(LSP_SERVERS as readonly string[]).includes(lang))
+    if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
       return { ok: false, code: 'crash', message: `unknown language ${lang}` }
     return lsp.start(g, groupRoot(g), lang, String(client))
   })
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
-  ipcMain.on(IPC.lspStop, (_e, g: string) => lsp.stop(g))
+  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
   ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))

@@ -4,6 +4,8 @@
 // Nachrichten nur durch (`src/main/lsp/`).
 import { useSyncExternalStore } from 'react'
 import type { LspErrorCode, LspLang, TestRun } from '@shared/types'
+import type { PluginLanguageServer, PluginLspKey } from '@shared/plugins'
+import { onPluginsState } from '../../plugins/state'
 import { t as tr } from '@shared/i18n'
 import { monaco } from '../monaco'
 import { getGroup, groupModels, loadModel, modelOwner, notify, openFile, revealLine } from '../state'
@@ -779,6 +781,7 @@ export function registerLsp(): void {
 
   for (const cfg of SERVERS) for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
   registerTestLens()
+  onPluginsState((st) => syncPluginServers(st.languageServers))
 
   // „3 Verwendungen“ über Deklarationen (jdtls, TypeScript): Klick zeigt die Fundstellen wie ⇧F12.
   monaco.editor.registerCommand(SHOW_REFS, (_acc, uri: string, at: L.Position) => {
@@ -788,6 +791,47 @@ export function registerLsp(): void {
     ed.setPosition({ lineNumber: p.startLineNumber, column: p.startColumn })
     void ed.getAction('editor.action.referenceSearch.trigger')?.run()
   })
+}
+
+/**
+ * Sprachserver aus Plugins: als Server-Konfiguration ergänzen (Provider anmelden, unbekannte Sprachen bei Monaco
+ * anlegen) bzw. entfernen, wenn das Plugin aus ist – dann laufen seine Sitzungen auch nicht weiter.
+ */
+function syncPluginServers(list: PluginLanguageServer[]): void {
+  const keys = new Set(list.map((l) => l.key))
+  for (let i = SERVERS.length - 1; i >= 0; i--) {
+    const cfg = SERVERS[i]
+    if (!cfg.id.startsWith('plugin:') || keys.has(cfg.id as PluginLspKey)) continue
+    SERVERS.splice(i, 1)
+    for (const s of [...sessions.values()]) if (s.cfg.id === cfg.id) stopServer(s.groupId, cfg.id)
+  }
+  for (const l of list) {
+    if (SERVERS.some((c) => c.id === l.key)) continue
+    const known = new Set(monaco.languages.getLanguages().map((x) => x.id))
+    for (const id of l.languages)
+      if (!known.has(id))
+        monaco.languages.register({
+          id,
+          extensions: l.extensions,
+          filenames: l.filenames,
+          aliases: [l.name, id],
+        })
+    const rx = l.rootPatterns.map((p) => p.replace(/[.+]/g, '\\$&')).join('|')
+    const cfg: ServerConfig = {
+      id: l.key,
+      name: l.name,
+      monacoLangs: l.languages,
+      languageId: () => l.languages[0],
+      proactive: rx ? new RegExp(`(^|/)(${rx})$`) : undefined,
+      triggerCharacters: ['.', ':', '<', '"', "'", '/', '@', '(', ' '],
+      signatureTriggers: ['(', ','],
+      settings: () => l.settings,
+      initOptions: () => l.initializationOptions,
+    }
+    SERVERS.push(cfg)
+    for (const lang of cfg.monacoLangs) registerProviders(lang, cfg)
+  }
+  monaco.editor.getModels().forEach(track)
 }
 
 /** „▶ Ausführen“ über Testklassen und -methoden (JUnit, Vitest/Jest, pytest) – startet ein Terminal der Gruppe. */

@@ -6,7 +6,8 @@ import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { LspLang, LspStartResult, LspStatus } from '@shared/types'
+import type { BuiltinLsp, LspLang, LspStartResult, LspStatus } from '@shared/types'
+import { isPluginLspKey } from '@shared/plugins'
 import { loginPath } from '../git/run'
 import { userShell } from '../pty/env'
 import { encodeMessage, MessageReader } from './rpc'
@@ -34,12 +35,14 @@ interface Server {
 
 interface Deps {
   dataDir: string
+  /** Startbefehl eines Plugin-Sprachservers (null: Plugin aus oder ohne Zustimmung). */
+  pluginServer?(key: string): { command: string; args: string[]; extensions: string[] } | null
   message(groupId: string, lang: LspLang, msg: unknown): void
   status(s: LspStatus): void
 }
 
 /** Dateien, deren Änderung auf der Platte ein Server wissen muss (Claude ändert sie, ohne dass sie offen sind). */
-const WATCHED: Record<LspLang, RegExp> = {
+const WATCHED: Record<BuiltinLsp, RegExp> = {
   java: /\.(java|kt|gradle|kts)$|(^|\/)(pom\.xml|gradle\.properties)$/,
   kotlin: /\.(kt|kts|gradle|java)$|(^|\/)(pom\.xml|gradle\.properties|libs\.versions\.toml)$/,
   eslint: /\.(m|c)?[jt]sx?$|(^|\/)(eslint\.config\.[a-z]+|\.eslintrc[^/]*|package\.json)$/,
@@ -107,6 +110,7 @@ export class LspManager {
 
     const status = (state: LspStatus['state'], extra: Partial<LspStatus> = {}): void =>
       this.deps.status({ groupId, lang, state, ...extra })
+    if (isPluginLspKey(lang)) return this.startPlugin(groupId, root, lang, client, status)
     if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
     if (lang === 'spring') return this.startSpring(groupId, root, client, status)
     if (lang === 'xml') return this.startXml(groupId, root, client, status)
@@ -187,6 +191,35 @@ export class LspManager {
       },
     )
     return this.installingSpring
+  }
+
+  /** Sprachserver aus einem Plugin: Programm aus dem PATH der Login-Shell, Rechte prüft der PluginService. */
+  private async startPlugin(
+    groupId: string,
+    root: string,
+    lang: LspLang,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const spec = this.deps.pluginServer?.(lang)
+    if (!spec) {
+      status('error', { code: 'missing' })
+      return { ok: false, code: 'missing' }
+    }
+    const path = await loginPath()
+    const bin = path
+      .split(':')
+      .map((d) => join(d, spec.command))
+      .find((p) => existsSync(p))
+    if (!bin) {
+      status('error', { code: 'missing', message: spec.command })
+      return { ok: false, code: 'missing', message: spec.command }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, lang, client, bin, spec.args, env, status)
+    return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
   private installingSystem = new Map<SystemLang, Promise<string>>()
@@ -414,6 +447,7 @@ export class LspManager {
 
   /** Schon installiert? (Kotlin fragt vorher, ~365 MB.) */
   isInstalled(lang: LspLang): boolean {
+    if (isPluginLspKey(lang)) return true
     if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
     if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
     if (lang === 'xml') return !!installedXml(join(this.deps.dataDir, 'xml'))
@@ -432,7 +466,7 @@ export class LspManager {
     for (const s of this.servers.values()) {
       if (s.groupId !== groupId) continue
       const changes = paths
-        .filter((p) => WATCHED[s.lang].test(p))
+        .filter((p) => this.watches(s.lang, p))
         .map((p) => {
           const abs = join(s.root, p)
           // 2 = geändert (auch neu angelegt: Eclipse liest die Datei dann neu ein), 3 = gelöscht
@@ -445,8 +479,16 @@ export class LspManager {
     }
   }
 
-  stop(groupId: string): void {
-    for (const s of [...this.servers.values()]) if (s.groupId === groupId) this.kill(s)
+  private watches(lang: LspLang, path: string): boolean {
+    if (!isPluginLspKey(lang)) return WATCHED[lang].test(path)
+    const ext = this.deps.pluginServer?.(lang)?.extensions ?? []
+    return ext.some((e) => path.endsWith(e))
+  }
+
+  /** Server einer Gruppe beenden – nur `lang`, ohne alle der Gruppe. */
+  stop(groupId: string, lang?: LspLang): void {
+    for (const s of [...this.servers.values()])
+      if (s.groupId === groupId && (!lang || s.lang === lang)) this.kill(s)
   }
 
   stopAll(): void {

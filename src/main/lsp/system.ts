@@ -9,10 +9,10 @@ import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
-import type { LspLang } from '@shared/types'
+import type { BuiltinLsp, LspLang } from '@shared/types'
 import { download } from './download'
 
-export type SystemLang = Extract<LspLang, 'rust' | 'go' | 'cpp' | 'swift' | 'markdown'>
+export type SystemLang = Extract<BuiltinLsp, 'rust' | 'go' | 'cpp' | 'swift' | 'markdown'>
 export const SYSTEM_LANGS: readonly SystemLang[] = ['rust', 'go', 'cpp', 'swift', 'markdown']
 export const isSystemLang = (l: LspLang): l is SystemLang => (SYSTEM_LANGS as readonly string[]).includes(l)
 
