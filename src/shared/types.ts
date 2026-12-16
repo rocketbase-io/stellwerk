@@ -568,6 +568,35 @@ export interface GitOverview {
   remotes: string[]
 }
 
+/** Eine Zeile aus `git blame` (Annotieren im Editor). */
+export interface BlameLine {
+  line: number
+  hash: string
+  author: string
+  /** ms */
+  time: number
+  summary: string
+}
+
+/** Ein Commit im Verlauf einer Datei. `path` = Pfad der Datei in diesem Commit (relativ zum Repo). */
+export interface FileCommit {
+  hash: string
+  short: string
+  author: string
+  date: number
+  subject: string
+  path: string | null
+}
+
+/** Lokaler Stand einer Datei (Speichern, Änderung von außen), unabhängig von git. */
+export interface LocalVersion {
+  id: string
+  /** ms */
+  time: number
+  reason: 'save' | 'external' | 'revert'
+  size: number
+}
+
 export interface GitCommit {
   hash: string
   short: string
@@ -725,6 +754,18 @@ export interface StellwerkApi {
   runScript(groupId: string, name: string): Promise<string | null>
   /** Test aus dem Editor starten (Terminal der Gruppe); id des Terminals, null ohne bekanntes Testwerkzeug. */
   runTest(groupId: string, rel: string, run: TestRun): Promise<string | null>
+  /** Annotieren: je Zeile Commit und Autor (gespeicherter Stand); null außerhalb von git. */
+  gitBlame(groupId: string, rel: string): Promise<BlameLine[] | null>
+  /** Commits, die die Datei geändert haben. */
+  gitFileLog(groupId: string, rel: string): Promise<FileCommit[]>
+  /** Datei in einer Revision (`repoPath` = Pfad im Repo aus dem Verlauf, sonst `rel`). */
+  gitFileAt(groupId: string, rel: string, rev: string, repoPath?: string | null): Promise<string | null>
+  gitBranches(groupId: string): Promise<string[]>
+  /** Lokaler Verlauf einer Datei (neueste zuerst). */
+  historyList(groupId: string, rel: string): Promise<LocalVersion[]>
+  historyRead(groupId: string, rel: string, id: string): Promise<string | null>
+  /** Stand merken, bevor er im Editor ersetzt wird (z. B. von Claude auf der Platte geändert). */
+  historyRecord(groupId: string, rel: string, content: string, reason: LocalVersion['reason']): Promise<void>
   revealFile(groupId: string, rel: string): void
   /** Ungespeicherte Dateien je Gruppe (für Rückfragen beim Schließen, Beenden, Gruppe auflösen). */
   setUnsaved(counts: Record<string, number>): void
@@ -856,6 +897,13 @@ export const IPC = {
   projectScripts: 'files:scripts',
   runScript: 'files:run-script',
   runTest: 'files:run-test',
+  gitBlame: 'files:git-blame',
+  gitFileLog: 'files:git-file-log',
+  gitFileAt: 'files:git-file-at',
+  gitBranches: 'files:git-branches',
+  historyList: 'files:history-list',
+  historyRead: 'files:history-read',
+  historyRecord: 'files:history-record',
   revealFile: 'files:reveal',
   setUnsaved: 'files:unsaved',
   gitOverview: 'git:overview',

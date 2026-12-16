@@ -12,7 +12,8 @@ import { SearchPanel, type SearchPanelHandle } from './SearchPanel'
 import { ScriptsPanel } from './ScriptsPanel'
 import { BottomPanel, PROBLEMS_TAB } from './BottomPanel'
 import { HIERARCHY_PANE, HierarchyView, useHierarchy } from './Hierarchy'
-import { onPaneRequest } from './toolPanes'
+import { onBranchCompare, onPaneRequest } from './toolPanes'
+import { HISTORY_PANE, HistoryView, useHistory } from './History'
 import { CommandPalette, monacoActions, type PaletteItem } from './CommandPalette'
 import { EditorStatus, languageName } from './EditorStatus'
 import { ProblemsList, countProblems, useProblems } from './Problems'
@@ -43,6 +44,7 @@ import {
   setPanel,
   takeDiskVersion,
   toggleDiff,
+  showDiffAgainst,
   useGroupEditor,
   getGroup,
   type NavLoc,
@@ -77,7 +79,7 @@ interface Ask {
   resolve(id: string | null): void
 }
 
-type Palette = 'commands' | 'language' | 'indent' | null
+type Palette = 'commands' | 'language' | 'indent' | 'branch' | null
 
 const k = (key: string): string => (IS_MAC ? `⌘${key}` : tr('editor:keys.ctrlShift', { key }))
 
@@ -94,6 +96,8 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const [quickOpen, setQuickOpen] = useState(false)
   const [symbolSearch, setSymbolSearch] = useState(false)
   const [palette, setPalette] = useState<Palette>(null)
+  /** „Mit Branch vergleichen“: Datei und gefundene Branches. */
+  const [branchPick, setBranchPick] = useState<{ path: string; branches: string[] } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem(SIDE_KEY)) || 250)
@@ -122,6 +126,21 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const sessions = useMemo(() => sessionEdits(groupTabs, group.cwd, home), [groupTabs, group.cwd, home])
   const problems = useProblems(group.cwd, g?.modelsVersion ?? 0)
   const hierarchy = useHierarchy(group.id)
+  const history = useHistory(group.id)
+  useEffect(
+    () =>
+      onBranchCompare((gid, path) => {
+        if (gid !== group.id) return
+        void window.stellwerk
+          .gitBranches(gid)
+          .catch(() => [])
+          .then((branches) => {
+            setBranchPick({ path, branches })
+            setPalette('branch')
+          })
+      }),
+    [group.id],
+  )
   // Ein Werkzeug (Hierarchie …) hat ein Ergebnis: Panel öffnen und seinen Reiter wählen.
   useEffect(
     () =>
@@ -404,6 +423,15 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         }))
         .sort((a, b) => a.label.localeCompare(b.label))
     }
+    if (palette === 'branch') {
+      const pick = branchPick
+      if (!pick) return []
+      return pick.branches.map((b) => ({
+        id: b,
+        label: b,
+        run: () => showDiffAgainst(group.id, pick.path, `rev:${b}`, { label: b }),
+      }))
+    }
     if (palette === 'indent') {
       const model = editor?.getModel()
       const set = (insertSpaces: boolean, size: number) => () =>
@@ -535,7 +563,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }))
     return [...own, ...fromPlugins, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, plugins.commands, t])
+  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, plugins.commands, t, branchPick])
 
   if (!g) return null
   const active = g.open.find((f) => f.path === g.active) ?? null
@@ -719,6 +747,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               g={g}
               path={active.path}
               diff={active.diff}
+              diffSource={active.diffSource}
               visible={visible}
               readOnly={readOnly}
               onEditor={onEditor}
@@ -801,6 +830,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
                     },
                   ]
                 : []),
+              ...(history
+                ? [{ id: HISTORY_PANE, label: t('history.tab'), node: <HistoryView groupId={group.id} /> }]
+                : []),
             ]}
             tabs={groupTabs}
             selected={bottomTab ?? activeTabId}
@@ -829,7 +861,11 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               ? t('palette.languageTitle', { name: languageName(editor?.getModel()?.getLanguageId() ?? '') })
               : palette === 'indent'
                 ? t('palette.indentTitle')
-                : undefined
+                : palette === 'branch'
+                  ? branchPick?.branches.length
+                    ? t('git.branchTitle')
+                    : t('git.noBranches')
+                  : undefined
           }
           placeholder={palette === 'commands' ? t('palette.searchCommand') : t('palette.choose')}
           items={paletteItems}

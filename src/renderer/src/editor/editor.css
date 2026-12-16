@@ -545,3 +545,39 @@
   margin-left: auto;
   flex-shrink: 0;
 }
+.hist-row {
+  padding-left: 12px;
+}
+.hist-row.sel {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.hist-hash {
+  flex-shrink: 0;
+  color: var(--accent-soft);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.hist-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Git-Annotation (Blame) in der Zeilennummern-Spalte */
+.monaco-editor .line-numbers.blame-on {
+  color: var(--faint);
+  font-size: 11px;
+  text-align: left;
+  padding-left: 6px;
+}
+.diff-note .diff-close {
+  margin-left: 8px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--text-soft);
+  font-size: 13px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.diff-note .diff-close:hover {
+  color: var(--text);
+}

@@ -9,14 +9,25 @@ import { t } from '@shared/i18n'
 
 export type SidePanel = 'files' | 'search' | 'scripts'
 
-/** Diff-Ansicht eines Tabs: gegen den letzten Commit oder gegen den Stand auf der Platte (Konflikt). */
-export type DiffKind = false | 'head' | 'disk'
+/**
+ * Diff-Ansicht eines Tabs: gegen den letzten Commit, gegen den Stand auf der Platte (Konflikt), gegen eine Revision
+ * (`rev:<hash|branch>`, Verlauf und „Mit Branch vergleichen“) oder einen lokalen Stand (`local:<id>`).
+ */
+export type DiffKind = false | 'head' | 'disk' | `rev:${string}` | `local:${string}`
+
+/** Woher die linke Seite eines Diffs kommt (Revision/lokaler Stand): Beschriftung, Pfad im Repo. */
+export interface DiffSource {
+  label: string
+  /** Pfad der Datei in der Revision (relativ zum Repo) – nach Umbenennungen ein anderer. */
+  repoPath?: string | null
+}
 
 export interface OpenFile {
   path: string
   /** Vorschau-Tab (Einfachklick): wird durch die nächste Vorschau ersetzt. */
   preview: boolean
   diff: DiffKind
+  diffSource?: DiffSource
 }
 
 export interface Reveal {
@@ -534,6 +545,11 @@ async function syncFromDisk(groupId: string, path: string, follow = false): Prom
     update(groupId, (g) => ({ diskChanged: withItem(g.diskChanged, path) }))
     return
   }
+  // Lokaler Verlauf: Stand davor und den von außen (Claude) – so lässt sich jede Änderung zurückholen.
+  void window.stellwerk
+    .historyRecord(groupId, path, before, 'save')
+    .then(() => window.stellwerk.historyRecord(groupId, path, r.content, 'external'))
+    .catch(() => {})
   replaceContent(e, r.content)
   e.savedVersion = e.model.getAlternativeVersionId()
   setDirty(groupId, path, false)
@@ -809,6 +825,19 @@ export function moveFile(groupId: string, path: string, toIndex: number): void {
 export function showDiff(groupId: string, path: string): void {
   openFile(groupId, path, true)
   update(groupId, (g) => ({ open: g.open.map((f) => (f.path === path ? { ...f, diff: 'head' } : f)) }))
+}
+
+/** Datei gegen eine Revision oder einen lokalen Stand vergleichen (Verlauf, Branch). */
+export function showDiffAgainst(
+  groupId: string,
+  path: string,
+  diff: `rev:${string}` | `local:${string}`,
+  source: DiffSource,
+): void {
+  openFile(groupId, path, true)
+  update(groupId, (g) => ({
+    open: g.open.map((f) => (f.path === path ? { ...f, diff, diffSource: source } : f)),
+  }))
 }
 
 export function toggleDiff(groupId: string, path: string, kind: Exclude<DiffKind, false> = 'head'): void {

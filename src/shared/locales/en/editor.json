@@ -50,7 +50,10 @@
     "diskVsMine": "Left: version on disk (e.g. from Claude) · right: your unsaved version",
     "headVsCurrent": "Left: last commit · right: current version",
     "sendToClaude": "Send to Claude",
-    "toggleWrap": "Toggle word wrap"
+    "toggleWrap": "Toggle word wrap",
+    "missingAt": "The file did not exist in {{label}}",
+    "otherVsCurrent": "Left: {{label}} · right: current state",
+    "closeDiff": "Close comparison"
   },
   "tabs": {
     "diff": "Diff",
@@ -308,7 +311,15 @@
     "stage": "Git: Stage file",
     "nothingToRollback": "The selection has no changes against the last commit.",
     "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
-    "staged": "Staged."
+    "staged": "Staged.",
+    "annotate": "Annotate (Git Blame)",
+    "annotateOff": "Hide annotation",
+    "history": "File History",
+    "compareBranch": "Compare with Branch …",
+    "branchTitle": "Compare file with …",
+    "noBranches": "No branches found",
+    "blameNone": "No git annotation for this file (not committed or no repository).",
+    "uncommitted": "Not committed yet"
   },
   "hierarchy": {
     "tab": "Hierarchy",
@@ -333,5 +344,17 @@
     "usages_other": "{{count}} usages",
     "implementations_one": "1 implementation",
     "implementations_other": "{{count}} implementations"
+  },
+  "history": {
+    "tab": "History",
+    "git": "Git",
+    "local": "Local",
+    "emptyGit": "No commits for this file.",
+    "emptyLocal": "No local versions yet (created on save and on outside changes).",
+    "save": "saved",
+    "external": "changed outside",
+    "revert": "before revert",
+    "close": "Close history",
+    "hint": "Click: compare with the current state"
   }
 }

@@ -78,6 +78,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `textDocument.codeLens`), Titel übersetzt (`lensTitle`); „▶ Ausführen“ über Tests (`testLens.ts` findet JUnit,
   Vitest/Jest, pytest im Text). Den Befehl baut nur Main (`files/tests.ts`: Maven/Gradle mit Wrapper, Vitest/Jest über
   den Paketmanager, pytest aus `.venv`; Namen geprüft) und startet ein Terminal der Gruppe. Einstellung „Code Lens“.
+  Git im Editor-Kontextmenü außerdem: Annotieren (`git blame` → Text in der Zeilennummern-Spalte, aus beim
+  Bearbeiten), Verlauf der Datei (`History.tsx`, Reiter „Verlauf“: Git-Commits mit `--follow` und lokale Stände),
+  Mit Branch vergleichen. Diff gegen beliebige Stände: `DiffKind` `rev:<ref>`/`local:<id>` + `diffSource`
+  (`showDiffAgainst`), Revisionen nur über `isSafeRev`. Lokaler Verlauf (`files/history.ts`, `userData/history`):
+  beim Speichern, vor dem Zurücksetzen und wenn eine Änderung von außen den Editor ersetzt (`syncFromDisk`).
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

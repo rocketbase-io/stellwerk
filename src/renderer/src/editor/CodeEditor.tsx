@@ -11,17 +11,23 @@ import {
   recordNav,
   saveViewState,
   showDiff,
+  toggleDiff,
   type DiffKind,
+  type DiffSource,
   type GroupEditor,
 } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
 import { openHierarchy } from './Hierarchy'
+import { openHistory } from './History'
+import { requestBranchCompare } from './toolPanes'
+import type { BlameLine } from '@shared/types'
 import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
 
 interface Props {
   g: GroupEditor
   path: string
   diff: DiffKind
+  diffSource?: DiffSource
   visible: boolean
   readOnly: boolean
   /** Registriert Zugriff auf den aktiven Editor (für Befehle, Statuszeile und Fokus). */
@@ -47,6 +53,7 @@ export function CodeEditor({
   g,
   path,
   diff,
+  diffSource,
   visible,
   readOnly,
   onEditor,
@@ -142,6 +149,50 @@ export function CodeEditor({
       const p = currentPath.current
       return p ? window.stellwerk.gitHead(groupRef.current, p).catch(() => null) : null
     }
+    // Annotieren (git blame) wie in IntelliJ: Datum und Autor je Zeile in der Spalte der Zeilennummern, Commit beim
+    // Überfahren. Bearbeiten oder Dateiwechsel blendet es aus (die Zeilen passen dann nicht mehr).
+    const blame = {
+      on: false,
+      decos: ed.createDecorationsCollection(),
+      off(): void {
+        if (!this.on) return
+        this.on = false
+        this.decos.clear()
+        ed.updateOptions({ lineNumbers: 'on', lineNumbersMinChars: EDITOR_OPTIONS.lineNumbersMinChars ?? 5 })
+      },
+      async show(): Promise<void> {
+        const p = currentPath.current
+        const model = ed.getModel()
+        if (!p || !model) return
+        const lines = await window.stellwerk.gitBlame(groupRef.current, p).catch(() => null)
+        if (!lines?.length || ed.getModel() !== model)
+          return notify(groupRef.current, tr('editor:git.blameNone'))
+        const byLine = new Map(lines.map((l) => [l.line, l]))
+        const label = (l: BlameLine | undefined): string => {
+          if (!l) return ''
+          if (/^0+$/.test(l.hash)) return tr('editor:git.uncommitted')
+          const d = new Date(l.time)
+          const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          return `${date} ${l.author.length > 14 ? `${l.author.slice(0, 13)}…` : l.author}`
+        }
+        this.on = true
+        ed.updateOptions({ lineNumbers: (n) => label(byLine.get(n)), lineNumbersMinChars: 22 })
+        this.decos.set(
+          lines
+            .filter((l) => !/^0+$/.test(l.hash))
+            .map((l) => ({
+              range: new monaco.Range(l.line, 1, l.line, 1),
+              options: {
+                lineNumberHoverMessage: {
+                  value: `**${l.summary.replace(/[*_`[\]]/g, '\\$&')}**\n\n${l.hash.slice(0, 10)} · ${l.author} · ${new Date(l.time).toLocaleString()}`,
+                },
+                lineNumberClassName: 'blame-on',
+              },
+            })),
+        )
+      },
+    }
+    const blameOff = [ed.onDidChangeModel(() => blame.off()), ed.onDidChangeModelContent(() => blame.off())]
     const gitActions = [
       ed.addAction({
         id: 'stellwerk.git.diff',
@@ -182,6 +233,10 @@ export function CodeEditor({
           const model = e.getModel()
           const base = await head()
           if (!model || base == null) return
+          if (currentPath.current)
+            void window.stellwerk
+              .historyRecord(groupRef.current, currentPath.current, model.getValue(), 'revert')
+              .catch(() => {})
           e.pushUndoStop()
           e.executeEdits('git-rollback', [{ range: model.getFullModelRange(), text: base }])
           e.pushUndoStop()
@@ -202,6 +257,31 @@ export function CodeEditor({
             .gitAction(g.groupId, { type: 'stage', wd: g.root, paths: [p] })
             .catch((err: unknown) => ({ ok: false, message: String(err) }))
           notify(g.groupId, r.ok ? tr('editor:git.staged') : r.message, !r.ok)
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.annotate',
+        label: tr('editor:git.annotate'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 5,
+        run: () => (blame.on ? blame.off() : blame.show()),
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.history',
+        label: tr('editor:git.history'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 6,
+        run: () => {
+          if (currentPath.current) openHistory(groupRef.current, currentPath.current)
+        },
+      }),
+      ed.addAction({
+        id: 'stellwerk.git.compareBranch',
+        label: tr('editor:git.compareBranch'),
+        contextMenuGroupId: '1_git',
+        contextMenuOrder: 7,
+        run: () => {
+          if (currentPath.current) requestBranchCompare(groupRef.current, currentPath.current)
         },
       }),
     ]
@@ -237,6 +317,7 @@ export function CodeEditor({
       offSettings()
       send.dispose()
       gitActions.forEach((a) => a.dispose())
+      blameOff.forEach((d) => d.dispose())
       hierActions.forEach((a) => a.dispose())
       wrap.dispose()
       cursor.dispose()
@@ -283,7 +364,11 @@ export function CodeEditor({
     const load =
       diff === 'head'
         ? window.stellwerk.gitHead(g.groupId, path)
-        : Promise.resolve(diskContentOf(g.groupId, path))
+        : diff.startsWith('rev:')
+          ? window.stellwerk.gitFileAt(g.groupId, path, diff.slice(4), diffSource?.repoPath).catch(() => null)
+          : diff.startsWith('local:')
+            ? window.stellwerk.historyRead(g.groupId, path, diff.slice(6)).catch(() => null)
+            : Promise.resolve(diskContentOf(g.groupId, path))
     void load.then((base) => {
       if (cancelled) return
       setHeadMissing(base === null)
@@ -324,7 +409,7 @@ export function CodeEditor({
       original?.dispose()
     }
     // gitVersion: nach einem Commit gegen das neue HEAD vergleichen; diskChanged: neuer Plattenstand.
-  }, [diff, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
+  }, [diff, diffSource, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
 
   useEffect(() => {
     if (!diff) onEditor(edRef.current)
@@ -445,7 +530,24 @@ export function CodeEditor({
       />
       {diff && (
         <div className="diff-note">
-          {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}
+          {diff === 'disk'
+            ? t('code.diskVsMine')
+            : diff !== 'head'
+              ? headMissing
+                ? t('code.missingAt', { label: diffSource?.label ?? '' })
+                : t('code.otherVsCurrent', { label: diffSource?.label ?? '' })
+              : headMissing
+                ? t('code.newFile')
+                : t('code.headVsCurrent')}
+          {diff !== 'disk' && (
+            <button
+              className="diff-close"
+              title={t('code.closeDiff')}
+              onClick={() => toggleDiff(g.groupId, path, diff)}
+            >
+              ×
+            </button>
+          )}
         </div>
       )}
     </div>

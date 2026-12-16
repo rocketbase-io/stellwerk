@@ -50,7 +50,10 @@
     "diskVsMine": "Links: Stand auf der Platte (z. B. von Claude) · rechts: deine ungespeicherte Version",
     "headVsCurrent": "Links: letzter Commit · rechts: aktueller Stand",
     "sendToClaude": "An Claude senden",
-    "toggleWrap": "Zeilenumbruch umschalten"
+    "toggleWrap": "Zeilenumbruch umschalten",
+    "missingAt": "Die Datei gab es in {{label}} noch nicht",
+    "otherVsCurrent": "Links: {{label}} · rechts: aktueller Stand",
+    "closeDiff": "Vergleich schließen"
   },
   "tabs": {
     "diff": "Diff",
@@ -308,7 +311,15 @@
     "stage": "Git: Datei stagen",
     "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
     "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
-    "staged": "Gestaged."
+    "staged": "Gestaged.",
+    "annotate": "Annotieren (Git Blame)",
+    "annotateOff": "Annotation ausblenden",
+    "history": "Verlauf der Datei",
+    "compareBranch": "Mit Branch vergleichen …",
+    "branchTitle": "Datei vergleichen mit …",
+    "noBranches": "Keine Branches gefunden",
+    "blameNone": "Keine Git-Annotation für diese Datei (nicht eingecheckt oder kein Repository).",
+    "uncommitted": "Noch nicht committet"
   },
   "hierarchy": {
     "tab": "Hierarchie",
@@ -333,5 +344,17 @@
     "usages_other": "{{count}} Verwendungen",
     "implementations_one": "1 Implementierung",
     "implementations_other": "{{count}} Implementierungen"
+  },
+  "history": {
+    "tab": "Verlauf",
+    "git": "Git",
+    "local": "Lokal",
+    "emptyGit": "Keine Commits zu dieser Datei.",
+    "emptyLocal": "Noch keine lokalen Stände (entstehen beim Speichern und bei Änderungen von außen).",
+    "save": "gespeichert",
+    "external": "von außen geändert",
+    "revert": "vor dem Zurücksetzen",
+    "close": "Verlauf schließen",
+    "hint": "Klick: mit dem aktuellen Stand vergleichen"
   }
 }
