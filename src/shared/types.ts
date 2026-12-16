@@ -1,5 +1,7 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
+import type { ThemeDef } from './theme'
+
 export type ToolKind = 'claude' | 'codex' | 'gemini' | 'aider' | 'opencode' | 'none'
 
 export interface GitInfo {
@@ -199,6 +201,8 @@ export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
 export interface LookSettings {
   style: LookStyle
+  /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
+  theme: ThemeDef | null
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }

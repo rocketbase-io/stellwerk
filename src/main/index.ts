@@ -47,6 +47,7 @@ import {
   type TimeBlockEdit,
   type TimeQuery,
 } from '@shared/types'
+import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { formatWithPrettier } from './files/format'
@@ -801,12 +802,21 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.style'),
-          submenu: LOOK_MENU.map((value) => ({
-            label: t(`app:menu.styles.${value}`),
-            type: 'radio' as const,
-            checked: store.data.look === value,
-            click: () => setLook(value),
-          })),
+          submenu: [
+            ...LOOK_MENU.map((value) => ({
+              label: t(`app:menu.styles.${value}`),
+              type: 'radio' as const,
+              checked: !activeTheme() && store.data.look === value,
+              click: () => setLook(value),
+            })),
+            ...(pluginThemes().length ? [{ type: 'separator' as const }] : []),
+            ...pluginThemes().map((theme) => ({
+              label: theme.label,
+              type: 'radio' as const,
+              checked: activeTheme()?.id === theme.id,
+              click: () => setLook(store.data.look, theme.id),
+            })),
+          ],
         },
         {
           label: t('app:menu.language'),
@@ -986,15 +996,23 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
 
 /** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
 const windowBackground = (): string => {
-  const bg = lookDef(store.data.look).bg
-  return nativeTheme.shouldUseDarkColors ? bg.dark : bg.light
+  const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
+  const theme = activeTheme()
+  return theme?.[mode]?.colors.bg ?? lookDef(theme?.extends ?? store.data.look).bg[mode]
 }
+
+/** Themes der eingeschalteten Plugins. */
+const pluginThemes = (): ThemeDef[] => []
+/** Gewähltes Plugin-Theme; null, wenn keins gewählt ist oder das Plugin gerade fehlt. */
+const activeTheme = (): ThemeDef | null =>
+  store.data.theme ? (pluginThemes().find((x) => x.id === store.data.theme) ?? null) : null
 
 /** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
 const lookSettings = (): LookSettings => ({
-  style: store.data.look,
+  style: activeTheme()?.extends ?? store.data.look,
+  theme: activeTheme(),
   lang: uiLang(),
 })
 
@@ -1015,12 +1033,14 @@ function broadcastLook(): void {
   win?.setBackgroundColor(windowBackground())
 }
 
-function setLook(look: LookSettings['style']): void {
+/** Eingebauten Stil wählen oder ein Plugin-Theme (`look` bleibt dann der Stil für den Fall, dass es fehlt). */
+function setLook(look: LookSettings['style'], theme: string | null = null): void {
   store.update((d) => {
     d.look = look
+    d.theme = theme
   })
   broadcastLook()
-  // Die Stile stehen in zwei Radio-Gruppen (Terminal/Anwendung): Häkchen der anderen Gruppe neu setzen.
+  // Stile und Themes stehen in zwei Radio-Gruppen: Häkchen der anderen Gruppe neu setzen.
   buildMenu()
 }
 

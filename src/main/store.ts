@@ -55,6 +55,8 @@ export interface StoreData {
   appearance: Appearance
   /** Stil der Oberfläche (Terminal oder Anwendung). */
   look: LookStyle
+  /** Theme aus einem Plugin (`<plugin>/<theme>`), null = nur der Stil. Bleibt stehen, wenn das Plugin gerade fehlt. */
+  theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
   /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
@@ -81,6 +83,7 @@ export const DEFAULT_STORE: StoreData = {
   // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
   look: 'app-classic',
+  theme: null,
   lookChosen: false,
   language: 'system',
 }
@@ -195,6 +198,7 @@ export function normalizeStore(raw: unknown): StoreData {
     // Entfallene Stile: Blöcke → Modern; IDE, macOS, Retro und fehlende/unbekannte → Standard Classic.
     look:
       raw.look === 'terminal-blocks' ? 'terminal-modern' : isLookStyle(raw.look) ? raw.look : 'app-classic',
+    theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
     language: isLanguageChoice(raw.language) ? raw.language : 'system',

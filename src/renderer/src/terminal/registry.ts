@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { INITIAL_PTY_SIZE, LOOK_STYLES } from '@shared/types'
-import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
 import { findFileLinks } from './fileLinks'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
@@ -57,11 +57,21 @@ export const CI_LIGHT_THEME: ITheme = {
   brightWhite: '#0b1120',
 }
 
-/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. */
+/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. Ein Plugin-Theme
+ *  ersetzt die Farben, die es nennt. */
 export const terminalTheme = (dark = isDark()): ITheme => {
   const style = LOOK_STYLES[lookStyle()]
   const bg = surfaceBackground(dark) ?? (dark ? style.bg.dark : style.bg.light)
-  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), background: bg, cursorAccent: bg }
+  const theme = themeMode(dark)
+  const own = theme
+    ? {
+        foreground: theme.colors.text,
+        cursor: theme.colors.accent,
+        selectionBackground: `${theme.colors.accent}66`,
+        ...theme.terminal,
+      }
+    : {}
+  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), ...own, background: bg, cursorAccent: bg }
 }
 
 /** Modern wie ein klassisches Terminal mit Block-Cursor, sonst Strich. */
