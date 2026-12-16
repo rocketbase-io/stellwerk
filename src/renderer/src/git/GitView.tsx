@@ -252,11 +252,11 @@ export function GitView(p: Props): React.JSX.Element {
               </button>
             )}
             <div className="git-tabs" role="tablist">
-              <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
-                {wd.changes ? t('view.tabChangesCount', { n: wd.changes }) : t('view.tabChanges')}
-              </button>
               <button className={tab === 'commits' ? 'on' : ''} onClick={() => setTab('commits')}>
                 {t('view.tabCommits')}
+              </button>
+              <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
+                {wd.changes ? t('view.tabChangesCount', { n: wd.changes }) : t('view.tabChanges')}
               </button>
             </div>
             <span className="side-spacer" />

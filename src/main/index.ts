@@ -33,9 +33,7 @@ import { Notifier, formatDuration } from './notify/Notifier'
 import { folderName } from '@shared/names'
 import {
   lookGround,
-  paletteOf,
   IPC,
-  type DarkPalette,
   type AppState,
   type CreateTabOptions,
   type GitAction,
@@ -43,7 +41,6 @@ import {
   type GitLogOptions,
   type InitialState,
   type LookSettings,
-  LOOK_MENU,
   LSP_SERVERS,
   type ManualEntryInput,
   type FileWriteOptions,
@@ -57,7 +54,6 @@ import {
 } from '@shared/types'
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
-import type { ThemeDef } from '@shared/theme'
 import { isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { formatProject } from './files/format'
@@ -1019,40 +1015,6 @@ function buildMenu(): void {
           })),
         },
         {
-          label: t('app:menu.style'),
-          submenu: [
-            ...LOOK_MENU.map((value) => ({
-              label: t(`app:menu.styles.${value}`),
-              type: 'radio' as const,
-              checked: !activeTheme() && store.data.look === value,
-              click: () => setLook(value),
-            })),
-            ...(pluginThemes().length ? [{ type: 'separator' as const }] : []),
-            ...pluginThemes().map((theme) => ({
-              label: theme.label,
-              type: 'radio' as const,
-              checked: activeTheme()?.id === theme.id,
-              click: () => setLook(store.data.look, theme.id),
-            })),
-          ],
-        },
-        {
-          label: t('app:menu.darkColors'),
-          // Jeder Stil hat zwei dunkle Farbwelten (Wahl je Stil); ein Plugin-Theme bringt seine eigenen Farben mit.
-          enabled: !activeTheme(),
-          submenu: (
-            [
-              ['ide', t('app:menu.darkColorsIde')],
-              ['blue', t('app:menu.darkColorsBlue')],
-            ] as const
-          ).map(([value, label]) => ({
-            label,
-            type: 'radio' as const,
-            checked: paletteOf(store.data.darkPalette, store.data.look) === value,
-            click: () => setDarkPalette(value),
-          })),
-        },
-        {
           label: t('app:menu.language'),
           submenu: [
             {
@@ -1228,27 +1190,24 @@ function initialBounds(): Electron.Rectangle | { width: number; height: number }
   return visible ? { x: b.x, y: b.y, width: b.width, height: b.height } : { width: b.width, height: b.height }
 }
 
-/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
-const windowBackground = (): string => {
-  const mode = nativeTheme.shouldUseDarkColors ? 'dark' : 'light'
-  const theme = activeTheme()
-  const style = theme?.extends ?? store.data.look
-  return theme?.[mode]?.colors.bg ?? lookGround(style, mode, paletteOf(store.data.darkPalette, style)).bg
-}
+/** Aussehen ist vorerst fest: Stil IDE, dunkel in Grau wie IntelliJ, hell IntelliJ Light. Nur hell/dunkel ist
+ *  wählbar; Stile, Farbschemata und Plugin-Themes bleiben im Code, sind aber nicht auswählbar. */
+const LOOK_STYLE = 'app-ide' as const
+const LOOK_PALETTE = 'ide' as const
 
-/** Themes der eingeschalteten Plugins. */
-const pluginThemes = (): ThemeDef[] => plugins?.service.themes() ?? []
-/** Gewähltes Plugin-Theme; null, wenn keins gewählt ist oder das Plugin gerade fehlt. */
-const activeTheme = (): ThemeDef | null =>
-  store.data.theme ? (pluginThemes().find((x) => x.id === store.data.theme) ?? null) : null
+/** Hintergrund vor dem ersten Rendern (sonst blitzt beim Start die falsche Farbe). Werte wie `--bg` in theme.css. */
+const windowBackground = (): string =>
+  lookGround(LOOK_STYLE, nativeTheme.shouldUseDarkColors ? 'dark' : 'light', LOOK_PALETTE).bg
 
 /** Sprache der Oberfläche: feste Wahl oder die erste Systemsprache mit Texten, sonst Englisch. */
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
-const lookSettings = (): LookSettings => {
-  const style = activeTheme()?.extends ?? store.data.look
-  return { style, palette: paletteOf(store.data.darkPalette, style), theme: activeTheme(), lang: uiLang() }
-}
+const lookSettings = (): LookSettings => ({
+  style: LOOK_STYLE,
+  palette: LOOK_PALETTE,
+  theme: null,
+  lang: uiLang(),
+})
 
 /** Sprache wechseln: Main sofort, die Fenster laden sich neu, sobald sie die neue Sprache sehen. */
 function setLanguageChoice(choice: LanguageChoice): void {
@@ -1268,30 +1227,6 @@ function broadcastLook(): void {
   send(IPC.look, look)
   notifier.send(IPC.look, look)
   win?.setBackgroundColor(windowBackground())
-}
-
-/** Eingebauten Stil wählen oder ein Plugin-Theme (`look` bleibt dann der Stil für den Fall, dass es fehlt). */
-function setLook(look: LookSettings['style'], theme: string | null = null): void {
-  store.update((d) => {
-    // Wechsel auf einen anderen Stil beginnt mit dessen Standard-Farbschema (IDE grau, Classic und Web-App blau):
-    // eine frühere Wahl für diesen Stil gilt nur, solange man bei ihm bleibt.
-    if (look !== d.look) {
-      d.darkPalette = Object.fromEntries(Object.entries(d.darkPalette).filter(([style]) => style !== look))
-    }
-    d.look = look
-    d.theme = theme
-  })
-  broadcastLook()
-  // Stile und Themes stehen in zwei Radio-Gruppen: Häkchen der anderen Gruppe neu setzen.
-  buildMenu()
-}
-
-/** Farbschema des gewählten Stils im Dunkelmodus (Grau wie IntelliJ oder Blau aus dem Erscheinungsbild). */
-function setDarkPalette(palette: DarkPalette): void {
-  store.update((d) => {
-    d.darkPalette = { ...d.darkPalette, [d.look]: palette }
-  })
-  broadcastLook()
 }
 
 function setAppearance(a: Appearance): void {
@@ -1394,6 +1329,17 @@ app.whenReady().then(async () => {
     toastclick: () => notifier.clickFirst(),
     plugins: menuCmd({ type: 'open-plugins' }),
     fullscreen: () => win?.setFullScreen(!win.isFullScreen()),
+    // Anwendungsmenü als Text (Häkchen bei gewählten Einträgen), für Prüfungen ohne Bildschirmaufnahme.
+    menu: () => {
+      const dump = (items: Electron.MenuItem[], depth: number): string[] =>
+        items.flatMap((i) => [
+          `${'  '.repeat(depth)}${i.type === 'separator' ? '—' : i.label}${i.checked ? ' ✓' : ''}`,
+          ...(i.submenu ? dump(i.submenu.items, depth + 1) : []),
+        ])
+      console.log(`[stellwerk] menu\n${dump(Menu.getApplicationMenu()?.items ?? [], 0).join('\n')}`)
+    },
+    light: () => setAppearance('light'),
+    dark: () => setAppearance('dark'),
     winstate: () =>
       console.log('[stellwerk] winstate', {
         fullscreen: win?.isFullScreen(),

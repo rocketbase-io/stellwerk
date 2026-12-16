@@ -2993,22 +2993,22 @@ body.resizing-row * {
   box-shadow: 0 0 0 1px var(--accent);
 }
 .look-card.dark {
-  --p-bg: #18203a;
-  --p-tab: #27324a;
-  --p-line: #9fb0cc;
+  --p-bg: #2b2d30;
+  --p-tab: #393b40;
+  --p-line: #a8adb5;
   --p-green: #3ee06b;
   --p-wait: #ffc531;
   --p-red: #ff4b4b;
-  --p-code: #131b2d;
+  --p-code: #1e1f22;
 }
 .look-card.light {
-  --p-bg: #f4f9fc;
+  --p-bg: #f7f8fa;
   --p-tab: #ffffff;
-  --p-line: #b8c4d4;
+  --p-line: #b9bdc5;
   --p-green: #12924a;
   --p-wait: #a86a00;
   --p-red: #d92d2d;
-  --p-code: #d2f0f6;
+  --p-code: #ebecf0;
 }
 .look-preview {
   display: flex;

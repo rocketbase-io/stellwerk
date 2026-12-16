@@ -69,9 +69,10 @@ describe('Themes aus Plugins', () => {
 
   it('Store merkt sich die Wahl, auch wenn das Plugin fehlt', () => {
     expect(normalizeStore({})).toMatchObject({ theme: null })
+    // Der Stil ist vorerst fest IDE; die Theme-Wahl bleibt gespeichert, wird aber nicht angewendet.
     expect(normalizeStore({ theme: 'weg/weg', look: 'app-web' })).toMatchObject({
       theme: 'weg/weg',
-      look: 'app-web',
+      look: 'app-ide',
     })
   })
 })

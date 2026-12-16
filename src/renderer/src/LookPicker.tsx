@@ -25,7 +25,7 @@ function Preview(): React.JSX.Element {
   )
 }
 
-/** Erster Start: Classic hell oder dunkel wählen. Ein Klick schaltet sofort um, „Los geht's“ schließt dauerhaft. */
+/** Erster Start: hell oder dunkel wählen (Aussehen sonst fest: IDE wie IntelliJ). Ein Klick schaltet sofort um, „Los geht's“ schließt dauerhaft. */
 export function LookPicker({ onDone }: { onDone(): void }): React.JSX.Element {
   const { t } = useTranslation('shell')
   const [mode, setMode] = useState<Mode>(() => (isDark() ? 'dark' : 'light'))

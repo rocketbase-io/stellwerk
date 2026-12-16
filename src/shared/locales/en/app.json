@@ -33,15 +33,6 @@
     "appearanceSystem": "Same as system",
     "appearanceLight": "Light",
     "appearanceDark": "Dark",
-    "style": "Style",
-    "styles": {
-      "app-ide": "IDE",
-      "app-classic": "Classic",
-      "app-web": "Web app"
-    },
-    "darkColors": "Color scheme",
-    "darkColorsIde": "Gray (IntelliJ)",
-    "darkColorsBlue": "Blue (stellwerk)",
     "fontBigger": "Larger text",
     "fontSmaller": "Smaller text",
     "fontReset": "Actual size",

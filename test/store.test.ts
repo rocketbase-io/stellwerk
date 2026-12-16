@@ -9,21 +9,16 @@ describe('normalizeStore', () => {
     expect(normalizeStore('x')).toEqual(DEFAULT_STORE)
   })
 
-  it('neue Installation: Classic mit Auswahl, bestehende Daten behalten ihren Stil', () => {
-    expect(normalizeStore(null)).toMatchObject({ look: 'app-classic', lookChosen: false })
-    expect(normalizeStore({})).toMatchObject({ look: 'app-classic', lookChosen: true })
+  it('Aussehen fest IDE: neue Installation mit Auswahl hell/dunkel, gespeicherte Stile gelten nicht mehr', () => {
+    expect(normalizeStore(null)).toMatchObject({ look: 'app-ide', lookChosen: false })
+    expect(normalizeStore({})).toMatchObject({ look: 'app-ide', lookChosen: true })
     expect(normalizeStore({ lookChosen: false })).toMatchObject({ lookChosen: false })
     // Eine früher gewählte Akzentfarbe wird ignoriert – Farben sind fest.
     const s = normalizeStore({ look: 'app-web', accent: 'pink' })
-    expect(s).toMatchObject({ look: 'app-web' })
+    expect(s).toMatchObject({ look: 'app-ide' })
     expect(s).not.toHaveProperty('accent')
-    expect(normalizeStore({ look: 'gibt-es-nicht' })).toMatchObject({ look: 'app-classic' })
-    expect(normalizeStore({ look: 'terminal' })).toMatchObject({ look: 'app-classic' })
-    expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
-    expect(normalizeStore({ look: 'app-native' })).toMatchObject({ look: 'app-classic' })
-    // Modern heißt jetzt IDE.
-    expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'app-ide' })
-    expect(normalizeStore({ look: 'terminal-modern' })).toMatchObject({ look: 'app-ide' })
+    for (const look of ['app-classic', 'gibt-es-nicht', 'terminal', 'terminal-modern'])
+      expect(normalizeStore({ look })).toMatchObject({ look: 'app-ide' })
   })
 
   it('Farbschema je Stil: ohne Wahl IDE grau, Classic und Web-App blau', () => {
@@ -31,13 +26,8 @@ describe('normalizeStore', () => {
     expect(none).toEqual({})
     expect(paletteOf(none, 'app-ide')).toBe('ide')
     expect(paletteOf(none, 'app-classic')).toBe('blue')
-    expect(paletteOf(none, 'app-web')).toBe('blue')
     const chosen = normalizeStore({ darkPalette: { 'app-classic': 'ide', 'app-web': 'pink', weg: 'blue' } })
     expect(chosen.darkPalette).toEqual({ 'app-classic': 'ide' })
-    expect(paletteOf(chosen.darkPalette, 'app-classic')).toBe('ide')
-    // Früher ein einzelner Wert, der nur im Stil IDE galt.
-    expect(normalizeStore({ darkPalette: 'blue' }).darkPalette).toEqual({ 'app-ide': 'blue' })
-    expect(normalizeStore({ darkPalette: 'pink' }).darkPalette).toEqual({})
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {

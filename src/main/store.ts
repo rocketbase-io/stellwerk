@@ -5,7 +5,6 @@ import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import {
   isDarkPalette,
   isLookStyle,
-  toLookStyle,
   type DarkPalettes,
   type LookStyle,
   type ResumeEntry,
@@ -131,9 +130,8 @@ export const DEFAULT_STORE: StoreData = {
   sessionSpans: [],
   timeSummaries: true,
   appearance: 'dark',
-  // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
-  // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
-  look: 'app-classic',
+  // Aussehen vorerst fest IDE (Grau wie IntelliJ); beim ersten Start nur die Wahl hell/dunkel.
+  look: 'app-ide',
   darkPalette: {},
   theme: null,
   lookChosen: false,
@@ -249,8 +247,8 @@ export function normalizeStore(raw: unknown): StoreData {
     timeSummaries: raw.timeSummaries !== false,
     // Standard dunkel; „System“ bleibt, wenn es bewusst gewählt wurde.
     appearance: raw.appearance === 'light' || raw.appearance === 'system' ? raw.appearance : 'dark',
-    // Modern und Blöcke → IDE; frühere Stile (macOS, Retro) und fehlende/unbekannte → Standard Classic.
-    look: toLookStyle(raw.look) ?? 'app-classic',
+    // Vorerst gibt es nur IDE – ein früher gewählter Stil gilt nicht mehr.
+    look: 'app-ide',
     darkPalette: normalizePalettes(raw.darkPalette),
     theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.

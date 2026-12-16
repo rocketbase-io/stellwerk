@@ -67,15 +67,15 @@
   },
   "lookPicker": {
     "dark": {
-      "title": "Classic dunkel",
-      "sub": "Nacht und Schiefer"
+      "title": "Dunkel",
+      "sub": "Grau wie IntelliJ"
     },
     "light": {
-      "title": "Classic hell",
-      "sub": "Papier und Stahl"
+      "title": "Hell",
+      "sub": "IntelliJ Light"
     },
     "welcome": "Willkommen bei stellwerk",
-    "hint": "Hell oder dunkel? Später unter Darstellung › Erscheinungsbild und Stil änderbar.",
+    "hint": "Hell oder dunkel? Später unter Darstellung › Erscheinungsbild änderbar.",
     "start": "Los geht's"
   },
   "account": {

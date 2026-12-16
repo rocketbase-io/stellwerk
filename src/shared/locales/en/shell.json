@@ -67,15 +67,15 @@
   },
   "lookPicker": {
     "dark": {
-      "title": "Classic dark",
-      "sub": "Night and slate"
+      "title": "Dark",
+      "sub": "Gray like IntelliJ"
     },
     "light": {
-      "title": "Classic light",
-      "sub": "Paper and steel"
+      "title": "Light",
+      "sub": "IntelliJ Light"
     },
     "welcome": "Welcome to stellwerk",
-    "hint": "Light or dark? You can change this later under View › Appearance and Style.",
+    "hint": "Light or dark? You can change this later under View › Appearance.",
     "start": "Let's go"
   },
   "account": {

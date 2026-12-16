@@ -197,7 +197,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
   idle grüner Ring, pending Koralle-Ring, wartet gelb. Toasts eigene
   Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
-- Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
+- Aussehen vorerst fest: Stil IDE, dunkel Grau (IntelliJ), hell IntelliJ Light – im Menü nur noch Darstellung ›
+  Erscheinungsbild (hell/dunkel). `LOOK_STYLE`/`LOOK_PALETTE` in `main/index.ts`, Store `look` immer `app-ide`; Stile,
+  Farbschemata und Plugin-Themes bleiben im Code (später evtl. eigene Themes), sind aber nicht wählbar. Bisher:
+- Stil (Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
   `data-look`, `data-variant` und `data-palette` auf `<html>`. Drei gleichrangige Stile Classic, IDE, Web-App (`LOOK_STYLES` in `types.ts`,
   Menü-Reihenfolge `LOOK_MENU`). `data-look` = nur interne CSS-Gruppe (`app`
   = Systemschrift, Block `:root[data-look='app']`, Code-Stellen per `--font-mono`), `data-variant` = einzelner Stil
