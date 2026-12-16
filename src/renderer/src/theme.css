@@ -1257,41 +1257,20 @@ button {
 .group-bar {
   position: relative;
   flex: 0 1 auto;
+  align-self: stretch;
   min-width: 0;
 }
 .group-bar-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 38px;
-  padding: 0 4px 0 12px;
-  border-left: 1px solid var(--line);
-}
-.group-bar-label {
-  display: flex;
-  align-items: center;
   gap: 6px;
-  flex-shrink: 0;
-  padding-right: 12px;
-  border-right: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
+  height: 100%;
 }
-.label-count {
-  min-width: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--bg-active);
-  color: var(--text);
-  font-size: 10px;
-  line-height: 16px;
-  text-align: center;
-}
+/* Verbundene Sessions: je Session nur der Statuspunkt, Name und Status im Tooltip. */
 .group-peers {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex: 1;
+  gap: 1px;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -1299,22 +1278,19 @@ button {
 .group-peers::-webkit-scrollbar {
   display: none;
 }
-.peers-none {
-  color: var(--faint);
-  font-size: 11px;
-}
 .peer-chip,
 .group-msgs-toggle {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: center;
+  gap: 6px;
   flex-shrink: 0;
-  height: 24px;
-  padding: 0 9px;
-  border: 1px solid transparent;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
   border-radius: 5px;
   background: transparent;
-  color: var(--text);
+  color: var(--muted);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -1324,36 +1300,31 @@ button {
 .group-msgs-toggle:hover,
 .group-msgs-toggle.open {
   background: var(--bg-hover);
-  border-color: var(--line);
+  color: var(--text);
 }
+.peer-chip:focus-visible,
+.group-msgs-toggle:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+/* Nur ein Konflikt bekommt Text und Fläche – er soll auffallen, der Rest nicht. */
 .peer-chip.conflict {
-  border-color: rgb(var(--amber-rgb) / 0.35);
+  padding: 0 8px;
+  background: rgb(var(--amber-rgb) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--amber-rgb) / 0.35);
 }
-.peer-name {
-  max-width: 200px;
+.conflict-mark {
+  max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.peer-status {
-  color: var(--muted);
-}
-.conflict-mark {
   color: var(--amber);
 }
-.group-msgs-toggle {
-  color: var(--muted);
-}
-.group-msgs-toggle:hover,
-.group-msgs-toggle.open {
-  color: var(--text);
+.group-msgs-toggle svg {
+  flex-shrink: 0;
 }
 .agree-count {
   color: var(--green);
-}
-.chev {
-  color: var(--faint);
-  font-size: 9px;
 }
 .group-msgs {
   position: absolute;
@@ -1547,18 +1518,57 @@ button {
   font-size: 10px;
 }
 
-.crumbs {
+/* Freie Fläche zwischen Umschalter und Sessions: zum Ziehen des Fensters. */
+.header-fill {
+  flex: 1 1 0;
+  min-width: 0;
+}
+/* Titel nur für Sichten ohne eigenen Reiter (Zeiterfassung, Plugins, Projekt einer anderen Gruppe). */
+.header-title {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  /* Basis = Inhalt: schrumpft anteilig mit den Session-Chips, statt nur den Restplatz zu bekommen. */
-  flex: 1 1 auto;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ht-main {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+.ht-sub {
+  flex-shrink: 0;
   color: var(--muted);
+  font-size: 11px;
+}
+/* Ordner und Branch des Tabs: nur wo keine Statusleiste sie zeigt (Classic und IDE haben eine). */
+.header-context {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
   font-size: 11px;
   white-space: nowrap;
 }
+.hc-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hc-branch {
+  flex-shrink: 0;
+  color: var(--accent-soft);
+}
+:is([data-variant='app-classic'], [data-variant='app-ide']) .header-context {
+  display: none;
+}
+
 .crumb {
   overflow: hidden;
   text-overflow: ellipsis;

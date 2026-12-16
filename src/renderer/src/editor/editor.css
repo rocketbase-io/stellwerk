@@ -461,3 +461,28 @@
   margin-left: auto;
   flex-shrink: 0;
 }
+
+/* Pfadzeile unter den Datei-Reitern (EditorPath.tsx): auf dem Grund des Editors, ohne eigene Kante. */
+.editor-path {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 14px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.editor-path .crumb-part {
+  gap: 5px;
+}
+/* Ordner geben bei Platzmangel nach, „…“ und der Dateiname nie. */
+.editor-path .crumb-part.fixed {
+  flex-shrink: 0;
+}
+.editor-path .crumb.link {
+  padding: 1px 3px;
+}

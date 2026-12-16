@@ -4,8 +4,8 @@ import type { AppState, TabGroup, TabState } from '@shared/types'
 import { PluginIcon } from './plugins/PluginIcon'
 import { projectViews, usePlugins } from './plugins/state'
 import { GroupBar } from './GroupBar'
-import { dotState, IS_MAC, shortPath, tabName, type DotState } from './format'
-import { revealInTree, useDirtyCount, useGroupEditor } from './editor/state'
+import { dotState, IS_MAC, shortPath, type DotState } from './format'
+import { useDirtyCount } from './editor/state'
 import { TimeIcon } from './time/TimeIcon'
 
 export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | PluginViewKey
@@ -42,8 +42,10 @@ function groupDot(tabs: TabState[]): DotState | null {
 }
 
 /**
- * Kopfzeile über dem Inhalt: Umschalter Terminal ⇄ Editor, Pfad (Breadcrumb) und rechts die verbundenen
- * Claude-Sessions der Gruppe.
+ * Kopfzeile über dem Inhalt: Umschalter der Sichten und rechts die verbundenen Claude-Sessions der Gruppe.
+ * Kein Pfad: Was offen ist, sagen der Reiter, die Seitenleiste und im Editor die Pfadzeile unter den Datei-Reitern
+ * (`editor/EditorPath.tsx`). Einen Titel gibt es nur, wenn kein Reiter ihn nennt (Zeiterfassung, Plugins, Projekt
+ * einer anderen Gruppe); Ordner und Branch des Tabs nur in Stilen ohne Statusleiste (CSS).
  */
 export function ContentHeader({ app, home, view, onView, projectGroup }: Props): React.JSX.Element {
   const active = app.tabs.find((t) => t.id === app.activeTabId)
@@ -69,6 +71,17 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
     const key = await window.stellwerk.popupMenu(rest.map((v) => ({ id: v.key, label: v.title })))
     if (isPluginView(key)) onView(key)
   }
+  // Titel nur für Sichten, die kein Reiter des Umschalters benennt.
+  const title: { main: string; sub?: string } | null =
+    view === 'plugins'
+      ? { main: tp('manage.title') }
+      : pluginView?.scope === 'app'
+        ? { main: pluginView.title }
+        : view === 'times'
+          ? { main: t('header.timeTracking'), sub: t('header.allProjects') }
+          : view === 'project' && projectGroup && projectGroup.id !== group?.id
+            ? { main: projectGroup.name }
+            : null
   const mod = IS_MAC ? '⌘' : t('shortcut.ctrlShift')
 
   return (
@@ -158,81 +171,23 @@ export function ContentHeader({ app, home, view, onView, projectGroup }: Props):
         )}
       </div>
 
-      <div className="crumbs">
-        {view === 'plugins' ? (
-          <span className="crumb strong">{tp('manage.title')}</span>
-        ) : pluginView ? (
-          <>
-            {pluginView.scope === 'project' && group && (
-              <>
-                <span className="crumb strong">{group.name}</span>
-                <span className="crumb-sep">›</span>
-              </>
-            )}
-            <span className={`crumb ${pluginView.scope === 'app' ? 'strong' : ''}`}>{pluginView.title}</span>
-          </>
-        ) : view === 'times' ? (
-          <>
-            <span className="crumb strong">{t('header.timeTracking')}</span>
-            <span className="crumb-sep">·</span>
-            <span className="crumb">{t('header.allProjects')}</span>
-          </>
-        ) : view === 'project' && projectGroup ? (
-          <>
-            <span className="crumb strong">{projectGroup.name}</span>
-            <span className="crumb-sep">›</span>
-            <span className="crumb">{t('header.project')}</span>
-          </>
-        ) : view === 'git' && group ? (
-          <>
-            <span className="crumb strong">{group.name}</span>
-            <span className="crumb-sep">›</span>
-            <span className="crumb">{t('header.git')}</span>
-          </>
-        ) : view === 'editor' && group ? (
-          <EditorCrumbs groupId={group.id} name={group.name} />
-        ) : active ? (
-          <>
-            <span className="crumb strong">{tabName(active, home)}</span>
-            <span className="crumb-sep">·</span>
-            <span className="crumb" title={active.cwd}>
-              {shortPath(active.cwd, home)}
-            </span>
-            {active.git?.branch && <span className="crumb branch">⎇ {active.git.branch}</span>}
-          </>
-        ) : null}
-      </div>
+      {title ? (
+        <div className="header-title">
+          <span className="ht-main">{title.main}</span>
+          {title.sub && <span className="ht-sub">{title.sub}</span>}
+        </div>
+      ) : (
+        <span className="header-fill" />
+      )}
+
+      {view === 'terminal' && active && (
+        <div className="header-context" title={active.cwd}>
+          <span className="hc-path">{shortPath(active.cwd, home)}</span>
+          {active.git?.branch && <span className="hc-branch">⎇ {active.git.branch}</span>}
+        </div>
+      )}
 
       <GroupBar app={app} home={home} />
     </header>
-  )
-}
-
-function EditorCrumbs({ groupId, name }: { groupId: string; name: string }): React.JSX.Element {
-  const { t } = useTranslation('shell')
-  const g = useGroupEditor(groupId)
-  const parts = g?.active ? g.active.split('/') : []
-  return (
-    <>
-      <button className="crumb strong link" onClick={() => revealInTree(groupId, '', true)}>
-        {name}
-      </button>
-      {parts.map((p, i) => {
-        const path = parts.slice(0, i + 1).join('/')
-        const last = i === parts.length - 1
-        return (
-          <span key={path} className="crumb-part">
-            <span className="crumb-sep">›</span>
-            <button
-              className={`crumb link ${last ? 'strong' : ''}`}
-              title={last ? t('header.revealFile') : t('header.revealFolder')}
-              onClick={() => revealInTree(groupId, path, !last)}
-            >
-              {p}
-            </button>
-          </span>
-        )
-      })}
-    </>
   )
 }

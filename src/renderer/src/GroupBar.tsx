@@ -12,6 +12,8 @@ const statusKey = (s: string): (typeof STATUS)[keyof typeof STATUS] | null =>
 /**
  * Rechter Teil der Kopfzeile: die anderen Claude-Sessions derselben Gruppe (verbunden = sie
  * wissen voneinander und können sich abstimmen) und ihre Nachrichten untereinander (als Ausklapper).
+ * Bewusst knapp: je Session nur der Statuspunkt, Name/Status/Branch stehen im Tooltip. Text bekommt ein
+ * Punkt erst bei einem Konflikt – das ist die einzige Angabe hier, die Aufmerksamkeit braucht.
  */
 export function GroupBar({ app, home }: { app: AppState; home: string }): React.JSX.Element | null {
   const { t } = useTranslation('shell')
@@ -29,32 +31,34 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
   return (
     <div className={`group-bar ${open ? 'open' : ''}`}>
       <div className="group-bar-row">
-        <span className="group-bar-label" title={t('groupBar.labelTitle', { name: group.name })}>
-          <span className="label-text">{t('groupBar.connected')}</span>
-          <span className="label-count">{peers.length}</span>
-        </span>
-
-        <div className="group-peers">
-          {peers.length === 0 && <span className="peers-none">{t('groupBar.noPeers')}</span>}
-          {peers.map((t) => (
-            <PeerChip key={t.id} t={t} active={active} home={home} />
-          ))}
-        </div>
+        {peers.length > 0 && (
+          <div
+            className="group-peers"
+            role="group"
+            aria-label={t('groupBar.connected')}
+            title={t('groupBar.labelTitle', { name: group.name })}
+          >
+            {peers.map((t) => (
+              <PeerChip key={t.id} t={t} active={active} home={home} />
+            ))}
+          </div>
+        )}
 
         {messages.length > 0 && (
           <button
             className={`group-msgs-toggle ${open ? 'open' : ''}`}
             onClick={() => setOpen(!open)}
             title={open ? t('groupBar.hideMessages') : t('groupBar.showMessages')}
+            aria-label={t('groupBar.messages')}
+            aria-expanded={open}
           >
-            <span>{t('groupBar.messages')}</span>
-            <span className="label-count">{messages.length}</span>
+            <MessagesIcon />
+            <span>{messages.length}</span>
             {agreements.length > 0 && (
               <span className="agree-count" title={t('groupBar.agreementsOf')}>
                 ✓ {agreements.length}
               </span>
             )}
-            <span className="chev">{open ? '▴' : '▾'}</span>
           </button>
         )}
       </div>
@@ -93,8 +97,6 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
   const shared = active.conflicts
     .filter((c) => c.peerTabIds.includes(t.id))
     .map((c) => relPath(c.file, active.cwd))
-  // Branch nur zeigen, wenn er sich vom eigenen unterscheidet – sonst ist er keine Information.
-  const otherBranch = branch && branch !== active.git?.branch ? branch : null
   const tip = [
     `${tabName(t, home)} – ${status}`,
     `${t.cwd}${branch ? `  ⎇ ${branch}` : ''}`,
@@ -108,12 +110,10 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
     <button
       className={`peer-chip ${shared.length > 0 ? 'conflict' : ''}`}
       title={tip}
+      aria-label={`${tabName(t, home)} – ${status}`}
       onClick={() => window.stellwerk.setActiveTab(t.id)}
     >
       <span className={`dot dot-${dotState(t)}`} />
-      <span className="peer-name">{tabName(t, home)}</span>
-      <span className="peer-status">{status}</span>
-      {otherBranch && <span className="branch">⎇ {otherBranch}</span>}
       {shared.length > 0 && (
         <span className="conflict-mark">
           ⚠{' '}
@@ -121,6 +121,20 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
         </span>
       )}
     </button>
+  )
+}
+
+/** Sprechblase für den Nachrichten-Knopf. */
+function MessagesIcon(): React.JSX.Element {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+      <path
+        d="M2.5 3.5h11v7.5H7.2L4.3 13.5V11H2.5z"
+        strokeWidth="1.3"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+    </svg>
   )
 }
 
