@@ -6,7 +6,7 @@ export interface SessionEdit {
   tabId: string
   name: string
   at: number
-  /** Farbindex 1–8 (`--viz-n`), stabil je Tab. */
+  /** Farbindex 1–7 (`--viz-n`, Linienfarben), stabil je Tab. */
   color: number
   /** Jünger als 2 Minuten (Punkt pulsiert). */
   fresh: boolean
@@ -21,7 +21,7 @@ export function sessionEdits(tabs: TabState[], root: string, home: string): Map<
   const claudeTabs = tabs.filter((t) => t.edits.length)
   const now = Date.now()
   for (const t of claudeTabs) {
-    const color = (hash(t.id) % 8) + 1
+    const color = (hash(t.id) % 7) + 1
     const name = t.customName ?? t.claude?.name ?? t.claude?.title ?? folder(t.cwd, home)
     for (const e of t.edits) {
       if (!e.file.startsWith(pre)) continue

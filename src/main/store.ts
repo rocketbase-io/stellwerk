@@ -191,8 +191,15 @@ export function normalizeStore(raw: unknown): StoreData {
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
     appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
-    // IDE (`app`) ist in Classic aufgegangen.
-    look: raw.look === 'app' ? 'app-classic' : isLookStyle(raw.look) ? raw.look : 'terminal',
+    // Entfallene Stile: IDE (`app`) und macOS (`app-native`) → Classic, Blöcke → Modern.
+    look:
+      raw.look === 'app' || raw.look === 'app-native'
+        ? 'app-classic'
+        : raw.look === 'terminal-blocks'
+          ? 'terminal-modern'
+          : isLookStyle(raw.look)
+            ? raw.look
+            : 'terminal',
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
     language: isLanguageChoice(raw.language) ? raw.language : 'system',

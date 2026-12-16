@@ -50,7 +50,7 @@ stellwerk needs no setup in Claude Code. It reads what Claude stores locally any
 </tr>
 </table>
 
-Classic, light or dark, is the default style; five more styles and English or German are in the
+Classic, light or dark, is the default style; three more styles and English or German are in the
 **View** menu. The [documentation](https://stellwerkide.app/docs/) covers every feature, the keyboard shortcuts and
 exactly which files stellwerk reads.
 

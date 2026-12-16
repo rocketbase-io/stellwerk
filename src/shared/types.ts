@@ -180,30 +180,18 @@ export const LOOK_STYLES = {
     bg: { dark: '#18203a', light: '#ffffff' },
     surface: { dark: '#18203a', light: '#ffffff' },
   },
-  'terminal-blocks': {
-    family: 'terminal',
-    label: 'Blöcke',
-    bg: { dark: '#131b2d', light: '#e8f1f7' },
-    surface: { dark: '#1b2440', light: '#ffffff' },
-  },
   /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
   'app-classic': {
     family: 'app',
     label: 'Classic',
-    bg: { dark: '#18203a', light: '#ffffff' },
-    surface: { dark: '#18203a', light: '#ffffff' },
+    bg: { dark: '#18203a', light: '#f4f9fc' },
+    surface: { dark: '#18203a', light: '#f4f9fc' },
   },
   'app-web': {
     family: 'app',
     label: 'Web-App',
-    bg: { dark: '#101012', light: '#f4f4f6' },
-    surface: { dark: '#18181b', light: '#ffffff' },
-  },
-  'app-native': {
-    family: 'app',
-    label: 'macOS',
-    bg: { dark: '#1e1e1e', light: '#ffffff' },
-    surface: { dark: '#1e1e1e', light: '#ffffff' },
+    bg: { dark: '#0f1626', light: '#eef4f9' },
+    surface: { dark: '#18203a', light: '#ffffff' },
   },
 } as const satisfies Record<string, LookStyleDef>
 export type LookStyle = keyof typeof LOOK_STYLES

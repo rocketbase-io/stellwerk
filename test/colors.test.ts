@@ -49,6 +49,20 @@ describe('Farben aus dem Erscheinungsbild', () => {
       expect(rest, name).not.toMatch(new RegExp(`--${name}(-rgb)?:`))
   })
 
+  it('Linienfarben für Projekte in Reihenfolge des Erscheinungsbilds, mit mindestens 3:1 auf jedem Grund', () => {
+    // Violett, Koralle, Indigo, Türkis, Pink, Graphit, Silber – wo nötig je Modus heller bzw. dunkler.
+    expect(get(dark, 'viz-1')).toBe('#9b5de5')
+    expect(get(dark, 'viz-3')).toBe('#5b6cf0')
+    expect(get(dark, 'viz-8')).toBeUndefined()
+    for (const [style, def] of Object.entries(LOOK_STYLES))
+      for (const mode of ['dark', 'light'] as const)
+        for (let i = 1; i <= 7; i++) {
+          const c = get(mode === 'dark' ? dark : light, `viz-${i}`)!
+          for (const ground of [def.bg[mode], def.surface?.[mode] ?? def.bg[mode]])
+            expect(contrast(c, ground), `${style} ${mode} viz-${i}`).toBeGreaterThanOrEqual(3)
+        }
+  })
+
   it('Signale und Akzent mit mindestens 3:1 auf dem Grund jedes Stils', () => {
     for (const [style, def] of Object.entries(LOOK_STYLES))
       for (const mode of ['dark', 'light'] as const) {

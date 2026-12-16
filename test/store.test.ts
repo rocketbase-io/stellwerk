@@ -13,11 +13,13 @@ describe('normalizeStore', () => {
     expect(normalizeStore({})).toMatchObject({ look: 'terminal', lookChosen: true })
     expect(normalizeStore({ lookChosen: false })).toMatchObject({ lookChosen: false })
     // Eine früher gewählte Akzentfarbe wird ignoriert – Farben sind fest.
-    const s = normalizeStore({ look: 'app-native', accent: 'pink' })
-    expect(s).toMatchObject({ look: 'app-native' })
+    const s = normalizeStore({ look: 'app-web', accent: 'pink' })
+    expect(s).toMatchObject({ look: 'app-web' })
     expect(s).not.toHaveProperty('accent')
     expect(normalizeStore({ look: 'gibt-es-nicht' })).toMatchObject({ look: 'terminal' })
     expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'app-native' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'terminal-modern' })
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {

@@ -36,15 +36,15 @@
   /* Stärke der Schatten */
   --shadow: 1;
   --scrim: rgba(10, 14, 26, 0.55);
-  /* Diagrammfarben (Zeiterfassung), je Modus validiert mit dem dataviz-Skill */
-  --viz-1: #338ced;
-  --viz-2: #e76624;
-  --viz-3: #00a888;
-  --viz-4: #d28e05;
-  --viz-5: #e24d8b;
-  --viz-6: #0aac23;
-  --viz-7: #9887ef;
-  --viz-8: #eb6263;
+  /* Linienfarben für Projekte aus dem Erscheinungsbild (Violett, Koralle, Indigo, Türkis, Pink, Graphit, Silber):
+     Projekt- und Session-Farben, Zeiterfassung. Je Modus auf ≥ 3:1 nachgezogen (test/colors.test.ts). */
+  --viz-1: #9b5de5;
+  --viz-2: #ff7a3d;
+  --viz-3: #5b6cf0;
+  --viz-4: #14b8a6;
+  --viz-5: #f0509b;
+  --viz-6: #64718f;
+  --viz-7: #b8c4d4;
   --viz-other: #7b8aa6;
   --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
   /* Für Code-Stellen (Branches, Hashes, Pfade) – bleibt in jedem Stil Monospace. */
@@ -93,14 +93,13 @@
     --fg-rgb: 0 0 0;
     --shadow: 0.3;
     --scrim: rgba(19, 27, 45, 0.22);
-    --viz-1: #257de0;
-    --viz-2: #f47230;
-    --viz-3: #00b894;
-    --viz-4: #f2a600;
-    --viz-5: #ee7fac;
-    --viz-6: #008a17;
-    --viz-7: #6a4ce2;
-    --viz-8: #ec4647;
+    --viz-1: #9b5de5;
+    --viz-2: #d96b3a;
+    --viz-3: #5b6cf0;
+    --viz-4: #14998e;
+    --viz-5: #e74e97;
+    --viz-6: #46567a;
+    --viz-7: #808b9b;
     --viz-other: #8a98b0;
     color-scheme: light;
   }
@@ -108,7 +107,7 @@
 
 /* ---------- Stil „Anwendung“ (Menü Darstellung › Stil) ----------
    Systemschrift, neutrale Grautöne, keine Glow-/Blink-Effekte, Überschriften ohne Versalien.
-   Terminal und Monaco bleiben unverändert; --viz-* gilt je Modus, nicht je Stil. */
+   --viz-* gilt je Modus, nicht je Stil. */
 
 :root[data-look='app'] {
   --bg: #1c1c1e;
@@ -288,103 +287,6 @@
   padding: 14px 8px 8px 18px;
 }
 
-/* ===== Terminal · Blöcke: Karten auf ruhigem Grund, runde Ecken ===== */
-
-:root[data-variant='terminal-blocks'] {
-  --bg: #131b2d;
-  --surface: #1b2440;
-  --bg-side: #131b2d;
-  --bg-hover: #1f2840;
-  --bg-active: #27324a;
-  --bg-deep: #0f1626;
-  --bg-pop: #222c45;
-  --line: #2c3753;
-  --text: #d9e6f2;
-  --text-strong: #eef8fd;
-  --text-soft: #b9c8dc;
-  --muted: #9fb0cc;
-  --faint: #5f6f8f;
-  --scrim: rgba(10, 14, 26, 0.55);
-}
-@media (prefers-color-scheme: light) {
-  :root[data-variant='terminal-blocks'] {
-    --bg: #e8f1f7;
-    --surface: #ffffff;
-    --bg-side: #e8f1f7;
-    --bg-hover: #dde9f2;
-    --bg-active: #ffffff;
-    --bg-deep: #e0ebf3;
-    --bg-pop: #ffffff;
-    --line: #d5e3ee;
-    --text: #131b2d;
-    --text-strong: #0b1120;
-    --text-soft: #2b3650;
-    --muted: #46567a;
-    --faint: #7b8aa6;
-    --scrim: rgba(19, 27, 45, 0.22);
-  }
-}
-[data-variant='terminal-blocks'] .sidebar {
-  border-right: 0;
-}
-[data-variant='terminal-blocks'] .sidebar-action {
-  border-radius: 8px;
-}
-[data-variant='terminal-blocks'] .group {
-  border-top-color: transparent;
-}
-[data-variant='terminal-blocks'] :is(.group-tabs, .subgroup-tabs) {
-  margin-left: 4px;
-  border-left: 0;
-}
-[data-variant='terminal-blocks'] .tab {
-  margin-bottom: 4px;
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-}
-[data-variant='terminal-blocks'] .tab.active {
-  background: var(--surface);
-  border-color: var(--line);
-  box-shadow: 0 1px 3px rgb(0 0 0 / calc(0.3 * var(--shadow)));
-}
-/* Karte mit Abstand zur Seitenleiste; Kopfzeile ohne Einzug, damit der Umschalter bündig über der Karte steht. */
-[data-variant='terminal-blocks'] .content {
-  padding: 0 10px 10px 8px;
-}
-[data-variant='terminal-blocks'] .content-header {
-  padding: 0;
-  border-bottom: 0;
-  background: var(--bg);
-}
-[data-variant='terminal-blocks'] .stage {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 4px 18px rgb(0 0 0 / calc(0.35 * var(--shadow)));
-}
-[data-variant='terminal-blocks'] .view-switch {
-  border-radius: 999px;
-  background: var(--bg-deep);
-}
-[data-variant='terminal-blocks'] .view-switch button {
-  border-radius: 999px;
-}
-[data-variant='terminal-blocks'] .view-switch button.on {
-  color: var(--text-strong);
-}
-[data-variant='terminal-blocks'] .view-pill {
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 1px 2px rgb(0 0 0 / calc(0.35 * var(--shadow)));
-}
-[data-variant='terminal-blocks'] .term-pane {
-  padding: 12px 6px 6px 14px;
-}
-
 /* ===== Anwendung · Classic: Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
    Farben und Schrift aus dem Erscheinungsbild (brand/README): Nacht/Schiefer dunkel, Papier/Stahl hell,
    Akzent und Signalfarben kommen wie in allen Stilen aus dem Grundblock. */
@@ -409,9 +311,9 @@
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-classic'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #f4f9fc;
+    --bg: #f4f9fc;
+    --surface: #f4f9fc;
+    --bg-side: #eaf2f8;
     --bg-hover: #e8f1f7;
     --bg-active: #d2f0f6;
     --bg-deep: #eef4f9;
@@ -548,41 +450,41 @@
 /* ===== Anwendung · Web-App: Seitenleiste auf ruhigem Grund, Inhalt als Karte ===== */
 
 :root[data-variant='app-web'] {
-  --bg: #101012;
-  --surface: #18181b;
-  --bg-side: #101012;
-  --bg-hover: #1d1d21;
-  --bg-active: #26262b;
-  --bg-deep: #0c0c0e;
-  --bg-pop: #1d1d21;
-  --line: #27272a;
-  --text: #d4d4d8;
-  --text-strong: #fafafa;
-  --text-soft: #b4b4bb;
-  --muted: #8b8b93;
-  --faint: #5a5a62;
-  --seg-track: #0c0c0e;
-  --seg-on: #2c2c33;
-  --seg-on-line: #3a3a42;
+  --bg: #0f1626;
+  --surface: #18203a;
+  --bg-side: #0f1626;
+  --bg-hover: #1a2338;
+  --bg-active: #222c45;
+  --bg-deep: #0c1220;
+  --bg-pop: #1f2840;
+  --line: #27324a;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #5f6f8f;
+  --seg-track: #0c1220;
+  --seg-on: #27324a;
+  --seg-on-line: #34405c;
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-web'] {
-    --bg: #f4f4f6;
+    --bg: #eef4f9;
     --surface: #ffffff;
-    --bg-side: #f4f4f6;
-    --bg-hover: #e9e9ed;
-    --bg-active: #e2e2e8;
-    --bg-deep: #ececf0;
+    --bg-side: #eef4f9;
+    --bg-hover: #e2ecf4;
+    --bg-active: #d2f0f6;
+    --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
-    --line: #e4e4e8;
-    --text: #2b2b31;
-    --text-strong: #0f0f12;
-    --text-soft: #45454d;
-    --muted: #6b6b75;
-    --faint: #9b9ba5;
-    --seg-track: #ececf0;
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #7b8aa6;
+    --seg-track: #e6eff6;
     --seg-on: #ffffff;
-    --seg-on-line: #dcdce2;
+    --seg-on-line: #d5e3ee;
   }
 }
 [data-variant='app-web'] .sidebar {
@@ -648,97 +550,6 @@
 }
 [data-variant='app-web'] .term-pane {
   padding: 12px 8px 8px 16px;
-}
-
-/* ===== Anwendung · macOS: Quellliste, Werkzeugleiste mit Segmentsteuerung ===== */
-
-:root[data-variant='app-native'] {
-  --bg: #1e1e1e;
-  --surface: #1e1e1e;
-  --bg-side: #2a2a2c;
-  --bg-hover: #353537;
-  --bg-active: #414144;
-  --bg-deep: #252527;
-  --bg-pop: #2c2c2e;
-  --line: #3a3a3c;
-  --text: #e5e5e7;
-  --text-strong: #ffffff;
-  --text-soft: #c7c7cc;
-  --muted: #98989d;
-  --faint: #636366;
-  --segment: #5b5b5f;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-variant='app-native'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #e9e8eb;
-    --bg-hover: #dddce0;
-    --bg-active: #d0cfd4;
-    --bg-deep: #f5f5f7;
-    --bg-pop: #ffffff;
-    --line: #d6d6d8;
-    --text: #1d1d1f;
-    --text-strong: #000000;
-    --text-soft: #3a3a3c;
-    --muted: #6e6e73;
-    --faint: #a1a1a6;
-    --segment: #ffffff;
-  }
-}
-[data-variant='app-native'] .group {
-  margin-top: 10px;
-  border-top-color: transparent;
-}
-[data-variant='app-native'] .group-header {
-  font-weight: 700;
-  color: var(--faint);
-}
-[data-variant='app-native'] .group-header:hover {
-  background: transparent;
-}
-[data-variant='app-native'] :is(.group-tabs, .subgroup-tabs) {
-  margin-left: 2px;
-  border-left: 0;
-}
-[data-variant='app-native'] .tab-list {
-  padding: 0 10px;
-}
-[data-variant='app-native'] .tab {
-  border-radius: 6px;
-}
-[data-variant='app-native'] .tab.active {
-  background: rgb(var(--accent-rgb) / 0.32);
-}
-/* Werkzeugleiste: so hoch wie der Kopf der Seitenleiste, Segmentsteuerung wie im System */
-[data-variant='app-native'] .content-header {
-  height: 44px;
-  background: var(--bg-deep);
-}
-[data-variant='app-native'] .view-switch {
-  padding: 1px;
-  border: 0;
-  border-radius: 6px;
-  background: rgb(var(--fg-rgb) / 0.08);
-}
-[data-variant='app-native'] .view-switch button {
-  height: 22px;
-  border-radius: 5px;
-}
-[data-variant='app-native'] .view-switch button.on {
-  color: var(--text-strong);
-}
-[data-variant='app-native'] .view-pill {
-  top: 1px;
-  bottom: 1px;
-  left: 1px;
-  width: calc((100% - 2px) / 4);
-  border-radius: 5px;
-  background: var(--segment);
-  box-shadow: 0 1px 2px rgb(0 0 0 / calc(0.3 * var(--shadow)));
-}
-[data-variant='app-native'] .term-pane {
-  padding: 8px 6px 6px 14px;
 }
 
 * {

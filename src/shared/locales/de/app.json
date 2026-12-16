@@ -38,10 +38,8 @@
     "styles": {
       "terminal": "Retro",
       "terminal-modern": "Modern",
-      "terminal-blocks": "Blöcke",
       "app-classic": "Classic",
-      "app-web": "Web-App",
-      "app-native": "macOS"
+      "app-web": "Web-App"
     },
     "fontBigger": "Schrift größer",
     "fontSmaller": "Schrift kleiner",
