@@ -323,9 +323,21 @@ export interface SearchResult {
 
 export type PackageManager = 'pnpm' | 'npm' | 'yarn' | 'bun'
 
-export interface ProjectScripts {
-  manager: PackageManager
-  scripts: { name: string; command: string }[]
+/** Aufgabe eines Builders (Script, Maven-Goal, Gradle-Task, Make-Ziel …); `command` baut Main. */
+export interface BuildTask {
+  name: string
+  /** Was das Script tut (package.json), sonst leer. */
+  detail?: string
+  command: string
+}
+
+/** Ein Builder im Projekt: npm & Co., Maven, Gradle, Make, just, Cargo, Go, Composer. `dir` relativ zum Projekt. */
+export interface BuildTool {
+  id: string
+  kind: 'npm' | 'maven' | 'gradle' | 'make' | 'just' | 'cargo' | 'go' | 'composer'
+  label: string
+  dir: string
+  tasks: BuildTask[]
 }
 
 export interface FileWriteOptions {
@@ -391,6 +403,19 @@ export const LSP_SERVERS = [
   'markdown',
   'svelte',
   'vue',
+  'php',
+  'ruby',
+  'csharp',
+  'dart',
+  'zig',
+  'lua',
+  'elixir',
+  'haskell',
+  'scala',
+  'terraform',
+  'ocaml',
+  'clojure',
+  'ruff',
 ] as const
 export type BuiltinLsp = (typeof LSP_SERVERS)[number]
 /** Eingebauter Sprachserver oder einer aus einem Plugin (`plugin:<plugin>/<id>`). */
@@ -764,9 +789,10 @@ export interface StellwerkApi {
   gitStatus(groupId: string): Promise<Record<string, GitMark>>
   /** Inhalt der Datei in HEAD; null, wenn sie dort nicht existiert. */
   gitHead(groupId: string, rel: string): Promise<string | null>
-  projectScripts(groupId: string): Promise<ProjectScripts | null>
-  /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
-  runScript(groupId: string, name: string): Promise<string | null>
+  /** Builder des Projekts (Scripts-Panel). */
+  projectBuilders(groupId: string): Promise<BuildTool[]>
+  /** Aufgabe eines Builders als neuen Tab der Gruppe starten; liefert die Tab-ID. */
+  runTask(groupId: string, toolId: string, task: string): Promise<string | null>
   /** Test aus dem Editor starten (Terminal der Gruppe); id des Terminals, null ohne bekanntes Testwerkzeug. */
   runTest(groupId: string, rel: string, run: TestRun): Promise<string | null>
   /** Annotieren: je Zeile Commit und Autor (gespeicherter Stand); null außerhalb von git. */
@@ -914,8 +940,8 @@ export const IPC = {
   filesSearch: 'files:search',
   gitStatus: 'files:git-status',
   gitHead: 'files:git-head',
-  projectScripts: 'files:scripts',
-  runScript: 'files:run-script',
+  projectBuilders: 'files:builders',
+  runTask: 'files:run-task',
   runTest: 'files:run-test',
   gitBlame: 'files:git-blame',
   gitFileLog: 'files:git-file-log',

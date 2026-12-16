@@ -6,7 +6,7 @@
   },
   "view": {
     "files": "Files",
-    "scripts": "Scripts (package.json)",
+    "scripts": "Builders & scripts (npm, Maven, Gradle, Make …)",
     "terminalPanel": "Terminal panel ({{keys}})",
     "changedOnDisk": "Changed on disk – your changes are not saved yet.",
     "keepMine": "Keep mine",
@@ -125,7 +125,7 @@
     "close": "esc close"
   },
   "scripts": {
-    "title": "Scripts",
+    "title": "Builders & scripts",
     "loading": "Loading …",
     "noPackageJson": "No package.json in the project folder",
     "filter": "Filter scripts",
@@ -133,7 +133,9 @@
     "running": "Running – show terminal",
     "start": "Start: {{command}}",
     "stop": "Stop (Ctrl+C)",
-    "showOutput": "Show last output"
+    "showOutput": "Show last output",
+    "noBuilders": "No build tool found (package.json, Maven, Gradle, Make, just, Cargo, Go, Composer)",
+    "root": "project folder"
   },
   "search": {
     "title": "Search",
@@ -284,7 +286,8 @@
       "importing": "{{name}}: importing project …",
       "ready": "{{name}} ✓",
       "stopped": "{{name}}: off",
-      "offer": "{{name}}: install ({{size}})…"
+      "offer": "{{name}}: install ({{size}})…",
+      "idle": "{{name}}: paused (starts when a file opens)"
     },
     "error": {
       "no-java": "{{name}}: no JDK ≥ 21 found",

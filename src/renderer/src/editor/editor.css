@@ -713,3 +713,24 @@
   font-family: var(--font-mono);
   font-size: 12px;
 }
+
+/* Builder im Scripts-Panel */
+.builder-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  color: var(--text-soft);
+  font-size: 11px;
+  cursor: pointer;
+}
+.builder-head:hover {
+  background: var(--bg-hover);
+}
+.builder-dir {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -92,3 +92,40 @@ describe('Testbefehl je Projekt', () => {
     }
   })
 })
+
+describe('Builder im Projekt', () => {
+  it('findet npm, Maven mit Wrapper, Gradle, Make und Cargo – auch in Unterordnern', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { readBuilders, makeTargets, justRecipes } = await import('../src/main/files/builders')
+    const q = (s: string): string => `'${s}'`
+    expect(makeTargets('.PHONY: all\nall: build\nbuild:\n\tgo build\nVAR := 1\n%.o: %.c\n')).toEqual([
+      'all',
+      'build',
+    ])
+    expect(justRecipes('set shell := ["zsh"]\ntest arg="x":\n  echo\n@deploy:\n  echo\n')).toEqual([
+      'test',
+      'deploy',
+    ])
+    const root = mkdtempSync(join(tmpdir(), 'builders-'))
+    try {
+      writeFileSync(join(root, 'package.json'), '{"scripts":{"dev":"vite"}}')
+      writeFileSync(join(root, 'pnpm-lock.yaml'), '')
+      writeFileSync(join(root, 'mvnw'), '')
+      mkdirSync(join(root, 'apps/backend'), { recursive: true })
+      writeFileSync(join(root, 'apps/backend/pom.xml'), '<artifactId>spring-boot-starter-web</artifactId>')
+      mkdirSync(join(root, 'tool'))
+      writeFileSync(join(root, 'tool/Cargo.toml'), '')
+      mkdirSync(join(root, 'node_modules/x'), { recursive: true })
+      writeFileSync(join(root, 'node_modules/x/package.json'), '{}')
+      const b = readBuilders(root, q)
+      expect(b.map((x) => x.id)).toEqual(['npm:.', 'maven:apps/backend', 'cargo:tool'])
+      expect(b[0].tasks[0]).toEqual({ name: 'dev', detail: 'vite', command: "pnpm run 'dev'" })
+      const mvn = b[1].tasks.find((x) => x.name === 'spring-boot:run')
+      expect(mvn?.command).toBe("'../../mvnw' spring-boot:run")
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})

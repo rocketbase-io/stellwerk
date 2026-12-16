@@ -60,8 +60,8 @@ import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/f
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
-import { readProjectScripts, scriptCommand } from './files/scripts'
 import { testCommand } from './files/tests'
+import { readBuilders } from './files/builders'
 import { searchFiles } from './files/search'
 import { ProjectWatcher } from './files/watch'
 import {
@@ -482,16 +482,17 @@ function registerFileIpc(): void {
     resolveInside(root, rel)
     return readHeadFile(root, rel)
   })
-  ipcMain.handle(IPC.projectScripts, (_e, g: string) => readProjectScripts(groupRoot(g)))
-  ipcMain.handle(IPC.runScript, async (_e, g: string, name: string) => {
+  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g), shQuote))
+  ipcMain.handle(IPC.runTask, (_e, g: string, toolId: string, task: string) => {
     const root = groupRoot(g)
-    const scripts = await readProjectScripts(root)
-    if (!scripts?.scripts.some((s) => s.name === name)) return null
+    const tool = readBuilders(root, shQuote).find((b) => b.id === toolId)
+    const t = tool?.tasks.find((x) => x.name === task)
+    if (!tool || !t) return null
     return tabs.create({
       groupId: g,
-      cwd: root,
-      command: scriptCommand(scripts.manager, name, shQuote),
-      name: `${scripts.manager} ${name}`,
+      cwd: resolveInside(root, tool.dir || '.'),
+      command: t.command,
+      name: `${tool.label} ${t.name}${tool.dir ? ` (${tool.dir})` : ''}`,
       activate: false,
     })
   })
