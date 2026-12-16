@@ -3,6 +3,7 @@ import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { loginPath } from '../git/run'
 import { isInside } from './guard'
+import { t } from '@shared/i18n'
 
 /** `node_modules/.bin/prettier` vom Ordner der Datei aufwärts bis zum Projektordner. */
 export async function findPrettier(root: string, abs: string): Promise<string | null> {
@@ -43,7 +44,7 @@ export async function formatWithPrettier(root: string, abs: string, content: str
       clearTimeout(timer)
       if (code === 0) return resolve(Buffer.concat(out).toString('utf8'))
       const msg = Buffer.concat(err).toString('utf8').trim().split('\n')[0]
-      reject(new Error(msg || `Prettier beendet mit Code ${code}`))
+      reject(new Error(msg || t('editor:errors.prettierExit', { code })))
     })
     child.stdin.end(content)
   })

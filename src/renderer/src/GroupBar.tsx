@@ -1,20 +1,20 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AppState, TabState } from '@shared/types'
 import { groupMessages, hhmm, type GroupMessage } from '@shared/peers'
 import { dotState, tabName } from './format'
 
-const STATUS: Record<string, string> = {
-  busy: 'arbeitet',
-  idle: 'bereit',
-  waiting: 'wartet auf dich',
-  blocked: 'wartet auf dich',
-}
+/** Claude-Status → Schlüssel unter `groupBar.status`. */
+const STATUS = { busy: 'busy', idle: 'idle', waiting: 'waiting', blocked: 'waiting' } as const
+const statusKey = (s: string): (typeof STATUS)[keyof typeof STATUS] | null =>
+  s in STATUS ? STATUS[s as keyof typeof STATUS] : null
 
 /**
  * Rechter Teil der Kopfzeile: die anderen Claude-Sessions derselben Gruppe (verbunden = sie
  * wissen voneinander und können sich abstimmen) und ihre Nachrichten untereinander (als Ausklapper).
  */
 export function GroupBar({ app, home }: { app: AppState; home: string }): React.JSX.Element | null {
+  const { t } = useTranslation('shell')
   const [open, setOpen] = useState(false)
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? app.groups.find((g) => g.id === active.groupId) : null
@@ -29,16 +29,13 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
   return (
     <div className={`group-bar ${open ? 'open' : ''}`}>
       <div className="group-bar-row">
-        <span
-          className="group-bar-label"
-          title={`Claude-Sessions in der Gruppe „${group.name}“ wissen voneinander und können sich abstimmen.`}
-        >
-          <span className="label-text">Verbundene Sessions</span>
+        <span className="group-bar-label" title={t('groupBar.labelTitle', { name: group.name })}>
+          <span className="label-text">{t('groupBar.connected')}</span>
           <span className="label-count">{peers.length}</span>
         </span>
 
         <div className="group-peers">
-          {peers.length === 0 && <span className="peers-none">keine weitere aktiv</span>}
+          {peers.length === 0 && <span className="peers-none">{t('groupBar.noPeers')}</span>}
           {peers.map((t) => (
             <PeerChip key={t.id} t={t} active={active} home={home} />
           ))}
@@ -48,12 +45,12 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
           <button
             className={`group-msgs-toggle ${open ? 'open' : ''}`}
             onClick={() => setOpen(!open)}
-            title={open ? 'Nachrichten ausblenden' : 'Nachrichten und Absprachen der Sessions anzeigen'}
+            title={open ? t('groupBar.hideMessages') : t('groupBar.showMessages')}
           >
-            <span>Nachrichten</span>
+            <span>{t('groupBar.messages')}</span>
             <span className="label-count">{messages.length}</span>
             {agreements.length > 0 && (
-              <span className="agree-count" title="Davon Absprachen">
+              <span className="agree-count" title={t('groupBar.agreementsOf')}>
                 ✓ {agreements.length}
               </span>
             )}
@@ -66,14 +63,14 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
         <div className="group-msgs">
           {agreements.length > 0 && (
             <section>
-              <h4>Absprachen</h4>
+              <h4>{t('groupBar.agreements')}</h4>
               {agreements.map((m, i) => (
                 <MessageRow key={`a${i}`} m={m} />
               ))}
             </section>
           )}
           <section>
-            <h4>Verlauf · neueste zuerst</h4>
+            <h4>{t('groupBar.history')}</h4>
             {messages
               .slice(-30)
               .reverse()
@@ -88,7 +85,9 @@ export function GroupBar({ app, home }: { app: AppState; home: string }): React.
 }
 
 function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: string }): React.JSX.Element {
-  const status = t.claude ? (STATUS[t.claude.status] ?? t.claude.status) : ''
+  const { t: tr } = useTranslation('shell')
+  const key = t.claude ? statusKey(t.claude.status) : null
+  const status = t.claude ? (key ? tr(`groupBar.status.${key}`) : t.claude.status) : ''
   const branch = t.git?.branch ?? null
   // Echter Konflikt: offene Dateien, die diese und die aktive Session beide geändert haben.
   const shared = active.conflicts
@@ -99,10 +98,8 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
   const tip = [
     `${tabName(t, home)} – ${status}`,
     `${t.cwd}${branch ? `  ⎇ ${branch}` : ''}`,
-    shared.length > 0
-      ? `⚠ Ihr habt beide geändert (noch nicht committet):\n${shared.map((f) => `  ${f}`).join('\n')}`
-      : null,
-    'Klicken, um zu diesem Tab zu wechseln.',
+    shared.length > 0 ? `${tr('groupBar.bothChanged')}\n${shared.map((f) => `  ${f}`).join('\n')}` : null,
+    tr('groupBar.switchTo'),
   ]
     .filter(Boolean)
     .join('\n')
@@ -119,7 +116,8 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
       {otherBranch && <span className="branch">⎇ {otherBranch}</span>}
       {shared.length > 0 && (
         <span className="conflict-mark">
-          ⚠ {shared.length === 1 ? shared[0].split('/').pop() : `${shared.length} Dateien`}
+          ⚠{' '}
+          {shared.length === 1 ? shared[0].split('/').pop() : tr('groupBar.files', { count: shared.length })}
         </span>
       )}
     </button>
@@ -132,13 +130,14 @@ const relPath = (file: string, cwd: string): string =>
 const firstLine = (text: string): string => text.split('\n')[0]
 
 function MessageRow({ m }: { m: GroupMessage }): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const [full, setFull] = useState(false)
   const multi = m.text.includes('\n') || m.text.length > 120
   return (
     <div
       className={`msg ${m.agreement ? 'agreement' : ''} ${multi ? 'expandable' : ''}`}
       onClick={() => multi && setFull(!full)}
-      title={multi && !full ? 'Klicken für die ganze Nachricht' : undefined}
+      title={multi && !full ? t('groupBar.expand') : undefined}
     >
       <span className="msg-time">{hhmm(m.at)}</span>
       <span className="msg-route">

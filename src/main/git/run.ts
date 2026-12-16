@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { t } from '@shared/i18n'
 import { userShell } from '../pty/env'
 
 export interface GitOut {
@@ -130,6 +131,6 @@ export function errorText(r: GitOut, fallback: string): string {
     .filter((l) => l && !/^hint: /.test(l))
     .join('\n')
     .trim()
-  if (r.code === null && !text) return `${fallback} (Zeitüberschreitung)`
+  if (r.code === null && !text) return t('git:main.timeout', { text: fallback })
   return text ? text.slice(-1500) : fallback
 }

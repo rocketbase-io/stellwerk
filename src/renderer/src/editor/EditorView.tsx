@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as tr } from '@shared/i18n'
 import type { TabGroup, TabState } from '@shared/types'
 import { monaco } from './monaco'
 import { CodeEditor } from './CodeEditor'
@@ -65,9 +67,10 @@ interface Ask {
 
 type Palette = 'commands' | 'language' | 'indent' | null
 
-const k = (key: string): string => (IS_MAC ? `⌘${key}` : `Strg+Umschalt+${key}`)
+const k = (key: string): string => (IS_MAC ? `⌘${key}` : tr('editor:keys.ctrlShift', { key }))
 
 export function EditorView({ group, tabs, activeTabId, visible, home }: Props): React.JSX.Element | null {
+  const { t } = useTranslation('editor')
   useEffect(() => ensureGroup(group.id, group.cwd), [group.id, group.cwd])
   const g = useGroupEditor(group.id)
   const [quickOpen, setQuickOpen] = useState(false)
@@ -130,12 +133,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           continue
         }
         const r = await askUser({
-          title: `„${baseName(path)}“ hat ungespeicherte Änderungen`,
-          sub: 'Speichern, bevor die Datei geschlossen wird?',
+          title: t('confirmClose.title', { name: baseName(path) }),
+          sub: t('confirmClose.sub'),
           actions: [
-            { id: 'discard', label: 'Verwerfen', danger: true },
-            { id: 'cancel', label: 'Abbrechen' },
-            { id: 'save', label: 'Speichern', primary: true },
+            { id: 'discard', label: t('confirmClose.discard'), danger: true },
+            { id: 'cancel', label: t('confirmClose.cancel') },
+            { id: 'save', label: t('confirmClose.save'), primary: true },
           ],
         })
         if (r === 'discard') closeFile(group.id, path)
@@ -145,7 +148,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         } else return
       }
     },
-    [group.id, askUser],
+    [group.id, askUser, t],
   )
 
   /** Vor Papierkorb/Umbenennen von außen: Ungespeichertes unter `prefix`? */
@@ -154,18 +157,16 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       const cur = g
       const affected = cur?.dirty.filter((p) => p === prefix || p.startsWith(`${prefix}/`)) ?? []
       const r = await askUser({
-        title: `„${baseName(prefix)}“ in den Papierkorb legen?`,
-        sub: affected.length
-          ? `${affected.length === 1 ? 'Eine offene Datei hat' : `${affected.length} offene Dateien haben`} ungespeicherte Änderungen – sie gehen verloren.`
-          : 'Lässt sich im Papierkorb wiederherstellen.',
+        title: t('trash.title', { name: baseName(prefix) }),
+        sub: affected.length ? t('trash.unsaved', { count: affected.length }) : t('trash.restorable'),
         actions: [
-          { id: 'cancel', label: 'Abbrechen' },
-          { id: 'ok', label: 'In den Papierkorb', primary: !affected.length, danger: affected.length > 0 },
+          { id: 'cancel', label: t('confirmClose.cancel') },
+          { id: 'ok', label: t('tree.menu.trash'), primary: !affected.length, danger: affected.length > 0 },
         ],
       })
       return r === 'ok'
     },
-    [g, askUser],
+    [g, askUser, t],
   )
 
   const openPanel = useCallback(
@@ -204,11 +205,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     if (!path) return
     const claudeTabs = groupTabs.filter((t) => t.claude)
     if (!claudeTabs.length) {
-      notify(
-        group.id,
-        'Keine Claude-Session in dieser Gruppe – starte claude in einem Terminal der Gruppe.',
-        true,
-      )
+      notify(group.id, t('claude.noSession'), true)
       return
     }
     let target = claudeTabs[0]
@@ -238,7 +235,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     setBottomTab(target.id)
     showBottom(true)
     requestAnimationFrame(() => focusTerm(target.id))
-  }, [g?.active, groupTabs, group.id, group.cwd, showBottom])
+  }, [g?.active, groupTabs, group.id, group.cwd, showBottom, t])
 
   const format = useCallback(async () => {
     const path = g?.active
@@ -377,22 +374,22 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       const set = (insertSpaces: boolean, size: number) => () =>
         model?.updateOptions({ insertSpaces, tabSize: size, indentSize: size })
       return [
-        { id: 's2', label: 'Mit 2 Leerzeichen einrücken', run: set(true, 2) },
-        { id: 's4', label: 'Mit 4 Leerzeichen einrücken', run: set(true, 4) },
-        { id: 't', label: 'Mit Tabs einrücken', run: set(false, model?.getOptions().tabSize ?? 4) },
+        { id: 's2', label: t('indent.spaces2'), run: set(true, 2) },
+        { id: 's4', label: t('indent.spaces4'), run: set(true, 4) },
+        { id: 't', label: t('indent.tabs'), run: set(false, model?.getOptions().tabSize ?? 4) },
         {
           id: 'detect',
-          label: 'Einrückung aus dem Inhalt erkennen',
+          label: t('indent.detect'),
           run: () => model?.detectIndentation(getSettings().insertSpaces, getSettings().tabSize),
         },
         {
           id: 'to-spaces',
-          label: 'Einrückung in Leerzeichen umwandeln',
+          label: t('indent.toSpaces'),
           run: () => runEditorAction('editor.action.indentationToSpaces'),
         },
         {
           id: 'to-tabs',
-          label: 'Einrückung in Tabs umwandeln',
+          label: t('indent.toTabs'),
           run: () => runEditorAction('editor.action.indentationToTabs'),
         },
       ]
@@ -401,99 +398,104 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     const s = getSettings()
     const active = g?.active
     const own: PaletteItem[] = [
-      { id: 'open', label: 'Datei öffnen …', keys: k('P'), run: () => setQuickOpen(true) },
+      { id: 'open', label: t('cmd.open'), keys: k('P'), run: () => setQuickOpen(true) },
       {
         id: 'search',
-        label: 'Im Projekt suchen',
-        keys: IS_MAC ? '⇧⌘F' : 'Strg+Umschalt+F',
+        label: t('cmd.search'),
+        keys: IS_MAC ? '⇧⌘F' : t('keys.ctrlShift', { key: 'F' }),
         run: () => openPanel('search'),
       },
-      { id: 'save', label: 'Speichern', keys: k('S'), run: () => commandRef.current('save') },
+      { id: 'save', label: t('cmd.save'), keys: k('S'), run: () => commandRef.current('save') },
       {
         id: 'save-all',
-        label: 'Alle speichern',
-        keys: IS_MAC ? '⌥⌘S' : 'Strg+Alt+S',
+        label: t('cmd.saveAll'),
+        keys: IS_MAC ? '⌥⌘S' : t('keys.ctrlAlt', { key: 'S' }),
         run: () => void saveAll(group.id),
       },
-      { id: 'format', label: 'Dokument formatieren', keys: '⇧⌥F', run: () => void format() },
+      { id: 'format', label: t('cmd.format'), keys: '⇧⌥F', run: () => void format() },
       {
         id: 'claude',
-        label: 'Auswahl an Claude senden',
-        keys: IS_MAC ? '⌥⌘K' : 'Strg+Alt+K',
+        label: t('cmd.sendToClaude'),
+        keys: IS_MAC ? '⌥⌘K' : t('keys.ctrlAlt', { key: 'K' }),
         run: () => void sendToClaude(),
       },
       {
         id: 'symbol',
-        label: 'Gehe zu Symbol in der Datei',
-        keys: IS_MAC ? '⇧⌘O' : 'Strg+Umschalt+O',
+        label: t('cmd.gotoSymbol'),
+        keys: IS_MAC ? '⇧⌘O' : t('keys.ctrlShift', { key: 'O' }),
         run: () => runEditorAction('editor.action.quickOutline'),
       },
       {
         id: 'line',
-        label: 'Gehe zu Zeile',
+        label: t('cmd.gotoLine'),
         keys: '⌃G',
         run: () => runEditorAction('editor.action.gotoLine'),
       },
-      { id: 'back', label: 'Zurück', keys: IS_MAC ? '⌃-' : 'Alt+←', run: () => goBack(group.id, here()) },
+      {
+        id: 'back',
+        label: t('cmd.back'),
+        keys: IS_MAC ? '⌃-' : 'Alt+←',
+        run: () => goBack(group.id, here()),
+      },
       {
         id: 'fwd',
-        label: 'Vorwärts',
+        label: t('cmd.forward'),
         keys: IS_MAC ? '⌃⇧-' : 'Alt+→',
         run: () => goForward(group.id, here()),
       },
-      { id: 'panel', label: 'Terminal-Panel ein/aus', keys: k('J'), run: () => showBottom(!bottomOpen) },
+      { id: 'panel', label: t('cmd.togglePanel'), keys: k('J'), run: () => showBottom(!bottomOpen) },
       {
         id: 'problems',
-        label: 'Probleme anzeigen',
+        label: t('status.showProblems'),
         run: () => {
           setBottomTab(PROBLEMS_TAB)
           showBottom(true)
         },
       },
-      { id: 'new-term', label: 'Neues Terminal im Projekt', run: () => void openTerminalIn('') },
+      { id: 'new-term', label: t('cmd.newTerminal'), run: () => void openTerminalIn('') },
       ...(active
         ? [
             {
               id: 'diff',
-              label: 'Änderungen seit dem letzten Commit anzeigen',
+              label: t('tabs.diffTitle'),
               run: () => toggleDiff(group.id, active, 'head'),
             },
-            { id: 'reveal', label: 'Im Dateibaum zeigen', run: () => revealInTree(group.id, active) },
+            { id: 'reveal', label: t('tabs.menu.revealInTree'), run: () => revealInTree(group.id, active) },
             {
               id: 'copy-path',
-              label: 'Relativen Pfad kopieren',
+              label: t('tabs.menu.copyRelPath'),
               run: () => void navigator.clipboard.writeText(active),
             },
           ]
         : []),
       {
         id: 'follow',
-        label: g?.follow ? 'Folgen ausschalten' : 'Folgen einschalten (Änderungen von Claude mitverfolgen)',
+        label: g?.follow ? t('cmd.followOff') : t('cmd.followOn'),
         run: () => setFollow(group.id, !g?.follow),
       },
-      { id: 'lang', label: 'Sprache der Datei wählen …', run: () => setPalette('language') },
-      { id: 'indent', label: 'Einrückung ändern …', run: () => setPalette('indent') },
+      { id: 'lang', label: t('cmd.language'), run: () => setPalette('language') },
+      { id: 'indent', label: t('cmd.indent'), run: () => setPalette('indent') },
       {
         id: 'wrap',
-        label: s.wordWrap ? 'Zeilenumbruch aus' : 'Zeilenumbruch ein',
+        label: s.wordWrap ? t('cmd.wrapOff') : t('cmd.wrapOn'),
         keys: '⌥Z',
         run: () => updateSettings({ wordWrap: !s.wordWrap }),
       },
       {
         id: 'minimap',
-        label: s.minimap ? 'Minimap ausblenden' : 'Minimap einblenden',
+        label: s.minimap ? t('cmd.minimapOff') : t('cmd.minimapOn'),
         run: () => updateSettings({ minimap: !s.minimap }),
       },
       {
         id: 'settings',
-        label: 'Editor-Einstellungen …',
-        keys: IS_MAC ? '⌘,' : 'Strg+,',
+        label: t('cmd.settings'),
+        keys: IS_MAC ? '⌘,' : t('keys.ctrl', { key: ',' }),
         run: () => setSettingsOpen(true),
       },
     ]
     return [...own, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen])
+  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, t])
 
   if (!g) return null
   const active = g.open.find((f) => f.path === g.active) ?? null
@@ -536,19 +538,19 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <ActivityButton
           icon="files"
           active={g.panel === 'files'}
-          title="Dateien"
+          title={t('view.files')}
           onClick={() => openPanel('files')}
         />
         <ActivityButton
           icon="search"
           active={g.panel === 'search'}
-          title={`Im Projekt suchen und ersetzen (${IS_MAC ? '⇧⌘F' : 'Strg+Umschalt+F'})`}
+          title={t('view.searchReplace', { keys: IS_MAC ? '⇧⌘F' : t('keys.ctrlShift', { key: 'F' }) })}
           onClick={() => openPanel('search')}
         />
         <ActivityButton
           icon="scripts"
           active={g.panel === 'scripts'}
-          title="Scripts (package.json)"
+          title={t('view.scripts')}
           badge={runningScripts || undefined}
           onClick={() => openPanel('scripts')}
         />
@@ -568,7 +570,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <ActivityButton
           icon="terminal"
           active={bottomOpen}
-          title={`Terminal-Panel (${k('J')})`}
+          title={t('view.terminalPanel', { keys: k('J') })}
           onClick={() => showBottom(!bottomOpen)}
         />
       </nav>
@@ -608,15 +610,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           <div className="editor-banner warn">
             <span className="banner-icon">↻</span>
             {deleted ? (
-              <span className="banner-text">
-                Die Datei wurde auf der Platte gelöscht – Speichern legt sie neu an.
-              </span>
+              <span className="banner-text">{t('view.deletedOnDiskSave')}</span>
             ) : (
               <span className="banner-text">
                 {session?.recent
-                  ? `Claude „${session.name}“ hat die Datei geändert`
-                  : 'Auf der Platte geändert'}{' '}
-                – deine Änderungen sind noch nicht gespeichert.
+                  ? t('view.changedByClaude', { name: session.name })
+                  : t('view.changedOnDisk')}
               </span>
             )}
             <span className="side-spacer" />
@@ -625,46 +624,43 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
                 className={`pill-btn ${active.diff === 'disk' ? 'on' : ''}`}
                 onClick={() => toggleDiff(group.id, active.path, 'disk')}
               >
-                Vergleichen
+                {t('view.compare')}
               </button>
             )}
             {!deleted && (
               <button className="pill-btn" onClick={() => takeDiskVersion(group.id, active.path)}>
-                Platte übernehmen
+                {t('view.takeDisk')}
               </button>
             )}
             <button className="pill-btn primary" onClick={() => keepMine(group.id, active.path)}>
-              Meine behalten
+              {t('view.keepMine')}
             </button>
           </div>
         )}
         {active && saveError && (
           <div className="editor-banner error">
             <span className="banner-icon">!</span>
-            <span className="banner-text">Speichern fehlgeschlagen: {saveError}</span>
+            <span className="banner-text">{t('view.saveFailed', { error: saveError })}</span>
             <span className="side-spacer" />
             <button className="pill-btn" onClick={() => void save(group.id, active.path)}>
-              Erneut versuchen
+              {t('view.retry')}
             </button>
             <button className="pill-btn" onClick={() => dismissSaveError(group.id, active.path)}>
-              Ausblenden
+              {t('view.dismiss')}
             </button>
           </div>
         )}
         {active && readOnly && (
           <div className="editor-banner">
             <span className="banner-icon">ⓘ</span>
-            <span className="banner-text">
-              Keine UTF-8-Datei – als Latin-1 angezeigt und nur lesend geöffnet, damit nichts kaputtgeht.
-            </span>
+            <span className="banner-text">{t('view.latin1Banner')}</span>
           </div>
         )}
         {active && peers && !diskChanged && (
           <div className="editor-banner warn">
             <span className="banner-icon">⚠</span>
             <span className="banner-text">
-              Auch geändert von {peers.map((p) => `„${p}“`).join(', ')} – mehrere Claude-Sessions arbeiten an
-              dieser Datei.
+              {t('view.peers', { names: peers.map((p) => t('view.quoted', { name: p })).join(', ') })}
             </span>
             <span className="side-spacer" />
             {g.marks[active.path] && (
@@ -672,7 +668,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
                 className={`pill-btn ${active.diff === 'head' ? 'on' : ''}`}
                 onClick={() => toggleDiff(group.id, active.path, 'head')}
               >
-                Änderungen ansehen
+                {t('view.viewChanges')}
               </button>
             )}
           </div>
@@ -693,12 +689,10 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
             <div className="editor-empty">
               <div className="empty-title">{baseName(active.path)}</div>
               <div className="empty-sub">
-                {unreadable === 'binary'
-                  ? 'Binärdatei – kann hier nicht angezeigt werden.'
-                  : 'Datei ist zu groß für den Editor (über 5 MB).'}
+                {unreadable === 'binary' ? t('view.binary') : t('view.tooLarge')}
               </div>
               <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, active.path)}>
-                {IS_MAC ? 'Im Finder zeigen' : 'Im Ordner zeigen'}
+                {IS_MAC ? t('view.revealInFinder') : t('view.revealInFolder')}
               </button>
             </div>
           )}
@@ -708,19 +702,19 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               <div className="empty-title">{group.name}</div>
               <div className="empty-keys">
                 <button onClick={() => setQuickOpen(true)}>
-                  <kbd>{k('P')}</kbd> Datei öffnen
+                  <kbd>{k('P')}</kbd> {t('view.openFile')}
                 </button>
                 <button onClick={() => setPalette('commands')}>
-                  <kbd>{IS_MAC ? '⇧⌘P' : 'Strg+Umschalt+P'}</kbd> Befehlspalette
+                  <kbd>{IS_MAC ? '⇧⌘P' : t('keys.ctrlShift', { key: 'P' })}</kbd> {t('view.commandPalette')}
                 </button>
                 <button onClick={() => openPanel('search')}>
-                  <kbd>{IS_MAC ? '⇧⌘F' : 'Strg+Umschalt+F'}</kbd> Im Projekt suchen
+                  <kbd>{IS_MAC ? '⇧⌘F' : t('keys.ctrlShift', { key: 'F' })}</kbd> {t('view.searchInProject')}
                 </button>
                 <button onClick={() => showBottom(!bottomOpen)}>
-                  <kbd>{k('J')}</kbd> Terminal-Panel
+                  <kbd>{k('J')}</kbd> {t('view.terminalPanelShort')}
                 </button>
                 <span>
-                  <kbd>{k('E')}</kbd> Zurück zum Terminal
+                  <kbd>{k('E')}</kbd> {t('view.backToTerminal')}
                 </span>
               </div>
             </div>
@@ -772,12 +766,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <CommandPalette
           title={
             palette === 'language'
-              ? `Sprache · jetzt ${languageName(editor?.getModel()?.getLanguageId() ?? '')}`
+              ? t('palette.languageTitle', { name: languageName(editor?.getModel()?.getLanguageId() ?? '') })
               : palette === 'indent'
-                ? 'Einrückung'
+                ? t('palette.indentTitle')
                 : undefined
           }
-          placeholder={palette === 'commands' ? 'Befehl suchen …' : 'Auswählen …'}
+          placeholder={palette === 'commands' ? t('palette.searchCommand') : t('palette.choose')}
           items={paletteItems}
           editor={palette === 'commands' ? editor : null}
           onClose={() => {

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { locale } from '@shared/i18n'
 import type { GitChange, GitCommit, GitDiffSpec, GitWorkdir } from '@shared/types'
 import { relativeTime } from '../format'
 import { DiffPane } from './DiffPane'
@@ -18,6 +20,7 @@ interface Props {
 /** Verlauf eines Branches: Commits (nicht gepushte markiert), Dateien des gewählten Commits, Diff. */
 export function CommitsPanel(p: Props): React.JSX.Element {
   const { groupId, wd } = p
+  const { t } = useTranslation('git')
   const ref = p.logRef ?? 'HEAD'
   const [commits, setCommits] = useState<GitCommit[]>([])
   const [more, setMore] = useState(false)
@@ -76,11 +79,9 @@ export function CommitsPanel(p: Props): React.JSX.Element {
     <div className="git-split">
       <div className="git-list-col">
         <div className="side-head">
-          <span className="side-title">
-            {p.logRef ? `Verlauf ${p.logRef}` : `Verlauf ${wd.branch ?? 'HEAD'}`}
-          </span>
+          <span className="side-title">{t('commits.history', { ref: p.logRef ?? wd.branch ?? 'HEAD' })}</span>
           {unpushed > 0 && (
-            <span className="side-badge" title="Commits, die auf keinem Remote liegen">
+            <span className="side-badge" title={t('commits.unpushedTitle')}>
               ↑{unpushed}
             </span>
           )}
@@ -88,7 +89,7 @@ export function CommitsPanel(p: Props): React.JSX.Element {
           {p.logRef && (
             <button
               className="icon-btn"
-              title={`Zurück zu ${wd.branch ?? 'HEAD'} (${wd.name})`}
+              title={t('commits.backTo', { branch: wd.branch ?? 'HEAD', name: wd.name })}
               onClick={p.onClearRef}
             >
               ×
@@ -97,13 +98,13 @@ export function CommitsPanel(p: Props): React.JSX.Element {
         </div>
         <div className="git-commits">
           {error && <div className="side-empty git-error">{error}</div>}
-          {!error && commits.length === 0 && <div className="side-empty">Noch keine Commits</div>}
+          {!error && commits.length === 0 && <div className="side-empty">{t('commits.none')}</div>}
           {commits.map((c) => (
             <div
               key={c.hash}
               className={`git-commit ${sel === c.hash ? 'active' : ''} ${c.pushed ? '' : 'unpushed'}`}
               onClick={() => setSel(sel === c.hash ? null : c.hash)}
-              title={`${c.hash}\n${c.author} · ${new Date(c.date).toLocaleString('de-DE')}${c.pushed ? '' : '\nnoch nicht gepusht'}`}
+              title={`${c.hash}\n${c.author} · ${new Date(c.date).toLocaleString(locale())}${c.pushed ? '' : `\n${t('commits.notPushedYet')}`}`}
             >
               <span className={`git-node ${c.parents.length > 1 ? 'merge' : ''}`} />
               <span className="git-commit-main">
@@ -120,14 +121,14 @@ export function CommitsPanel(p: Props): React.JSX.Element {
                 </span>
                 <span className="git-commit-meta">
                   {c.short} · {c.author} · {relativeTime(c.date)}
-                  {!c.pushed && <span className="git-ahead"> · nicht gepusht</span>}
+                  {!c.pushed && <span className="git-ahead"> · {t('commits.notPushed')}</span>}
                 </span>
               </span>
             </div>
           ))}
           {more && (
             <button className="pill-btn git-more" onClick={() => load(commits.length)}>
-              Ältere laden
+              {t('commits.loadOlder')}
             </button>
           )}
         </div>

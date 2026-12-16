@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
+import { t } from '@shared/i18n'
 
 export const MAX_HITS = 2000
 const MAX_PER_FILE = 200
@@ -173,7 +174,7 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     return { hits: [], truncated: false, error: null }
   }
   const matcher = buildMatcher(o)
-  if (!matcher) return { hits: [], truncated: false, error: 'Ungültiger regulärer Ausdruck' }
+  if (!matcher) return { hits: [], truncated: false, error: t('editor:errors.invalidRegex') }
   const rg = findRg()
   if (rg) {
     const args = ['--json', '--max-count', String(MAX_PER_FILE), '--max-filesize', '5M']
@@ -190,7 +191,7 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
       return {
         hits,
         truncated: hits.length >= MAX_HITS || r.stopped === 'enough',
-        error: r.stopped === 'timeout' ? 'Suche nach 15 s abgebrochen – Ergebnisse unvollständig' : null,
+        error: r.stopped === 'timeout' ? t('editor:errors.searchTimeout') : null,
       }
     }
     if (r.code === 2 && r.err) return { hits: [], truncated: false, error: r.err.split('\n')[0] }
@@ -219,10 +220,10 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     return {
       hits,
       truncated: hits.length >= MAX_HITS || r.stopped === 'enough',
-      error: r.stopped === 'timeout' ? 'Suche nach 15 s abgebrochen – Ergebnisse unvollständig' : null,
+      error: r.stopped === 'timeout' ? t('editor:errors.searchTimeout') : null,
     }
   }
   if (r.code === null && r.err === 'start')
-    return { hits: [], truncated: false, error: 'Suche nicht möglich (weder ripgrep noch git gefunden)' }
-  return { hits: [], truncated: false, error: r.err.split('\n')[0] || 'Suche fehlgeschlagen' }
+    return { hits: [], truncated: false, error: t('editor:errors.searchUnavailable') }
+  return { hits: [], truncated: false, error: r.err.split('\n')[0] || t('editor:errors.searchFailed') }
 }

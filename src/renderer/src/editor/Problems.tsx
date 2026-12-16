@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { monaco } from './monaco'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
@@ -60,12 +61,8 @@ export function countProblems(list: Problem[]): { errors: number; warnings: numb
 const ICON = { error: '⊘', warning: '△', info: 'ⓘ' }
 
 export function ProblemsList({ g, problems }: { g: GroupEditor; problems: Problem[] }): React.JSX.Element {
-  if (!problems.length)
-    return (
-      <div className="problems-empty">
-        Keine Probleme in den offenen Dateien. (Geprüft werden Syntax von TS/JS, JSON, CSS und HTML.)
-      </div>
-    )
+  const { t } = useTranslation('editor')
+  if (!problems.length) return <div className="problems-empty">{t('problems.empty')}</div>
   const byFile = new Map<string, Problem[]>()
   for (const p of problems) byFile.set(p.path, [...(byFile.get(p.path) ?? []), p])
   return (

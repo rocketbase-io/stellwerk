@@ -1,14 +1,7 @@
+import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import {
-  isAccentChoice,
-  isLookStyle,
-  type AccentChoice,
-  type LookStyle,
-  type ResumeEntry,
-  type TabGroup,
-  type TabSection,
-} from '@shared/types'
+import { isLookStyle, type LookStyle, type ResumeEntry, type TabGroup, type TabSection } from '@shared/types'
 
 export interface StoredTab {
   id: string
@@ -62,8 +55,10 @@ export interface StoreData {
   appearance: Appearance
   /** Stil der Oberfläche (Terminal oder Anwendung). */
   look: LookStyle
-  /** Akzentfarbe der Bedienelemente. */
-  accent: AccentChoice
+  /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
+  lookChosen: boolean
+  /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
+  language: LanguageChoice
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -82,10 +77,12 @@ export const DEFAULT_STORE: StoreData = {
   history: [],
   sessionSpans: [],
   timeSummaries: true,
-  appearance: 'system',
-  // Neue Installationen: Web-App mit Hausfarbe. Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
-  look: 'app-web',
-  accent: 'stellwerk',
+  appearance: 'dark',
+  // Neue Installationen: Classic mit Auswahl hell/dunkel beim ersten Start. Farben sind fest (Erscheinungsbild).
+  // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
+  look: 'app-classic',
+  lookChosen: false,
+  language: 'system',
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -193,10 +190,14 @@ export function normalizeStore(raw: unknown): StoreData {
     history,
     sessionSpans,
     timeSummaries: raw.timeSummaries !== false,
-    appearance: raw.appearance === 'light' || raw.appearance === 'dark' ? raw.appearance : 'system',
-    look: isLookStyle(raw.look) ? raw.look : 'terminal',
-    // „Türkis“ (teal) ist in der Hausfarbe aufgegangen.
-    accent: raw.accent === 'teal' ? 'stellwerk' : isAccentChoice(raw.accent) ? raw.accent : 'green',
+    // Standard dunkel; „System“ bleibt, wenn es bewusst gewählt wurde.
+    appearance: raw.appearance === 'light' || raw.appearance === 'system' ? raw.appearance : 'dark',
+    // Entfallene Stile: Blöcke → Modern; IDE, macOS, Retro und fehlende/unbekannte → Standard Classic.
+    look:
+      raw.look === 'terminal-blocks' ? 'terminal-modern' : isLookStyle(raw.look) ? raw.look : 'app-classic',
+    // Bestehende Nutzer sehen die Auswahl nicht.
+    lookChosen: raw.lookChosen !== false,
+    language: isLanguageChoice(raw.language) ? raw.language : 'system',
   }
   pruneStore(data)
   return data

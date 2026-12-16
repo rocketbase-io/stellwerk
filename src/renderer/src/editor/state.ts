@@ -5,6 +5,7 @@ import type { EditorConfig, FileReadResult, GitMark } from '@shared/types'
 import { firstChangedLine, minimalEdit } from '@shared/textdiff'
 import { monaco } from './monaco'
 import { getSettings } from './settings'
+import { t } from '@shared/i18n'
 
 export type SidePanel = 'files' | 'search' | 'scripts'
 
@@ -625,12 +626,11 @@ export async function save(
   const g = groups.get(groupId)
   if (!e || !g) return 'skipped'
   if (g.readOnly.includes(path)) {
-    notify(groupId, 'Keine UTF-8-Datei – nur lesend geöffnet, Speichern würde sie verändern.', true)
+    notify(groupId, t('editor:errors.readOnlySave'), true)
     return 'error'
   }
   if (g.diskChanged.includes(path) && !opts.force) {
-    if (!opts.auto)
-      notify(groupId, 'Erst entscheiden: Die Datei wurde inzwischen auf der Platte geändert.', true)
+    if (!opts.auto) notify(groupId, t('editor:errors.decideFirst'), true)
     return 'conflict'
   }
   const s = getSettings()

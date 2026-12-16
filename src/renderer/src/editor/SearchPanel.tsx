@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
@@ -14,6 +15,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   { g },
   ref,
 ) {
+  const { t: tr } = useTranslation('editor')
   const [opts, setOpts] = useState<SearchOptions>({
     query: '',
     caseSensitive: false,
@@ -74,12 +76,15 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
     setReplacing(false)
     setRerun((n) => n + 1)
     if (r.failed.length)
+      notify(g.groupId, tr('replace.partial', { count: r.count, files: r.failed.join(', ') }), true)
+    else
       notify(
         g.groupId,
-        `${r.count} ersetzt · nicht geändert (inzwischen bearbeitet oder ungespeichert): ${r.failed.join(', ')}`,
-        true,
+        tr('replace.done', {
+          matches: tr('search.matches', { count: r.count, plus: '' }),
+          files: tr('search.inFiles', { count: r.files }),
+        }),
       )
-    else notify(g.groupId, `${r.count} Treffer in ${r.files} ${r.files === 1 ? 'Datei' : 'Dateien'} ersetzt`)
   }
 
   const byFile = useMemo(() => {
@@ -97,13 +102,13 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   return (
     <div className="side-panel">
       <div className="side-head">
-        <span className="side-title">Suchen</span>
+        <span className="side-title">{tr('search.title')}</span>
         {busy && <span className="spinner" />}
       </div>
       <div className="search-box">
         <button
           className={`replace-toggle chev-icon ${replaceOpen ? 'open' : ''}`}
-          title="Ersetzen ein/aus"
+          title={tr('replace.toggle')}
           onClick={() => setReplaceOpen((v) => !v)}
         >
           ›
@@ -111,7 +116,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
         <input
           ref={inputRef}
           className="search-input"
-          placeholder="Im Projekt suchen"
+          placeholder={tr('search.placeholder')}
           spellCheck={false}
           value={opts.query}
           onChange={(e) => setOpts((o) => ({ ...o, query: e.target.value }))}
@@ -126,21 +131,21 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
         <div className="search-toggles">
           <button
             className={opts.caseSensitive ? 'on' : ''}
-            title="Groß-/Kleinschreibung"
+            title={tr('search.caseSensitive')}
             onClick={() => toggle('caseSensitive')}
           >
             Aa
           </button>
           <button
             className={opts.wholeWord ? 'on' : ''}
-            title="Ganzes Wort"
+            title={tr('search.wholeWord')}
             onClick={() => toggle('wholeWord')}
           >
             ab
           </button>
           <button
             className={opts.regex ? 'on' : ''}
-            title="Regulärer Ausdruck"
+            title={tr('search.regex')}
             onClick={() => toggle('regex')}
           >
             .*
@@ -151,7 +156,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
         <div className="search-box replace-box">
           <input
             className="search-input"
-            placeholder={opts.regex ? 'Ersetzen durch ($1 = Gruppe)' : 'Ersetzen durch'}
+            placeholder={opts.regex ? tr('replace.withRegex') : tr('replace.with')}
             spellCheck={false}
             value={replacement}
             onChange={(e) => setReplacement(e.target.value)}
@@ -162,10 +167,12 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           <button
             className={`pill-btn ${armed === '*' ? 'danger' : ''}`}
             disabled={!result?.hits.length || replacing}
-            title="Alle Treffer ersetzen (⌘↵)"
+            title={tr('replace.allTitle')}
             onClick={() => void runReplace([...byFile.keys()], '*')}
           >
-            {armed === '*' ? `${result?.hits.length ?? 0} ersetzen?` : 'Alle'}
+            {armed === '*'
+              ? tr('replace.confirmCount', { count: result?.hits.length ?? 0 })
+              : tr('replace.all')}
           </button>
         </div>
       )}
@@ -174,12 +181,15 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           <span className="err">{result.error}</span>
         ) : result ? (
           result.hits.length === 0 ? (
-            'Keine Treffer'
+            tr('search.noHits')
           ) : (
-            `${result.hits.length}${result.truncated ? '+' : ''} Treffer in ${byFile.size} ${byFile.size === 1 ? 'Datei' : 'Dateien'}`
+            tr('search.summary', {
+              matches: tr('search.matches', { count: result.hits.length, plus: result.truncated ? '+' : '' }),
+              files: tr('search.inFiles', { count: byFile.size }),
+            })
           )
         ) : (
-          <span className="hint">Groß/klein · ganzes Wort · Regex – rechts im Feld</span>
+          <span className="hint">{tr('search.hint')}</span>
         )}
       </div>
       <div className="search-results">
@@ -210,14 +220,14 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
                 {replaceOpen && (
                   <button
                     className={`search-replace-file ${armed === file ? 'danger' : ''}`}
-                    title="In dieser Datei ersetzen"
+                    title={tr('replace.inFile')}
                     disabled={replacing}
                     onClick={(e) => {
                       e.stopPropagation()
                       void runReplace([file], file)
                     }}
                   >
-                    {armed === file ? 'ersetzen?' : '⇄'}
+                    {armed === file ? tr('replace.confirm') : '⇄'}
                   </button>
                 )}
               </div>

@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
+import { t } from '@shared/i18n'
 
 /** true, wenn `p` gleich `root` ist oder darin liegt. */
 export function isInside(root: string, p: string): boolean {
@@ -29,10 +30,11 @@ function realExisting(p: string): string {
  * Alle Dateizugriffe der Editor-Sicht gehen hierüber.
  */
 export function resolveInside(root: string, rel: string): string {
-  if (typeof rel !== 'string' || rel.includes('\0')) throw new Error('Ungültiger Pfad')
+  if (typeof rel !== 'string' || rel.includes('\0')) throw new Error(t('editor:errors.invalidPath'))
   const abs = resolve(root, rel)
-  if (!isInside(root, abs)) throw new Error(`Pfad außerhalb des Projekts: ${rel}`)
+  if (!isInside(root, abs)) throw new Error(t('editor:errors.outsideProject', { path: rel }))
   const realRoot = realExisting(root)
-  if (!isInside(realRoot, realExisting(abs))) throw new Error(`Pfad außerhalb des Projekts: ${rel}`)
+  if (!isInside(realRoot, realExisting(abs)))
+    throw new Error(t('editor:errors.outsideProject', { path: rel }))
   return abs
 }

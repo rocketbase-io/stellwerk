@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as tr } from '@shared/i18n'
 import { fuzzyMatch } from './fuzzy'
 import { monaco } from './monaco'
 
@@ -23,6 +25,7 @@ interface Props {
 
 /** Befehlspalette (⌘⇧P) und andere Auswahllisten (Sprache, Einrückung) – Overlay wie ⌘P. */
 export function CommandPalette({ title, placeholder, items, onClose, editor }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [query, setQuery] = useState('')
   const [sel, setSel] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
@@ -98,7 +101,7 @@ export function CommandPalette({ title, placeholder, items, onClose, editor }: P
           }}
         />
         <div className="qo-list" ref={listRef}>
-          {results.length === 0 && <div className="qo-empty">Nichts gefunden</div>}
+          {results.length === 0 && <div className="qo-empty">{t('palette.empty')}</div>}
           {results.map(({ item, hits }, i) => (
             <div
               key={item.id}
@@ -113,10 +116,10 @@ export function CommandPalette({ title, placeholder, items, onClose, editor }: P
           ))}
         </div>
         <div className="qo-foot">
-          <span>↑↓ auswählen</span>
-          <span>↵ ausführen</span>
-          <span>esc schließen</span>
-          {editor && <span className="qo-foot-right">: Zeile · @ Symbol</span>}
+          <span>{t('quickOpen.select')}</span>
+          <span>{t('palette.run')}</span>
+          <span>{t('quickOpen.close')}</span>
+          {editor && <span className="qo-foot-right">{t('palette.lineSymbol')}</span>}
         </div>
       </div>
     </div>
@@ -138,7 +141,7 @@ export function monacoActions(editor: monaco.editor.ICodeEditor | null, skip: Se
     .map((a) => ({
       id: `monaco:${a.id}`,
       label: a.label,
-      hint: 'Editor',
+      hint: tr('editor:palette.editorHint'),
       run: () => {
         editor.focus()
         void a.run()

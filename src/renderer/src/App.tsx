@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
@@ -11,6 +12,7 @@ import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { StatusBar } from './StatusBar'
 import { editorCommand } from './editor/commands'
+import { LookPicker } from './LookPicker'
 import { closeGroup, ensureGroup, openFile, revealLine } from './editor/state'
 import { filesOf, linkContext, resolveLinkPath } from './editor/links'
 import { monaco } from './editor/monaco'
@@ -60,10 +62,12 @@ interface MenuCtx {
 }
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const [app, setApp] = useState<AppState>(initial.app)
   const [account, setAccount] = useState<AccountInfo>(initial.account)
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
+  const [picking, setPicking] = useState(!initial.lookChosen)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renamingSectionId, setRenamingSectionId] = useState<string | null>(null)
@@ -276,24 +280,24 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <div className="sidebar-actions">
           <button
             className="sidebar-action"
-            title="Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe"
+            title={t('sidebar.newProjectTitle')}
             onClick={() => window.stellwerk.createGroup()}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
               <path d="M8 7.25v4M6 9.25h4" />
             </svg>
-            <span>Neues Projekt</span>
+            <span>{t('sidebar.newProject')}</span>
           </button>
           <button
             className="sidebar-action"
-            title="Freies Terminal starten (ohne Projekt, steht oben)"
+            title={t('sidebar.terminalTitle')}
             onClick={() => void window.stellwerk.createTab({ groupId: null })}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 3.5v9M3.5 8h9" />
             </svg>
-            <span>Terminal</span>
+            <span>{t('sidebar.terminal')}</span>
           </button>
         </div>
         <div className="sidebar-scroll">
@@ -373,6 +377,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         </div>
         <StatusBar app={app} home={initial.home} />
       </main>
+      {picking && <LookPicker onDone={() => setPicking(false)} />}
     </div>
   )
 }

@@ -8,17 +8,19 @@ describe('normalizeStore', () => {
     expect(normalizeStore('x')).toEqual(DEFAULT_STORE)
   })
 
-  it('neue Installation: Web-App mit Hausfarbe, bestehende Daten behalten ihren Stil', () => {
-    expect(normalizeStore(null)).toMatchObject({ look: 'app-web', accent: 'stellwerk' })
-    expect(normalizeStore({})).toMatchObject({ look: 'terminal', accent: 'green' })
-    expect(normalizeStore({ look: 'app-native', accent: 'pink' })).toMatchObject({
-      look: 'app-native',
-      accent: 'pink',
-    })
-    expect(normalizeStore({ look: 'gibt-es-nicht', accent: 'teal' })).toMatchObject({
-      look: 'terminal',
-      accent: 'stellwerk',
-    })
+  it('neue Installation: Classic mit Auswahl, bestehende Daten behalten ihren Stil', () => {
+    expect(normalizeStore(null)).toMatchObject({ look: 'app-classic', lookChosen: false })
+    expect(normalizeStore({})).toMatchObject({ look: 'app-classic', lookChosen: true })
+    expect(normalizeStore({ lookChosen: false })).toMatchObject({ lookChosen: false })
+    // Eine früher gewählte Akzentfarbe wird ignoriert – Farben sind fest.
+    const s = normalizeStore({ look: 'app-web', accent: 'pink' })
+    expect(s).toMatchObject({ look: 'app-web' })
+    expect(s).not.toHaveProperty('accent')
+    expect(normalizeStore({ look: 'gibt-es-nicht' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'terminal' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'app' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'app-native' })).toMatchObject({ look: 'app-classic' })
+    expect(normalizeStore({ look: 'terminal-blocks' })).toMatchObject({ look: 'terminal-modern' })
   })
 
   it('übernimmt gültige Tabs und verwirft kaputte', () => {
@@ -64,9 +66,11 @@ describe('Zeiterfassung im Store', () => {
   })
 
   it('Erscheinungsbild: Standard System, nur bekannte Werte', () => {
-    expect(normalizeStore({}).appearance).toBe('system')
+    expect(normalizeStore({}).appearance).toBe('dark')
+    expect(normalizeStore(null).appearance).toBe('dark')
     expect(normalizeStore({ appearance: 'light' }).appearance).toBe('light')
-    expect(normalizeStore({ appearance: 'pink' }).appearance).toBe('system')
+    expect(normalizeStore({ appearance: 'system' }).appearance).toBe('system')
+    expect(normalizeStore({ appearance: 'pink' }).appearance).toBe('dark')
   })
 })
 

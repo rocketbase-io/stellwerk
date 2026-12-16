@@ -1,3 +1,4 @@
+import { t } from '@shared/i18n'
 import type { GitAction, GitResult, GitWorkdir, TabState } from '@shared/types'
 
 /** Fehlermeldung ohne Electron-Präfix („Error invoking remote method …“). */
@@ -22,7 +23,7 @@ export function splitPath(p: string): { name: string; dir: string } {
 export type Act = (a: GitAction, label: string) => Promise<GitResult | null>
 
 export function wdLabel(w: GitWorkdir): string {
-  return w.kind === 'main' ? 'Hauptordner' : w.kind === 'worktree' ? 'Worktree' : 'Klon'
+  return t(`git:workdirKind.${w.kind}`)
 }
 
 /** Ausgewählte Ansicht je Gruppe – überlebt das Aus- und Einblenden der Git-Sicht. */

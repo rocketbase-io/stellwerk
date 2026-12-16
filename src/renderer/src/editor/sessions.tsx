@@ -1,11 +1,12 @@
 // Welche Claude-Session hat welche Datei zuletzt geändert (aus `TabState.edits`) – für Baum und Tabs.
 import type { TabState } from '@shared/types'
+import { t } from '@shared/i18n'
 
 export interface SessionEdit {
   tabId: string
   name: string
   at: number
-  /** Farbindex 1–8 (`--viz-n`), stabil je Tab. */
+  /** Farbindex 1–7 (`--viz-n`, Linienfarben), stabil je Tab. */
   color: number
   /** Jünger als 2 Minuten (Punkt pulsiert). */
   fresh: boolean
@@ -20,7 +21,7 @@ export function sessionEdits(tabs: TabState[], root: string, home: string): Map<
   const claudeTabs = tabs.filter((t) => t.edits.length)
   const now = Date.now()
   for (const t of claudeTabs) {
-    const color = (hash(t.id) % 8) + 1
+    const color = (hash(t.id) % 7) + 1
     const name = t.customName ?? t.claude?.name ?? t.claude?.title ?? folder(t.cwd, home)
     for (const e of t.edits) {
       if (!e.file.startsWith(pre)) continue
@@ -51,11 +52,11 @@ const folder = (cwd: string, home: string): string =>
 
 export function ago(at: number): string {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))
-  if (s < 60) return 'gerade eben'
+  if (s < 60) return t('editor:sessions.justNow')
   const m = Math.round(s / 60)
-  if (m < 60) return `vor ${m} Min.`
+  if (m < 60) return t('editor:sessions.minutesAgo', { n: m })
   const h = Math.round(m / 60)
-  return `vor ${h} Std.`
+  return t('editor:sessions.hoursAgo', { n: h })
 }
 
 /** Farbiger Punkt: „von Claude-Session X geändert“. Frische Änderungen (< 2 Min.) pulsieren kurz. */
@@ -64,7 +65,10 @@ export function SessionDot({ s }: { s: SessionEdit }): React.JSX.Element {
     <span
       className={`session-dot ${s.fresh ? 'fresh' : ''}`}
       style={{ background: `var(--viz-${s.color})` }}
-      title={`Claude „${s.name}“ · ${s.recent ? 'eben geändert' : ago(s.at)}`}
+      title={t('editor:sessions.dot', {
+        name: s.name,
+        when: s.recent ? t('editor:sessions.justChanged') : ago(s.at),
+      })}
     />
   )
 }

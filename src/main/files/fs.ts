@@ -2,6 +2,7 @@ import { lstat, mkdir, open, readFile, realpath, rename, stat, unlink, writeFile
 import { basename, dirname, join } from 'node:path'
 import type { FileReadResult, FileWriteOptions, FileWriteResult } from '@shared/types'
 import { contentHash } from '@shared/textdiff'
+import { t } from '@shared/i18n'
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 
@@ -116,7 +117,7 @@ async function exists(abs: string): Promise<boolean> {
 
 /** Leere Datei oder Ordner anlegen (Elternordner werden mit angelegt). */
 export async function createEntry(abs: string, kind: 'file' | 'dir'): Promise<void> {
-  if (await exists(abs)) throw new Error(`„${basename(abs)}“ gibt es schon`)
+  if (await exists(abs)) throw new Error(t('editor:errors.exists', { name: basename(abs) }))
   if (kind === 'dir') {
     await mkdir(abs, { recursive: true })
     return
@@ -127,10 +128,10 @@ export async function createEntry(abs: string, kind: 'file' | 'dir'): Promise<vo
 
 /** Umbenennen/Verschieben ohne Überschreiben. */
 export async function renameEntry(from: string, to: string): Promise<void> {
-  if (!(await exists(from))) throw new Error(`„${basename(from)}“ gibt es nicht mehr`)
+  if (!(await exists(from))) throw new Error(t('editor:errors.gone', { name: basename(from) }))
   // Nur Groß-/Kleinschreibung geändert: auf macOS ist das dieselbe Datei.
   if (from.toLowerCase() !== to.toLowerCase() && (await exists(to)))
-    throw new Error(`„${basename(to)}“ gibt es schon`)
+    throw new Error(t('editor:errors.exists', { name: basename(to) }))
   await mkdir(dirname(to), { recursive: true })
   await rename(from, to)
 }

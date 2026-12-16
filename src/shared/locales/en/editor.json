@@ -1,0 +1,263 @@
+{
+  "keys": {
+    "ctrlShift": "Ctrl+Shift+{{key}}",
+    "ctrlAlt": "Ctrl+Alt+{{key}}",
+    "ctrl": "Ctrl+{{key}}"
+  },
+  "view": {
+    "files": "Files",
+    "scripts": "Scripts (package.json)",
+    "terminalPanel": "Terminal panel ({{keys}})",
+    "changedOnDisk": "Changed on disk – your changes are not saved yet.",
+    "keepMine": "Keep mine",
+    "binary": "Binary file – can't be shown here.",
+    "tooLarge": "File is too large for the editor (over 5 MB).",
+    "revealInFinder": "Show in Finder",
+    "openFile": "Open file",
+    "searchInProject": "Search in project",
+    "terminalPanelShort": "Terminal panel",
+    "backToTerminal": "Back to terminal",
+    "searchReplace": "Search and replace in project ({{keys}})",
+    "deletedOnDiskSave": "The file was deleted on disk – saving creates it again.",
+    "changedByClaude": "Claude “{{name}}” changed the file – your changes are not saved yet.",
+    "compare": "Compare",
+    "takeDisk": "Use disk version",
+    "revealInFolder": "Show in folder",
+    "commandPalette": "Command palette",
+    "saveFailed": "Saving failed: {{error}}",
+    "retry": "Try again",
+    "dismiss": "Dismiss",
+    "latin1Banner": "Not a UTF-8 file – shown as Latin-1 and opened read-only so nothing breaks.",
+    "peers": "Also changed by {{names}} – several Claude sessions are working on this file.",
+    "quoted": "“{{name}}”",
+    "viewChanges": "View changes"
+  },
+  "confirmClose": {
+    "title": "“{{name}}” has unsaved changes",
+    "sub": "Save before closing the file?",
+    "discard": "Discard",
+    "cancel": "Cancel",
+    "save": "Save"
+  },
+  "bottom": {
+    "newTerminal": "New terminal in this project",
+    "closePanel": "Close panel (⌘J)",
+    "problemsTitle": "Errors and warnings in open files",
+    "problems": "Problems"
+  },
+  "code": {
+    "newFile": "New file – not in the last commit yet",
+    "diskVsMine": "Left: version on disk (e.g. from Claude) · right: your unsaved version",
+    "headVsCurrent": "Left: last commit · right: current version",
+    "sendToClaude": "Send to Claude",
+    "toggleWrap": "Toggle word wrap"
+  },
+  "tabs": {
+    "diff": "Diff",
+    "closeUnsaved": "Unsaved – close",
+    "close": "Close ({{keys}})",
+    "saved": "saved",
+    "diffTitle": "Show changes since the last commit",
+    "diffButton": "± Changes",
+    "revealInFinder": "Show in Finder",
+    "menu": {
+      "close": "Close",
+      "closeOthers": "Close others",
+      "closeRight": "Close to the right",
+      "closeSaved": "Close saved",
+      "closeAll": "Close all",
+      "copyRelPath": "Copy relative path",
+      "copyPath": "Copy path",
+      "revealInTree": "Show in file tree"
+    },
+    "revealInFolder": "Show in folder",
+    "lastChangedBy": "Last changed by Claude “{{name}}”",
+    "alsoChangedBy": "⚠ Also changed by: {{names}}",
+    "compare": "Compare"
+  },
+  "tree": {
+    "marks": {
+      "M": "Changed",
+      "A": "Added",
+      "D": "Deleted",
+      "U": "New (not in git)",
+      "R": "Renamed",
+      "C": "Conflict"
+    },
+    "changedCount_one": "{{count}} changed file (git)",
+    "changedCount_other": "{{count}} changed files (git)",
+    "collapseAll": "Collapse all",
+    "loading": "Loading files …",
+    "empty": "No files found",
+    "containsChanges": "Contains changes",
+    "unsaved": "Unsaved changes",
+    "menu": {
+      "newFile": "New file …",
+      "newDir": "New folder …",
+      "rename": "Rename …",
+      "trash": "Move to Trash",
+      "openTerminal": "Open terminal here"
+    },
+    "newFile": "New file",
+    "newDir": "New folder",
+    "dirName": "Folder name",
+    "fileName": "File name (also a/b.ts)"
+  },
+  "quickOpen": {
+    "placeholder": "Search files …",
+    "empty": "No file found",
+    "recent": "Recently opened",
+    "files": "Files",
+    "select": "↑↓ select",
+    "open": "↵ open",
+    "close": "esc close"
+  },
+  "scripts": {
+    "title": "Scripts",
+    "loading": "Loading …",
+    "noPackageJson": "No package.json in the project folder",
+    "filter": "Filter scripts",
+    "noScripts": "package.json has no scripts",
+    "running": "Running – show terminal",
+    "start": "Start: {{command}}",
+    "stop": "Stop (Ctrl+C)",
+    "showOutput": "Show last output"
+  },
+  "search": {
+    "title": "Search",
+    "placeholder": "Search in project",
+    "caseSensitive": "Match case",
+    "wholeWord": "Whole word",
+    "regex": "Regular expression",
+    "noHits": "No matches",
+    "summary": "{{matches}} {{files}}",
+    "matches_one": "{{count}}{{plus}} match",
+    "matches_other": "{{count}}{{plus}} matches",
+    "inFiles_one": "in {{count}} file",
+    "inFiles_other": "in {{count}} files",
+    "hint": "Match case · whole word · regex – toggles in the field"
+  },
+  "errors": {
+    "invalidPath": "Invalid path",
+    "outsideProject": "Path outside the project: {{path}}",
+    "invalidRegex": "Invalid regular expression",
+    "searchUnavailable": "Search not possible (neither ripgrep nor git found)",
+    "searchTimeout": "Search stopped after 15 s – results incomplete",
+    "searchFailed": "Search failed",
+    "exists": "“{{name}}” already exists",
+    "gone": "“{{name}}” no longer exists",
+    "prettierExit": "Prettier exited with code {{code}}",
+    "renameRoot": "The project folder itself can't be renamed",
+    "deleteRoot": "The project folder itself can't be deleted",
+    "readOnlySave": "Not a UTF-8 file – opened read-only, saving would change it.",
+    "decideFirst": "Decide first: the file was changed on disk in the meantime."
+  },
+  "palette": {
+    "empty": "Nothing found",
+    "run": "↵ run",
+    "lineSymbol": ": line · @ symbol",
+    "editorHint": "Editor",
+    "languageTitle": "Language · currently {{name}}",
+    "indentTitle": "Indentation",
+    "searchCommand": "Search command …",
+    "choose": "Choose …"
+  },
+  "status": {
+    "followTitle": "Follow: open files that Claude (or another program) changes and jump to the change",
+    "follow": "Follow",
+    "showProblems": "Show problems",
+    "gotoLine": "Go to line (⌃G)",
+    "position": "Ln {{line}}, Col {{col}}",
+    "selected": "({{count}} selected)",
+    "cursors": "{{count}} cursors",
+    "changeIndent": "Change indentation",
+    "spaces": "Spaces: {{n}}",
+    "tab": "Tab: {{n}}",
+    "toggleEol": "Change line ending",
+    "notUtf8": "Not valid UTF-8 – opened read-only",
+    "latin1": "Latin-1 · read-only",
+    "utf8Bom": "UTF-8 with BOM",
+    "chooseLanguage": "Select language mode"
+  },
+  "trash": {
+    "title": "Move “{{name}}” to the Trash?",
+    "unsaved_one": "An open file has unsaved changes – they will be lost.",
+    "unsaved_other": "{{count}} open files have unsaved changes – they will be lost.",
+    "restorable": "Can be restored from the Trash."
+  },
+  "claude": {
+    "noSession": "No Claude session in this project – start claude in one of its terminals."
+  },
+  "indent": {
+    "spaces2": "Indent with 2 spaces",
+    "spaces4": "Indent with 4 spaces",
+    "tabs": "Indent with tabs",
+    "detect": "Detect indentation from content",
+    "toSpaces": "Convert indentation to spaces",
+    "toTabs": "Convert indentation to tabs"
+  },
+  "cmd": {
+    "open": "Open file …",
+    "search": "Search in project",
+    "save": "Save",
+    "saveAll": "Save all",
+    "format": "Format document",
+    "sendToClaude": "Send selection to Claude",
+    "gotoSymbol": "Go to symbol in file",
+    "gotoLine": "Go to line",
+    "back": "Back",
+    "forward": "Forward",
+    "togglePanel": "Toggle terminal panel",
+    "newTerminal": "New terminal in project",
+    "followOff": "Stop following",
+    "followOn": "Follow (track Claude's changes)",
+    "language": "Select language mode …",
+    "indent": "Change indentation …",
+    "wrapOff": "Word wrap off",
+    "wrapOn": "Word wrap on",
+    "minimapOff": "Hide minimap",
+    "minimapOn": "Show minimap",
+    "settings": "Editor settings …"
+  },
+  "problems": {
+    "empty": "No problems in the open files. (Syntax of TS/JS, JSON, CSS and HTML is checked.)"
+  },
+  "replace": {
+    "partial": "{{count}} replaced · not changed (edited meanwhile or unsaved): {{files}}",
+    "done": "Replaced {{matches}} {{files}}",
+    "toggle": "Toggle replace",
+    "withRegex": "Replace with ($1 = group)",
+    "with": "Replace with",
+    "allTitle": "Replace all matches (⌘↵)",
+    "confirmCount": "Replace {{count}}?",
+    "all": "All",
+    "inFile": "Replace in this file",
+    "confirm": "replace?"
+  },
+  "settings": {
+    "title": "Editor settings",
+    "fontSize": "Font size",
+    "likeTerminal": "Same as terminal ({{size}} px)",
+    "spaces": "Spaces",
+    "tabs": "Tabs",
+    "width": "Width {{n}}",
+    "indentHelp": "Applies to new files – otherwise detected or taken from .editorconfig.",
+    "autoSave": "Auto save",
+    "off": "Off",
+    "afterDelay": "After 1 second",
+    "onBlur": "When leaving the editor",
+    "formatOnSave": "Format on save (project's Prettier)",
+    "wordWrap": "Wrap lines",
+    "minimap": "Minimap",
+    "whitespace": "Show whitespace",
+    "gitGutter": "Git changes in the gutter",
+    "done": "Done"
+  },
+  "sessions": {
+    "justNow": "just now",
+    "minutesAgo": "{{n}} min ago",
+    "hoursAgo": "{{n}} h ago",
+    "dot": "Claude “{{name}}” · {{when}}",
+    "justChanged": "just changed"
+  }
+}

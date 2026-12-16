@@ -66,10 +66,10 @@ describe('Lesen/Schreiben', () => {
 
   it('legt an und benennt um, ohne zu überschreiben', async () => {
     await createEntry(join(root, 'neu/tief/a.ts'), 'file')
-    await expect(createEntry(join(root, 'neu/tief/a.ts'), 'file')).rejects.toThrow(/gibt es schon/)
+    await expect(createEntry(join(root, 'neu/tief/a.ts'), 'file')).rejects.toThrow(/already exists/)
     writeFileSync(join(root, 'b.ts'), 'b')
     await expect(renameEntry(join(root, 'b.ts'), join(root, 'neu/tief/a.ts'))).rejects.toThrow(
-      /gibt es schon/,
+      /already exists/,
     )
     await renameEntry(join(root, 'b.ts'), join(root, 'neu/b.ts'))
     expect(readFileSync(join(root, 'neu/b.ts'), 'utf8')).toBe('b')

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as tr } from '@shared/i18n'
 import { lineChanges } from '@shared/textdiff'
 import { EDITOR_OPTIONS, monaco } from './monaco'
 import { diskContentOf, getModel, recordNav, saveViewState, type DiffKind, type GroupEditor } from './state'
@@ -37,6 +39,7 @@ export function CodeEditor({
   onEditor,
   onSendToClaude,
 }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const hostRef = useRef<HTMLDivElement>(null)
   const diffHostRef = useRef<HTMLDivElement>(null)
   const edRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
@@ -71,7 +74,7 @@ export function CodeEditor({
     const offSettings = onSettings(apply)
     const send = ed.addAction({
       id: 'stellwerk.sendToClaude',
-      label: 'An Claude senden',
+      label: tr('editor:code.sendToClaude'),
       contextMenuGroupId: '0_stellwerk',
       contextMenuOrder: 1,
       run: () => sendRef.current(),
@@ -79,7 +82,7 @@ export function CodeEditor({
     // ⌥Z: Zeilenumbruch umschalten (wie VS Code).
     const wrap = ed.addAction({
       id: 'stellwerk.toggleWrap',
-      label: 'Zeilenumbruch umschalten',
+      label: tr('editor:code.toggleWrap'),
       keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
       run: () => updateSettings({ wordWrap: !getSettings().wordWrap }),
     })
@@ -227,7 +230,7 @@ export function CodeEditor({
             isWholeLine: true,
             linesDecorationsClassName: `gutter-${c.kind}${c.kind === 'deleted' && c.start === 0 ? ' top' : ''}`,
             overviewRuler: {
-              color: c.kind === 'added' ? '#3f8f5599' : c.kind === 'deleted' ? '#ff6b5e99' : '#ffc35a99',
+              color: c.kind === 'added' ? '#1f8a4399' : c.kind === 'deleted' ? '#ff4b4b99' : '#ff7a3d99',
               position: monaco.editor.OverviewRulerLane.Left,
             },
           },
@@ -299,11 +302,7 @@ export function CodeEditor({
       <div ref={diffHostRef} className="monaco-host" style={{ display: diff ? 'block' : 'none' }} />
       {diff && (
         <div className="diff-note">
-          {diff === 'disk'
-            ? 'Links: Stand auf der Platte (z. B. von Claude) · rechts: deine ungespeicherte Version'
-            : headMissing
-              ? 'Neue Datei – gibt es im letzten Commit noch nicht'
-              : 'Links: letzter Commit · rechts: aktueller Stand'}
+          {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}
         </div>
       )}
     </div>

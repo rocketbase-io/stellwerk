@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { GitMark } from '@shared/types'
 import { baseName, buildTree, dirMarks, dirName, flattenTree, type TreeRow } from './tree'
 import { fileIcon } from './icons'
@@ -16,15 +17,6 @@ import { IS_MAC } from '../format'
 
 const INDENT = 12
 const DRAG = 'application/x-stellwerk-tree'
-
-const MARK_TITLE: Record<GitMark, string> = {
-  M: 'Geändert',
-  A: 'Hinzugefügt',
-  D: 'Gelöscht',
-  U: 'Neu (nicht in git)',
-  R: 'Umbenannt',
-  C: 'Konflikt',
-}
 
 /** Eingabezeile im Baum: neue Datei/neuer Ordner in `dir` oder Umbenennen von `path`. */
 type Edit = { kind: 'new-file' | 'new-dir'; dir: string } | { kind: 'rename'; path: string; isDir: boolean }
@@ -50,6 +42,7 @@ export function FileTree({
   confirmDiscard,
   openTerminal,
 }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [extraDirs, setExtraDirs] = useState<string[]>([])
   // Eben angelegte leere Ordner – nur, solange git darin noch keine Dateien kennt.
   const emptyDirs = useMemo(
@@ -73,10 +66,10 @@ export function FileTree({
     const el = ref.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(g.revealInTree.path)}"]`)
     el?.scrollIntoView({ block: 'center' })
     el?.classList.add('revealed')
-    const t = window.setTimeout(() => el?.classList.remove('revealed'), 1200)
+    const timer = window.setTimeout(() => el?.classList.remove('revealed'), 1200)
     return () => {
       cancelAnimationFrame(frame)
-      window.clearTimeout(t)
+      window.clearTimeout(timer)
     }
   }, [g.revealInTree])
 
@@ -128,21 +121,21 @@ export function FileTree({
     const dir = !row ? '' : row.kind === 'dir' ? row.path : dirName(row.path)
     if (row) setCursor(row.path)
     const choice = await window.stellwerk.popupMenu([
-      { id: 'new-file', label: 'Neue Datei …' },
-      { id: 'new-dir', label: 'Neuer Ordner …' },
+      { id: 'new-file', label: t('tree.menu.newFile') },
+      { id: 'new-dir', label: t('tree.menu.newDir') },
       { separator: true },
       ...(row
         ? [
-            { id: 'rename', label: 'Umbenennen …', accelerator: IS_MAC ? 'Enter' : 'F2' },
-            { id: 'trash', label: 'In den Papierkorb', accelerator: IS_MAC ? 'Cmd+Backspace' : 'Delete' },
+            { id: 'rename', label: t('tree.menu.rename'), accelerator: IS_MAC ? 'Enter' : 'F2' },
+            { id: 'trash', label: t('tree.menu.trash'), accelerator: IS_MAC ? 'Cmd+Backspace' : 'Delete' },
             { separator: true } as const,
           ]
         : []),
-      { id: 'rel', label: 'Relativen Pfad kopieren', enabled: !!row },
-      { id: 'abs', label: 'Pfad kopieren' },
+      { id: 'rel', label: t('tabs.menu.copyRelPath'), enabled: !!row },
+      { id: 'abs', label: t('tabs.menu.copyPath') },
       { separator: true },
-      { id: 'terminal', label: 'Terminal hier öffnen' },
-      { id: 'finder', label: IS_MAC ? 'Im Finder zeigen' : 'Im Ordner zeigen' },
+      { id: 'terminal', label: t('tree.menu.openTerminal') },
+      { id: 'finder', label: IS_MAC ? t('tabs.revealInFinder') : t('tabs.revealInFolder') },
     ])
     const abs = row ? `${g.root}/${row.path}` : g.root
     switch (choice) {
@@ -242,14 +235,14 @@ export function FileTree({
           {name}
         </span>
         {changed > 0 && (
-          <span className="side-badge" title={`${changed} geänderte Dateien (git)`}>
+          <span className="side-badge" title={t('tree.changedCount', { count: changed })}>
             {changed}
           </span>
         )}
         <span className="side-spacer" />
         <button
           className="icon-btn svg"
-          title="Neue Datei"
+          title={t('tree.newFile')}
           onClick={() => startNew('new-file', cursorDir(cursor, rows))}
         >
           <svg viewBox="0 0 24 24">
@@ -259,7 +252,7 @@ export function FileTree({
         </button>
         <button
           className="icon-btn svg"
-          title="Neuer Ordner"
+          title={t('tree.newDir')}
           onClick={() => startNew('new-dir', cursorDir(cursor, rows))}
         >
           <svg viewBox="0 0 24 24">
@@ -267,7 +260,7 @@ export function FileTree({
             <path d="M12 10v6M9 13h6" />
           </svg>
         </button>
-        <button className="icon-btn svg" title="Alle zuklappen" onClick={() => collapseAll(g.groupId)}>
+        <button className="icon-btn svg" title={t('tree.collapseAll')} onClick={() => collapseAll(g.groupId)}>
           <svg viewBox="0 0 24 24">
             <path d="m7 15 5-5 5 5M7 20l5-5 5 5M5 4h14" />
           </svg>
@@ -278,7 +271,7 @@ export function FileTree({
         ref={ref}
         role="tree"
         tabIndex={0}
-        aria-label="Dateien"
+        aria-label={t('view.files')}
         onKeyDown={onKey}
         onFocus={() => {
           if (!cursor && rows.length) setCursor(g.active ?? rows[0].path)
@@ -307,12 +300,12 @@ export function FileTree({
           }
         }}
       >
-        {!g.filesLoaded && <div className="side-empty">Lade Dateien …</div>}
+        {!g.filesLoaded && <div className="side-empty">{t('tree.loading')}</div>}
         {g.filesLoaded && g.files.length === 0 && !edit && (
           <div className="side-empty">
-            Keine Dateien gefunden
+            {t('tree.empty')}
             <button className="pill-btn" onClick={() => startNew('new-file', '')}>
-              Neue Datei
+              {t('tree.newFile')}
             </button>
           </div>
         )}
@@ -387,6 +380,7 @@ function EditRow(p: {
   onDone(value: string): void
   onCancel(): void
 }): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const ref = useRef<HTMLInputElement>(null)
   const done = useRef(false)
   useEffect(() => {
@@ -424,11 +418,7 @@ function EditRow(p: {
         defaultValue={p.initial ?? ''}
         spellCheck={false}
         placeholder={
-          p.edit.kind === 'new-dir'
-            ? 'Ordnername'
-            : p.edit.kind === 'new-file'
-              ? 'Dateiname (auch a/b.ts)'
-              : ''
+          p.edit.kind === 'new-dir' ? t('tree.dirName') : p.edit.kind === 'new-file' ? t('tree.fileName') : ''
         }
         onKeyDown={(e) => {
           e.stopPropagation()
@@ -462,6 +452,7 @@ function DirRow(p: {
   onMenu(): void
   onDragOver(): void
 }): React.JSX.Element {
+  const { t } = useTranslation('editor')
   return (
     <div
       className={`tree-row dir ${p.mark ? `mark-${p.mark}` : ''} ${p.cursor ? 'cursor' : ''} ${p.drop ? 'drop' : ''}`}
@@ -487,7 +478,7 @@ function DirRow(p: {
       <Guides depth={p.row.depth} />
       <span className={`chev-icon ${p.open ? 'open' : ''}`}>›</span>
       <span className="tree-name">{p.row.name}</span>
-      {p.mark && <span className="dir-dot" title="Enthält Änderungen" />}
+      {p.mark && <span className="dir-dot" title={t('tree.containsChanges')} />}
     </div>
   )
 }
@@ -509,12 +500,13 @@ interface FileRowProps {
 }
 
 const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const icon = fileIcon(p.path)
   const title = [
     p.path,
-    p.mark && MARK_TITLE[p.mark],
-    p.dirty && 'Ungespeicherte Änderungen',
-    p.conflict && `⚠ Auch geändert von: ${p.conflict.join(', ')}`,
+    p.mark && t(`tree.marks.${p.mark}`),
+    p.dirty && t('tree.unsaved'),
+    p.conflict && t('tabs.alsoChangedBy', { names: p.conflict.join(', ') }),
   ]
     .filter(Boolean)
     .join(' · ')

@@ -3,6 +3,7 @@ import { findTickets, type SessionActivity, type Turn } from '../claude/activity
 import type { SessionSpan } from '../store'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import type { TimeCommit } from '@shared/types'
+import { t } from '@shared/i18n'
 
 // Turns → Arbeitsblöcke (reine Funktionen).
 
@@ -151,21 +152,21 @@ export function blockFiles(turns: Turn[]): string[] {
 
 /**
  * Prompt für Titel/Zusammenfassung: eingefügte Blöcke (`<pasted_content>`, auch abgeschnitten) werden zu
- * „[eingefügt]“, damit Logs und Code nicht den Titel stellen; Meldungen von Hintergrund-Tasks fallen weg.
+ * „[eingefügt]“ (in der UI-Sprache), damit Logs und Code nicht den Titel stellen; Meldungen von Hintergrund-Tasks
+ * fallen weg.
  */
 export function cleanPrompt(p: string): string {
+  const pasted = ` ${t('time:auto.pasted')} `
   return p
     .replace(/<task-notification\b[\s\S]*?(<\/task-notification>|$)/g, ' ')
-    .replace(/<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content>|$)/g, ' [eingefügt] ')
+    .replace(/<pasted_content\b[^>]*>[\s\S]*?(<\/pasted_content>|$)/g, () => pasted)
     .replace(/\s+/g, ' ')
     .trim()
 }
 
 /** Prompt als Titel: ohne eingefügten Text, erster Satz. */
 function promptTitle(p: string): string | null {
-  const text = cleanPrompt(p)
-    .replace(/\[eingefügt\]/g, '')
-    .trim()
+  const text = cleanPrompt(p).split(t('time:auto.pasted')).join('').trim()
   if (!text) return null
   const sentence = /^(.{12,}?[.?!])\s/.exec(text)
   return sentence ? sentence[1] : text
@@ -191,21 +192,24 @@ export function autoText(
       (opensSession && sessionTitle ? sessionTitle : null) ??
       fromPrompt ??
       sessionTitle ??
-      (b.kind === 'plan' ? 'Planung' : 'Umsetzung'),
+      (b.kind === 'plan' ? t('time:kind.plan') : t('time:kind.build')),
     70,
   )
   const lines: string[] = []
   const shown = prompts.map(cleanPrompt).filter(Boolean)
-  for (const p of shown.slice(0, 3)) lines.push(`„${clip(p, 140)}“`)
-  if (shown.length > 3) lines.push(`… und ${shown.length - 3} weitere Prompts`)
+  for (const p of shown.slice(0, 3)) lines.push(t('time:auto.quote', { text: clip(p, 140) }))
+  if (shown.length > 3) lines.push(t('time:auto.morePrompts', { count: shown.length - 3 }))
   for (const c of commits.slice(0, 5)) lines.push(`✓ ${c.subject}`)
   const files = blockFiles(b.turns)
   if (files.length)
     lines.push(
-      `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} geändert: ${files
-        .slice(0, 4)
-        .map((f) => basename(f))
-        .join(', ')}${files.length > 4 ? ' …' : ''}`,
+      t('time:auto.filesChanged', {
+        count: files.length,
+        files: `${files
+          .slice(0, 4)
+          .map((f) => basename(f))
+          .join(', ')}${files.length > 4 ? ' …' : ''}`,
+      }),
     )
   return { title, description: lines.join('\n') }
 }

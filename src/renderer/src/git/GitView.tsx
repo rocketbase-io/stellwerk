@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { GitAction, GitOverview, GitResult, TabGroup, TabState } from '@shared/types'
 import { relativeTime } from '../format'
 import { ChangesPanel } from './ChangesPanel'
@@ -22,6 +23,7 @@ type Dialog = { type: 'branch'; from: string | null } | { type: 'merge'; source:
 /** Git-Sicht einer Gruppe: Worktrees/Klone, Branches, Änderungen, Verlauf, Aktionen. */
 export function GitView(p: Props): React.JSX.Element {
   const { group } = p
+  const { t } = useTranslation('git')
   const ui = uiState(group.id)
   const [overview, setOverview] = useState<GitOverview | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -149,15 +151,17 @@ export function GitView(p: Props): React.JSX.Element {
 
   const last = lastFetch.get(group.id)
   const fetchInfo = fetchError
-    ? `Fetch fehlgeschlagen: ${fetchError}`
-    : `Fetch (alle Remotes)${last ? ` – zuletzt ${relativeTime(last)}` : ''}`
+    ? t('view.fetchFailed', { error: fetchError })
+    : last
+      ? t('view.fetchInfoLast', { time: relativeTime(last) })
+      : t('view.fetchInfo')
 
   if (overview && !overview.repo && workdirs.length === 0) {
     return (
       <div className={`editor-view git-view ${p.visible ? 'visible' : ''}`}>
         <div className="git-empty">
-          <div className="confirm-title">Kein git-Repo</div>
-          <div className="confirm-sub">{group.cwd} ist (noch) kein git-Repository.</div>
+          <div className="confirm-title">{t('view.noRepo')}</div>
+          <div className="confirm-sub">{t('view.noRepoDetail', { path: group.cwd })}</div>
         </div>
       </div>
     )
@@ -190,7 +194,7 @@ export function GitView(p: Props): React.JSX.Element {
             act={act}
           />
         ) : (
-          <div className="side-empty">{loadError ?? 'Lade …'}</div>
+          <div className="side-empty">{loadError ?? t('view.loading')}</div>
         )}
         <div className="col-resizer" onMouseDown={startResize} />
       </aside>
@@ -208,7 +212,7 @@ export function GitView(p: Props): React.JSX.Element {
             {wd.behind > 0 && <span className="git-behind">↓{wd.behind}</span>}
             <div className="git-tabs" role="tablist">
               <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
-                Änderungen{wd.changes ? ` (${wd.changes})` : ''}
+                {wd.changes ? t('view.tabChangesCount', { n: wd.changes }) : t('view.tabChanges')}
               </button>
               <button
                 className={tab === 'commits' ? 'on' : ''}
@@ -216,7 +220,7 @@ export function GitView(p: Props): React.JSX.Element {
                   setTab('commits')
                 }}
               >
-                Commits
+                {t('view.tabCommits')}
               </button>
             </div>
             <span className="side-spacer" />
@@ -228,16 +232,16 @@ export function GitView(p: Props): React.JSX.Element {
             <button
               className="pill-btn"
               disabled={!!running || !wd.upstream}
-              onClick={() => void act({ type: 'pull', wd: wd.path }, 'Pull')}
-              title="Pull (nur Fast-forward)"
+              onClick={() => void act({ type: 'pull', wd: wd.path }, t('action.pull'))}
+              title={t('side.pullTitle')}
             >
               ↓ Pull
             </button>
             <button
               className={`pill-btn ${wd.ahead > 0 || (!wd.upstream && wd.branch) ? 'primary' : ''}`}
               disabled={!!running || !wd.branch || !overview?.remotes.length}
-              onClick={() => void act({ type: 'push', wd: wd.path }, 'Push')}
-              title={wd.upstream ? `Push nach ${wd.upstream}` : 'Push (legt den Branch auf dem Remote an)'}
+              onClick={() => void act({ type: 'push', wd: wd.path }, t('action.push'))}
+              title={wd.upstream ? t('side.pushTo', { upstream: wd.upstream }) : t('side.pushNew')}
             >
               ↑ Push
             </button>
@@ -246,7 +250,7 @@ export function GitView(p: Props): React.JSX.Element {
         {status && (
           <div className={`git-status ${status.ok ? 'ok' : 'error'}`}>
             <span>{status.text}</span>
-            <button className="icon-btn" onClick={() => setStatus(null)} title="Schließen">
+            <button className="icon-btn" onClick={() => setStatus(null)} title={t('view.close')}>
               ×
             </button>
           </div>
@@ -275,7 +279,7 @@ export function GitView(p: Props): React.JSX.Element {
             />
           )
         ) : (
-          <div className="git-empty">{wd?.error ?? (overview ? 'Kein Arbeitsordner' : '')}</div>
+          <div className="git-empty">{wd?.error ?? (overview ? t('view.noWorkdir') : '')}</div>
         )}
       </section>
 

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabSection, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
 import { dotState } from '../format'
@@ -121,6 +122,7 @@ interface GroupProps {
 }
 
 function GroupSection(p: GroupProps): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const { group } = p
   const [dragOver, setDragOver] = useState(false)
   /** Beim Ziehen einer Gruppe: Einfügemarke über oder unter dieser Gruppe. */
@@ -160,7 +162,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
     >
       <div
         className={`group-header ${dragOver ? 'drop-target' : ''}`}
-        title={`${group.cwd}\nZiehen zum Sortieren`}
+        title={t('tabList.groupTitle', { cwd: group.cwd })}
         draggable={!p.renaming}
         onDragStart={(e) => {
           e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
@@ -187,35 +189,35 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           if (id) p.onDropTab(id, null)
         }}
       >
-        <span className="group-caret">{group.collapsed ? '▸' : '▾'}</span>
+        <Caret open={!group.collapsed} />
         {p.renaming ? (
           <RenameInput initial={group.name} onDone={p.onRenameEnd} />
         ) : (
           <span className="group-name">{group.name}</span>
         )}
         {asks > 0 && (
-          <span className="group-stat asks" title={`${asks} ${asks === 1 ? 'wartet' : 'warten'} auf dich`}>
+          <span className="group-stat asks" title={t('tabList.waiting', { count: asks })}>
             <span className="dot dot-question" />
             {asks}
           </span>
         )}
         {busy > 0 && (
-          <span className="group-stat busy" title={`${busy} ${busy === 1 ? 'arbeitet' : 'arbeiten'}`}>
+          <span className="group-stat busy" title={t('tabList.working', { count: busy })}>
             <span className="dot dot-busy" />
             {busy}
           </span>
         )}
         {group.collapsed && done > 0 && (
-          <span className="group-stat done" title={`${done} fertig, noch nicht angesehen`}>
+          <span className="group-stat done" title={t('tabList.doneUnseen', { count: done })}>
             ✓ {done}
           </span>
         )}
-        <span className="count" title={`${p.tabs.length} Tabs`}>
+        <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
           {p.tabs.length}
         </span>
         <button
           className="group-times"
-          title="Zeiten & Einstellungen des Projekts"
+          title={t('tabList.projectTimes')}
           onClick={(e) => {
             e.stopPropagation()
             p.onOpenProject()
@@ -226,14 +228,14 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         </button>
         <button
           className="group-add"
-          title="Neues Terminal in dieser Gruppe"
+          title={t('tabList.newTerminalGroup')}
           onClick={(e) => {
             e.stopPropagation()
             void window.stellwerk.createTab({ groupId: group.id })
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
       {group.collapsed ? (
@@ -259,7 +261,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
             />
           ))}
           {p.tabs.length === 0 && group.sections.length === 0 && (
-            <div className="group-empty">leer – + startet ein Terminal</div>
+            <div className="group-empty">{t('tabList.emptyGroup')}</div>
           )}
         </div>
       )}
@@ -281,6 +283,7 @@ interface SectionProps {
 
 /** Eigene Untergruppe in einem Projekt: einklappbar, Tabs per Ziehen hinein. */
 function SectionBlock(p: SectionProps): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const { section } = p
   const [dragOver, setDragOver] = useState(false)
   const shown = section.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
@@ -306,7 +309,7 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
     <div className={`subgroup ${section.collapsed ? 'collapsed' : ''}`}>
       <div
         className={`subgroup-header ${dragOver ? 'drop-target' : ''}`}
-        title="Klicken zum Ein-/Ausklappen, Tabs hierher ziehen"
+        title={t('tabList.sectionTitle')}
         onClick={() => window.stellwerk.toggleSection(p.groupId, section.id)}
         onDoubleClick={(e) => {
           e.stopPropagation()
@@ -318,45 +321,62 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
         }}
         {...dropProps}
       >
-        <span className="group-caret">{section.collapsed ? '▸' : '▾'}</span>
+        <Caret open={!section.collapsed} />
         {p.renaming ? (
           <RenameInput initial={section.name} onDone={p.onRenameEnd} />
         ) : (
           <span className="group-name">{section.name}</span>
         )}
         {asks > 0 && (
-          <span className="group-stat asks" title={`${asks} ${asks === 1 ? 'wartet' : 'warten'} auf dich`}>
+          <span className="group-stat asks" title={t('tabList.waiting', { count: asks })}>
             <span className="dot dot-question" />
             {asks}
           </span>
         )}
         {busy > 0 && (
-          <span className="group-stat busy" title={`${busy} ${busy === 1 ? 'arbeitet' : 'arbeiten'}`}>
+          <span className="group-stat busy" title={t('tabList.working', { count: busy })}>
             <span className="dot dot-busy" />
             {busy}
           </span>
         )}
-        <span className="count" title={`${p.tabs.length} Tabs`}>
+        <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
           {p.tabs.length}
         </span>
         <button
           className="group-add"
-          title="Neues Terminal in dieser Untergruppe"
+          title={t('tabList.newTerminalSection')}
           onClick={(e) => {
             e.stopPropagation()
             void window.stellwerk.createTab({ groupId: p.groupId, sectionId: section.id })
           }}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          +
+          <PlusIcon />
         </button>
       </div>
       {shown.length > 0 && <ul className="tab-list subgroup-tabs">{shown.map(p.renderTab)}</ul>}
       {!section.collapsed && p.tabs.length === 0 && (
         <div className={`subgroup-empty ${dragOver ? 'drop-target' : ''}`} {...dropProps}>
-          leer – Tabs hierher ziehen
+          {t('tabList.emptySection')}
         </div>
       )}
     </div>
+  )
+}
+
+/** Auf-/Zuklappen als SVG: Textzeichen (▸ ▾) sitzen je nach Schrift auf anderer Höhe. */
+function Caret({ open }: { open: boolean }): React.JSX.Element {
+  return (
+    <svg className={`group-caret ${open ? 'open' : ''}`} viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M3.75 2.25 6.75 5l-3 2.75" />
+    </svg>
+  )
+}
+
+function PlusIcon(): React.JSX.Element {
+  return (
+    <svg className="group-add-icon" viewBox="0 0 10 10" aria-hidden="true">
+      <path d="M5 1.5v7M1.5 5h7" />
+    </svg>
   )
 }

@@ -1,54 +1,61 @@
 :root {
-  --bg: #0b0e0c;
-  --bg-side: #0e1210;
-  --bg-hover: #141a16;
-  --bg-active: #18211b;
-  --bg-deep: #0c100e;
-  --bg-pop: #121714;
-  --line: #1e2721;
-  --text: #cdd6c9;
-  --text-strong: #f2f7ef;
-  --text-soft: #b9c4b5;
-  --muted: #6f7d73;
-  --faint: #3c4740;
-  --green: #7dff9b;
-  --green-dim: #3f8f55;
-  --green-soft: #8fb79a;
-  --amber: #ffc35a;
-  --orange: #ff9a6b;
-  --red: #ff6b5e;
-  --blue: #6cb6ff;
-  --cyan: #5fe0d0;
-  --magenta: #d58cff;
-  /* Für Tönungen: rgb(var(--green-rgb) / 0.1) */
-  --green-rgb: 125 255 155;
-  --amber-rgb: 255 195 90;
-  --red-rgb: 255 107 94;
-  --blue-rgb: 108 182 255;
+  --bg: #131b2d;
+  --bg-side: #10172a;
+  --bg-hover: #1a2338;
+  --bg-active: #222c45;
+  --bg-deep: #0f1626;
+  --bg-pop: #182036;
+  --line: #27324a;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #7b8aa6;
+  --green: #3ee06b;
+  --green-dim: #1f8a43;
+  --green-soft: #9be8b2;
+  --amber: #ff7a3d;
+  --orange: #ff9466;
+  --red: #ff4b4b;
+  --blue: #6b9bea;
+  --cyan: #84d7f7;
+  --magenta: #b48cf0;
+  /* Farben aus dem Erscheinungsbild (brand/), fest in allen Stilen: Signale Grün/Gelb/Rot nur für Status,
+     Koralle (--amber) für ausstehend/Konflikt/geändert, die übrigen Töne für Marken wie Branch oder Worktree.
+     Für Tönungen: rgb(var(--green-rgb) / 0.1) */
+  --green-rgb: 62 224 107;
+  --amber-rgb: 255 122 61;
+  --red-rgb: 255 75 75;
+  --blue-rgb: 107 155 234;
+  /* Signal „Rückfrage wartet“ (Gelb) und „Aus“ (inaktiv) */
+  --wait: #ffc531;
+  --wait-rgb: 255 197 49;
+  --off: #3a4866;
   /* Helle Überlagerung auf dunklem Grund (im hellen Modus dunkel) */
   --fg-rgb: 255 255 255;
   /* Stärke der Schatten */
   --shadow: 1;
-  --scrim: rgba(5, 7, 6, 0.55);
-  /* Diagrammfarben (Zeiterfassung), je Modus validiert mit dem dataviz-Skill */
-  --viz-1: #338ced;
-  --viz-2: #e76624;
-  --viz-3: #00a888;
-  --viz-4: #d28e05;
-  --viz-5: #e24d8b;
-  --viz-6: #0aac23;
-  --viz-7: #9887ef;
-  --viz-8: #eb6263;
-  --viz-other: #6f7d73;
+  --scrim: rgba(10, 14, 26, 0.55);
+  /* Linienfarben für Projekte aus dem Erscheinungsbild (Violett, Koralle, Indigo, Türkis, Pink, Graphit, Silber):
+     Projekt- und Session-Farben, Zeiterfassung. Je Modus auf ≥ 3:1 nachgezogen (test/colors.test.ts). */
+  --viz-1: #9b5de5;
+  --viz-2: #ff7a3d;
+  --viz-3: #5b6cf0;
+  --viz-4: #14b8a6;
+  --viz-5: #f0509b;
+  --viz-6: #64718f;
+  --viz-7: #b8c4d4;
+  --viz-other: #7b8aa6;
   --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
   /* Für Code-Stellen (Branches, Hashes, Pfade) – bleibt in jedem Stil Monospace. */
   --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
-  /* Akzent = Bedienelemente (Auswahl, Hover, Buttons, Fokus). Status (idle, ok, hinzugefügt) bleibt --green.
-     Bei „Systemfarbe“ setzt appearance.ts diese Variablen inline. */
-  --accent: var(--green);
-  --accent-rgb: var(--green-rgb);
-  --accent-dim: var(--green-dim);
-  --accent-soft: var(--green-soft);
+  /* Akzent = Bedienelemente (Auswahl, Hover, Buttons, Fokus): Gleisblau, fest in allen Stilen.
+     Status (idle, ok, hinzugefügt) bleibt --green. */
+  --accent: #3f79d6;
+  --accent-rgb: 63 121 214;
+  --accent-dim: color-mix(in srgb, var(--accent) 55%, var(--bg));
+  /* Akzent als Textfarbe (Akzent selbst ist für Text auf den Flächen zu schwach) */
+  --accent-soft: color-mix(in srgb, var(--accent) 65%, var(--text-strong));
   /* Fläche von Terminal und Editor (je Stil, siehe unten) */
   --surface: var(--bg);
   color-scheme: dark;
@@ -57,109 +64,54 @@
 /* Heller Modus: folgt nativeTheme (Menü Darstellung › Erscheinungsbild). */
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f8f9f6;
-    --bg-side: #eff2ed;
-    --bg-hover: #e5eae3;
-    --bg-active: #dae4d9;
-    --bg-deep: #e9ede7;
+    --bg: #f4f9fc;
+    --bg-side: #eaf2f8;
+    --bg-hover: #e0ebf3;
+    --bg-active: #dbe7f5;
+    --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
-    --line: #c9d2c8;
-    --text: #18211b;
-    --text-strong: #121a14;
-    --text-soft: #2c372f;
-    --muted: #435047;
-    --faint: #6c7870;
-    --green: #0f6a2c;
-    --green-dim: #6aa77c;
-    --green-soft: #2f5c3b;
-    --amber: #865300;
-    --orange: #b8521c;
-    --red: #c4342a;
-    --blue: #1d64b8;
-    --cyan: #0b7f75;
-    --magenta: #8a3db5;
-    --green-rgb: 30 150 70;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 60 50;
-    --blue-rgb: 40 110 200;
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #58688a;
+    --green: #12924a;
+    --green-dim: #7fc79b;
+    --green-soft: #1d6b3d;
+    --amber: #b04512;
+    --orange: #b04512;
+    --red: #d92d2d;
+    --blue: #2f66c0;
+    --cyan: #1b7fa6;
+    --magenta: #7d3fc7;
+    --green-rgb: 18 146 74;
+    --amber-rgb: 176 69 18;
+    --red-rgb: 217 45 45;
+    --blue-rgb: 47 102 192;
+    --wait: #a86a00;
+    --wait-rgb: 168 106 0;
     --fg-rgb: 0 0 0;
     --shadow: 0.3;
-    --scrim: rgba(40, 50, 44, 0.25);
-    --viz-1: #257de0;
-    --viz-2: #f47230;
-    --viz-3: #00b894;
-    --viz-4: #f2a600;
-    --viz-5: #ee7fac;
-    --viz-6: #008a17;
-    --viz-7: #6a4ce2;
-    --viz-8: #ec4647;
-    --viz-other: #8d988f;
+    --scrim: rgba(19, 27, 45, 0.22);
+    --viz-1: #9b5de5;
+    --viz-2: #d96b3a;
+    --viz-3: #5b6cf0;
+    --viz-4: #0e766d;
+    --viz-5: #e74e97;
+    --viz-6: #46567a;
+    --viz-7: #808b9b;
+    --viz-other: #8a98b0;
     color-scheme: light;
   }
 }
 
 /* ---------- Stil „Anwendung“ (Menü Darstellung › Stil) ----------
-   Systemschrift, neutrale Grautöne, keine Glow-/Blink-Effekte, Überschriften ohne Versalien.
-   Terminal und Monaco bleiben unverändert; --viz-* gilt je Modus, nicht je Stil. */
+   Systemschrift, keine Glow-/Blink-Effekte, Überschriften ohne Versalien.
+   --viz-* gilt je Modus, nicht je Stil. */
 
 :root[data-look='app'] {
-  --bg: #1c1c1e;
-  --bg-side: #232326;
-  --bg-hover: #2c2c30;
-  --bg-active: #36363b;
-  --bg-deep: #19191b;
-  --bg-pop: #2a2a2e;
-  --line: #36363a;
-  --text: #dcdce0;
-  --text-strong: #f5f5f7;
-  --text-soft: #c2c2c7;
-  --muted: #8e8e93;
-  --faint: #5d5d63;
-  --green: #4cd964;
-  --green-dim: #2f8a40;
-  --green-soft: #8fcf9b;
-  --amber: #ffb340;
-  --orange: #ff9f5a;
-  --red: #ff6961;
-  --blue: #64b5ff;
-  --cyan: #5ad8e6;
-  --magenta: #da8fff;
-  --green-rgb: 76 217 100;
-  --amber-rgb: 255 179 64;
-  --red-rgb: 255 105 97;
-  --blue-rgb: 100 181 255;
-  --scrim: rgba(0, 0, 0, 0.45);
   --font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-look='app'] {
-    --bg: #ffffff;
-    --bg-side: #f3f3f5;
-    --bg-hover: #e8e8ec;
-    --bg-active: #dcdce2;
-    --bg-deep: #efeff2;
-    --bg-pop: #ffffff;
-    --line: #d9d9de;
-    --text: #1d1d1f;
-    --text-strong: #000000;
-    --text-soft: #3a3a3c;
-    --muted: #636368;
-    --faint: #8e8e93;
-    --green: #1f7a35;
-    --green-dim: #7cbf8c;
-    --green-soft: #2e6b3d;
-    --amber: #8f5600;
-    --orange: #b4501a;
-    --red: #c9302c;
-    --blue: #0a62c4;
-    --cyan: #0a7a85;
-    --magenta: #8a3db5;
-    --green-rgb: 31 140 60;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 50 45;
-    --blue-rgb: 10 98 196;
-    --scrim: rgba(0, 0, 0, 0.2);
-  }
 }
 
 [data-look='app'] body {
@@ -168,7 +120,7 @@
 [data-look='app'] .limit-bar {
   text-shadow: none !important;
 }
-[data-look='app'] :is(.dot-busy, .dot-done, .activity-btn.active::before, .git-commit.unpushed .git-node) {
+[data-look='app'] :is(.dot-busy, .activity-btn.active::before, .git-commit.unpushed .git-node) {
   box-shadow: none;
 }
 [data-look='app']
@@ -218,85 +170,55 @@
 }
 
 /* ---------- Stile im Einzelnen (Menü Darstellung › Stil) ----------
-   `data-look` = Familie (Regeln oben), `data-variant` = einzelner Stil. Retro (`terminal`) ist die Grundlage
-   ganz oben. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
-   Status-Farben (--green/--blue/--amber/--red) bleiben im Farbton der Grundlage (Test in accent.test.ts). */
+   `data-look` = interne Gruppe (Regeln oben: `terminal` = Monospace, `app` = Systemschrift), `data-variant` =
+   einzelner Stil. Der Grundblock ganz oben liefert die Farben und Rückfallwerte, jeder Stil setzt seine Flächen. `--surface` = Fläche von Terminal/Editor, muss zu `surface` in LOOK_STYLES (types.ts) passen.
+   Status- und Akzentfarben stehen nur oben im Grundblock (Erscheinungsbild) – Stile setzen sie nicht. */
 
-/* Gemeinsam für alle neutralen Stile: Status-Farben ohne Neon, kein Glühen. */
-:root:is([data-variant='terminal-modern'], [data-variant='terminal-blocks']) {
-  --green: #4cd964;
-  --green-dim: #2f8a40;
-  --green-soft: #8fcf9b;
-  --amber: #ffb340;
-  --orange: #ff9f5a;
-  --red: #ff6961;
-  --blue: #64b5ff;
-  --cyan: #5ad8e6;
-  --magenta: #da8fff;
-  --green-rgb: 76 217 100;
-  --amber-rgb: 255 179 64;
-  --red-rgb: 255 105 97;
-  --blue-rgb: 100 181 255;
-}
-@media (prefers-color-scheme: light) {
-  :root:is([data-variant='terminal-modern'], [data-variant='terminal-blocks']) {
-    --green: #1f7a35;
-    --green-dim: #7cbf8c;
-    --green-soft: #2e6b3d;
-    --amber: #8f5600;
-    --orange: #b4501a;
-    --red: #c9302c;
-    --blue: #0a62c4;
-    --cyan: #0a7a85;
-    --magenta: #8a3db5;
-    --green-rgb: 31 140 60;
-    --amber-rgb: 200 130 10;
-    --red-rgb: 210 50 45;
-    --blue-rgb: 10 98 196;
-  }
-}
-:root:not([data-variant='terminal']) .limit-bar {
+:root .limit-bar {
   text-shadow: none !important;
 }
-:root:not([data-variant='terminal'])
-  :is(.dot-busy, .dot-done, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
+:root :is(.dot-busy, .dot-question, .activity-btn.active::before, .git-commit.unpushed .git-node) {
   box-shadow: none;
+}
+/* Kein Glühen. Fertig: Hof um den Punkt, damit er sich von „arbeitet“ (pulsiert) abhebt */
+:root .dot-done {
+  box-shadow: 0 0 0 2px rgb(var(--green-rgb) / 0.3);
 }
 
 /* ===== Terminal · Modern: ruhiges, modernes Terminal – das Terminal steht im Mittelpunkt ===== */
 
 :root[data-variant='terminal-modern'] {
-  --bg: #16171d;
-  --surface: #16171d;
-  --bg-side: #121318;
-  --bg-hover: #1d1f26;
-  --bg-active: #252832;
-  --bg-deep: #101116;
-  --bg-pop: #1c1e25;
-  --line: #262832;
-  --text: #d6d7dc;
-  --text-strong: #f4f4f6;
-  --text-soft: #b8bac2;
-  --muted: #7c808c;
-  --faint: #4f535e;
-  --scrim: rgba(0, 0, 0, 0.5);
+  --bg: #18203a;
+  --surface: #18203a;
+  --bg-side: #141b30;
+  --bg-hover: #1f2840;
+  --bg-active: #27324a;
+  --bg-deep: #131b2d;
+  --bg-pop: #1f2840;
+  --line: #2c3753;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #7b8aa6;
+  --scrim: rgba(10, 14, 26, 0.55);
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='terminal-modern'] {
-    --bg: #fbfbfc;
-    --surface: #fbfbfc;
-    --bg-side: #f2f3f5;
-    --bg-hover: #e8e9ed;
-    --bg-active: #dfe1e7;
-    --bg-deep: #eceef1;
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --bg-side: #f4f9fc;
+    --bg-hover: #ebf2f8;
+    --bg-active: #dbe7f5;
+    --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
-    --line: #dcdee3;
-    --text: #1f2328;
-    --text-strong: #0b0d10;
-    --text-soft: #3a3f47;
-    --muted: #5f6672;
-    --faint: #8d939e;
-    --scrim: rgba(0, 0, 0, 0.2);
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #58688a;
+    --scrim: rgba(19, 27, 45, 0.22);
   }
 }
 [data-variant='terminal-modern'] .tab {
@@ -339,185 +261,120 @@
   padding: 14px 8px 8px 18px;
 }
 
-/* ===== Terminal · Blöcke: Karten auf ruhigem Grund, runde Ecken ===== */
+/* ===== Anwendung · Classic: Reiterleiste, Explorer-Seitenleiste, Statusleiste =====
+   Farben und Schrift aus dem Erscheinungsbild (brand/README): Nacht/Schiefer dunkel, Papier/Stahl hell,
+   Akzent und Signalfarben kommen wie in allen Stilen aus dem Grundblock. */
 
-:root[data-variant='terminal-blocks'] {
-  --bg: #101117;
-  --surface: #181a22;
-  --bg-side: #101117;
-  --bg-hover: #1a1c25;
-  --bg-active: #232736;
-  --bg-deep: #0d0e13;
-  --bg-pop: #1e2130;
-  --line: #262a37;
-  --text: #d8dae3;
-  --text-strong: #f5f6fa;
-  --text-soft: #b9bcc8;
-  --muted: #7d8294;
-  --faint: #4f5468;
-  --scrim: rgba(0, 0, 0, 0.5);
+:root[data-variant='app-classic'] {
+  --bg: #18203a;
+  --surface: #18203a;
+  --bg-side: #131b2d;
+  --bg-hover: #222b46;
+  --bg-active: #27324a;
+  --bg-deep: #141b30;
+  --bg-pop: #1f2840;
+  --line: #2c3753;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #7b8aa6;
+  --scrim: rgba(10, 14, 26, 0.55);
+  --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
 }
 @media (prefers-color-scheme: light) {
-  :root[data-variant='terminal-blocks'] {
-    --bg: #eef0f4;
-    --surface: #ffffff;
-    --bg-side: #eef0f4;
-    --bg-hover: #e3e6ec;
-    --bg-active: #ffffff;
-    --bg-deep: #e6e9ef;
+  :root[data-variant='app-classic'] {
+    --bg: #f4f9fc;
+    --surface: #f4f9fc;
+    --bg-side: #eaf2f8;
+    --bg-hover: #dce8f1;
+    --bg-active: #dbe7f5;
+    --bg-deep: #eef4f9;
     --bg-pop: #ffffff;
-    --line: #d5d9e2;
-    --text: #1d2130;
-    --text-strong: #0a0c14;
-    --text-soft: #3b4052;
-    --muted: #5d6377;
-    --faint: #8b91a3;
-    --scrim: rgba(0, 0, 0, 0.2);
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #58688a;
+    --scrim: rgba(19, 27, 45, 0.22);
   }
 }
-[data-variant='terminal-blocks'] .sidebar {
-  border-right: 0;
+[data-variant='app-classic'] .brand {
+  font-family: var(--font-display);
+  font-size: 17px;
+  letter-spacing: 0.01em;
 }
-[data-variant='terminal-blocks'] .sidebar-action {
-  border-radius: 8px;
+/* Rubriken in Barlow Semi Condensed, Versalien – wie Schilder im Erscheinungsbild */
+[data-variant='app-classic']
+  :is(
+    .group-header,
+    .section-title,
+    .account-plan,
+    .group-msgs h4,
+    .side-head,
+    .qo-section,
+    .td-kind,
+    .td-commits h4,
+    .kpi-label
+  ) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
 }
-[data-variant='terminal-blocks'] .group {
-  border-top-color: transparent;
-}
-[data-variant='terminal-blocks'] :is(.group-tabs, .subgroup-tabs) {
-  margin-left: 4px;
-  border-left: 0;
-}
-[data-variant='terminal-blocks'] .tab {
-  margin-bottom: 4px;
-  padding: 6px 10px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-}
-[data-variant='terminal-blocks'] .tab.active {
-  background: var(--surface);
-  border-color: var(--line);
-  box-shadow: 0 1px 3px rgb(0 0 0 / calc(0.3 * var(--shadow)));
-}
-/* Karte mit Abstand zur Seitenleiste; Kopfzeile ohne Einzug, damit der Umschalter bündig über der Karte steht. */
-[data-variant='terminal-blocks'] .content {
-  padding: 0 10px 10px 8px;
-}
-[data-variant='terminal-blocks'] .content-header {
-  padding: 0;
-  border-bottom: 0;
-  background: var(--bg);
-}
-[data-variant='terminal-blocks'] .stage {
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 4px 18px rgb(0 0 0 / calc(0.35 * var(--shadow)));
-}
-[data-variant='terminal-blocks'] .view-switch {
-  border-radius: 999px;
-  background: var(--bg-deep);
-}
-[data-variant='terminal-blocks'] .view-switch button {
-  border-radius: 999px;
-}
-[data-variant='terminal-blocks'] .view-switch button.on {
-  color: var(--text-strong);
-}
-[data-variant='terminal-blocks'] .view-pill {
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow:
-    inset 0 0 0 1px var(--line),
-    0 1px 2px rgb(0 0 0 / calc(0.35 * var(--shadow)));
-}
-[data-variant='terminal-blocks'] .term-pane {
-  padding: 12px 6px 6px 14px;
-}
-
-/* ===== Anwendung · IDE: Reiterleiste, Explorer-Seitenleiste, Statusleiste ===== */
-
-:root[data-variant='app'] {
-  --bg: #1f1f1f;
-  --surface: #1f1f1f;
-  --bg-side: #181818;
-  --bg-hover: #2a2d2e;
-  --bg-active: #37373d;
-  --bg-deep: #181818;
-  --bg-pop: #252526;
-  --line: #2b2b2b;
-  --text: #cccccc;
-  --text-strong: #ffffff;
-  --text-soft: #bbbbbb;
-  --muted: #9d9d9d;
-  --faint: #6b6b6b;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-variant='app'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #f8f8f8;
-    --bg-hover: #ececec;
-    --bg-active: #e4e6ee;
-    --bg-deep: #f3f3f3;
-    --bg-pop: #ffffff;
-    --line: #e5e5e5;
-    --text: #3b3b3b;
-    --text-strong: #1e1e1e;
-    --text-soft: #4a4a4a;
-    --muted: #6e6e6e;
-    --faint: #a0a0a0;
-  }
-}
-[data-variant='app'] :is(.tab-list, .resume ul) {
+[data-variant='app-classic'] :is(.tab-list, .resume ul) {
   padding: 0;
 }
-[data-variant='app'] .tab {
+[data-variant='app-classic'] .tab {
   margin-bottom: 0;
   border-radius: 0;
   padding-left: 14px;
 }
-[data-variant='app'] .tab.active {
+[data-variant='app-classic'] .tab.active {
   background: rgb(var(--accent-rgb) / 0.16);
   box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.55);
 }
-[data-variant='app'] .group {
+@media (prefers-color-scheme: light) {
+  /* Hell schwächer getönt, sonst verlieren die Statuspunkte darauf an Kontrast */
+  [data-variant='app-classic'] .tab.active {
+    background: rgb(var(--accent-rgb) / 0.1);
+  }
+}
+[data-variant='app-classic'] .group {
   border-top-color: transparent;
 }
-[data-variant='app'] .group-header {
+[data-variant='app-classic'] .group-header {
   margin: 0;
   border-radius: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  font-size: 11px;
-  font-weight: 700;
 }
-[data-variant='app'] :is(.group-tabs, .subgroup-tabs) {
+[data-variant='app-classic'] :is(.group-tabs, .subgroup-tabs) {
   margin-left: 0;
 }
 /* Kopfzeile als Reiterleiste: der aktive Reiter geht in die Fläche darunter über. */
-[data-variant='app'] .content-header {
+[data-variant='app-classic'] .content-header {
   height: 36px;
   padding: 0 10px 0 0;
 }
-[data-variant='app'] .view-switch {
+[data-variant='app-classic'] .view-switch {
   align-self: stretch;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
-[data-variant='app'] .view-switch button {
+[data-variant='app-classic'] .view-switch button {
   height: 100%;
   padding: 0 16px;
   border-radius: 0;
   border-right: 1px solid var(--line);
 }
-[data-variant='app'] .view-switch button.on {
+[data-variant='app-classic'] .view-switch button.on {
   color: var(--text-strong);
 }
-[data-variant='app'] .view-pill {
+[data-variant='app-classic'] .view-pill {
   top: 0;
   bottom: -1px;
   left: 0;
@@ -526,13 +383,13 @@
   background: var(--surface);
   box-shadow: inset 0 1px 0 var(--accent);
 }
-[data-variant='app'] .term-pane {
+[data-variant='app-classic'] .term-pane {
   padding: 8px 4px 4px 14px;
 }
 .status-strip {
   display: none;
 }
-[data-variant='app'] .status-strip {
+[data-variant='app-classic'] .status-strip {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -559,7 +416,7 @@
   color: var(--text);
 }
 .ss-branch {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .ss-path {
   flex-shrink: 1;
@@ -570,44 +427,48 @@
   flex: 1;
 }
 
+[data-variant='app-web'] :is(.editor-view, .project-view) {
+  background: var(--surface);
+}
+
 /* ===== Anwendung · Web-App: Seitenleiste auf ruhigem Grund, Inhalt als Karte ===== */
 
 :root[data-variant='app-web'] {
-  --bg: #101012;
-  --surface: #18181b;
-  --bg-side: #101012;
-  --bg-hover: #1d1d21;
-  --bg-active: #26262b;
-  --bg-deep: #0c0c0e;
-  --bg-pop: #1d1d21;
-  --line: #27272a;
-  --text: #d4d4d8;
-  --text-strong: #fafafa;
-  --text-soft: #b4b4bb;
-  --muted: #8b8b93;
-  --faint: #5a5a62;
-  --seg-track: #0c0c0e;
-  --seg-on: #2c2c33;
-  --seg-on-line: #3a3a42;
+  --bg: #0f1626;
+  --surface: #18203a;
+  --bg-side: #0f1626;
+  --bg-hover: #1a2338;
+  --bg-active: #222c45;
+  --bg-deep: #0c1220;
+  --bg-pop: #1f2840;
+  --line: #27324a;
+  --text: #d9e6f2;
+  --text-strong: #eef8fd;
+  --text-soft: #b9c8dc;
+  --muted: #9fb0cc;
+  --faint: #7b8aa6;
+  --seg-track: #0c1220;
+  --seg-on: #27324a;
+  --seg-on-line: #34405c;
 }
 @media (prefers-color-scheme: light) {
   :root[data-variant='app-web'] {
-    --bg: #f4f4f6;
+    --bg: #eef4f9;
     --surface: #ffffff;
-    --bg-side: #f4f4f6;
-    --bg-hover: #e9e9ed;
-    --bg-active: #e2e2e8;
-    --bg-deep: #ececf0;
+    --bg-side: #eef4f9;
+    --bg-hover: #e6eef6;
+    --bg-active: #dbe7f5;
+    --bg-deep: #e6eff6;
     --bg-pop: #ffffff;
-    --line: #e4e4e8;
-    --text: #2b2b31;
-    --text-strong: #0f0f12;
-    --text-soft: #45454d;
-    --muted: #6b6b75;
-    --faint: #9b9ba5;
-    --seg-track: #ececf0;
+    --line: #d5e3ee;
+    --text: #131b2d;
+    --text-strong: #0b1120;
+    --text-soft: #2b3650;
+    --muted: #46567a;
+    --faint: #58688a;
+    --seg-track: #e6eff6;
     --seg-on: #ffffff;
-    --seg-on-line: #dcdce2;
+    --seg-on-line: #d5e3ee;
   }
 }
 [data-variant='app-web'] .sidebar {
@@ -625,6 +486,8 @@
 }
 [data-variant='app-web'] .tab.active {
   background: var(--bg-active);
+  /* Marke links: hebt den aktiven Tab auch vom Hover ab (Flächen sind ähnlich hell) */
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 [data-variant='app-web'] :is(.group-tabs, .subgroup-tabs) {
   border-left: 0;
@@ -673,97 +536,6 @@
 }
 [data-variant='app-web'] .term-pane {
   padding: 12px 8px 8px 16px;
-}
-
-/* ===== Anwendung · macOS: Quellliste, Werkzeugleiste mit Segmentsteuerung ===== */
-
-:root[data-variant='app-native'] {
-  --bg: #1e1e1e;
-  --surface: #1e1e1e;
-  --bg-side: #2a2a2c;
-  --bg-hover: #353537;
-  --bg-active: #414144;
-  --bg-deep: #252527;
-  --bg-pop: #2c2c2e;
-  --line: #3a3a3c;
-  --text: #e5e5e7;
-  --text-strong: #ffffff;
-  --text-soft: #c7c7cc;
-  --muted: #98989d;
-  --faint: #636366;
-  --segment: #5b5b5f;
-}
-@media (prefers-color-scheme: light) {
-  :root[data-variant='app-native'] {
-    --bg: #ffffff;
-    --surface: #ffffff;
-    --bg-side: #e9e8eb;
-    --bg-hover: #dddce0;
-    --bg-active: #d0cfd4;
-    --bg-deep: #f5f5f7;
-    --bg-pop: #ffffff;
-    --line: #d6d6d8;
-    --text: #1d1d1f;
-    --text-strong: #000000;
-    --text-soft: #3a3a3c;
-    --muted: #6e6e73;
-    --faint: #a1a1a6;
-    --segment: #ffffff;
-  }
-}
-[data-variant='app-native'] .group {
-  margin-top: 10px;
-  border-top-color: transparent;
-}
-[data-variant='app-native'] .group-header {
-  font-weight: 700;
-  color: var(--faint);
-}
-[data-variant='app-native'] .group-header:hover {
-  background: transparent;
-}
-[data-variant='app-native'] :is(.group-tabs, .subgroup-tabs) {
-  margin-left: 2px;
-  border-left: 0;
-}
-[data-variant='app-native'] .tab-list {
-  padding: 0 10px;
-}
-[data-variant='app-native'] .tab {
-  border-radius: 6px;
-}
-[data-variant='app-native'] .tab.active {
-  background: rgb(var(--accent-rgb) / 0.32);
-}
-/* Werkzeugleiste: so hoch wie der Kopf der Seitenleiste, Segmentsteuerung wie im System */
-[data-variant='app-native'] .content-header {
-  height: 44px;
-  background: var(--bg-deep);
-}
-[data-variant='app-native'] .view-switch {
-  padding: 1px;
-  border: 0;
-  border-radius: 6px;
-  background: rgb(var(--fg-rgb) / 0.08);
-}
-[data-variant='app-native'] .view-switch button {
-  height: 22px;
-  border-radius: 5px;
-}
-[data-variant='app-native'] .view-switch button.on {
-  color: var(--text-strong);
-}
-[data-variant='app-native'] .view-pill {
-  top: 1px;
-  bottom: 1px;
-  left: 1px;
-  width: calc((100% - 2px) / 4);
-  border-radius: 5px;
-  background: var(--segment);
-  box-shadow: 0 1px 2px rgb(0 0 0 / calc(0.3 * var(--shadow)));
-}
-[data-variant='app-native'] .term-pane {
-  padding: 8px 6px 6px 14px;
 }
 
 * {
@@ -841,7 +613,7 @@ button {
   padding: 1px 6px;
   border: 1px solid currentcolor;
   border-radius: 4px;
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 10px;
   font-weight: 700;
 }
@@ -890,7 +662,7 @@ button {
   flex-shrink: 0;
 }
 .sidebar-action:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: var(--bg-hover);
 }
 .btn-icon {
@@ -1059,10 +831,10 @@ button {
   color: var(--blue);
 }
 .tokens {
-  color: var(--accent-dim);
+  color: var(--accent-soft);
 }
 .tab.active .tokens {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .pending,
 .proc {
@@ -1085,11 +857,12 @@ button {
   animation: pulse 1.1s ease-in-out infinite;
 }
 .dot-idle {
-  background: var(--green-dim);
+  /* Ring statt Fläche: grün wie busy/done, aber in der Form unterscheidbar */
+  box-shadow: inset 0 0 0 1.5px var(--green);
 }
 .dot-question {
-  background: var(--blue);
-  box-shadow: 0 0 7px var(--blue);
+  background: var(--wait);
+  box-shadow: 0 0 7px var(--wait);
   animation: pulse 0.8s ease-in-out infinite;
 }
 .dot-done {
@@ -1097,20 +870,20 @@ button {
   box-shadow: 0 0 8px var(--green);
 }
 .asks {
-  color: var(--blue);
+  color: var(--wait);
 }
 .done-badge {
   color: var(--green);
 }
 .dot-pending {
-  background: var(--amber);
-  opacity: 0.6;
+  /* Koralle = ausstehend (Session wird fortgesetzt); Ring, damit es sich von „wartet“ (gelb, gefüllt) abhebt */
+  box-shadow: inset 0 0 0 2px var(--amber);
 }
 .dot-running {
   background: var(--muted);
 }
 .dot-shell {
-  border: 1px solid var(--faint);
+  box-shadow: inset 0 0 0 1px var(--faint);
 }
 
 .tool-icon {
@@ -1158,6 +931,8 @@ button {
   gap: 4px;
   flex-shrink: 0;
   height: 16px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
   padding: 0 6px;
   border-radius: 8px;
   font-size: 10px;
@@ -1172,7 +947,7 @@ button {
   background: rgb(var(--green-rgb) / 0.08);
 }
 .group-stat.asks {
-  background: rgb(var(--blue-rgb) / 0.14);
+  background: rgb(var(--wait-rgb) / 0.14);
 }
 .group-stat.done {
   color: var(--green);
@@ -1206,12 +981,24 @@ button {
   box-shadow: inset 0 0 0 1px var(--accent-dim);
 }
 .group-caret {
+  flex-shrink: 0;
   width: 10px;
-  color: var(--faint);
+  height: 10px;
+  fill: none;
+  stroke: var(--faint);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.12s ease;
 }
+.group-caret.open {
+  transform: rotate(90deg);
+}
+/* Alles im Kopf auf einer Mittellinie: feste Boxen, Zeilenhöhe = Box (Text, Zähler, Icons, Buttons). */
 .group-name {
   flex: 1;
   min-width: 0;
+  line-height: 18px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1221,15 +1008,34 @@ button {
   letter-spacing: normal;
 }
 .group-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   border-radius: 3px;
   color: var(--muted);
-  font-size: 14px;
+}
+.group-add-icon {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+:is(.group-header, .subgroup-header) .count {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 18px;
   line-height: 1;
+  letter-spacing: normal;
+  font-variant-numeric: tabular-nums;
 }
 .group-add:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
 .group-tabs {
@@ -1306,7 +1112,7 @@ button {
   color: var(--muted);
 }
 .more:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 
 /* ---------- Konto ---------- */
@@ -1655,7 +1461,7 @@ button {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.55;
   }
 }
 
@@ -1701,7 +1507,7 @@ button {
   color: var(--text);
 }
 .view-switch button.on {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .view-switch button:disabled {
   cursor: default;
@@ -1775,7 +1581,7 @@ button {
 }
 .crumb.link:hover {
   background: var(--bg-hover);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .crumb-part {
   display: flex;
@@ -1787,7 +1593,7 @@ button {
   color: var(--faint);
 }
 .crumb.branch {
-  color: var(--accent-dim);
+  color: var(--accent-soft);
 }
 
 /* ---------- Editor-Sicht ---------- */
@@ -1851,7 +1657,7 @@ button {
   background: var(--bg-hover);
 }
 .activity-btn.active {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .activity-btn.active::before {
   content: '';
@@ -1931,7 +1737,7 @@ button {
 .side-badge {
   padding: 0 5px;
   border-radius: 8px;
-  background: rgb(var(--amber-rgb) / 0.12);
+  background: rgb(var(--amber-rgb) / 0.08);
   color: var(--amber);
   font-size: 10px;
   letter-spacing: 0;
@@ -1976,12 +1782,12 @@ button {
 .pill-btn.on {
   border-color: rgb(var(--accent-rgb) / 0.35);
   background: rgb(var(--accent-rgb) / 0.08);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .pill-btn.primary {
   border-color: var(--accent-dim);
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 
 /* Dateibaum */
@@ -2236,7 +2042,7 @@ button {
 .editor-tab-diff {
   padding: 0 4px;
   border-radius: 3px;
-  background: rgb(var(--amber-rgb) / 0.12);
+  background: rgb(var(--amber-rgb) / 0.08);
   color: var(--amber);
   font-size: 9px;
 }
@@ -2518,7 +2324,7 @@ body.resizing-row * {
 }
 .search-toggles button.on {
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .search-summary {
   flex-shrink: 0;
@@ -2604,7 +2410,7 @@ body.resizing-row * {
   padding: 0 5px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   font-size: 9px;
   letter-spacing: 0.05em;
   text-transform: none;
@@ -2638,12 +2444,12 @@ body.resizing-row * {
   width: 24px;
   height: 24px;
   border-radius: 5px;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   font-size: 10px;
 }
 .script-run:hover {
   background: rgb(var(--accent-rgb) / 0.12);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .script-stop {
   color: var(--red);
@@ -2782,7 +2588,7 @@ body.resizing-row * {
   white-space: nowrap;
 }
 .qo-item b {
-  color: var(--accent);
+  color: var(--accent-soft);
   font-weight: 700;
 }
 .qo-empty {
@@ -2824,6 +2630,140 @@ body.resizing-row * {
   display: flex;
   gap: 8px;
   margin-top: 18px;
+}
+
+/* Erster Start: Auswahl Classic hell/dunkel (LookPicker.tsx). Die Vorschau zeigt den jeweiligen Modus unabhängig vom
+   aktuellen, daher feste Werte aus dem Classic-Block oben. */
+.look-picker {
+  align-items: center;
+  padding-top: 0;
+}
+.look-dialog {
+  width: min(520px, 92vw);
+  margin-top: 0;
+  padding: 22px 22px 16px;
+}
+.look-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.look-mark {
+  width: 20px;
+  height: 42px;
+  flex-shrink: 0;
+}
+.look-title {
+  color: var(--text-strong);
+  font-family: var(--font-display, var(--font));
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.look-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 18px;
+}
+.look-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+.look-card:hover {
+  border-color: rgb(var(--accent-rgb) / 0.5);
+}
+.look-card.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.look-card.dark {
+  --p-bg: #18203a;
+  --p-tab: #27324a;
+  --p-line: #9fb0cc;
+  --p-green: #3ee06b;
+  --p-wait: #ffc531;
+  --p-red: #ff4b4b;
+  --p-code: #131b2d;
+}
+.look-card.light {
+  --p-bg: #f4f9fc;
+  --p-tab: #ffffff;
+  --p-line: #b8c4d4;
+  --p-green: #12924a;
+  --p-wait: #a86a00;
+  --p-red: #d92d2d;
+  --p-code: #d2f0f6;
+}
+.look-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--p-bg);
+  box-shadow: inset 0 0 0 1px rgb(var(--fg-rgb) / 0.06);
+}
+.lp-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: var(--p-tab);
+}
+.lp-name {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--p-line);
+}
+.lp-signal {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+}
+.lp-signal.busy {
+  background: var(--p-green);
+}
+.lp-signal.wait {
+  background: var(--p-wait);
+}
+.lp-signal.blocked {
+  background: var(--p-red);
+}
+.lp-code {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 8px 7px;
+  border-radius: 4px;
+  background: var(--p-code);
+}
+.lp-code span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--p-line);
+  opacity: 0.7;
+}
+.look-card-title {
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
+.look-card-sub {
+  color: var(--muted);
+  font-size: 11px;
 }
 
 /* Monaco an stellwerk anpassen */
@@ -2884,7 +2824,7 @@ body.resizing-row * {
   text-align: center;
 }
 .git-kind-main {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-kind-worktree {
   color: var(--blue);
@@ -2912,10 +2852,10 @@ body.resizing-row * {
   color: var(--red);
 }
 .git-here .tree-name {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-here .git-icon {
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 8px;
 }
 .git-counts {
@@ -2988,7 +2928,7 @@ body.resizing-row * {
   font-size: 10px;
 }
 .git-push-btn {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .side-badge.git-plain {
   background: var(--bg-active);
@@ -3057,7 +2997,7 @@ body.resizing-row * {
 }
 .git-tabs button.on {
   background: rgb(var(--accent-rgb) / 0.09);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .git-running {
   display: inline-flex;
@@ -3183,7 +3123,7 @@ body.resizing-row * {
   flex: 1;
 }
 .pill-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: default;
 }
 .pill-btn:disabled:hover {
@@ -3199,6 +3139,11 @@ body.resizing-row * {
 .git-commit:hover {
   background: var(--bg-hover);
 }
+.git-row.active .git-dir,
+.git-commit.active .git-commit-meta {
+  /* Auf der Auswahlfläche reicht --faint nicht */
+  color: var(--muted);
+}
 .git-commit.active {
   background: var(--bg-active);
   box-shadow: inset 2px 0 0 var(--accent);
@@ -3209,7 +3154,7 @@ body.resizing-row * {
   width: 9px;
   height: 9px;
   margin-top: 4px;
-  border: 1.5px solid var(--accent-dim);
+  border: 1.5px solid var(--accent);
   border-radius: 50%;
   background: var(--bg-side);
 }
@@ -3256,7 +3201,7 @@ body.resizing-row * {
   padding: 0 5px;
   border-radius: 7px;
   background: rgb(var(--accent-rgb) / 0.1);
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 9px;
   line-height: 14px;
 }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { baseName, dirName } from './tree'
 import { fileIcon } from './icons'
 import { moveFile, pinFile, revealInTree, setActive, toggleDiff, type GroupEditor } from './state'
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [dropAt, setDropAt] = useState<number | null>(null)
   // Gleiche Dateinamen in verschiedenen Ordnern: Ordner dazuschreiben.
   const names = new Map<string, number>()
@@ -28,17 +30,17 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
     const right = g.open.slice(i + 1).map((f) => f.path)
     const saved = g.open.filter((f) => !g.dirty.includes(f.path)).map((f) => f.path)
     const choice = await window.stellwerk.popupMenu([
-      { id: 'close', label: 'Schließen', accelerator: 'CmdOrCtrl+W' },
-      { id: 'others', label: 'Andere schließen', enabled: others.length > 0 },
-      { id: 'right', label: 'Rechts davon schließen', enabled: right.length > 0 },
-      { id: 'saved', label: 'Gespeicherte schließen', enabled: saved.length > 0 },
-      { id: 'all', label: 'Alle schließen' },
+      { id: 'close', label: t('tabs.menu.close'), accelerator: 'CmdOrCtrl+W' },
+      { id: 'others', label: t('tabs.menu.closeOthers'), enabled: others.length > 0 },
+      { id: 'right', label: t('tabs.menu.closeRight'), enabled: right.length > 0 },
+      { id: 'saved', label: t('tabs.menu.closeSaved'), enabled: saved.length > 0 },
+      { id: 'all', label: t('tabs.menu.closeAll') },
       { separator: true },
-      { id: 'rel', label: 'Relativen Pfad kopieren' },
-      { id: 'abs', label: 'Pfad kopieren' },
+      { id: 'rel', label: t('tabs.menu.copyRelPath') },
+      { id: 'abs', label: t('tabs.menu.copyPath') },
       { separator: true },
-      { id: 'tree', label: 'Im Dateibaum zeigen' },
-      { id: 'finder', label: IS_MAC ? 'Im Finder zeigen' : 'Im Ordner zeigen' },
+      { id: 'tree', label: t('tabs.menu.revealInTree') },
+      { id: 'finder', label: IS_MAC ? t('tabs.revealInFinder') : t('tabs.revealInFolder') },
     ])
     switch (choice) {
       case 'close':
@@ -88,8 +90,8 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
               ].join(' ')}
               title={[
                 f.path,
-                session && `Zuletzt von Claude „${session.name}“ geändert`,
-                conflict && `⚠ Auch geändert von: ${conflict.join(', ')}`,
+                session && t('tabs.lastChangedBy', { name: session.name }),
+                conflict && t('tabs.alsoChangedBy', { names: conflict.join(', ') }),
               ]
                 .filter(Boolean)
                 .join('\n')}
@@ -124,11 +126,17 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
               {dup && <span className="editor-tab-dir">{dirName(f.path).split('/').pop()}</span>}
               {session && <SessionDot s={session} />}
               {(conflict || problem) && <span className="editor-tab-warn">⚠</span>}
-              {f.diff && <span className="editor-tab-diff">{f.diff === 'disk' ? 'Vergleich' : 'Diff'}</span>}
+              {f.diff && (
+                <span className="editor-tab-diff">
+                  {f.diff === 'disk' ? t('tabs.compare') : t('tabs.diff')}
+                </span>
+              )}
               <button
                 className="editor-tab-close"
                 title={
-                  dirty ? 'Ungespeichert – schließen' : `Schließen (${IS_MAC ? '⌘W' : 'Strg+Umschalt+W'})`
+                  dirty
+                    ? t('tabs.closeUnsaved')
+                    : t('tabs.close', { keys: IS_MAC ? '⌘W' : t('keys.ctrlShift', { key: 'W' }) })
                 }
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={() => onClose([f.path])}
@@ -136,7 +144,7 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
                 <span className="x">×</span>
                 <span className="d" />
               </button>
-              {saved && <span className="editor-tab-saved">gespeichert</span>}
+              {saved && <span className="editor-tab-saved">{t('tabs.saved')}</span>}
             </div>
           )
         })}
@@ -146,15 +154,15 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
           {canDiff && (
             <button
               className={`pill-btn ${active.diff === 'head' ? 'on' : ''}`}
-              title="Änderungen gegenüber dem letzten Commit anzeigen"
+              title={t('tabs.diffTitle')}
               onClick={() => toggleDiff(g.groupId, active.path, 'head')}
             >
-              ± Änderungen
+              {t('tabs.diffButton')}
             </button>
           )}
           <button
             className="icon-btn svg"
-            title={IS_MAC ? 'Im Finder zeigen' : 'Im Ordner zeigen'}
+            title={IS_MAC ? t('tabs.revealInFinder') : t('tabs.revealInFolder')}
             onClick={() => window.stellwerk.revealFile(g.groupId, active.path)}
           >
             <svg viewBox="0 0 24 24">

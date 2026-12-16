@@ -8,7 +8,7 @@
   margin-left: 3px;
 }
 .gutter-added {
-  border-left: 3px solid var(--green-dim);
+  border-left: 3px solid var(--green);
 }
 .gutter-modified {
   border-left: 3px solid rgb(var(--amber-rgb) / 0.75);
@@ -104,7 +104,7 @@
   color: var(--red);
 }
 .pill-btn:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: default;
 }
 
@@ -155,7 +155,7 @@
   border-radius: 50%;
 }
 .es-follow.on {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .es-follow.on .es-follow-dot {
   border-color: var(--accent);

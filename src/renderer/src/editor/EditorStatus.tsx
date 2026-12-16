@@ -1,4 +1,5 @@
 import { useEffect, useReducer } from 'react'
+import { useTranslation } from 'react-i18next'
 import { monaco } from './monaco'
 
 interface Props {
@@ -18,6 +19,7 @@ const EOL_LABEL: Record<string, string> = { '\n': 'LF', '\r\n': 'CRLF' }
 
 /** Statuszeile unter dem Editor: Position, Einrückung, Zeilenende, Kodierung, Sprache, Probleme. */
 export function EditorStatus(p: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [, rerender] = useReducer((x: number) => x + 1, 0)
   const ed = p.editor
 
@@ -52,13 +54,13 @@ export function EditorStatus(p: Props): React.JSX.Element {
     <div className="editor-status">
       <button
         className={`es-item es-follow ${p.follow ? 'on' : ''}`}
-        title="Folgen: Dateien, die Claude (oder ein anderes Programm) ändert, öffnen und zur Änderung springen"
+        title={t('status.followTitle')}
         onClick={p.onFollow}
       >
         <span className="es-follow-dot" />
-        Folgen
+        {t('status.follow')}
       </button>
-      <button className="es-item" title="Probleme anzeigen" onClick={p.onProblems}>
+      <button className="es-item" title={t('status.showProblems')} onClick={p.onProblems}>
         <span className={p.problems.errors ? 'es-err' : ''}>⊘ {p.problems.errors}</span>
         <span className={p.problems.warnings ? 'es-warn' : ''}>△ {p.problems.warnings}</span>
       </button>
@@ -66,37 +68,36 @@ export function EditorStatus(p: Props): React.JSX.Element {
       {model && sel && (
         <button
           className="es-item"
-          title="Gehe zu Zeile (⌃G)"
+          title={t('status.gotoLine')}
           onClick={() => {
             ed?.focus()
             ed?.trigger('status', 'editor.action.gotoLine', null)
           }}
         >
-          Z {sel.positionLineNumber}, Sp {sel.positionColumn}
-          {selected > 0 && ` (${selected} ausgewählt)`}
-          {cursors > 1 && ` · ${cursors} Cursor`}
+          {t('status.position', { line: sel.positionLineNumber, col: sel.positionColumn })}
+          {selected > 0 && ` ${t('status.selected', { count: selected })}`}
+          {cursors > 1 && ` · ${t('status.cursors', { count: cursors })}`}
         </button>
       )}
       {opts && (
-        <button className="es-item" title="Einrückung ändern" onClick={p.onIndent}>
-          {opts.insertSpaces ? `Leerzeichen: ${opts.indentSize}` : `Tab: ${opts.tabSize}`}
+        <button className="es-item" title={t('status.changeIndent')} onClick={p.onIndent}>
+          {opts.insertSpaces
+            ? t('status.spaces', { n: opts.indentSize })
+            : t('status.tab', { n: opts.tabSize })}
         </button>
       )}
       {model && (
-        <button className="es-item" title="Zeilenende umstellen" onClick={toggleEol} disabled={p.readOnly}>
+        <button className="es-item" title={t('status.toggleEol')} onClick={toggleEol} disabled={p.readOnly}>
           {eol}
         </button>
       )}
       {model && (
-        <span
-          className="es-item static"
-          title={p.readOnly ? 'Kein gültiges UTF-8 – nur lesend geöffnet' : ''}
-        >
-          {p.readOnly ? 'Latin-1 · nur lesen' : p.bom ? 'UTF-8 mit BOM' : 'UTF-8'}
+        <span className="es-item static" title={p.readOnly ? t('status.notUtf8') : ''}>
+          {p.readOnly ? t('status.latin1') : p.bom ? t('status.utf8Bom') : 'UTF-8'}
         </span>
       )}
       {model && (
-        <button className="es-item" title="Sprache wählen" onClick={p.onLanguage}>
+        <button className="es-item" title={t('status.chooseLanguage')} onClick={p.onLanguage}>
           {lang}
         </button>
       )}

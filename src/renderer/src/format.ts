@@ -1,5 +1,6 @@
 import type { AccountInfo, ResumeEntry, TabState } from '@shared/types'
 import { folderName } from '@shared/names'
+import { t } from '@shared/i18n'
 
 export { folderName, tabName } from '@shared/names'
 
@@ -30,37 +31,39 @@ export function formatTokens(n: number): string {
 export function relativeTime(ms: number, now = Date.now()): string {
   const diff = Math.max(0, now - ms)
   const min = Math.round(diff / 60_000)
-  if (min < 1) return 'gerade eben'
-  if (min < 60) return `vor ${min} min`
+  if (min < 1) return t('common:time.justNow')
+  if (min < 60) return t('common:time.minutesAgo', { count: min })
   const h = Math.round(min / 60)
-  if (h < 24) return `vor ${h} h`
+  if (h < 24) return t('common:time.hoursAgo', { count: h })
   const d = Math.round(h / 24)
-  return d === 1 ? 'gestern' : `vor ${d} Tagen`
+  return d === 1 ? t('common:time.yesterday') : t('common:time.daysAgo', { count: d })
 }
 
-const WEEKDAYS = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+/** Kurzer Wochentag (`Mo`, `Mon`) in der aktuellen Sprache. */
+const weekday = (d: Date): string => t(`common:weekday.${WEEKDAYS[d.getDay()]}`)
 
 export function resetLabel(at: number, now = Date.now()): string {
   const diff = at - now
-  if (diff <= 0) return 'zurückgesetzt'
+  if (diff <= 0) return t('common:reset.done')
   const min = Math.ceil(diff / 60_000)
-  if (min < 60) return `Reset in ${min} min`
-  if (min < 24 * 60) return `Reset in ${Math.floor(min / 60)} h ${min % 60} min`
+  if (min < 60) return t('common:reset.inMinutes', { min })
+  if (min < 24 * 60) return t('common:reset.inHours', { h: Math.floor(min / 60), min: min % 60 })
   const d = new Date(at)
   const hh = String(d.getHours()).padStart(2, '0')
   const mm = String(d.getMinutes()).padStart(2, '0')
-  return `Reset ${WEEKDAYS[d.getDay()]} ${hh}:${mm}`
+  return t('common:reset.at', { day: weekday(d), time: `${hh}:${mm}` })
 }
 
 /** Kurz für enge Spalten: `38 min`, `2 h 10`, `Mo 00:59`. */
 export function resetShort(at: number, now = Date.now()): string {
   const diff = at - now
-  if (diff <= 0) return 'jetzt'
+  if (diff <= 0) return t('common:reset.now')
   const min = Math.ceil(diff / 60_000)
   if (min < 60) return `${min} min`
   if (min < 24 * 60) return `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`
   const d = new Date(at)
-  return `${WEEKDAYS[d.getDay()]} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  return `${weekday(d)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 export function planLabel(a: AccountInfo): string | null {

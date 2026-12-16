@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { locale, t } from '@shared/i18n'
 import { addDays, dayStart, formatHours, isoWeek, weekStart } from '@shared/time'
 import type { AppState, TimeKind } from '@shared/types'
 import { BlockDetail, DraftForm } from './BlockDetail'
 import { Report } from './Report'
-import { bundle, KIND_LABEL, summarize } from './stats'
+import { bundle, kindLabel, summarize } from './stats'
 import { KIND_COLOR, projectColor, useNow, useTimeBlocks } from './useTimeBlocks'
 import { WeekCalendar } from './WeekCalendar'
 import './time.css'
@@ -12,7 +14,9 @@ export type TimesMode = 'calendar' | 'report'
 type Period = 'week' | 'month' | '30d'
 
 const SINGLE_KEY = 'stellwerk.timesSingle'
-const PERIOD_LABEL: Record<Period, string> = { week: 'Woche', month: 'Monat', '30d': '30 Tage' }
+const PERIODS: Period[] = ['week', 'month', '30d']
+const periodLabel = (x: Period): string =>
+  t(x === '30d' ? 'time:panel.period.days30' : `time:panel.period.${x}`)
 
 function range(period: Period, anchor: number): { from: number; to: number; prevFrom: number } {
   if (period === 'week') {
@@ -42,11 +46,12 @@ function shift(period: Period, anchor: number, dir: number): number {
 }
 
 function rangeLabel(period: Period, from: number, to: number): string {
-  const f = (t: number, o: Intl.DateTimeFormatOptions): string => new Date(t).toLocaleDateString('de-DE', o)
+  const f = (ms: number, o: Intl.DateTimeFormatOptions): string =>
+    new Date(ms).toLocaleDateString(locale(), o)
   if (period === 'month') return f(from, { month: 'long', year: 'numeric' })
   const last = addDays(to, -1)
   const span = `${f(from, { day: 'numeric', month: 'short' })} – ${f(last, { day: 'numeric', month: 'short' })}`
-  return period === 'week' ? `KW ${isoWeek(from)} · ${span}` : span
+  return period === 'week' ? t('time:panel.weekRange', { week: isoWeek(from), span }) : span
 }
 
 interface Props {
@@ -77,6 +82,7 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
     localStorage.setItem(SINGLE_KEY, v ? '1' : '0')
   }
   const all = !groupId
+  const { t } = useTranslation('time')
 
   const p: Period = mode === 'calendar' ? 'week' : period
   const r = range(p, anchor)
@@ -130,39 +136,43 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
     <div className="times-panel">
       <div className="times-toolbar">
         <div className="tt-nav">
-          <button className="tt-btn" title="Zurück" onClick={() => setAnchor(shift(p, anchor, -1))}>
+          <button className="tt-btn" title={t('panel.back')} onClick={() => setAnchor(shift(p, anchor, -1))}>
             ‹
           </button>
           <button className={`tt-btn today ${isNow ? 'on' : ''}`} onClick={() => setAnchor(Date.now())}>
-            Heute
+            {t('panel.today')}
           </button>
-          <button className="tt-btn" title="Weiter" onClick={() => setAnchor(shift(p, anchor, 1))}>
+          <button
+            className="tt-btn"
+            title={t('panel.forward')}
+            onClick={() => setAnchor(shift(p, anchor, 1))}
+          >
             ›
           </button>
           <span className="tt-range">{rangeLabel(p, r.from, r.to)}</span>
         </div>
         {mode === 'report' && (
           <div className="seg">
-            {(Object.keys(PERIOD_LABEL) as Period[]).map((x) => (
+            {PERIODS.map((x) => (
               <button key={x} className={period === x ? 'on' : ''} onClick={() => setPeriod(x)}>
-                {PERIOD_LABEL[x]}
+                {periodLabel(x)}
               </button>
             ))}
           </div>
         )}
         {mode === 'calendar' && (
-          <div className="seg" title="Parallele Sessions eines Projekts zu Arbeitsphasen bündeln">
+          <div className="seg" title={t('panel.bundleTitle')}>
             <button className={single ? '' : 'on'} onClick={() => setSingle(false)}>
-              Gebündelt
+              {t('panel.bundled')}
             </button>
             <button className={single ? 'on' : ''} onClick={() => setSingle(true)}>
-              Sessions einzeln
+              {t('panel.single')}
             </button>
           </div>
         )}
         {mode === 'calendar' && (
           <div className="tt-sums">
-            <span className="tt-sum strong" title="Deine Zeit (parallele Sessions zählen einmal)">
+            <span className="tt-sum strong" title={t('panel.totalTitle')}>
               {formatHours(sum.total)}
             </span>
             {(['build', 'plan', 'manual'] as TimeKind[]).map(
@@ -173,12 +183,12 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
                       style={{ background: all ? 'var(--muted)' : KIND_COLOR[k] }}
                       className={all ? `pat-${k}` : ''}
                     />
-                    {KIND_LABEL[k]} {formatHours(sum.byKind[k])}
+                    {kindLabel(k)} {formatHours(sum.byKind[k])}
                   </span>
                 ),
             )}
             {sum.agent > 0 && (
-              <span className="tt-sum" title="Summe der Claude-Laufzeit aller Sessions">
+              <span className="tt-sum" title={t('panel.agentTitle')}>
                 Claude {formatHours(sum.agent)}
               </span>
             )}
@@ -192,7 +202,7 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
             <span key={g.id} className={`tl-chip ${hidden.has(g.id) ? 'off' : ''}`}>
               <button
                 className="tl-toggle"
-                title={hidden.has(g.id) ? 'Einblenden' : 'Ausblenden'}
+                title={hidden.has(g.id) ? t('panel.show') : t('panel.hide')}
                 onClick={() => toggleHidden(g.id)}
               >
                 <i style={{ background: projectColor(app.groups, g.id) }} />
@@ -200,7 +210,7 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
                 <b>{formatHours(ms)}</b>
               </button>
               {onOpenProject && (
-                <button className="tl-open" title="Projekt öffnen" onClick={() => onOpenProject(g.id)}>
+                <button className="tl-open" title={t('openProject')} onClick={() => onOpenProject(g.id)}>
                   ↗
                 </button>
               )}
@@ -208,7 +218,8 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
           ))}
           {mode === 'calendar' && (
             <span className="tl-hint">
-              <i className="pat-plan" /> Planung schraffiert · <i className="pat-manual" /> eigene gestrichelt
+              <i className="pat-plan" /> {t('panel.hintPlan')} · <i className="pat-manual" />{' '}
+              {t('panel.hintManual')}
             </span>
           )}
         </div>

@@ -1,13 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { addDays, dayStart, formatHours, hhmm, HOUR, MIN, unionMs } from '@shared/time'
 import type { TabGroup, TimeBlock } from '@shared/types'
-import { dayLanes, KIND_LABEL } from './stats'
+import { dayLanes, dayOfMonth, kindLabel, weekdayShort } from './stats'
 import { KIND_COLOR, projectColor, useNow } from './useTimeBlocks'
 
 /** Mindesthöhe einer Stunde; ist mehr Platz da, wachsen die Stunden, bis das Raster die Höhe füllt. */
 const MIN_HOUR_PX = 48
 const SNAP = 15 * MIN
-const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
 
 interface Props {
   blocks: TimeBlock[]
@@ -133,8 +132,8 @@ export function WeekCalendar(p: Props): React.JSX.Element {
           const today = dayStart(now) === d
           return (
             <div key={d} className={`cal-day-head ${today ? 'today' : ''}`}>
-              <span className="cal-wd">{WEEKDAYS[i]}</span>
-              <span className="cal-date">{new Date(d).getDate()}.</span>
+              <span className="cal-wd">{weekdayShort(i)}</span>
+              <span className="cal-date">{dayOfMonth(d)}</span>
               <span className={`cal-day-total ${total ? '' : 'none'}`}>
                 {total ? formatHours(total) : '–'}
               </span>
@@ -186,9 +185,9 @@ export function WeekCalendar(p: Props): React.JSX.Element {
                           '--c': colorOf(b),
                         } as React.CSSProperties
                       }
-                      title={`${b.title}\n${hhmm(b.start)}–${hhmm(b.end)} · ${formatHours(b.end - b.start)} · ${
-                        KIND_LABEL[b.kind]
-                      }${p.colorBy === 'project' ? ` · ${groupName(b.groupId)}` : ''}${b.topic ? ` · ${b.topic}` : ''}`}
+                      title={`${b.title}\n${hhmm(b.start)}–${hhmm(b.end)} · ${formatHours(b.end - b.start)} · ${kindLabel(
+                        b.kind,
+                      )}${p.colorBy === 'project' ? ` · ${groupName(b.groupId)}` : ''}${b.topic ? ` · ${b.topic}` : ''}`}
                       onMouseDown={(e) => {
                         if (e.button !== 0) return
                         e.stopPropagation()
