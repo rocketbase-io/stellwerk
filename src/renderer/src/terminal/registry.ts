@@ -184,6 +184,9 @@ function create(id: string): Entry {
     theme: terminalTheme(),
     // Im hellen Modus Farben von Programmen (z. B. Claudes dunkles Theme) notfalls nachdunkeln.
     minimumContrastRatio: 4.5,
+    // OSC-8-Links (z. B. von Claude): ohne eigenen Handler fragt xterm per confirm() und öffnet
+    // window.open() ohne URL – das lehnt der WindowOpenHandler als about:blank ab.
+    linkHandler: { activate: (_e, uri) => window.stellwerk.openExternal(uri), allowNonHttpProtocols: false },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
