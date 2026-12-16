@@ -442,3 +442,23 @@ describe('languages: Erkennung über Monacos Registry', () => {
     reg.dispose()
   })
 })
+
+describe('Zeilen auf den letzten Commit zurücksetzen', () => {
+  it('setzt nur die Blöcke in der Auswahl zurück', async () => {
+    const { revertLines, diffBlocks } = await import('../src/shared/textdiff')
+    const head = ['a', 'b', 'c', 'd', 'e'].join('\n')
+    const now = ['a', 'B', 'c', 'd2', 'x', 'e'].join('\n')
+    expect(diffBlocks(head.split('\n'), now.split('\n'))).toEqual([
+      { oldStart: 1, oldEnd: 2, newStart: 1, newEnd: 2 },
+      { oldStart: 3, oldEnd: 4, newStart: 3, newEnd: 5 },
+    ])
+    // Zeile 2 (B) zurück, der zweite Block bleibt
+    expect(revertLines(head, now, 2, 2)).toBe(['a', 'b', 'c', 'd2', 'x', 'e'].join('\n'))
+    // Zeilen 4–5 zurück
+    expect(revertLines(head, now, 5, 5)).toBe(['a', 'B', 'c', 'd', 'e'].join('\n'))
+    // Zeile ohne Änderung: nichts zu tun
+    expect(revertLines(head, now, 1, 1)).toBeNull()
+    // Gelöschte Zeile wiederherstellen (Cursor direkt an der Lücke)
+    expect(revertLines('a\nb\nc', 'a\nc', 2, 2)).toBe('a\nb\nc')
+  })
+})

@@ -299,5 +299,14 @@
     "placeholder": "Klasse, Methode oder Feld im Projekt suchen",
     "hint": "Tippe einen Namen – gesucht wird über die Sprachserver (Java, TypeScript, Python …).",
     "empty": "Nichts gefunden (läuft der Sprachserver schon?)"
+  },
+  "git": {
+    "showDiff": "Git: Änderungen anzeigen",
+    "rollbackLines": "Git: Ausgewählte Zeilen zurücksetzen",
+    "rollbackFile": "Git: Datei auf letzten Commit zurücksetzen",
+    "stage": "Git: Datei stagen",
+    "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
+    "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
+    "staged": "Gestaged."
   }
 }

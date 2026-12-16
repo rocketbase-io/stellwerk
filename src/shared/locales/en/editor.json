@@ -299,5 +299,14 @@
     "placeholder": "Search class, method or field in the project",
     "hint": "Type a name – searched via the language servers (Java, TypeScript, Python …).",
     "empty": "Nothing found (is the language server running yet?)"
+  },
+  "git": {
+    "showDiff": "Git: Show changes",
+    "rollbackLines": "Git: Roll back selected lines",
+    "rollbackFile": "Git: Roll back file to last commit",
+    "stage": "Git: Stage file",
+    "nothingToRollback": "The selection has no changes against the last commit.",
+    "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
+    "staged": "Staged."
   }
 }
