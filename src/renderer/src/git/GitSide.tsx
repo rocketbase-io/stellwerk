@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import type { GitBranch, GitOverview, GitRemoteBranch, GitWorkdir, TabState } from '@shared/types'
 import { dotState, relativeTime } from '../format'
 import { tabsIn, wdLabel, type Act } from './util'
@@ -22,19 +23,17 @@ interface Props {
 const WD_ICON: Record<GitWorkdir['kind'], string> = { main: '◆', worktree: '⑂', clone: '⧉' }
 
 function Counts({ ahead, behind }: { ahead: number; behind: number }): React.JSX.Element | null {
+  const { t } = useTranslation('git')
   if (!ahead && !behind) return null
   return (
     <span className="git-counts">
       {ahead > 0 && (
-        <span className="git-ahead" title={`${ahead} Commit${ahead === 1 ? '' : 's'} nicht gepusht`}>
+        <span className="git-ahead" title={t('side.aheadTitle', { count: ahead })}>
           ↑{ahead}
         </span>
       )}
       {behind > 0 && (
-        <span
-          className="git-behind"
-          title={`${behind} Commit${behind === 1 ? '' : 's'} auf dem Remote noch nicht geholt`}
-        >
+        <span className="git-behind" title={t('side.behindTitle', { count: behind })}>
           ↓{behind}
         </span>
       )}
@@ -61,6 +60,7 @@ function ClaudeDots({ tabs }: { tabs: TabState[] }): React.JSX.Element | null {
 /** Linke Spalte: Arbeitsordner, lokale Branches, Remote-Branches. */
 export function GitSide(p: Props): React.JSX.Element {
   const { overview, wd } = p
+  const { t } = useTranslation('git')
   const byRemote = new Map<string, GitRemoteBranch[]>()
   for (const r of overview.remoteBranches) {
     const list = byRemote.get(r.remote) ?? []
@@ -73,9 +73,13 @@ export function GitSide(p: Props): React.JSX.Element {
   return (
     <div className="git-side-scroll">
       <div className="side-head">
-        <span className="side-title">Arbeitsordner</span>
+        <span className="side-title">{t('side.workdirs')}</span>
         <span className="side-spacer" />
-        <button className="icon-btn" title="Neuer Branch oder Worktree" onClick={() => p.onNewBranch(null)}>
+        <button
+          className="icon-btn"
+          title={t('side.newBranchOrWorktree')}
+          onClick={() => p.onNewBranch(null)}
+        >
           ＋
         </button>
       </div>
@@ -84,10 +88,10 @@ export function GitSide(p: Props): React.JSX.Element {
       ))}
 
       <div className="side-head">
-        <span className="side-title">Branches</span>
+        <span className="side-title">{t('side.branches')}</span>
         <span className="side-badge git-plain">{overview.branches.length}</span>
       </div>
-      {overview.branches.length === 0 && <div className="side-empty">Noch keine Branches</div>}
+      {overview.branches.length === 0 && <div className="side-empty">{t('side.noBranches')}</div>}
       {overview.branches.map((b) => (
         <BranchRow
           key={b.name}
@@ -103,7 +107,7 @@ export function GitSide(p: Props): React.JSX.Element {
       <div className="side-head">
         <button className="git-fold" onClick={p.onToggleRemotes}>
           <span className={`chev-icon ${p.remotesOpen ? 'open' : ''}`}>›</span>
-          <span className="side-title">Remote</span>
+          <span className="side-title">{t('side.remote')}</span>
         </button>
         <span className="side-badge git-plain">{overview.remoteBranches.length}</span>
         <span className="side-spacer" />
@@ -129,10 +133,10 @@ export function GitSide(p: Props): React.JSX.Element {
                   {wd && (
                     <button
                       className="icon-btn"
-                      title={`In ${wd.name} auschecken (lokaler Branch folgt ${r.name})`}
+                      title={t('side.checkoutTracking', { wd: wd.name, remote: r.name })}
                       onClick={(e) => {
                         e.stopPropagation()
-                        void p.act({ type: 'switch', wd: wd.path, branch: r.name }, 'Auschecken')
+                        void p.act({ type: 'switch', wd: wd.path, branch: r.name }, t('action.checkout'))
                       }}
                     >
                       ⇥
@@ -141,7 +145,7 @@ export function GitSide(p: Props): React.JSX.Element {
                   {wd && target && (
                     <button
                       className="icon-btn"
-                      title={`${r.name} in ${target} mergen …`}
+                      title={t('side.mergeInto', { source: r.name, target })}
                       onClick={(e) => {
                         e.stopPropagation()
                         p.onMerge(r.name)
@@ -157,7 +161,7 @@ export function GitSide(p: Props): React.JSX.Element {
         ))}
       {p.remotesOpen && overview.remoteBranches.length === 0 && (
         <div className="side-empty">
-          {overview.remotes.length ? 'Keine Remote-Branches' : 'Kein Remote eingerichtet'}
+          {overview.remotes.length ? t('side.noRemoteBranches') : t('side.noRemote')}
         </div>
       )}
     </div>
@@ -166,6 +170,7 @@ export function GitSide(p: Props): React.JSX.Element {
 
 function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: boolean }): React.JSX.Element {
   const { w } = p
+  const { t } = useTranslation('git')
   const canPush = !!w.branch && (w.ahead > 0 || (!w.upstream && p.overview.remotes.length > 0))
   return (
     <div
@@ -180,7 +185,7 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
           {w.branch
             ? `⎇ ${w.branch}`
             : w.head
-              ? `losgelöst @ ${w.head.slice(0, 7)}`
+              ? t('side.detached', { hash: w.head.slice(0, 7) })
               : w.error
                 ? w.error
                 : '—'}
@@ -188,12 +193,12 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
       </span>
       <ClaudeDots tabs={p.wdTabs} />
       {w.conflicts > 0 && (
-        <span className="git-conflicts" title={`${w.conflicts} Konflikt${w.conflicts === 1 ? '' : 'e'}`}>
+        <span className="git-conflicts" title={t('side.conflicts', { count: w.conflicts })}>
           ⚠{w.conflicts}
         </span>
       )}
       {w.changes > 0 && (
-        <span className="git-changed" title={`${w.changes} geänderte Datei${w.changes === 1 ? '' : 'en'}`}>
+        <span className="git-changed" title={t('side.changedFiles', { count: w.changes })}>
           ✎{w.changes}
         </span>
       )}
@@ -202,10 +207,10 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
         {w.behind > 0 && (
           <button
             className="icon-btn"
-            title="Pull (nur Fast-forward)"
+            title={t('side.pullTitle')}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'pull', wd: w.path }, 'Pull')
+              void p.act({ type: 'pull', wd: w.path }, t('action.pull'))
             }}
           >
             ↓
@@ -214,10 +219,10 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
         {canPush && (
           <button
             className="icon-btn git-push-btn"
-            title={w.upstream ? `Push nach ${w.upstream}` : 'Push (legt den Branch auf dem Remote an)'}
+            title={w.upstream ? t('side.pushTo', { upstream: w.upstream }) : t('side.pushNew')}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'push', wd: w.path }, 'Push')
+              void p.act({ type: 'push', wd: w.path }, t('action.push'))
             }}
           >
             ↑
@@ -225,10 +230,10 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
         )}
         <button
           className="icon-btn"
-          title="Terminal in diesem Ordner öffnen"
+          title={t('side.openTerminal')}
           onClick={(e) => {
             e.stopPropagation()
-            void p.act({ type: 'open-terminal', wd: w.path }, 'Terminal')
+            void p.act({ type: 'open-terminal', wd: w.path }, t('action.terminal'))
           }}
         >
           ❯
@@ -236,10 +241,10 @@ function WorkdirRow(p: Props & { w: GitWorkdir; wdTabs: TabState[]; active: bool
         {w.kind === 'worktree' && (
           <button
             className="icon-btn"
-            title="Worktree entfernen (Branch bleibt)"
+            title={t('side.removeWorktree')}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'remove-worktree', wd: w.path }, 'Worktree entfernen')
+              void p.act({ type: 'remove-worktree', wd: w.path }, t('action.removeWorktree'))
             }}
           >
             ×
@@ -260,25 +265,23 @@ function BranchRow(
   },
 ): React.JSX.Element {
   const { b, checkedOut, selectedWd } = p
+  const { t } = useTranslation('git')
   const here = checkedOut && checkedOut.path === selectedWd?.path
   const state = b.upstream ? (
     b.gone ? (
-      <span className="git-gone" title={`${b.upstream} wurde auf dem Remote gelöscht`}>
-        Upstream weg
+      <span className="git-gone" title={t('side.upstreamGoneTitle', { upstream: b.upstream })}>
+        {t('side.upstreamGone')}
       </span>
     ) : (
       <Counts ahead={b.ahead} behind={b.behind} />
     )
   ) : b.unpushed ? (
-    <span
-      className="git-ahead"
-      title={`Kein Upstream – ${b.unpushed} Commit${b.unpushed === 1 ? '' : 's'} auf keinem Remote`}
-    >
+    <span className="git-ahead" title={t('side.noUpstream', { count: b.unpushed })}>
       ↑{b.unpushed}
     </span>
   ) : p.overview.remotes.length ? (
-    <span className="git-local" title="Nur lokal (kein Upstream)">
-      lokal
+    <span className="git-local" title={t('side.localOnlyTitle')}>
+      {t('side.localOnly')}
     </span>
   ) : null
   const canPush = p.overview.remotes.length > 0 && (b.ahead > 0 || !b.upstream || b.gone)
@@ -286,7 +289,7 @@ function BranchRow(
     <div
       className={`tree-row git-row ${p.active ? 'active' : ''} ${here ? 'git-here' : ''}`}
       onClick={() => p.onShowLog(b.name)}
-      title={`${b.name}${b.upstream ? ` → ${b.upstream}` : ''}\n${b.subject}${checkedOut ? `\nausgecheckt in ${checkedOut.name}` : ''}`}
+      title={`${b.name}${b.upstream ? ` → ${b.upstream}` : ''}\n${b.subject}${checkedOut ? `\n${t('side.checkedOutIn', { name: checkedOut.name })}` : ''}`}
     >
       <span className="git-icon">{here ? '●' : '⎇'}</span>
       <span className="tree-name">{b.name}</span>
@@ -297,10 +300,10 @@ function BranchRow(
         {selectedWd && !checkedOut && (
           <button
             className="icon-btn"
-            title={`In ${selectedWd.name} auschecken`}
+            title={t('side.checkoutIn', { name: selectedWd.name })}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'switch', wd: selectedWd.path, branch: b.name }, 'Wechseln')
+              void p.act({ type: 'switch', wd: selectedWd.path, branch: b.name }, t('action.switch'))
             }}
           >
             ⇥
@@ -309,7 +312,7 @@ function BranchRow(
         {selectedWd && p.target && p.target !== b.name && (
           <button
             className="icon-btn"
-            title={`${b.name} in ${p.target} mergen …`}
+            title={t('side.mergeInto', { source: b.name, target: p.target })}
             onClick={(e) => {
               e.stopPropagation()
               p.onMerge(b.name)
@@ -321,12 +324,10 @@ function BranchRow(
         {canPush && (
           <button
             className="icon-btn git-push-btn"
-            title={
-              b.upstream && !b.gone ? `Push nach ${b.upstream}` : 'Push (legt den Branch auf dem Remote an)'
-            }
+            title={b.upstream && !b.gone ? t('side.pushTo', { upstream: b.upstream }) : t('side.pushNew')}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'push-branch', branch: b.name }, 'Push')
+              void p.act({ type: 'push-branch', branch: b.name }, t('action.push'))
             }}
           >
             ↑
@@ -334,7 +335,7 @@ function BranchRow(
         )}
         <button
           className="icon-btn"
-          title="Neuer Branch von hier …"
+          title={t('side.newBranchFromHere')}
           onClick={(e) => {
             e.stopPropagation()
             p.onNewBranch(b.name)
@@ -345,12 +346,12 @@ function BranchRow(
         {!checkedOut && (
           <button
             className="icon-btn"
-            title="Als Worktree auschecken (eigener Ordner neben dem Projekt)"
+            title={t('side.checkoutAsWorktree')}
             onClick={(e) => {
               e.stopPropagation()
               void p.act(
                 { type: 'add-worktree', branch: b.name, from: b.name, newBranch: false },
-                'Worktree anlegen',
+                t('action.addWorktree'),
               )
             }}
           >
@@ -360,10 +361,10 @@ function BranchRow(
         {!checkedOut && (
           <button
             className="icon-btn"
-            title="Branch löschen"
+            title={t('side.deleteBranch')}
             onClick={(e) => {
               e.stopPropagation()
-              void p.act({ type: 'delete-branch', branch: b.name }, 'Löschen')
+              void p.act({ type: 'delete-branch', branch: b.name }, t('action.delete'))
             }}
           >
             ×

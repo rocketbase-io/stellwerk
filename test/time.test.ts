@@ -3,6 +3,7 @@ import { ActivityParser, findTickets, type SessionActivity, type Turn } from '..
 import { autoText, buildBlocks, cleanPrompt, pickTopic } from '../src/main/time/blocks'
 import { buildSummaryPrompt, normalizeSegments, parseSummary, Summarizer } from '../src/main/time/summarize'
 import { unionMs, weekStart, isoWeek } from '../src/shared/time'
+import { setLanguage } from '../src/shared/i18n'
 
 const T0 = Date.parse('2026-12-07T09:00:00.000Z')
 const at = (min: number): string => new Date(T0 + min * 60_000).toISOString()
@@ -173,7 +174,7 @@ describe('Thema und Texte', () => {
     ])
     expect(t.title).toBe('Plan X')
     expect(t.description).toContain('✓ feat: x')
-    expect(t.description).toContain('1 Datei geändert: a.ts')
+    expect(t.description).toContain('1 file changed: a.ts')
   })
 
   it('automatischer Text: Session-Titel nur für den ersten Block, sonst eigener Prompt', () => {
@@ -188,7 +189,7 @@ describe('Thema und Texte', () => {
     }
     const [first, later] = buildBlocks([s], [span(0, 70)])
     expect(autoText(first, s, []).title).toBe('Backend startet nicht')
-    expect(autoText(first, s, []).description).toContain('[eingefügt] warum?')
+    expect(autoText(first, s, []).description).toContain('[pasted] warum?')
     expect(autoText(later, s, []).title).toBe('wie ist der Zugang, der angelegt wurde?')
     expect(cleanPrompt('<task-notification><task-id>x</task-id></task-notification>')).toBe('')
   })
@@ -245,7 +246,8 @@ describe('Thema und Texte', () => {
       commits: [],
       files: [],
     })
-    expect(prompt).toContain('Projekt: stellwerk')
+    expect(prompt).toContain('Project: stellwerk')
+    expect(prompt).toContain('title: in English')
     expect(parseSummary(JSON.stringify({ result: '```json\n{"title":"T","description":"D"}\n```' }))).toEqual(
       {
         title: 'T',
@@ -297,5 +299,30 @@ describe('shared/time', () => {
     expect(unionMs([{ start: 0, end: 10 }], 5, 8)).toBe(3)
     expect(new Date(weekStart(Date.parse('2026-12-11T12:00:00'))).getDay()).toBe(1)
     expect(isoWeek(Date.parse('2026-12-11T12:00:00'))).toBe(50)
+  })
+})
+
+describe('Zeiterfassung auf Deutsch', () => {
+  it('Prompt für Claude und automatischer Text folgen der UI-Sprache', () => {
+    setLanguage('de')
+    try {
+      const prompt = buildSummaryPrompt({
+        project: 'stellwerk',
+        projectDescription: '',
+        kind: 'plan',
+        minutes: 30,
+        topic: null,
+        prompts: ['mach'],
+        planTitles: [],
+        commits: [],
+        files: [],
+      })
+      expect(prompt).toContain('Projekt: stellwerk')
+      expect(prompt).toContain('- title: Deutsch, höchstens 60 Zeichen')
+      expect(prompt).toContain('Art: Planung (Plan-Modus), Dauer 30 min')
+      expect(cleanPrompt('<pasted_content>x</pasted_content> warum?')).toBe('[eingefügt] warum?')
+    } finally {
+      setLanguage('en')
+    }
   })
 })

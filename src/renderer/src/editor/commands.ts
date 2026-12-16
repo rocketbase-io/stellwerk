@@ -1,6 +1,25 @@
 // Befehle aus Menü/Kopfzeile an die Editor-Sicht einer Gruppe.
 export type EditorCommand =
-  'save' | 'close' | 'quick-open' | 'search' | 'toggle-panel' | 'focus' | 'select-all'
+  | 'save'
+  | 'save-all'
+  | 'close'
+  | 'quick-open'
+  | 'search'
+  | 'toggle-panel'
+  | 'focus'
+  | 'select-all'
+  | 'next-tab'
+  | 'prev-tab'
+  | 'command-palette'
+  | 'goto-symbol'
+  | 'goto-line'
+  | 'go-back'
+  | 'go-forward'
+  | 'format'
+  | 'send-to-claude'
+  | 'settings'
+  | 'undo'
+  | 'redo'
 
 const handlers = new Map<string, (cmd: EditorCommand) => void>()
 /** Befehl für eine Sicht, die gerade erst eingeblendet wird (z. B. ⌘P aus der Terminal-Sicht). */

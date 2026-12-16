@@ -1,0 +1,18 @@
+{
+  "context": {
+    "header": "[stellwerk] Projektgruppe „{{name}}“ ({{cwd}}). Weitere Claude-Sessions hier:",
+    "topic": "Thema: {{title}}",
+    "folder": "Ordner: {{cwd}}",
+    "branch": "Branch: {{branch}}",
+    "worktree": "Worktree: {{worktree}}",
+    "quoted": "„{{name}}“",
+    "unnamed": "(noch ohne Namen)",
+    "rules": "Beim Committen nur eigene Dateien hinzufügen (kein `git add -A` / `git commit -a`). stellwerk meldet sich hier, wenn eine andere Session dieselbe offene Datei ändert – bis dahin keine Abstimmung nötig. Nachrichten an andere Sessions nur bei echtem Konflikt oder bei Entscheidungen, die sie betreffen (z. B. geänderte Schnittstelle); keine Ankündigungen, Bestätigungen oder „fertig/frei/übernehme“-Meldungen. Solche Entscheidungen mit „Absprache:“ beginnen."
+  },
+  "conflict": {
+    "header": "⚠ Konflikt – noch nicht committete Dateien, die auch andere Sessions geändert haben:",
+    "file": "- `{{file}}` – auch geändert von {{who}}",
+    "advice": "Vor dem Weiterarbeiten an diesen Dateien mit der anderen Session per SendMessage abstimmen.",
+    "agreements": "Letzte Absprachen:"
+  }
+}

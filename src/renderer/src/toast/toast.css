@@ -1,59 +1,83 @@
 :root {
-  --t-bg: rgba(14, 18, 16, 0.94);
-  --t-bg-hover: rgba(20, 26, 22, 0.97);
+  --t-bg: rgba(19, 27, 45, 0.94);
+  --t-bg-hover: rgba(24, 32, 58, 0.97);
   --t-border: rgba(255, 255, 255, 0.07);
   --t-shadow: rgba(0, 0, 0, 0.45);
-  --t-text: #cdd6c9;
-  --t-strong: #f2f7ef;
-  --t-muted: #6f7d73;
-  --t-faint: #56625a;
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #9fb0cc;
+  --t-faint: #7b8aa6;
   --t-hover: rgba(255, 255, 255, 0.08);
-  --t-green: #7dff9b;
-  --t-green-glow: rgba(125, 255, 155, 0.18);
-  --t-blue: #6cb6ff;
-  --t-blue-glow: rgba(108, 182, 255, 0.2);
+  /* Signalfarben aus dem Erscheinungsbild, fest in allen Stilen (wie theme.css) */
+  --t-green: #3ee06b;
+  --t-green-glow: rgba(62, 224, 107, 0.18);
+  --t-wait: #ffc531;
+  --t-wait-glow: rgba(255, 197, 49, 0.18);
+  /* Signalfarbe als Text (hell dunkler, sonst < 4,5:1) */
+  --t-green-text: var(--t-green);
+  --t-wait-text: var(--t-wait);
   --t-font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root {
-    --t-bg: rgba(250, 251, 249, 0.96);
+    --t-bg: rgba(244, 249, 252, 0.96);
     --t-bg-hover: rgba(255, 255, 255, 0.98);
     --t-border: rgba(0, 0, 0, 0.1);
     --t-shadow: rgba(0, 0, 0, 0.18);
-    --t-text: #18211b;
-    --t-strong: #121a14;
-    --t-muted: #435047;
-    --t-faint: #6c7870;
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #58688a;
     --t-hover: rgba(0, 0, 0, 0.06);
-    --t-green: #0f6a2c;
-    --t-green-glow: rgba(30, 150, 70, 0.08);
-    --t-blue: #1d64b8;
-    --t-blue-glow: rgba(40, 110, 200, 0.09);
+    --t-green: #12924a;
+    --t-green-glow: rgba(18, 146, 74, 0.08);
+    --t-wait: #a86a00;
+    --t-wait-glow: rgba(168, 106, 0, 0.09);
+    --t-green-text: #0d7a3d;
+    --t-wait-text: #875500;
   }
 }
 
-/* Stil „Anwendung“: Systemschrift, neutrale Flächen, kein Glühen */
+/* Stil „Anwendung“: Systemschrift, kein Glühen; Flächen aus dem Erscheinungsbild wie in Classic */
 :root[data-look='app'] {
-  --t-bg: rgba(36, 36, 38, 0.95);
-  --t-bg-hover: rgba(44, 44, 48, 0.97);
-  --t-text: #dcdce0;
-  --t-strong: #f5f5f7;
-  --t-muted: #8e8e93;
-  --t-faint: #5d5d63;
-  --t-green: #4cd964;
+  --t-bg: rgba(24, 32, 58, 0.95);
+  --t-bg-hover: rgba(31, 40, 64, 0.97);
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #9fb0cc;
+  --t-faint: #7b8aa6;
   --t-green-glow: transparent;
-  --t-blue-glow: transparent;
+  --t-wait-glow: transparent;
   --t-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: light) {
   :root[data-look='app'] {
-    --t-bg: rgba(255, 255, 255, 0.96);
+    --t-bg: rgba(255, 255, 255, 0.97);
+    --t-bg-hover: rgba(244, 249, 252, 0.99);
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #58688a;
+  }
+}
+/* Classic: Flächen und Schrift aus dem Erscheinungsbild (Signalfarben oben, gelten in allen Stilen) */
+:root[data-variant='app-classic'] {
+  --t-bg: rgba(24, 32, 58, 0.95);
+  --t-bg-hover: rgba(31, 40, 64, 0.97);
+  --t-text: #d9e6f2;
+  --t-strong: #eef8fd;
+  --t-muted: #9fb0cc;
+  --t-faint: #7b8aa6;
+  --t-font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root[data-variant='app-classic'] {
+    --t-bg: rgba(244, 249, 252, 0.96);
     --t-bg-hover: rgba(255, 255, 255, 0.99);
-    --t-text: #1d1d1f;
-    --t-strong: #000000;
-    --t-muted: #636368;
-    --t-faint: #8e8e93;
-    --t-green: #1f7a35;
+    --t-text: #131b2d;
+    --t-strong: #0b1120;
+    --t-muted: #46567a;
+    --t-faint: #58688a;
   }
 }
 [data-look='app'] .label {
@@ -93,6 +117,7 @@ body,
 
 .toast {
   --accent: var(--t-green);
+  --accent-text: var(--t-green-text);
   --glow: var(--t-green-glow);
   position: relative;
   display: flex;
@@ -116,8 +141,9 @@ body,
   background: var(--t-bg-hover);
 }
 .toast.question {
-  --accent: var(--t-blue);
-  --glow: var(--t-blue-glow);
+  --accent: var(--t-wait);
+  --accent-text: var(--t-wait-text);
+  --glow: var(--t-wait-glow);
 }
 
 .icon {
@@ -160,12 +186,12 @@ body,
   font-size: 9px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .detail {
   margin-top: 3px;
   font-size: 11px;
-  color: var(--accent);
+  color: var(--accent-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

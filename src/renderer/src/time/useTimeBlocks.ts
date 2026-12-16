@@ -37,19 +37,19 @@ export function useNow(): number {
 }
 
 // ---------- Farben ----------
-// CSS-Variablen aus theme.css: je Modus (hell/dunkel) eigene, gegen den jeweiligen Hintergrund validierte Stufen
-// (dataviz-Skill). Verwendet nur in CSS (inline-Style, color-mix).
+// CSS-Variablen aus theme.css: die Linienfarben des Erscheinungsbilds, je Modus auf ≥ 3:1 nachgezogen
+// (test/colors.test.ts). Verwendet nur in CSS (inline-Style, color-mix).
 
 export const KIND_COLOR: Record<TimeKind, string> = {
   build: 'var(--viz-3)',
   plan: 'var(--viz-1)',
-  manual: 'var(--viz-2)',
+  manual: 'var(--viz-6)',
 }
 
-const PROJECT_COLORS = Array.from({ length: 8 }, (_, i) => `var(--viz-${i + 1})`)
+const PROJECT_COLORS = Array.from({ length: 7 }, (_, i) => `var(--viz-${i + 1})`)
 const OTHER_COLOR = 'var(--viz-other)'
 
-/** Farbe eines Projekts: feste Reihenfolge der Gruppen, ab der neunten grau („weitere“). */
+/** Farbe eines Projekts: Linienfarben in fester Reihenfolge der Gruppen, ab der achten grau („weitere“). */
 export function projectColor(groups: TabGroup[], groupId: string): string {
   const i = groups.findIndex((g) => g.id === groupId)
   return i >= 0 && i < PROJECT_COLORS.length ? PROJECT_COLORS[i] : OTHER_COLOR

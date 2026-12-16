@@ -1,0 +1,128 @@
+{
+  "shortcut": {
+    "ctrlShift": "Ctrl+Shift+",
+    "ctrlAlt": "Ctrl+Alt+"
+  },
+  "worktree": "Worktree {{name}}",
+  "sidebar": {
+    "newProject": "Open project",
+    "newProjectTitle": "Open project: choose a folder, tabs in it land in one project",
+    "terminal": "Terminal",
+    "terminalTitle": "Start a standalone terminal (no project, listed at the top)"
+  },
+  "header": {
+    "dot": {
+      "question": "Claude is waiting for you",
+      "busy": "Claude is working",
+      "done": "Claude is done",
+      "idle": "Claude is ready"
+    },
+    "noGroup": "The editor is available for projects – assign the tab to a project (right-click the tab)",
+    "terminal": "Terminal",
+    "terminalTitle": "Terminal ({{key}})",
+    "editor": "Editor",
+    "editorTitle": "Editor ({{key}})",
+    "unsaved": "{{count}} unsaved",
+    "git": "Git",
+    "gitTitle": "Git: changes, branches, worktrees ({{key}})",
+    "project": "Project",
+    "projectTitle": "Project: times, report, settings ({{key}})",
+    "timeTracking": "Time tracking",
+    "allProjects": "all projects",
+    "revealFile": "Show in file tree",
+    "revealFolder": "Expand folder in file tree"
+  },
+  "groupBar": {
+    "status": {
+      "busy": "working",
+      "idle": "ready",
+      "waiting": "waiting for you"
+    },
+    "labelTitle": "Claude sessions in the project “{{name}}” know about each other and can coordinate.",
+    "connected": "Connected sessions",
+    "noPeers": "no other active",
+    "hideMessages": "Hide messages",
+    "showMessages": "Show the sessions' messages and agreements",
+    "messages": "Messages",
+    "agreementsOf": "Of which agreements",
+    "agreements": "Agreements",
+    "history": "History · newest first",
+    "bothChanged": "⚠ You both changed (not committed yet):",
+    "switchTo": "Click to switch to this tab.",
+    "files_one": "{{count}} file",
+    "files_other": "{{count}} files",
+    "expand": "Click for the full message"
+  },
+  "statusBar": {
+    "status": {
+      "question": "Claude is waiting for you",
+      "busy": "Claude is working",
+      "done": "Claude is done",
+      "idle": "Claude ready",
+      "pending": "Resuming session"
+    },
+    "noProject": "No project",
+    "working_one": "{{count}} session working",
+    "working_other": "{{count}} sessions working",
+    "context": "Context {{tokens}}"
+  },
+  "lookPicker": {
+    "dark": {
+      "title": "Classic dark",
+      "sub": "Night and slate"
+    },
+    "light": {
+      "title": "Classic light",
+      "sub": "Paper and steel"
+    },
+    "welcome": "Welcome to stellwerk",
+    "hint": "Light or dark? You can change this later under View › Appearance and Style.",
+    "start": "Let's go"
+  },
+  "account": {
+    "expired": "Reset – the new value arrives with the next reply from a Claude session.",
+    "new": "new",
+    "notLoggedIn": "not signed in – run `claude` and `/login` in a terminal",
+    "fetchedAt": "Limits as of: {{date}}",
+    "fiveHour": "5h",
+    "week": "Week"
+  },
+  "resume": {
+    "search": "Search sessions …",
+    "remove": "Remove from list",
+    "empty": "No matches",
+    "collapse": "Collapse (Esc)",
+    "expand": "Reopen closed Claude sessions",
+    "label": "Resume"
+  },
+  "tab": {
+    "approval": "? approval",
+    "waiting": "? waiting",
+    "done": "✓ done",
+    "resuming": "resuming…",
+    "tokens": "Context {{ctx}} · output {{output}} · total {{total}} tokens",
+    "close": "Close tab"
+  },
+  "tabList": {
+    "groupTitle": "{{cwd}}\nDrag to reorder",
+    "waiting_one": "{{count}} waiting for you",
+    "waiting_other": "{{count}} waiting for you",
+    "working_one": "{{count}} working",
+    "working_other": "{{count}} working",
+    "doneUnseen": "{{count}} done, not viewed yet",
+    "tabs_one": "{{count}} tab",
+    "tabs_other": "{{count}} tabs",
+    "projectTimes": "Project times & settings",
+    "newTerminalGroup": "New terminal in this project",
+    "emptyGroup": "empty – + starts a terminal",
+    "sectionTitle": "Click to collapse or expand, drag tabs here",
+    "newTerminalSection": "New terminal in this subgroup",
+    "emptySection": "empty – drag tabs here"
+  },
+  "toast": {
+    "windowTitle": "stellwerk – notifications",
+    "done": "done",
+    "question": "question",
+    "close": "Close"
+  }
+}

@@ -1,17 +1,13 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { locale } from '@shared/i18n'
 import { formatHours, hhmm, unionMs } from '@shared/time'
 import type { AppState, TimeBlock } from '@shared/types'
-import { KIND_LABEL } from './stats'
+import { kindLabel } from './stats'
 import { KIND_COLOR, projectColor } from './useTimeBlocks'
 
-const SOURCE: Record<TimeBlock['source'], string> = {
-  auto: 'automatisch erstellt',
-  claude: 'von Claude zusammengefasst',
-  manual: 'von dir bearbeitet',
-}
-
 const dateLabel = (t: number): string =>
-  new Date(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })
+  new Date(t).toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long' })
 
 interface Props {
   block: TimeBlock
@@ -32,6 +28,7 @@ export function BlockDetail(props: Props): React.JSX.Element {
 
 /** Gebündelte Arbeitsphase: Überblick und die einzelnen Sessions. */
 function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.Element {
+  const { t } = useTranslation('time')
   const group = app.groups.find((g) => g.id === b.groupId)
   const members = b.members ?? []
   return (
@@ -41,10 +38,10 @@ function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.El
           className="td-kind"
           style={{ '--c': projectColor(app.groups, b.groupId) } as React.CSSProperties}
         >
-          Arbeitsphase · {members.length} Blöcke
+          {t('detail.bundleKind', { count: members.length })}
         </span>
-        {b.open && <span className="td-live">läuft</span>}
-        <button className="td-close" title="Schließen" onClick={onClose}>
+        {b.open && <span className="td-live">{t('detail.running')}</span>}
+        <button className="td-close" title={t('detail.close')} onClick={onClose}>
           ×
         </button>
       </header>
@@ -58,7 +55,10 @@ function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.El
       <dl className="td-facts">
         <dt>Claude</dt>
         <dd>
-          {formatHours(b.agentMs)} in {new Set(members.map((m) => m.sessionId)).size} Sessions
+          {t('detail.agentSessions', {
+            hours: formatHours(b.agentMs),
+            count: new Set(members.map((m) => m.sessionId)).size,
+          })}
         </dd>
         {b.commits.length > 0 && (
           <>
@@ -73,7 +73,7 @@ function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.El
             <span
               className="td-member-kind"
               style={{ background: KIND_COLOR[m.kind] }}
-              title={KIND_LABEL[m.kind]}
+              title={kindLabel(m.kind)}
             />
             <span className="td-member-main">
               <span className="td-member-title">{m.title}</span>
@@ -90,6 +90,7 @@ function BundleDetail({ block: b, app, onClose, onSelect }: Props): React.JSX.El
 }
 
 function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }: Props): React.JSX.Element {
+  const { t } = useTranslation('time')
   const [title, setTitle] = useState(b.title)
   const [description, setDescription] = useState(b.description)
   const [topic, setTopic] = useState(b.topic ?? '')
@@ -110,15 +111,15 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
     <aside className="time-detail" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
       {onBack && (
         <button className="link td-back" onClick={onBack}>
-          ‹ Arbeitsphase
+          {t('detail.back')}
         </button>
       )}
       <header className="td-head">
         <span className="td-kind" style={{ '--c': KIND_COLOR[b.kind] } as React.CSSProperties}>
-          {KIND_LABEL[b.kind]}
+          {kindLabel(b.kind)}
         </span>
-        {b.open && <span className="td-live">läuft</span>}
-        <button className="td-close" title="Schließen" onClick={onClose}>
+        {b.open && <span className="td-live">{t('detail.running')}</span>}
+        <button className="td-close" title={t('detail.close')} onClick={onClose}>
           ×
         </button>
       </header>
@@ -139,31 +140,31 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
       </div>
 
       <dl className="td-facts">
-        <dt>Projekt</dt>
+        <dt>{t('detail.project')}</dt>
         <dd>
           <span className="td-dot" style={{ background: projectColor(app.groups, b.groupId) }} />
           {onOpenProject && group ? (
-            <button className="link" title="Projekt öffnen" onClick={() => onOpenProject(group.id)}>
+            <button className="link" title={t('openProject')} onClick={() => onOpenProject(group.id)}>
               {group.name}
             </button>
           ) : (
             (group?.name ?? '–')
           )}
         </dd>
-        <dt>Thema</dt>
+        <dt>{t('detail.topic')}</dt>
         <dd>
           <input
             className="td-topic"
             list="time-topics"
-            placeholder="kein Thema"
+            placeholder={t('detail.noTopic')}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
             onBlur={() => topic !== (b.topic ?? '') && save({ topic: topic || null })}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
           <datalist id="time-topics">
-            {topics.map((t) => (
-              <option key={t} value={t} />
+            {topics.map((x) => (
+              <option key={x} value={x} />
             ))}
           </datalist>
         </dd>
@@ -171,8 +172,9 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
           <>
             <dt>Claude</dt>
             <dd>
-              {formatHours(b.agentMs)} gearbeitet · {b.prompts} {b.prompts === 1 ? 'Prompt' : 'Prompts'}
-              {b.files > 0 && ` · ${b.files} ${b.files === 1 ? 'Datei' : 'Dateien'}`}
+              {t('detail.worked', { hours: formatHours(b.agentMs) })} ·{' '}
+              {t('detail.prompts', { count: b.prompts })}
+              {b.files > 0 && ` · ${t('detail.files', { count: b.files })}`}
             </dd>
           </>
         )}
@@ -181,27 +183,27 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
       <textarea
         className="td-desc"
         value={description}
-        placeholder="Beschreibung"
+        placeholder={t('detail.description')}
         rows={5}
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() => description !== b.description && save({ description })}
       />
       {b.kind !== 'manual' && (
         <div className="td-source">
-          <span>{SOURCE[b.source]}</span>
+          <span>{t(`source.${b.source}`)}</span>
           {b.source !== 'auto' ? (
             <button className="link" onClick={() => save({ reset: true })}>
-              neu zusammenfassen
+              {t('detail.resummarize')}
             </button>
           ) : (
-            !b.open && <span className="td-pending">Zusammenfassung folgt …</span>
+            !b.open && <span className="td-pending">{t('detail.pending')}</span>
           )}
         </div>
       )}
 
       {b.commits.length > 0 && (
         <section className="td-commits">
-          <h4>Commits</h4>
+          <h4>{t('detail.commits')}</h4>
           {b.commits.map((c) => (
             <div key={c.hash} className="td-commit" title={c.hash}>
               <code>{c.hash.slice(0, 7)}</code>
@@ -214,7 +216,7 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
       <footer className="td-actions">
         {b.sessionId && (
           <button className="btn" onClick={openSession}>
-            Session öffnen
+            {t('detail.openSession')}
           </button>
         )}
         {b.kind === 'manual' && (
@@ -225,7 +227,7 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
               onClose()
             }}
           >
-            Löschen
+            {t('detail.delete')}
           </button>
         )}
       </footer>
@@ -244,6 +246,7 @@ interface DraftProps {
 
 /** Formular für einen neuen eigenen Eintrag (Meeting, Recherche …). */
 export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): React.JSX.Element {
+  const { t } = useTranslation('time')
   const [gid, setGid] = useState(groupId ?? app.groups[0]?.id ?? '')
   const [title, setTitle] = useState('')
   const [topic, setTopic] = useState('')
@@ -255,7 +258,7 @@ export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): 
       groupId: gid,
       start: draft.start,
       end: draft.end,
-      title: title || 'Eigener Eintrag',
+      title: title || t('manual.defaultTitle'),
       description,
       topic: topic || null,
     })
@@ -266,9 +269,9 @@ export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): 
     <aside className="time-detail" onKeyDown={(e) => e.key === 'Escape' && onDone(null)}>
       <header className="td-head">
         <span className="td-kind" style={{ '--c': KIND_COLOR.manual } as React.CSSProperties}>
-          Neuer Eintrag
+          {t('draft.title')}
         </span>
-        <button className="td-close" title="Abbrechen" onClick={() => onDone(null)}>
+        <button className="td-close" title={t('draft.cancel')} onClick={() => onDone(null)}>
           ×
         </button>
       </header>
@@ -289,13 +292,13 @@ export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): 
         <input
           className="td-title"
           autoFocus
-          placeholder="Was hast du gemacht?"
+          placeholder={t('draft.placeholder')}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
         />
         {!groupId && (
           <label className="td-field">
-            <span>Projekt</span>
+            <span>{t('draft.project')}</span>
             <select value={gid} onChange={(e) => setGid(e.target.value)}>
               {app.groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -306,32 +309,32 @@ export function DraftForm({ draft, app, groupId, topics, onDone }: DraftProps): 
           </label>
         )}
         <label className="td-field">
-          <span>Thema</span>
+          <span>{t('draft.topic')}</span>
           <input
             list="time-topics-new"
-            placeholder="optional"
+            placeholder={t('draft.optional')}
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
           />
           <datalist id="time-topics-new">
-            {topics.map((t) => (
-              <option key={t} value={t} />
+            {topics.map((x) => (
+              <option key={x} value={x} />
             ))}
           </datalist>
         </label>
         <textarea
           className="td-desc"
-          placeholder="Beschreibung (optional)"
+          placeholder={t('draft.description')}
           rows={4}
           value={description}
           onChange={(e) => setDescription(e.target.value)}
         />
         <footer className="td-actions">
           <button type="submit" className="btn primary" disabled={!gid}>
-            Eintragen
+            {t('draft.submit')}
           </button>
           <button type="button" className="btn" onClick={() => onDone(null)}>
-            Abbrechen
+            {t('draft.cancel')}
           </button>
         </footer>
       </form>

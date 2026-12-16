@@ -7,8 +7,11 @@ export interface TreeDir {
   files: string[]
 }
 
-/** Baut aus der flachen, sortierten Dateiliste einen Baum (Ordner vor Dateien, jeweils alphabetisch). */
-export function buildTree(files: string[]): TreeDir {
+/**
+ * Baut aus der flachen, sortierten Dateiliste einen Baum (Ordner vor Dateien, jeweils alphabetisch).
+ * `dirs`: zusätzliche (leere) Ordner, z. B. eben angelegte – git kennt nur Dateien.
+ */
+export function buildTree(files: string[], dirs: string[] = []): TreeDir {
   const root: TreeDir = { name: '', path: '', dirs: [], files: [] }
   const index = new Map<string, TreeDir>([['', root]])
   const dirFor = (path: string): TreeDir => {
@@ -25,6 +28,7 @@ export function buildTree(files: string[]): TreeDir {
     const slash = f.lastIndexOf('/')
     dirFor(slash < 0 ? '' : f.slice(0, slash)).files.push(f)
   }
+  for (const d of dirs) if (d) dirFor(d)
   const cmp = (a: string, b: string): number => a.localeCompare(b, undefined, { sensitivity: 'base' })
   const sort = (d: TreeDir): void => {
     d.dirs.sort((a, b) => cmp(a.name, b.name))
@@ -64,5 +68,26 @@ export function ancestorDirs(paths: Iterable<string>): Set<string> {
       p = dirName(p)
     }
   }
+  return out
+}
+
+export interface TreeRow {
+  kind: 'dir' | 'file'
+  path: string
+  name: string
+  depth: number
+}
+
+/** Sichtbare Zeilen (aufgeklappte Ordner) in Anzeigereihenfolge – für Darstellung und Tastatur. */
+export function flattenTree(root: TreeDir, expanded: Set<string>): TreeRow[] {
+  const out: TreeRow[] = []
+  const walk = (d: TreeDir, depth: number): void => {
+    for (const sub of d.dirs) {
+      out.push({ kind: 'dir', path: sub.path, name: sub.name, depth })
+      if (expanded.has(sub.path)) walk(sub, depth + 1)
+    }
+    for (const f of d.files) out.push({ kind: 'file', path: f, name: baseName(f), depth })
+  }
+  walk(root, 0)
   return out
 }

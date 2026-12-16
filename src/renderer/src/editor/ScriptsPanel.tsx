@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { ProjectScripts, TabState } from '@shared/types'
 import { shQuote } from '@shared/shell'
 import { isShell } from '../format'
@@ -13,6 +14,7 @@ interface Props {
 
 /** package.json-Scripts per Klick starten – laufen als Terminal-Tab der Gruppe. */
 export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const [scripts, setScripts] = useState<ProjectScripts | null | undefined>(undefined)
   const [filter, setFilter] = useState('')
   const pkgChanged = g.flash['package.json'] ?? 0
@@ -54,25 +56,23 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
   return (
     <div className="side-panel">
       <div className="side-head">
-        <span className="side-title">Scripts</span>
+        <span className="side-title">{t('scripts.title')}</span>
         {scripts && <span className="pm-label">{scripts.manager}</span>}
       </div>
-      {scripts === undefined && <div className="side-empty">Lade …</div>}
-      {scripts === null && <div className="side-empty">Keine package.json im Projektordner</div>}
+      {scripts === undefined && <div className="side-empty">{t('scripts.loading')}</div>}
+      {scripts === null && <div className="side-empty">{t('scripts.noPackageJson')}</div>}
       {scripts && scripts.scripts.length > 6 && (
         <div className="search-box">
           <input
             className="search-input"
-            placeholder="Script filtern"
+            placeholder={t('scripts.filter')}
             value={filter}
             spellCheck={false}
             onChange={(e) => setFilter(e.target.value)}
           />
         </div>
       )}
-      {scripts && scripts.scripts.length === 0 && (
-        <div className="side-empty">package.json hat keine Scripts</div>
-      )}
+      {scripts && scripts.scripts.length === 0 && <div className="side-empty">{t('scripts.noScripts')}</div>}
       <div className="scripts-list">
         {list.map((s) => {
           const tab = tabFor(s.name)
@@ -81,7 +81,11 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
             <div key={s.name} className={`script-row ${running ? 'running' : ''}`} title={s.command}>
               <button
                 className="script-run"
-                title={running ? 'Läuft – Terminal zeigen' : `Starten: ${scripts!.manager} run ${s.name}`}
+                title={
+                  running
+                    ? t('scripts.running')
+                    : t('scripts.start', { command: `${scripts!.manager} run ${s.name}` })
+                }
                 onClick={() => void run(s.name)}
               >
                 {running ? <span className="spinner" /> : '▶'}
@@ -93,14 +97,18 @@ export function ScriptsPanel({ g, tabs, onShow }: Props): React.JSX.Element {
               {running && (
                 <button
                   className="script-stop"
-                  title="Stoppen (Ctrl+C)"
+                  title={t('scripts.stop')}
                   onClick={() => window.stellwerk.ptyWrite(tab!.id, '\x03')}
                 >
                   ■
                 </button>
               )}
               {tab && !running && (
-                <button className="script-show" title="Letzte Ausgabe zeigen" onClick={() => onShow(tab.id)}>
+                <button
+                  className="script-show"
+                  title={t('scripts.showOutput')}
+                  onClick={() => onShow(tab.id)}
+                >
                   ❯_
                 </button>
               )}

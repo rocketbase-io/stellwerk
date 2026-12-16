@@ -1,115 +1,67 @@
-import { Terminal, type ITheme } from '@xterm/xterm'
+import { Terminal, type ILink, type ILinkProvider, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { INITIAL_PTY_SIZE, LOOK_STYLES } from '@shared/types'
 import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
+import { findFileLinks } from './fileLinks'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
-export const DARK_THEME: ITheme = {
-  background: '#0b0e0c',
-  foreground: '#cdd6c9',
-  cursor: '#7dff9b',
-  cursorAccent: '#0b0e0c',
-  selectionBackground: 'rgba(125, 255, 155, 0.22)',
-  black: '#1a1f1b',
-  red: '#ff6b5e',
-  green: '#7dff9b',
-  yellow: '#ffc35a',
-  blue: '#6cb6ff',
-  magenta: '#d58cff',
-  cyan: '#5fe0d0',
-  white: '#cdd6c9',
-  brightBlack: '#56625a',
-  brightRed: '#ff8f84',
-  brightGreen: '#a8ffbd',
-  brightYellow: '#ffd88a',
-  brightBlue: '#9ccdff',
-  brightMagenta: '#e6b3ff',
-  brightCyan: '#94f0e4',
-  brightWhite: '#f2f7ef',
+/** Terminalfarben aus dem Erscheinungsbild (Signal- und Grundfarben); den Grund setzt `terminalTheme` je Stil. */
+export const CI_DARK_THEME: ITheme = {
+  background: '#18203a',
+  foreground: '#d9e6f2',
+  cursor: '#84d7f7',
+  cursorAccent: '#18203a',
+  selectionBackground: 'rgba(63, 121, 214, 0.45)',
+  black: '#3a4866',
+  red: '#ff4b4b',
+  green: '#3ee06b',
+  yellow: '#ffc531',
+  blue: '#6b9bea',
+  magenta: '#b48cf0',
+  cyan: '#84d7f7',
+  white: '#d9e6f2',
+  brightBlack: '#7b8aa6',
+  brightRed: '#ff7a7a',
+  brightGreen: '#7beb97',
+  brightYellow: '#ffd76a',
+  brightBlue: '#9bbcf2',
+  brightMagenta: '#cdb0f6',
+  brightCyan: '#b5e8fb',
+  brightWhite: '#eef8fd',
 }
 
-/** Heller Modus: dunkle Schrift; „white“/„brightWhite“ sind hier dunkel, damit Hervorhebungen lesbar bleiben. */
-export const LIGHT_THEME: ITheme = {
-  background: '#f8f9f6',
-  foreground: '#18211b',
-  cursor: '#157a36',
-  cursorAccent: '#f8f9f6',
-  selectionBackground: 'rgba(30, 150, 70, 0.2)',
-  black: '#27322a',
-  red: '#c4342a',
-  green: '#1b7a37',
-  yellow: '#8a5c00',
-  blue: '#1d64b8',
-  magenta: '#8a3db5',
-  cyan: '#0b7a70',
-  white: '#435047',
-  brightBlack: '#5f6b63',
-  brightRed: '#a5291f',
-  brightGreen: '#13652c',
-  brightYellow: '#734c00',
-  brightBlue: '#17519a',
-  brightMagenta: '#713196',
-  brightCyan: '#08655d',
-  brightWhite: '#121a14',
-}
-
-/** Neutrale Farben für alle Stile außer Retro (ausgewogen, ohne Grünstich); Hintergrund kommt vom Stil. */
-export const NEUTRAL_DARK_THEME: ITheme = {
-  background: '#16171d',
-  foreground: '#d6d7dc',
-  cursor: '#e6e7eb',
-  cursorAccent: '#16171d',
-  selectionBackground: 'rgba(140, 165, 215, 0.3)',
-  black: '#2a2c33',
-  red: '#ef6b73',
-  green: '#8fd694',
-  yellow: '#e8c26a',
-  blue: '#6fa8ff',
-  magenta: '#c58af9',
-  cyan: '#5fd1d6',
-  white: '#d6d7dc',
-  brightBlack: '#6b6f7a',
-  brightRed: '#ff8a91',
-  brightGreen: '#a9e6ad',
-  brightYellow: '#f3d68c',
-  brightBlue: '#96c0ff',
-  brightMagenta: '#d9a9ff',
-  brightCyan: '#8be3e6',
-  brightWhite: '#f4f4f6',
-}
-
-export const NEUTRAL_LIGHT_THEME: ITheme = {
+export const CI_LIGHT_THEME: ITheme = {
   background: '#ffffff',
-  foreground: '#1f2328',
-  cursor: '#1f2328',
+  foreground: '#131b2d',
+  cursor: '#3f79d6',
   cursorAccent: '#ffffff',
-  selectionBackground: 'rgba(40, 90, 180, 0.18)',
-  black: '#2b2f36',
-  red: '#c4373f',
-  green: '#2f7d3a',
-  yellow: '#8a6100',
-  blue: '#1f5fbf',
-  magenta: '#8a3fb0',
-  cyan: '#127a80',
-  white: '#4a5059',
-  brightBlack: '#6b7280',
-  brightRed: '#a52d34',
-  brightGreen: '#24672e',
-  brightYellow: '#6f4e00',
-  brightBlue: '#194e9e',
-  brightMagenta: '#722f93',
-  brightCyan: '#0d6267',
-  brightWhite: '#111418',
+  selectionBackground: 'rgba(63, 121, 214, 0.32)',
+  black: '#27324a',
+  red: '#d92d2d',
+  green: '#12924a',
+  yellow: '#946000',
+  blue: '#2f66c0',
+  magenta: '#7d3fc7',
+  cyan: '#17739a',
+  white: '#46567a',
+  brightBlack: '#7b8aa6',
+  brightRed: '#b52323',
+  brightGreen: '#0d7a3d',
+  brightYellow: '#875500',
+  brightBlue: '#24529c',
+  brightMagenta: '#6431a3',
+  brightCyan: '#14678a',
+  brightWhite: '#0b1120',
 }
 
-/** Terminalfarben je Stil: Retro grün auf eigenem Grund, alle anderen neutral auf der Fläche des Stils. */
+/** Terminalfarben aus dem Erscheinungsbild, in allen Stilen gleich; Grund = Fläche des Stils. */
 export const terminalTheme = (dark = isDark()): ITheme => {
-  const bg = surfaceBackground(dark)
-  if (!bg) return dark ? DARK_THEME : LIGHT_THEME
-  const base = dark ? NEUTRAL_DARK_THEME : NEUTRAL_LIGHT_THEME
-  return { ...base, background: bg, cursorAccent: bg }
+  const style = LOOK_STYLES[lookStyle()]
+  const bg = surfaceBackground(dark) ?? (dark ? style.bg.dark : style.bg.light)
+  return { ...(dark ? CI_DARK_THEME : CI_LIGHT_THEME), background: bg, cursorAccent: bg }
 }
 
 /** Modern wie ein klassisches Terminal mit Block-Cursor, sonst Strich. */
@@ -132,7 +84,7 @@ const entries = new Map<string, Entry>()
 onSchemeChange((dark) => {
   for (const e of entries.values()) {
     e.term.options.theme = terminalTheme(dark)
-    e.term.options.minimumContrastRatio = dark ? 1 : 4.5
+    e.term.options.minimumContrastRatio = 4.5
   }
 })
 onStyleChange(() => {
@@ -152,8 +104,64 @@ export function onFontSize(cb: (size: number) => void): () => void {
   return () => fontListeners.delete(cb)
 }
 
+const isClearKey = (e: KeyboardEvent): boolean =>
+  e.key.toLowerCase() === 'k' &&
+  !e.altKey &&
+  (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey)
+
+// ---------- Datei:Zeile-Links → Editor ----------
+
+/** Ein Pfad in der Terminal-Ausgabe, den die App im Editor öffnen kann. */
+export interface FileLinkTarget {
+  /** Prüft (synchron), ob es die Datei im Projekt gibt – liefert sonst null. */
+  resolve(tabId: string, path: string): string | null
+  open(tabId: string, rel: string, line: number, col: number): void
+}
+
+let fileLinks: FileLinkTarget | null = null
+export function setFileLinkTarget(t: FileLinkTarget | null): void {
+  fileLinks = t
+}
+
+function fileLinkProvider(id: string, term: Terminal): ILinkProvider {
+  return {
+    provideLinks(y, callback) {
+      const target = fileLinks
+      const line = term.buffer.active.getLine(y - 1)
+      if (!target || !line) return callback(undefined)
+      const text = line.translateToString(true)
+      const links: ILink[] = []
+      for (const f of findFileLinks(text)) {
+        const rel = target.resolve(id, f.path)
+        if (!rel) continue
+        links.push({
+          range: { start: { x: f.start + 1, y }, end: { x: f.end, y } },
+          text: text.slice(f.start, f.end),
+          decorations: { pointerCursor: true, underline: true },
+          activate: (e) => {
+            // Nur mit ⌘ (wie iTerm), damit ein Klick zum Markieren nicht den Editor öffnet.
+            if (!(e.metaKey || e.ctrlKey)) return
+            target.open(id, rel, f.line, f.col)
+          },
+        })
+      }
+      callback(links.length ? links : undefined)
+    },
+  }
+}
+
+/** Text wie eingefügt in das Terminal schreiben (bracketed paste, falls das Programm es will). */
+export function pasteText(id: string, text: string): void {
+  const e = entries.get(id)
+  if (!e) return window.stellwerk.ptyWrite(id, text)
+  e.term.paste(text)
+}
+
 function create(id: string): Entry {
   const term = new Terminal({
+    // Wie die Shell starten (bis zum ersten fit), sonst bleibt zsh' `%` stehen.
+    cols: INITIAL_PTY_SIZE.cols,
+    rows: INITIAL_PTY_SIZE.rows,
     fontFamily: FONT_FAMILY,
     fontSize,
     lineHeight: 1.15,
@@ -165,13 +173,19 @@ function create(id: string): Entry {
     scrollback: 10_000,
     theme: terminalTheme(),
     // Im hellen Modus Farben von Programmen (z. B. Claudes dunkles Theme) notfalls nachdunkeln.
-    minimumContrastRatio: isDark() ? 1 : 4.5,
+    minimumContrastRatio: 4.5,
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
   term.loadAddon(new WebLinksAddon((_e, uri) => window.stellwerk.openExternal(uri)))
   term.onData((data) => window.stellwerk.ptyWrite(id, data))
+  term.registerLinkProvider(fileLinkProvider(id, term))
   term.attachCustomKeyEventHandler((e) => {
+    // ⌘K = Terminal leeren (das Menü registriert das Kürzel nicht, damit Monaco ⌘K-Akkorde bekommt).
+    if (isClearKey(e)) {
+      if (e.type === 'keydown') term.clear()
+      return false
+    }
     // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown') window.stellwerk.ptyWrite(id, '\x1b\r')

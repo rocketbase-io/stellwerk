@@ -1,0 +1,263 @@
+{
+  "keys": {
+    "ctrlShift": "Strg+Umschalt+{{key}}",
+    "ctrlAlt": "Strg+Alt+{{key}}",
+    "ctrl": "Strg+{{key}}"
+  },
+  "view": {
+    "files": "Dateien",
+    "scripts": "Scripts (package.json)",
+    "terminalPanel": "Terminal-Panel ({{keys}})",
+    "changedOnDisk": "Auf der Platte geändert – deine Änderungen sind noch nicht gespeichert.",
+    "keepMine": "Meine behalten",
+    "binary": "Binärdatei – kann hier nicht angezeigt werden.",
+    "tooLarge": "Datei ist zu groß für den Editor (über 5 MB).",
+    "revealInFinder": "Im Finder zeigen",
+    "openFile": "Datei öffnen",
+    "searchInProject": "Im Projekt suchen",
+    "terminalPanelShort": "Terminal-Panel",
+    "backToTerminal": "Zurück zum Terminal",
+    "searchReplace": "Im Projekt suchen und ersetzen ({{keys}})",
+    "deletedOnDiskSave": "Die Datei wurde auf der Platte gelöscht – Speichern legt sie neu an.",
+    "changedByClaude": "Claude „{{name}}“ hat die Datei geändert – deine Änderungen sind noch nicht gespeichert.",
+    "compare": "Vergleichen",
+    "takeDisk": "Platte übernehmen",
+    "revealInFolder": "Im Ordner zeigen",
+    "commandPalette": "Befehlspalette",
+    "saveFailed": "Speichern fehlgeschlagen: {{error}}",
+    "retry": "Erneut versuchen",
+    "dismiss": "Ausblenden",
+    "latin1Banner": "Keine UTF-8-Datei – als Latin-1 angezeigt und nur lesend geöffnet, damit nichts kaputtgeht.",
+    "peers": "Auch geändert von {{names}} – mehrere Claude-Sessions arbeiten an dieser Datei.",
+    "quoted": "„{{name}}“",
+    "viewChanges": "Änderungen ansehen"
+  },
+  "confirmClose": {
+    "title": "„{{name}}“ hat ungespeicherte Änderungen",
+    "sub": "Speichern, bevor die Datei geschlossen wird?",
+    "discard": "Verwerfen",
+    "cancel": "Abbrechen",
+    "save": "Speichern"
+  },
+  "bottom": {
+    "newTerminal": "Neues Terminal in der Gruppe",
+    "closePanel": "Panel schließen (⌘J)",
+    "problemsTitle": "Fehler und Warnungen der offenen Dateien",
+    "problems": "Probleme"
+  },
+  "code": {
+    "newFile": "Neue Datei – gibt es im letzten Commit noch nicht",
+    "diskVsMine": "Links: Stand auf der Platte (z. B. von Claude) · rechts: deine ungespeicherte Version",
+    "headVsCurrent": "Links: letzter Commit · rechts: aktueller Stand",
+    "sendToClaude": "An Claude senden",
+    "toggleWrap": "Zeilenumbruch umschalten"
+  },
+  "tabs": {
+    "diff": "Diff",
+    "closeUnsaved": "Ungespeichert – schließen",
+    "close": "Schließen ({{keys}})",
+    "saved": "gespeichert",
+    "diffTitle": "Änderungen gegenüber dem letzten Commit anzeigen",
+    "diffButton": "± Änderungen",
+    "revealInFinder": "Im Finder zeigen",
+    "menu": {
+      "close": "Schließen",
+      "closeOthers": "Andere schließen",
+      "closeRight": "Rechts davon schließen",
+      "closeSaved": "Gespeicherte schließen",
+      "closeAll": "Alle schließen",
+      "copyRelPath": "Relativen Pfad kopieren",
+      "copyPath": "Pfad kopieren",
+      "revealInTree": "Im Dateibaum zeigen"
+    },
+    "revealInFolder": "Im Ordner zeigen",
+    "lastChangedBy": "Zuletzt von Claude „{{name}}“ geändert",
+    "alsoChangedBy": "⚠ Auch geändert von: {{names}}",
+    "compare": "Vergleich"
+  },
+  "tree": {
+    "marks": {
+      "M": "Geändert",
+      "A": "Hinzugefügt",
+      "D": "Gelöscht",
+      "U": "Neu (nicht in git)",
+      "R": "Umbenannt",
+      "C": "Konflikt"
+    },
+    "changedCount_one": "{{count}} geänderte Datei (git)",
+    "changedCount_other": "{{count}} geänderte Dateien (git)",
+    "collapseAll": "Alle zuklappen",
+    "loading": "Lade Dateien …",
+    "empty": "Keine Dateien gefunden",
+    "containsChanges": "Enthält Änderungen",
+    "unsaved": "Ungespeicherte Änderungen",
+    "menu": {
+      "newFile": "Neue Datei …",
+      "newDir": "Neuer Ordner …",
+      "rename": "Umbenennen …",
+      "trash": "In den Papierkorb",
+      "openTerminal": "Terminal hier öffnen"
+    },
+    "newFile": "Neue Datei",
+    "newDir": "Neuer Ordner",
+    "dirName": "Ordnername",
+    "fileName": "Dateiname (auch a/b.ts)"
+  },
+  "quickOpen": {
+    "placeholder": "Datei suchen …",
+    "empty": "Keine Datei gefunden",
+    "recent": "Zuletzt geöffnet",
+    "files": "Dateien",
+    "select": "↑↓ auswählen",
+    "open": "↵ öffnen",
+    "close": "esc schließen"
+  },
+  "scripts": {
+    "title": "Scripts",
+    "loading": "Lade …",
+    "noPackageJson": "Keine package.json im Projektordner",
+    "filter": "Script filtern",
+    "noScripts": "package.json hat keine Scripts",
+    "running": "Läuft – Terminal zeigen",
+    "start": "Starten: {{command}}",
+    "stop": "Stoppen (Ctrl+C)",
+    "showOutput": "Letzte Ausgabe zeigen"
+  },
+  "search": {
+    "title": "Suchen",
+    "placeholder": "Im Projekt suchen",
+    "caseSensitive": "Groß-/Kleinschreibung",
+    "wholeWord": "Ganzes Wort",
+    "regex": "Regulärer Ausdruck",
+    "noHits": "Keine Treffer",
+    "summary": "{{matches}} {{files}}",
+    "matches_one": "{{count}}{{plus}} Treffer",
+    "matches_other": "{{count}}{{plus}} Treffer",
+    "inFiles_one": "in {{count}} Datei",
+    "inFiles_other": "in {{count}} Dateien",
+    "hint": "Groß/klein · ganzes Wort · Regex – rechts im Feld"
+  },
+  "errors": {
+    "invalidPath": "Ungültiger Pfad",
+    "outsideProject": "Pfad außerhalb des Projekts: {{path}}",
+    "invalidRegex": "Ungültiger regulärer Ausdruck",
+    "searchUnavailable": "Suche nicht möglich (weder ripgrep noch git gefunden)",
+    "searchTimeout": "Suche nach 15 s abgebrochen – Ergebnisse unvollständig",
+    "searchFailed": "Suche fehlgeschlagen",
+    "exists": "„{{name}}“ gibt es schon",
+    "gone": "„{{name}}“ gibt es nicht mehr",
+    "prettierExit": "Prettier beendet mit Code {{code}}",
+    "renameRoot": "Der Projektordner selbst lässt sich nicht umbenennen",
+    "deleteRoot": "Der Projektordner selbst lässt sich nicht löschen",
+    "readOnlySave": "Keine UTF-8-Datei – nur lesend geöffnet, Speichern würde sie verändern.",
+    "decideFirst": "Erst entscheiden: Die Datei wurde inzwischen auf der Platte geändert."
+  },
+  "palette": {
+    "empty": "Nichts gefunden",
+    "run": "↵ ausführen",
+    "lineSymbol": ": Zeile · @ Symbol",
+    "editorHint": "Editor",
+    "languageTitle": "Sprache · jetzt {{name}}",
+    "indentTitle": "Einrückung",
+    "searchCommand": "Befehl suchen …",
+    "choose": "Auswählen …"
+  },
+  "status": {
+    "followTitle": "Folgen: Dateien, die Claude (oder ein anderes Programm) ändert, öffnen und zur Änderung springen",
+    "follow": "Folgen",
+    "showProblems": "Probleme anzeigen",
+    "gotoLine": "Gehe zu Zeile (⌃G)",
+    "position": "Z {{line}}, Sp {{col}}",
+    "selected": "({{count}} ausgewählt)",
+    "cursors": "{{count}} Cursor",
+    "changeIndent": "Einrückung ändern",
+    "spaces": "Leerzeichen: {{n}}",
+    "tab": "Tab: {{n}}",
+    "toggleEol": "Zeilenende umstellen",
+    "notUtf8": "Kein gültiges UTF-8 – nur lesend geöffnet",
+    "latin1": "Latin-1 · nur lesen",
+    "utf8Bom": "UTF-8 mit BOM",
+    "chooseLanguage": "Sprache wählen"
+  },
+  "trash": {
+    "title": "„{{name}}“ in den Papierkorb legen?",
+    "unsaved_one": "Eine offene Datei hat ungespeicherte Änderungen – sie gehen verloren.",
+    "unsaved_other": "{{count}} offene Dateien haben ungespeicherte Änderungen – sie gehen verloren.",
+    "restorable": "Lässt sich im Papierkorb wiederherstellen."
+  },
+  "claude": {
+    "noSession": "Keine Claude-Session in dieser Gruppe – starte claude in einem Terminal der Gruppe."
+  },
+  "indent": {
+    "spaces2": "Mit 2 Leerzeichen einrücken",
+    "spaces4": "Mit 4 Leerzeichen einrücken",
+    "tabs": "Mit Tabs einrücken",
+    "detect": "Einrückung aus dem Inhalt erkennen",
+    "toSpaces": "Einrückung in Leerzeichen umwandeln",
+    "toTabs": "Einrückung in Tabs umwandeln"
+  },
+  "cmd": {
+    "open": "Datei öffnen …",
+    "search": "Im Projekt suchen",
+    "save": "Speichern",
+    "saveAll": "Alle speichern",
+    "format": "Dokument formatieren",
+    "sendToClaude": "Auswahl an Claude senden",
+    "gotoSymbol": "Gehe zu Symbol in der Datei",
+    "gotoLine": "Gehe zu Zeile",
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "togglePanel": "Terminal-Panel ein/aus",
+    "newTerminal": "Neues Terminal im Projekt",
+    "followOff": "Folgen ausschalten",
+    "followOn": "Folgen einschalten (Änderungen von Claude mitverfolgen)",
+    "language": "Sprache der Datei wählen …",
+    "indent": "Einrückung ändern …",
+    "wrapOff": "Zeilenumbruch aus",
+    "wrapOn": "Zeilenumbruch ein",
+    "minimapOff": "Minimap ausblenden",
+    "minimapOn": "Minimap einblenden",
+    "settings": "Editor-Einstellungen …"
+  },
+  "problems": {
+    "empty": "Keine Probleme in den offenen Dateien. (Geprüft werden Syntax von TS/JS, JSON, CSS und HTML.)"
+  },
+  "replace": {
+    "partial": "{{count}} ersetzt · nicht geändert (inzwischen bearbeitet oder ungespeichert): {{files}}",
+    "done": "{{matches}} {{files}} ersetzt",
+    "toggle": "Ersetzen ein/aus",
+    "withRegex": "Ersetzen durch ($1 = Gruppe)",
+    "with": "Ersetzen durch",
+    "allTitle": "Alle Treffer ersetzen (⌘↵)",
+    "confirmCount": "{{count}} ersetzen?",
+    "all": "Alle",
+    "inFile": "In dieser Datei ersetzen",
+    "confirm": "ersetzen?"
+  },
+  "settings": {
+    "title": "Editor-Einstellungen",
+    "fontSize": "Schriftgröße",
+    "likeTerminal": "Wie Terminal ({{size}} px)",
+    "spaces": "Leerzeichen",
+    "tabs": "Tabs",
+    "width": "Breite {{n}}",
+    "indentHelp": "Gilt für neue Dateien – sonst erkannt bzw. aus .editorconfig.",
+    "autoSave": "Automatisch speichern",
+    "off": "Aus",
+    "afterDelay": "Nach 1 Sekunde",
+    "onBlur": "Beim Verlassen des Editors",
+    "formatOnSave": "Beim Speichern formatieren (Prettier des Projekts)",
+    "wordWrap": "Zeilen umbrechen",
+    "minimap": "Minimap",
+    "whitespace": "Leerzeichen anzeigen",
+    "gitGutter": "Git-Änderungen am Rand",
+    "done": "Fertig"
+  },
+  "sessions": {
+    "justNow": "gerade eben",
+    "minutesAgo": "vor {{n}} Min.",
+    "hoursAgo": "vor {{n}} Std.",
+    "dot": "Claude „{{name}}“ · {{when}}",
+    "justChanged": "eben geändert"
+  }
+}

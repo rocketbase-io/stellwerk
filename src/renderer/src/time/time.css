@@ -41,7 +41,7 @@
   color: var(--text);
 }
 .sub-tabs button.on {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .sub-tabs button.on::after {
   content: '';
@@ -68,25 +68,26 @@
   border-color: var(--faint);
 }
 .btn:disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: default;
 }
 .btn.primary {
   border-color: rgb(var(--accent-rgb) / 0.35);
   background: rgb(var(--accent-rgb) / 0.1);
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .btn.danger {
   color: var(--red);
 }
-button.link {
+/* Nicht für den Breadcrumb (`.crumb.link`): der hat eigene, ruhigere Farben. */
+button.link:not(.crumb) {
   padding: 0;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 button.link:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .seg {
   display: inline-flex;
@@ -163,7 +164,7 @@ button.link:hover {
   font-size: 11px;
 }
 .tt-btn.today.on {
-  color: var(--accent);
+  color: var(--accent-soft);
   border-color: rgb(var(--accent-rgb) / 0.3);
 }
 .tt-range {
@@ -237,11 +238,11 @@ button.link:hover {
   font-size: 11px;
 }
 .tl-open:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
 .tl-chip.off {
-  opacity: 0.4;
+  opacity: 0.6;
 }
 .tl-chip.off i {
   background: transparent !important;
@@ -306,7 +307,7 @@ button.link:hover {
 }
 .cal-day-head.today .cal-date {
   color: var(--bg);
-  background: var(--accent);
+  background: var(--accent-soft);
   border-radius: 10px;
   padding: 0 6px;
 }
@@ -461,8 +462,8 @@ button.link:hover {
   right: 2px;
   padding: 4px 6px;
   border-radius: 5px;
-  border: 1px dashed var(--viz-2);
-  background: color-mix(in srgb, var(--viz-2) 12%, transparent);
+  border: 1px dashed var(--viz-6);
+  background: color-mix(in srgb, var(--viz-6) 12%, transparent);
   color: var(--text);
   font-size: 10px;
   pointer-events: none;
@@ -586,7 +587,7 @@ button.link:hover {
 }
 .td-dur {
   margin-left: 6px;
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .td-facts {
   display: grid;
@@ -781,7 +782,7 @@ button.link:hover {
   letter-spacing: -0.02em;
 }
 .kpi.hero .kpi-value {
-  color: var(--accent);
+  color: var(--accent-soft);
   font-size: 28px;
 }
 .kpi-sub,
@@ -830,7 +831,7 @@ button.link:hover {
   font-weight: 600;
 }
 .split-legend .none {
-  opacity: 0.4;
+  opacity: 0.6;
 }
 .split-legend i,
 .legend i {
@@ -949,7 +950,7 @@ button.link:hover {
   white-space: nowrap;
 }
 .trend-label.today {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .tip {
   position: absolute;
@@ -1266,11 +1267,11 @@ button.link:hover {
 .te-icon {
   grid-area: icon;
   display: grid;
-  color: var(--accent-dim);
+  color: var(--accent-soft);
   font-size: 14px;
 }
 .time-entry.active .te-icon {
-  color: var(--accent);
+  color: var(--accent-soft);
 }
 .te-label {
   grid-area: label;
@@ -1295,19 +1296,19 @@ button.link:hover {
 .group-times {
   display: grid;
   place-items: center;
+  flex-shrink: 0;
   width: 18px;
   height: 18px;
   border-radius: 3px;
   color: var(--faint);
-  font-size: 12px;
-  line-height: 1;
+  line-height: 0;
 }
 .group-header:hover .group-times {
   color: var(--muted);
 }
 .group-times:hover,
 .group-header:hover .group-times:hover {
-  color: var(--accent);
+  color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
 

@@ -8,6 +8,7 @@ import type { SessionSpan, Store } from '../store'
 import { autoText, blockFiles, buildBlocks, cleanPrompt, pickTopic, type RawBlock } from './blocks'
 import { Summarizer, normalizeSegments, runClaude, type Segment, type SummaryInput } from './summarize'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
+import { t } from '@shared/i18n'
 import type {
   AppState,
   ManualEntryInput,
@@ -428,7 +429,7 @@ export class TimeTracker {
       groupId: input.groupId,
       start: Math.min(input.start, input.end),
       end: Math.max(input.start, input.end),
-      title: input.title.trim() || 'Eigener Eintrag',
+      title: input.title.trim() || t('time:manual.defaultTitle'),
       description: input.description,
       topic: input.topic?.trim() || null,
     })

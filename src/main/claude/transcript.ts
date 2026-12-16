@@ -19,7 +19,8 @@ export const EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']
 const MAX_TEXT = 600
 const CROSS_RE = /<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/g
 
-const isAgreement = (text: string): boolean => /^\s*absprache\s*:/i.test(text)
+// Beide Sprachen erkennen: der Gruppen-Kontext nennt je nach Sprache „Absprache:“ oder „Agreement:“.
+const isAgreement = (text: string): boolean => /^\s*(absprache|agreement)\s*:/i.test(text)
 const clip = (text: string): string => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text)
 
 function attr(attrs: string, name: string): string | null {

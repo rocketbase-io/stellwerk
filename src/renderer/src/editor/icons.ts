@@ -1,4 +1,4 @@
-// Datei-Icons als Schriftzeichen in Terminalfarben – passt zur Optik von stellwerk, braucht keine Grafiken.
+// Datei-Icons als Schriftzeichen in Farben des Erscheinungsbilds – passt zur Optik von stellwerk, braucht keine Grafiken.
 
 export interface FileIcon {
   glyph: string
@@ -9,12 +9,13 @@ export interface FileIcon {
 const C = {
   blue: 'var(--blue)',
   cyan: 'var(--cyan)',
-  amber: 'var(--amber)',
+  // Statussignale (Grün, Koralle, Rot) bleiben dem Status vorbehalten – Dateitypen nehmen Linienfarben.
+  amber: 'var(--viz-5)',
   magenta: 'var(--magenta)',
-  red: 'var(--red)',
-  green: 'var(--green)',
+  red: 'var(--viz-1)',
+  green: 'var(--viz-4)',
   muted: 'var(--muted)',
-  orange: 'var(--orange)',
+  orange: 'var(--viz-5)',
 }
 
 const BY_EXT: Record<string, FileIcon> = {
@@ -61,7 +62,7 @@ const BY_EXT: Record<string, FileIcon> = {
 }
 
 const BY_NAME: Record<string, FileIcon> = {
-  'package.json': { glyph: '⬢', color: C.green },
+  'package.json': { glyph: '{}', color: 'var(--viz-3)' },
   'pnpm-lock.yaml': { glyph: '⚿', color: C.muted },
   'yarn.lock': { glyph: '⚿', color: C.muted },
   'package-lock.json': { glyph: '⚿', color: C.muted },

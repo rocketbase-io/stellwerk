@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
@@ -11,8 +12,19 @@ import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { StatusBar } from './StatusBar'
 import { editorCommand } from './editor/commands'
-import { closeGroup, ensureGroup, openFile } from './editor/state'
-import { changeFontSize, clearTerm, disposeTerm, focusTerm, selectAll, selection } from './terminal/registry'
+import { LookPicker } from './LookPicker'
+import { closeGroup, ensureGroup, openFile, revealLine } from './editor/state'
+import { filesOf, linkContext, resolveLinkPath } from './editor/links'
+import { monaco } from './editor/monaco'
+import {
+  changeFontSize,
+  clearTerm,
+  disposeTerm,
+  focusTerm,
+  selectAll,
+  selection,
+  setFileLinkTarget,
+} from './terminal/registry'
 
 const VIEWS_KEY = 'stellwerk.views'
 
@@ -50,10 +62,12 @@ interface MenuCtx {
 }
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
+  const { t } = useTranslation('shell')
   const [app, setApp] = useState<AppState>(initial.app)
   const [account, setAccount] = useState<AccountInfo>(initial.account)
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
+  const [picking, setPicking] = useState(!initial.lookChosen)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renamingGroupId, setRenamingGroupId] = useState<string | null>(null)
   const [renamingSectionId, setRenamingSectionId] = useState<string | null>(null)
@@ -172,6 +186,34 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     }
   }, [app, view, activeGroupId, setView, openProject, openTimes])
 
+  // Datei:Zeile im Terminal (⌘-Klick) → Editor der Gruppe.
+  const linkState = useRef({ app, setView })
+  useEffect(() => {
+    linkState.current = { app, setView }
+  })
+  useEffect(() => {
+    setFileLinkTarget({
+      resolve: (tabId, path) => {
+        const ctx = linkContext(linkState.current.app, tabId)
+        const files = ctx ? filesOf(ctx.groupId) : null
+        return ctx && files ? resolveLinkPath(path, { ...ctx, home: initial.home, files }) : null
+      },
+      open: (tabId, rel, line, col) => {
+        const { app: a, setView: show } = linkState.current
+        const ctx = linkContext(a, tabId)
+        if (!ctx) return
+        // Links aus Hintergrund-Tabs erst zum Tab wechseln – die Editor-Sicht hängt am aktiven Tab.
+        if (a.activeTabId !== tabId && a.tabs.find((t) => t.id === a.activeTabId)?.groupId !== ctx.groupId)
+          window.stellwerk.setActiveTab(tabId)
+        ensureGroup(ctx.groupId, ctx.root)
+        show('editor')
+        if (line > 0) revealLine(ctx.groupId, rel, line, '', col)
+        else openFile(ctx.groupId, rel, true)
+      },
+    })
+    return () => setFileLinkTarget(null)
+  }, [initial.home])
+
   useEffect(() => {
     const offs = [
       window.stellwerk.onAppState(setApp),
@@ -238,24 +280,24 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <div className="sidebar-actions">
           <button
             className="sidebar-action"
-            title="Neues Projekt: Ordner wählen, Tabs darin landen in einer Gruppe"
+            title={t('sidebar.newProjectTitle')}
             onClick={() => window.stellwerk.createGroup()}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
               <path d="M8 7.25v4M6 9.25h4" />
             </svg>
-            <span>Neues Projekt</span>
+            <span>{t('sidebar.newProject')}</span>
           </button>
           <button
             className="sidebar-action"
-            title="Freies Terminal starten (ohne Projekt, steht oben)"
+            title={t('sidebar.terminalTitle')}
             onClick={() => void window.stellwerk.createTab({ groupId: null })}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 3.5v9M3.5 8h9" />
             </svg>
-            <span>Terminal</span>
+            <span>{t('sidebar.terminal')}</span>
           </button>
         </div>
         <div className="sidebar-scroll">
@@ -335,6 +377,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         </div>
         <StatusBar app={app} home={initial.home} />
       </main>
+      {picking && <LookPicker onDone={() => setPicking(false)} />}
     </div>
   )
 }
@@ -353,15 +396,48 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     if (t) window.stellwerk.setActiveTab(t.id)
   }
   const inMonaco = (): boolean => !!document.activeElement?.closest('.monaco-editor')
+  /** Monaco-Editor mit Fokus (auch im Diff, in der Projekt-Sicht …). */
+  const focusedEditor = (): monaco.editor.ICodeEditor | undefined =>
+    [...monaco.editor.getEditors(), ...monaco.editor.getDiffEditors().map((d) => d.getModifiedEditor())].find(
+      (e) => e.hasTextFocus(),
+    )
   switch (cmd.type) {
+    case 'undo':
+    case 'redo': {
+      const ed = focusedEditor()
+      if (ed) ed.trigger('menu', cmd.type, null)
+      else if (isTextInput(document.activeElement)) document.execCommand(cmd.type)
+      return
+    }
+    case 'cut':
+      if (isTextInput(document.activeElement)) document.execCommand('cut')
+      return
+    case 'save-all':
+    case 'command-palette':
+    case 'goto-symbol':
+    case 'goto-line':
+    case 'go-back':
+    case 'go-forward':
+    case 'format':
+    case 'send-to-claude':
+      if (inEditor) editorCommand(groupId, cmd.type)
+      return
+    case 'editor-settings':
+      if (!groupId) return
+      if (!inEditor) ctx.setView('editor')
+      editorCommand(groupId, 'settings')
+      return
     case 'select-index':
       select(cmd.index === -1 ? app.tabs.length - 1 : cmd.index < app.tabs.length ? cmd.index : idx)
       return
+    // In der Editor-Sicht wechseln ⌃Tab/⌘⇧[ ] die Editor-Tabs (wie VS Code) statt der Terminal-Tabs.
     case 'select-next':
-      select(idx + 1)
+      if (inEditor) editorCommand(groupId, 'next-tab')
+      else select(idx + 1)
       return
     case 'select-prev':
-      select(idx - 1)
+      if (inEditor) editorCommand(groupId, 'prev-tab')
+      else select(idx - 1)
       return
     case 'rename-active':
       if (active) ctx.setRenamingId(active)

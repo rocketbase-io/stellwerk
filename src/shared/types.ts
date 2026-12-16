@@ -84,6 +84,14 @@ export interface TabState {
   unseen: ToastKind | null
   /** Dateien, die auch andere Claude-Sessions der Gruppe geändert haben und die noch offen sind. */
   conflicts: FileConflict[]
+  /** Zuletzt von dieser Claude-Session geänderte Dateien (absolut, neueste zuerst, begrenzt). */
+  edits: FileEdit[]
+}
+
+/** Von einer Claude-Session geänderte Datei (Edit/Write …) mit Zeitpunkt. */
+export interface FileEdit {
+  file: string
+  at: number
 }
 
 /** Noch nicht committete Datei, die mehrere Sessions einer Gruppe geändert haben. */
@@ -148,75 +156,58 @@ export interface ResumeEntry {
  * `bg` = Fensterhintergrund (wie `--bg` in theme.css), `surface` = Fläche von Terminal und Editor
  * (wie `--surface`; null = eigene Farben des Terminal-Themes). `terminal` und `app` sind die alten Werte.
  */
+/** Größe, mit der jede Shell startet. xterm beginnt mit derselben, bis es sich einpasst – sonst bricht xterm die
+ *  ersten Zeilen anders um als die Shell sie füllt (zsh zeigt dann sein `%` für eine unvollständige Zeile). */
+export const INITIAL_PTY_SIZE = { cols: 100, rows: 30 } as const
+
+export interface LookStyleDef {
+  /** Nur für CSS (`data-look`): Schriftfamilie und gemeinsame Regeln, im Menü nicht sichtbar. */
+  family: 'terminal' | 'app'
+  label: string
+  bg: { dark: string; light: string }
+  surface: { dark: string; light: string } | null
+}
+export const lookDef = (s: LookStyle): LookStyleDef => LOOK_STYLES[s] ?? LOOK_STYLES['app-classic']
+/** Stile im Menü, gleichrangig (Classic, Modern, Web-App). `family` gruppiert nur intern die CSS-Regeln:
+ *  `terminal` = Monospace überall (Modern), `app` = Systemschrift (Classic, Web-App). */
 export const LOOK_STYLES = {
-  terminal: {
-    family: 'terminal',
-    label: 'Retro',
-    bg: { dark: '#0b0e0c', light: '#f8f9f6' },
-    surface: null,
-  },
   'terminal-modern': {
     family: 'terminal',
     label: 'Modern',
-    bg: { dark: '#16171d', light: '#fbfbfc' },
-    surface: { dark: '#16171d', light: '#fbfbfc' },
+    bg: { dark: '#18203a', light: '#ffffff' },
+    surface: { dark: '#18203a', light: '#ffffff' },
   },
-  'terminal-blocks': {
-    family: 'terminal',
-    label: 'Blöcke',
-    bg: { dark: '#101117', light: '#eef0f4' },
-    surface: { dark: '#181a22', light: '#ffffff' },
-  },
-  app: {
+  /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
+  'app-classic': {
     family: 'app',
-    label: 'IDE',
-    bg: { dark: '#1f1f1f', light: '#ffffff' },
-    surface: { dark: '#1f1f1f', light: '#ffffff' },
+    label: 'Classic',
+    bg: { dark: '#18203a', light: '#f4f9fc' },
+    surface: { dark: '#18203a', light: '#f4f9fc' },
   },
   'app-web': {
     family: 'app',
     label: 'Web-App',
-    bg: { dark: '#101012', light: '#f4f4f6' },
-    surface: { dark: '#18181b', light: '#ffffff' },
+    bg: { dark: '#0f1626', light: '#eef4f9' },
+    surface: { dark: '#18203a', light: '#ffffff' },
   },
-  'app-native': {
-    family: 'app',
-    label: 'macOS',
-    bg: { dark: '#1e1e1e', light: '#ffffff' },
-    surface: { dark: '#1e1e1e', light: '#ffffff' },
-  },
-} as const
+} as const satisfies Record<string, LookStyleDef>
 export type LookStyle = keyof typeof LOOK_STYLES
 export type LookFamily = (typeof LOOK_STYLES)[LookStyle]['family']
+/** Reihenfolge im Menü Darstellung › Stil. */
+export const LOOK_MENU: LookStyle[] = ['app-classic', 'terminal-modern', 'app-web']
 export const isLookStyle = (v: unknown): v is LookStyle =>
   typeof v === 'string' && Object.hasOwn(LOOK_STYLES, v)
-/** Feste Akzentfarben (Grundton; appearance.ts mischt sie je Hell/Dunkel auf ≥ 3:1 Kontrast). Grün lebt in theme.css.
- *  Nur Farbtöne, die sich von den Status-Farben abheben (`statusClash` in accent.ts, geprüft in accent.test.ts):
- *  kein Blau (wartet), Gelb/Orange (ausstehend, Konflikt), Rot (Limit kritisch), Mint (läuft). Ein gespeicherter
- *  Wert, den es nicht mehr gibt, fällt beim Laden auf Grün zurück (`isAccentChoice`). */
-export const ACCENT_PRESETS = {
-  /** Hausfarbe (Cyan wie auf stellwerkide.app, dort ist Blau die Marke – Blau heißt hier aber „wartet“). Standard. */
-  stellwerk: { label: 'Stellwerk', color: '#22c3d6' },
-  purple: { label: 'Violett', color: '#bf5af2' },
-  pink: { label: 'Pink', color: '#ff5ac8' },
-  graphite: { label: 'Graphit', color: '#98989d' },
-} as const
-export type AccentPreset = keyof typeof ACCENT_PRESETS
-/** Akzentfarbe der Bedienelemente; Status-Farben bleiben davon unberührt. */
-export type AccentChoice = 'green' | 'system' | AccentPreset
-export const isAccentChoice = (v: unknown): v is AccentChoice =>
-  v === 'green' || v === 'system' || (typeof v === 'string' && Object.hasOwn(ACCENT_PRESETS, v))
-
 export interface LookSettings {
   style: LookStyle
-  accent: AccentChoice
-  /** Akzentfarbe des Systems als `#rrggbb` (leer, wenn das System keine liefert). */
-  systemAccent: string
+  /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
+  lang: string
 }
 
 export interface InitialState {
   app: AppState
   look: LookSettings
+  /** false = erster Start: Auswahl Classic hell/dunkel zeigen. */
+  lookChosen: boolean
   account: AccountInfo
   history: ResumeEntry[]
   sidebarWidth: number
@@ -248,6 +239,18 @@ export type MenuCommand =
   | { type: 'open-project'; id: string | null }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
+  | { type: 'undo' }
+  | { type: 'redo' }
+  | { type: 'cut' }
+  | { type: 'save-all' }
+  | { type: 'command-palette' }
+  | { type: 'go-back' }
+  | { type: 'go-forward' }
+  | { type: 'format' }
+  | { type: 'send-to-claude' }
+  | { type: 'editor-settings' }
+  | { type: 'goto-symbol' }
+  | { type: 'goto-line' }
 
 export interface CreateTabOptions {
   cwd?: string
@@ -270,7 +273,17 @@ export interface CreateTabOptions {
 export type GitMark = 'M' | 'A' | 'D' | 'U' | 'R' | 'C'
 
 export type FileReadResult =
-  | { kind: 'text'; content: string; mtime: number }
+  | {
+      kind: 'text'
+      /** Ohne BOM. */
+      content: string
+      mtime: number
+      /** `contentHash(content)` – Grundlage für die Prüfung beim Speichern. */
+      hash: string
+      bom: boolean
+      /** latin1 = kein gültiges UTF-8 → nur lesend geöffnet. */
+      encoding: 'utf8' | 'latin1'
+    }
   | { kind: 'binary'; size: number }
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' }
@@ -305,6 +318,32 @@ export interface ProjectScripts {
   manager: PackageManager
   scripts: { name: string; command: string }[]
 }
+
+export interface FileWriteOptions {
+  /** Hash des Stands, auf dem die Änderung beruht; null = ohne Prüfung schreiben (neue Datei, bewusst überschreiben). */
+  expectedHash: string | null
+  bom: boolean
+}
+
+export type FileWriteResult =
+  | { ok: true; mtime: number; hash: string }
+  /** Auf der Platte liegt inzwischen ein anderer Stand – nichts geschrieben. */
+  | { ok: false; reason: 'conflict' }
+
+/** Einstellungen aus `.editorconfig` für eine Datei. */
+export interface EditorConfig {
+  indentStyle?: 'tab' | 'space'
+  indentSize?: number
+  tabWidth?: number
+  endOfLine?: 'lf' | 'crlf'
+  insertFinalNewline?: boolean
+  trimTrailingWhitespace?: boolean
+  charset?: string
+}
+
+/** Eintrag eines nativen Kontextmenüs, das der Renderer anfragt (`popupMenu`). */
+export type PopupItem =
+  { id: string; label: string; accelerator?: string; enabled?: boolean } | { separator: true }
 
 /** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
 export interface FilesChanged {
@@ -568,7 +607,18 @@ export interface StellwerkApi {
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
   filesList(groupId: string): Promise<string[]>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
-  filesWrite(groupId: string, rel: string, content: string): Promise<{ mtime: number }>
+  filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
+  /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
+  filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
+  /** Umbenennen/Verschieben innerhalb des Projekts (wirft, wenn das Ziel existiert). */
+  filesRename(groupId: string, from: string, to: string): Promise<void>
+  /** In den Papierkorb. */
+  filesTrash(groupId: string, rel: string): Promise<void>
+  /** Mit dem Prettier des Projekts formatieren; null = kein Prettier im Projekt bzw. Datei ignoriert. */
+  filesFormat(groupId: string, rel: string, content: string): Promise<string | null>
+  filesEditorConfig(groupId: string, rel: string): Promise<EditorConfig>
+  /** Natives Kontextmenü zeigen; liefert die id des gewählten Eintrags (null = abgebrochen). */
+  popupMenu(items: PopupItem[]): Promise<string | null>
   filesWatch(groupId: string): void
   filesUnwatch(groupId: string): void
   onFilesChanged(cb: (e: FilesChanged) => void): () => void
@@ -580,8 +630,11 @@ export interface StellwerkApi {
   /** Startet ein package.json-Script als neuen Tab der Gruppe; liefert die Tab-ID. */
   runScript(groupId: string, name: string): Promise<string | null>
   revealFile(groupId: string, rel: string): void
-  /** Anzahl ungespeicherter Dateien (für die Rückfrage beim Schließen). */
-  setUnsaved(count: number): void
+  /** Ungespeicherte Dateien je Gruppe (für Rückfragen beim Schließen, Beenden, Gruppe auflösen). */
+  setUnsaved(counts: Record<string, number>): void
+  /** Main bittet, ungespeicherte Dateien zu speichern (groupId null = alle); Antwort über `saveAllDone`. */
+  onSaveAll(cb: (req: { id: number; groupId: string | null }) => void): () => void
+  saveAllDone(id: number, ok: boolean): void
 
   // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
   gitOverview(groupId: string): Promise<GitOverview>
@@ -605,6 +658,8 @@ export interface StellwerkApi {
   onLook(cb: (look: LookSettings) => void): () => void
   /** Nur Toast-Fenster: aktuellen Stil holen. */
   getLook(): Promise<LookSettings>
+  /** Erster Start: Erscheinungsbild wählen (sofort sichtbar); `done` schließt die Auswahl dauerhaft. */
+  chooseLook(appearance: 'light' | 'dark', done: boolean): void
   /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
   onFullScreen(cb: (on: boolean) => void): () => void
 
@@ -645,6 +700,14 @@ export const IPC = {
   filesList: 'files:list',
   filesRead: 'files:read',
   filesWrite: 'files:write',
+  filesCreate: 'files:create',
+  filesRename: 'files:rename',
+  filesTrash: 'files:trash',
+  filesFormat: 'files:format',
+  filesEditorConfig: 'files:editorconfig',
+  popupMenu: 'menu:popup',
+  saveAll: 'files:save-all',
+  saveAllDone: 'files:save-all-done',
   filesWatch: 'files:watch',
   filesUnwatch: 'files:unwatch',
   filesChanged: 'files:changed',
@@ -673,5 +736,6 @@ export const IPC = {
   toastReady: 'toast:ready',
   look: 'ui:look',
   getLook: 'ui:get-look',
+  chooseLook: 'ui:choose-look',
   fullScreen: 'ui:full-screen',
 } as const

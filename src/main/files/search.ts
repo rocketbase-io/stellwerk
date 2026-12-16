@@ -1,6 +1,7 @@
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
+import { t } from '@shared/i18n'
 
 export const MAX_HITS = 2000
 const MAX_PER_FILE = 200
@@ -95,18 +96,67 @@ export function parseGitGrep(out: string, matcher: RegExp): SearchHit[] {
   return hits
 }
 
-function exec(
-  cmd: string,
-  args: string[],
-  cwd: string,
-): Promise<{ out: string; code: number | null; err: string }> {
+interface ExecOut {
+  out: string
+  code: number | null
+  err: string
+  /** Vorzeitig beendet: genug Treffer, Zeitlimit oder neue Suche. */
+  stopped: 'enough' | 'timeout' | 'cancelled' | null
+}
+
+/** Laufende Suche je Projektordner – eine neue Suche beendet die alte. */
+const running = new Map<string, () => void>()
+
+/**
+ * Startet das Suchprogramm ohne Shell und liest gestreamt. `enough(out)` beendet vorzeitig (genug Treffer),
+ * ohne die Ausgabe zu verlieren.
+ */
+function exec(cmd: string, args: string[], cwd: string, enough: (out: string) => boolean): Promise<ExecOut> {
+  running.get(cwd)?.()
   return new Promise((resolve) => {
-    execFile(cmd, args, { cwd, timeout: 15_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
-      const code = error ? (typeof error.code === 'number' ? error.code : null) : 0
-      resolve({ out: stdout, code, err: stderr })
+    let out = ''
+    let err = ''
+    let stopped: ExecOut['stopped'] = null
+    let child: ReturnType<typeof spawn>
+    try {
+      child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch {
+      resolve({ out: '', code: null, err: 'start', stopped: null })
+      return
+    }
+    const stop = (why: NonNullable<ExecOut['stopped']>): void => {
+      if (stopped) return
+      stopped = why
+      child.kill('SIGTERM')
+    }
+    const cancel = (): void => stop('cancelled')
+    running.set(cwd, cancel)
+    const timer = setTimeout(() => stop('timeout'), 15_000)
+    child.stdout?.setEncoding('utf8')
+    child.stderr?.setEncoding('utf8')
+    child.stdout?.on('data', (d: string) => {
+      out += d
+      if (out.length > 64 * 1024 * 1024 || enough(out)) stop('enough')
     })
+    child.stderr?.on('data', (d: string) => {
+      if (err.length < 4000) err += d
+    })
+    const done = (code: number | null): void => {
+      clearTimeout(timer)
+      if (running.get(cwd) === cancel) running.delete(cwd)
+      resolve({ out, code, err, stopped })
+    }
+    child.on('error', () => {
+      err = 'start'
+      done(null)
+    })
+    child.on('close', (code) => done(code))
   })
 }
+
+/** Grobe Zählung der Treffer in bisheriger Ausgabe (zum vorzeitigen Beenden). */
+const countRg = (out: string): number => out.split('{"type":"match"').length - 1
+const countLines = (out: string): number => out.split('\n').length - 1
 
 const RG_CANDIDATES = ['/opt/homebrew/bin/rg', '/usr/local/bin/rg', '/usr/bin/rg']
 let rgPath: string | null | undefined
@@ -116,32 +166,64 @@ function findRg(): string | null {
   return rgPath
 }
 
+const CANCELLED: SearchResult = { hits: [], truncated: false, error: null }
+
 export async function searchFiles(root: string, o: SearchOptions): Promise<SearchResult> {
-  if (!o.query) return { hits: [], truncated: false, error: null }
+  if (!o.query) {
+    running.get(root)?.()
+    return { hits: [], truncated: false, error: null }
+  }
   const matcher = buildMatcher(o)
-  if (!matcher) return { hits: [], truncated: false, error: 'Ungültiger regulärer Ausdruck' }
+  if (!matcher) return { hits: [], truncated: false, error: t('editor:errors.invalidRegex') }
   const rg = findRg()
   if (rg) {
     const args = ['--json', '--max-count', String(MAX_PER_FILE), '--max-filesize', '5M']
+    // Versteckte Dateien (.github, .claude …) durchsuchen wie im Baum, .git selbst nie.
+    args.push('--hidden', '--glob', '!.git')
     args.push(o.caseSensitive ? '--case-sensitive' : '--ignore-case')
     if (o.wholeWord) args.push('--word-regexp')
     if (!o.regex) args.push('--fixed-strings')
     args.push('-e', o.query, '--', '.')
-    const r = await exec(rg, args, root)
-    if (r.code === 0 || r.code === 1) {
+    const r = await exec(rg, args, root, (out) => countRg(out) > MAX_HITS)
+    if (r.stopped === 'cancelled') return CANCELLED
+    if (r.code === 0 || r.code === 1 || r.stopped) {
       const hits = parseRgJson(r.out)
-      return { hits, truncated: hits.length >= MAX_HITS, error: null }
+      return {
+        hits,
+        truncated: hits.length >= MAX_HITS || r.stopped === 'enough',
+        error: r.stopped === 'timeout' ? t('editor:errors.searchTimeout') : null,
+      }
     }
     if (r.code === 2 && r.err) return { hits: [], truncated: false, error: r.err.split('\n')[0] }
   }
   const args = ['grep', '-n', '-I', '-z', '--untracked', '--max-count', String(MAX_PER_FILE)]
   if (!o.caseSensitive) args.push('-i')
   if (o.wholeWord) args.push('-w')
-  args.push(o.regex ? '-E' : '-F', '-e', o.query)
-  const r = await exec('git', args, root)
-  if (r.code === 0 || r.code === 1) {
-    const hits = parseGitGrep(r.out, matcher)
-    return { hits, truncated: hits.length >= MAX_HITS, error: null }
+  // -P (Perl) versteht \d, \b usw. wie JavaScript; -E nicht.
+  args.push(o.regex ? '-P' : '-F', '-e', o.query)
+  const enough = (out: string): boolean => countLines(out) > MAX_HITS
+  let r = await exec('git', args, root, enough)
+  if (r.stopped === 'cancelled') return CANCELLED
+  // git ohne PCRE: mit -E weiter (kennt kein \d/\b, besser als nichts).
+  if (r.code === 128 && /perl|pcre/i.test(r.err)) {
+    args[args.indexOf('-P')] = '-E'
+    r = await exec('git', args, root, enough)
+    if (r.stopped === 'cancelled') return CANCELLED
   }
-  return { hits: [], truncated: false, error: 'Suche nicht möglich (weder ripgrep noch git gefunden)' }
+  // Ohne git-Repo: --no-index durchsucht den Ordner trotzdem.
+  if (r.code === 128 && /not a git repository/i.test(r.err)) {
+    r = await exec('git', [...args.filter((a) => a !== '--untracked'), '--no-index'], root, enough)
+    if (r.stopped === 'cancelled') return CANCELLED
+  }
+  if (r.code === 0 || r.code === 1 || r.stopped) {
+    const hits = parseGitGrep(r.out, matcher)
+    return {
+      hits,
+      truncated: hits.length >= MAX_HITS || r.stopped === 'enough',
+      error: r.stopped === 'timeout' ? t('editor:errors.searchTimeout') : null,
+    }
+  }
+  if (r.code === null && r.err === 'start')
+    return { hits: [], truncated: false, error: t('editor:errors.searchUnavailable') }
+  return { hits: [], truncated: false, error: r.err.split('\n')[0] || t('editor:errors.searchFailed') }
 }

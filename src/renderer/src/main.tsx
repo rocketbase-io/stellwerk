@@ -1,8 +1,15 @@
 // Zuerst: alte Einstellungen übernehmen, bevor andere Module sie beim Laden lesen.
 import './legacyStorage'
 import { createRoot } from 'react-dom/client'
+import { I18nextProvider } from 'react-i18next'
+import { i18n } from '@shared/i18n'
 import '@fontsource/jetbrains-mono/400.css'
 import '@fontsource/jetbrains-mono/700.css'
+import '@fontsource/inter/400.css'
+import '@fontsource/inter/500.css'
+import '@fontsource/inter/600.css'
+import '@fontsource/barlow-semi-condensed/600.css'
+import '@fontsource/barlow-semi-condensed/700.css'
 import '@xterm/xterm/css/xterm.css'
 import './theme.css'
 import { App } from './App'
@@ -32,7 +39,11 @@ async function boot(): Promise<void> {
   for (const [id, data] of Object.entries(initial.replay)) writeTo(id, data)
   ready = true
 
-  createRoot(document.getElementById('root')!).render(<App initial={initial} />)
+  createRoot(document.getElementById('root')!).render(
+    <I18nextProvider i18n={i18n}>
+      <App initial={initial} />
+    </I18nextProvider>,
+  )
 }
 
 void boot()

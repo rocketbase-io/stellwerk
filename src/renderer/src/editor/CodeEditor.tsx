@@ -1,19 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { t as tr } from '@shared/i18n'
+import { lineChanges } from '@shared/textdiff'
 import { EDITOR_OPTIONS, monaco } from './monaco'
-import { getModel, saveViewState, type GroupEditor } from './state'
+import { diskContentOf, getModel, recordNav, saveViewState, type DiffKind, type GroupEditor } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
 
 interface Props {
   g: GroupEditor
   path: string
-  diff: boolean
+  diff: DiffKind
   visible: boolean
-  /** Registriert Zugriff auf den aktiven Editor (für „Alles auswählen“ und Fokus). */
+  readOnly: boolean
+  /** Registriert Zugriff auf den aktiven Editor (für Befehle, Statuszeile und Fokus). */
   onEditor(ed: monaco.editor.ICodeEditor | null): void
+  /** Auswahl bzw. Datei an eine Claude-Session der Gruppe schicken. */
+  onSendToClaude(): void
+}
+
+/** Optionen aus den Editor-Einstellungen. */
+function settingsOptions(s: EditorSettings): monaco.editor.IEditorOptions {
+  return {
+    fontSize: s.fontSize ?? getFontSize(),
+    wordWrap: s.wordWrap ? 'on' : 'off',
+    minimap: { ...EDITOR_OPTIONS.minimap, enabled: s.minimap },
+    renderWhitespace: s.whitespace ? 'all' : 'selection',
+  }
 }
 
 /** Monaco-Editor einer Gruppe: ein Editor, Modelle werden je Datei getauscht; Diff-Editor bei Bedarf. */
-export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.JSX.Element {
+export function CodeEditor({
+  g,
+  path,
+  diff,
+  visible,
+  readOnly,
+  onEditor,
+  onSendToClaude,
+}: Props): React.JSX.Element {
+  const { t } = useTranslation('editor')
   const hostRef = useRef<HTMLDivElement>(null)
   const diffHostRef = useRef<HTMLDivElement>(null)
   const edRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
@@ -22,21 +48,71 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
   const entry = getModel(g.groupId, path)
   const model = entry?.model ?? null
   const [headMissing, setHeadMissing] = useState(false)
+  const sendRef = useRef(onSendToClaude)
+  const groupRef = useRef(g.groupId)
+  useEffect(() => {
+    sendRef.current = onSendToClaude
+    groupRef.current = g.groupId
+  })
+  /** Gerade läuft ein Sprung aus Zurück/Vorwärts – nicht erneut merken. */
+  const navigating = useRef(false)
 
   // Editor einmal anlegen.
   useEffect(() => {
     const ed = monaco.editor.create(hostRef.current!, {
       ...EDITOR_OPTIONS,
-      fontSize: getFontSize(),
+      ...settingsOptions(getSettings()),
       model: null,
     })
     edRef.current = ed
-    const off = onFontSize((size) => {
-      ed.updateOptions({ fontSize: size })
-      diffRef.current?.updateOptions({ fontSize: size })
+    const apply = (): void => {
+      const o = settingsOptions(getSettings())
+      ed.updateOptions(o)
+      diffRef.current?.updateOptions({ fontSize: o.fontSize, wordWrap: o.wordWrap })
+    }
+    const offFont = onFontSize(apply)
+    const offSettings = onSettings(apply)
+    const send = ed.addAction({
+      id: 'stellwerk.sendToClaude',
+      label: tr('editor:code.sendToClaude'),
+      contextMenuGroupId: '0_stellwerk',
+      contextMenuOrder: 1,
+      run: () => sendRef.current(),
+    })
+    // ⌥Z: Zeilenumbruch umschalten (wie VS Code).
+    const wrap = ed.addAction({
+      id: 'stellwerk.toggleWrap',
+      label: tr('editor:code.toggleWrap'),
+      keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+      run: () => updateSettings({ wordWrap: !getSettings().wordWrap }),
+    })
+    // Sprünge merken (für Zurück/Vorwärts): Mausklick oder Befehl weit weg von der bisherigen Stelle.
+    let last = ed.getPosition()
+    const cursor = ed.onDidChangeCursorPosition((e) => {
+      const p = currentPath.current
+      if (
+        p &&
+        last &&
+        !navigating.current &&
+        e.reason === monaco.editor.CursorChangeReason.Explicit &&
+        e.source !== 'keyboard' &&
+        Math.abs(e.position.lineNumber - last.lineNumber) > 10
+      )
+        recordNav(groupRef.current, { path: p, line: last.lineNumber, col: last.column })
+      last = e.position
+    })
+    const modelChange = ed.onDidChangeModel(() => {
+      last = ed.getPosition()
     })
     return () => {
-      off()
+      // Cursor/Scroll der offenen Datei merken (z. B. alle Tabs zu, Wechsel auf eine Binärdatei).
+      if (currentPath.current) saveViewState(groupRef.current, currentPath.current, ed.saveViewState())
+      offFont()
+      offSettings()
+      send.dispose()
+      wrap.dispose()
+      cursor.dispose()
+      modelChange.dispose()
       ed.dispose()
       diffRef.current?.dispose()
       diffRef.current = null
@@ -44,30 +120,48 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
     }
   }, [])
 
-  // Modell tauschen, Cursor/Scroll je Datei merken.
+  useEffect(() => {
+    edRef.current?.updateOptions({ readOnly })
+  }, [readOnly])
+
+  // Modell tauschen, Cursor/Scroll je Datei merken, Dateiwechsel im Verlauf merken.
   useEffect(() => {
     const ed = edRef.current
     if (!ed || diff) return
     if (ed.getModel() === model) return
-    if (currentPath.current) saveViewState(g.groupId, currentPath.current, ed.saveViewState())
+    const prev = currentPath.current
+    if (prev) {
+      saveViewState(g.groupId, prev, ed.saveViewState())
+      const pos = ed.getPosition()
+      if (pos && !navigating.current && prev !== path)
+        recordNav(g.groupId, { path: prev, line: pos.lineNumber, col: pos.column })
+    }
     ed.setModel(model)
     currentPath.current = model ? path : null
     if (model && entry?.viewState) ed.restoreViewState(entry.viewState)
     if (model && visible) ed.focus()
   }, [model, path, diff, g.groupId, entry, visible])
 
-  // Diff gegen HEAD.
+  // Diff gegen HEAD bzw. gegen den Stand auf der Platte; HEAD neu laden, wenn sich git ändert (Commit).
+  const diffJumped = useRef('')
   useEffect(() => {
-    if (!diff || !model) return
+    if (!diff || !model) {
+      diffJumped.current = ''
+      return
+    }
     let cancelled = false
     let original: monaco.editor.ITextModel | null = null
-    void window.stellwerk.gitHead(g.groupId, path).then((head) => {
+    const load =
+      diff === 'head'
+        ? window.stellwerk.gitHead(g.groupId, path)
+        : Promise.resolve(diskContentOf(g.groupId, path))
+    void load.then((base) => {
       if (cancelled) return
-      setHeadMissing(head === null)
+      setHeadMissing(base === null)
       if (!diffRef.current) {
         diffRef.current = monaco.editor.createDiffEditor(diffHostRef.current!, {
           ...EDITOR_OPTIONS,
-          fontSize: getFontSize(),
+          ...settingsOptions(getSettings()),
           renderSideBySide: true,
           useInlineViewWhenSpaceIsLimited: true,
           originalEditable: false,
@@ -75,15 +169,18 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
           minimap: { enabled: false },
         })
       }
-      original = monaco.editor.createModel(head ?? '', model.getLanguageId())
+      const first = diffJumped.current !== `${path}|${diff}`
+      diffJumped.current = `${path}|${diff}`
+      original = monaco.editor.createModel(base ?? '', model.getLanguageId())
       diffRef.current.setModel({ original, modified: model })
       const mod = diffRef.current.getModifiedEditor()
       onEditor(mod)
+      if (!first) return
       // Zur ersten Änderung springen, sobald der Diff berechnet ist.
       const sub = diffRef.current.onDidUpdateDiff(() => {
         sub.dispose()
-        const first = diffRef.current?.getLineChanges()?.[0]
-        if (first) mod.revealLineInCenter(first.modifiedStartLineNumber || first.originalStartLineNumber)
+        const change = diffRef.current?.getLineChanges()?.[0]
+        if (change) mod.revealLineInCenter(change.modifiedStartLineNumber || change.originalStartLineNumber)
       })
       mod.focus()
     })
@@ -92,7 +189,8 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
       diffRef.current?.setModel(null)
       original?.dispose()
     }
-  }, [diff, model, path, g.groupId, onEditor])
+    // gitVersion: nach einem Commit gegen das neue HEAD vergleichen; diskChanged: neuer Plattenstand.
+  }, [diff, model, path, g.groupId, onEditor, g.gitVersion, g.diskChanged])
 
   useEffect(() => {
     if (!diff) onEditor(edRef.current)
@@ -110,48 +208,102 @@ export function CodeEditor({ g, path, diff, visible, onEditor }: Props): React.J
     return () => cancelAnimationFrame(frame)
   }, [visible, diff])
 
-  // Sprung aus der Suche – jeder Sprung nur einmal (sonst springt ein später wieder geöffnetes File zurück).
+  // Git-Änderungen am Rand (gegen HEAD), nach Tippen kurz verzögert.
+  const mark = g.marks[path]
+  const [gutterOn, setGutterOn] = useState(getSettings().gitGutter)
+  useEffect(() => onSettings(() => setGutterOn(getSettings().gitGutter)), [])
+  useEffect(() => {
+    const ed = edRef.current
+    if (!ed || !model || diff || !gutterOn || !mark || mark === 'U' || mark === 'A') return
+    let head: string | null | undefined
+    let cancelled = false
+    const deco = ed.createDecorationsCollection()
+    let timer = 0
+    const render = (): void => {
+      if (cancelled || head == null || ed.getModel() !== model) return
+      const changes = lineChanges(head.split(/\r?\n/), model.getLinesContent())
+      if (!changes) return deco.clear()
+      deco.set(
+        changes.map((c) => ({
+          range: new monaco.Range(Math.max(1, c.start), 1, Math.max(1, c.end), 1),
+          options: {
+            isWholeLine: true,
+            linesDecorationsClassName: `gutter-${c.kind}${c.kind === 'deleted' && c.start === 0 ? ' top' : ''}`,
+            overviewRuler: {
+              color: c.kind === 'added' ? '#1f8a4399' : c.kind === 'deleted' ? '#ff4b4b99' : '#ff7a3d99',
+              position: monaco.editor.OverviewRulerLane.Left,
+            },
+          },
+        })),
+      )
+    }
+    void window.stellwerk.gitHead(g.groupId, path).then((h) => {
+      head = h
+      render()
+    })
+    const sub = model.onDidChangeContent(() => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(render, 300)
+    })
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      sub.dispose()
+      deco.clear()
+    }
+  }, [model, path, diff, g.groupId, g.gitVersion, mark, gutterOn])
+
+  // Sprung (Suche, Link, Folgen, Zurück) – jeder Sprung nur einmal (sonst springt ein später wieder
+  // geöffnetes File zurück).
   const handledReveal = useRef(0)
   useEffect(() => {
     const r = g.reveal
     const ed = diff ? diffRef.current?.getModifiedEditor() : edRef.current
     if (!r || r.at === handledReveal.current || r.path !== path || !ed || ed.getModel() !== model || !model)
       return
-    const line = Math.min(r.line, model.getLineCount())
+    const line = Math.min(Math.max(1, r.line), model.getLineCount())
     const text = model.getLineContent(line)
     // Der Suchtext ist evtl. gekürzt – den Treffer im echten Zeilentext suchen.
     const at = r.match ? text.toLowerCase().indexOf(r.match.toLowerCase()) : -1
+    const col = r.col > 0 ? Math.min(r.col, text.length + 1) : 1
     const range =
       at >= 0
         ? new monaco.Range(line, at + 1, line, at + 1 + r.match.length)
-        : new monaco.Range(line, 1, line, 1)
+        : new monaco.Range(line, col, line, col)
     let deco: monaco.editor.IEditorDecorationsCollection | null = null
     // Erst nach dem Modellwechsel/Layout scrollen, sonst geht der Sprung bei frisch geladenen Dateien verloren.
     const frame = requestAnimationFrame(() => {
       handledReveal.current = r.at
+      const pos = ed.getPosition()
+      if (!r.nav && pos && Math.abs(pos.lineNumber - line) > 2)
+        recordNav(g.groupId, { path, line: pos.lineNumber, col: pos.column })
+      navigating.current = r.nav
       ed.setSelection(range)
-      ed.revealRangeInCenter(range, monaco.editor.ScrollType.Immediate)
+      ed.revealRangeInCenterIfOutsideViewport(range, monaco.editor.ScrollType.Smooth)
+      navigating.current = false
       deco = ed.createDecorationsCollection([
         {
           range: new monaco.Range(line, 1, line, 1),
           options: { isWholeLine: true, className: 'reveal-line' },
         },
       ])
-      ed.focus()
+      if (r.focus) ed.focus()
     })
     const t = window.setTimeout(() => deco?.clear(), 1400)
     return () => {
       cancelAnimationFrame(frame)
       window.clearTimeout(t)
     }
-  }, [g.reveal, path, model, diff])
+  }, [g.reveal, path, model, diff, g.groupId])
 
   return (
     <div className="code-editor">
       <div ref={hostRef} className="monaco-host" style={{ display: diff ? 'none' : 'block' }} />
       <div ref={diffHostRef} className="monaco-host" style={{ display: diff ? 'block' : 'none' }} />
-      {diff && headMissing && (
-        <div className="diff-note">Neue Datei – gibt es im letzten Commit noch nicht</div>
+      {diff && (
+        <div className="diff-note">
+          {diff === 'disk' ? t('code.diskVsMine') : headMissing ? t('code.newFile') : t('code.headVsCurrent')}
+        </div>
       )}
     </div>
   )

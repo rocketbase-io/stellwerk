@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { GitDiff, GitDiffSpec } from '@shared/types'
 import { EDITOR_OPTIONS, monaco } from '../editor/monaco'
 import { getFontSize, onFontSize } from '../terminal/registry'
@@ -24,6 +25,7 @@ interface Props {
 
 /** Schreibgeschützter Diff (Monaco) für eine Änderung oder eine Datei eines Commits. */
 export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JSX.Element {
+  const { t } = useTranslation('git')
   const hostRef = useRef<HTMLDivElement>(null)
   const edRef = useRef<monaco.editor.IStandaloneDiffEditor | null>(null)
   const [loaded, setLoaded] = useState<{ key: string; diff: GitDiff | null; error: string | null } | null>(
@@ -111,13 +113,13 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
   }, [visible])
 
   const note = !spec
-    ? 'Datei wählen, um die Änderungen zu sehen'
+    ? t('diff.pickFile')
     : error
       ? error
       : info?.binary
-        ? 'Binärdatei – kein Text-Diff'
+        ? t('diff.binary')
         : info?.tooLarge
-          ? 'Datei zu groß für den Diff (> 3 MB)'
+          ? t('diff.tooLarge')
           : null
 
   return (
@@ -136,9 +138,9 @@ export function DiffPane({ groupId, spec, reloadKey, visible }: Props): React.JS
         <button
           className={`pill-btn ${inline ? 'on' : ''}`}
           onClick={() => setInline((v) => !v)}
-          title="Diff untereinander statt nebeneinander"
+          title={t('diff.inlineTitle')}
         >
-          inline
+          {t('diff.inline')}
         </button>
       </div>
       <div className="git-diff-host" ref={hostRef} style={{ visibility: note ? 'hidden' : 'visible' }} />

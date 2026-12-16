@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import type { GitMergePreview, GitOverview, GitWorkdir } from '@shared/types'
 import { relativeTime } from '../format'
 import { errMsg, type Act } from './util'
@@ -29,6 +30,7 @@ export function NewBranchDialog(p: {
   act: Act
   onClose(): void
 }): React.JSX.Element {
+  const { t } = useTranslation('git')
   const [name, setName] = useState('')
   const [from, setFrom] = useState(p.from ?? p.wd?.branch ?? p.overview.branches[0]?.name ?? 'HEAD')
   const [mode, setMode] = useState<Mode>(p.wd ? 'checkout' : 'branch')
@@ -41,7 +43,7 @@ export function NewBranchDialog(p: {
     const n = name.trim()
     const r =
       mode === 'worktree'
-        ? await p.act({ type: 'add-worktree', branch: n, from, newBranch: true }, 'Worktree anlegen')
+        ? await p.act({ type: 'add-worktree', branch: n, from, newBranch: true }, t('action.addWorktree'))
         : await p.act(
             {
               type: 'create-branch',
@@ -50,7 +52,7 @@ export function NewBranchDialog(p: {
               from,
               checkout: mode === 'checkout',
             },
-            'Branch anlegen',
+            t('action.createBranch'),
           )
     setBusy(false)
     if (r?.ok || r?.cancelled) p.onClose()
@@ -58,23 +60,23 @@ export function NewBranchDialog(p: {
 
   return (
     <Overlay onClose={p.onClose}>
-      <div className="confirm-title">Neuer Branch</div>
+      <div className="confirm-title">{t('dialog.newBranch.title')}</div>
       <label className="git-field">
-        <span>Name</span>
+        <span>{t('dialog.newBranch.name')}</span>
         <input
           autoFocus
           className="search-input"
           value={name}
           spellCheck={false}
-          placeholder="feat/neue-sicht"
+          placeholder={t('dialog.newBranch.placeholder')}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && void submit()}
         />
       </label>
       <label className="git-field">
-        <span>Von</span>
+        <span>{t('dialog.newBranch.from')}</span>
         <select className="search-input" value={from} onChange={(e) => setFrom(e.target.value)}>
-          <optgroup label="Lokal">
+          <optgroup label={t('dialog.newBranch.local')}>
             {p.overview.branches.map((b) => (
               <option key={b.name} value={b.name}>
                 {b.name}
@@ -82,7 +84,7 @@ export function NewBranchDialog(p: {
             ))}
           </optgroup>
           {p.overview.remoteBranches.length > 0 && (
-            <optgroup label="Remote">
+            <optgroup label={t('dialog.newBranch.remote')}>
               {p.overview.remoteBranches.map((b) => (
                 <option key={b.name} value={b.name}>
                   {b.name}
@@ -96,25 +98,30 @@ export function NewBranchDialog(p: {
         {p.wd && (
           <label>
             <input type="radio" checked={mode === 'checkout'} onChange={() => setMode('checkout')} />
-            Anlegen und in <b>{p.wd.name}</b> auschecken
+            <Trans
+              t={t}
+              i18nKey="dialog.newBranch.modeCheckout"
+              values={{ name: p.wd.name }}
+              components={{ b: <b /> }}
+            />
           </label>
         )}
         <label>
           <input type="radio" checked={mode === 'worktree'} onChange={() => setMode('worktree')} />
-          Als neuen Worktree anlegen (eigener Ordner neben dem Projekt)
+          {t('dialog.newBranch.modeWorktree')}
         </label>
         <label>
           <input type="radio" checked={mode === 'branch'} onChange={() => setMode('branch')} />
-          Nur anlegen
+          {t('dialog.newBranch.modeBranch')}
         </label>
       </div>
       <div className="confirm-actions">
         <span className="side-spacer" />
         <button className="pill-btn" onClick={p.onClose}>
-          Abbrechen
+          {t('dialog.cancel')}
         </button>
         <button className="pill-btn primary" disabled={!valid || busy} onClick={() => void submit()}>
-          {busy ? <span className="spinner" /> : 'Anlegen'}
+          {busy ? <span className="spinner" /> : t('dialog.newBranch.create')}
         </button>
       </div>
     </Overlay>
@@ -129,6 +136,7 @@ export function MergeDialog(p: {
   act: Act
   onClose(): void
 }): React.JSX.Element {
+  const { t } = useTranslation('git')
   const [preview, setPreview] = useState<GitMergePreview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [noFf, setNoFf] = useState(true)
@@ -149,7 +157,10 @@ export function MergeDialog(p: {
   const submit = async (): Promise<void> => {
     if (!preview || preview.upToDate || busy) return
     setBusy(true)
-    await p.act({ type: 'merge', wd: p.wd.path, source: p.source, ff: preview.fastForward && !noFf }, 'Merge')
+    await p.act(
+      { type: 'merge', wd: p.wd.path, source: p.source, ff: preview.fastForward && !noFf },
+      t('action.merge'),
+    )
     setBusy(false)
     p.onClose()
   }
@@ -159,23 +170,22 @@ export function MergeDialog(p: {
       <div className="confirm-title">
         <b>{p.source}</b> → <b>{p.wd.branch ?? p.wd.name}</b>
       </div>
-      <div className="confirm-sub">in {p.wd.name}</div>
+      <div className="confirm-sub">{t('dialog.merge.in', { name: p.wd.name })}</div>
       {error && <div className="git-error git-dialog-block">{error}</div>}
       {!preview && !error && (
         <div className="git-dialog-block">
-          <span className="spinner" /> Vorschau …
+          <span className="spinner" /> {t('dialog.merge.preview')}
         </div>
       )}
-      {preview?.upToDate && <div className="git-dialog-block">Schon enthalten – nichts zu mergen.</div>}
+      {preview?.upToDate && <div className="git-dialog-block">{t('dialog.merge.upToDate')}</div>}
       {preview && !preview.upToDate && (
         <>
           <div className="git-dialog-block">
             {preview.conflicts.length === 0 ? (
-              <span className="git-ok">✓ Ohne Konflikte</span>
+              <span className="git-ok">{t('dialog.merge.noConflicts')}</span>
             ) : (
               <span className="git-bad-text">
-                ⚠ Konflikte erwartet in {preview.conflicts.length} Datei
-                {preview.conflicts.length === 1 ? '' : 'en'}
+                {t('dialog.merge.conflicts', { count: preview.conflicts.length })}
               </span>
             )}
             {preview.conflicts.length > 0 && (
@@ -189,9 +199,7 @@ export function MergeDialog(p: {
             )}
           </div>
           <div className="git-dialog-block">
-            <div className="confirm-sub">
-              {preview.commits.length} Commit{preview.commits.length === 1 ? '' : 's'} kommen dazu
-            </div>
+            <div className="confirm-sub">{t('dialog.merge.commits', { count: preview.commits.length })}</div>
             <ul className="git-dialog-list">
               {preview.commits.slice(0, 15).map((c) => (
                 <li key={c.hash}>
@@ -200,7 +208,7 @@ export function MergeDialog(p: {
                 </li>
               ))}
               {preview.commits.length > 15 && (
-                <li className="git-dir">… und {preview.commits.length - 15} weitere</li>
+                <li className="git-dir">{t('dialog.merge.more', { count: preview.commits.length - 15 })}</li>
               )}
             </ul>
           </div>
@@ -208,13 +216,13 @@ export function MergeDialog(p: {
             <label className="git-modes">
               <span>
                 <input type="checkbox" checked={noFf} onChange={(e) => setNoFf(e.target.checked)} />{' '}
-                Merge-Commit anlegen (sonst Fast-forward)
+                {t('dialog.merge.noFf')}
               </span>
             </label>
           )}
           {dirty && (
             <div className="git-dialog-block git-warn-text">
-              {p.wd.name} hat offene Änderungen – git bricht ab, falls sie vom Merge berührt werden.
+              {t('dialog.merge.dirty', { name: p.wd.name })}
             </div>
           )}
         </>
@@ -222,7 +230,7 @@ export function MergeDialog(p: {
       <div className="confirm-actions">
         <span className="side-spacer" />
         <button className="pill-btn" onClick={p.onClose}>
-          Abbrechen
+          {t('dialog.cancel')}
         </button>
         <button
           className="pill-btn primary"
@@ -232,9 +240,9 @@ export function MergeDialog(p: {
           {busy ? (
             <span className="spinner" />
           ) : preview?.conflicts.length ? (
-            'Mergen (Konflikte lösen)'
+            t('dialog.merge.mergeWithConflicts')
           ) : (
-            'Mergen'
+            t('dialog.merge.merge')
           )}
         </button>
       </div>

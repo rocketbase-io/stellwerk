@@ -1,0 +1,26 @@
+{
+  "time": {
+    "justNow": "gerade eben",
+    "minutesAgo": "vor {{count}} min",
+    "hoursAgo": "vor {{count}} h",
+    "yesterday": "gestern",
+    "daysAgo_one": "vor {{count}} Tag",
+    "daysAgo_other": "vor {{count}} Tagen"
+  },
+  "reset": {
+    "done": "zurückgesetzt",
+    "now": "jetzt",
+    "inMinutes": "Reset in {{min}} min",
+    "inHours": "Reset in {{h}} h {{min}} min",
+    "at": "Reset {{day}} {{time}}"
+  },
+  "weekday": {
+    "sun": "So",
+    "mon": "Mo",
+    "tue": "Di",
+    "wed": "Mi",
+    "thu": "Do",
+    "fri": "Fr",
+    "sat": "Sa"
+  }
+}

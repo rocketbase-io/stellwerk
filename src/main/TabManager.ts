@@ -10,12 +10,14 @@ import { findConflicts } from './conflicts'
 import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
 import { TranscriptPool } from './claude/transcript'
 import { pruneStore, type Store } from './store'
+import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
 import type {
   AppState,
   ClaudeInfo,
   CreateTabOptions,
   FileConflict,
+  FileEdit,
   GitInfo,
   ResumeEntry,
   TabGroup,
@@ -26,6 +28,9 @@ import type {
 } from '@shared/types'
 
 const HISTORY_MAX = 30
+/** Geänderte Dateien je Session im Zustand: höchstens so viele, nicht älter als 12 h. */
+const EDITS_MAX = 40
+const EDITS_MAX_AGE_MS = 12 * 3600_000
 const RESUME_TIMEOUT_MS = 60_000
 const POLL_MS = 1500
 /** So lange muss Claude gearbeitet haben, damit „fertig“ gemeldet wird. */
@@ -278,7 +283,7 @@ export class TabManager {
   // ---------- Untergruppen ----------
 
   /** Neue Untergruppe am Ende der Gruppe; klappt die Gruppe auf. */
-  createSection(groupId: string, name = 'Neue Untergruppe'): string | null {
+  createSection(groupId: string, name = i18nT('app:tabs.newSubgroup')): string | null {
     const g = this.group(groupId)
     if (!g) return null
     const section: TabSection = { id: randomUUID(), name, collapsed: false }
@@ -461,8 +466,21 @@ export class TabManager {
         pendingResume: t.pendingResume,
         unseen: t.unseen,
         conflicts: t.conflicts,
+        edits: this.recentEdits(t),
       })),
     }
+  }
+
+  /** Zuletzt von der Claude-Session des Tabs geänderte Dateien (für Markierungen im Editor). */
+  private recentEdits(t: RuntimeTab): FileEdit[] {
+    const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
+    if (!edited?.size) return []
+    const since = Date.now() - EDITS_MAX_AGE_MS
+    return [...edited]
+      .filter(([, at]) => at >= since)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, EDITS_MAX)
+      .map(([file, at]) => ({ file, at }))
   }
 
   history(): ResumeEntry[] {
@@ -743,7 +761,12 @@ export class TabManager {
       const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
       if (!t.groupId || !t.claude || !edited?.size) return []
       return [
-        { tabId: t.id, groupId: t.groupId, name: t.claude.name ?? t.claude.title ?? 'unbenannt', edited },
+        {
+          tabId: t.id,
+          groupId: t.groupId,
+          name: t.claude.name ?? t.claude.title ?? i18nT('app:tabs.unnamed'),
+          edited,
+        },
       ]
     })
     // Nur Gruppen mit mindestens zwei Sessions, die etwas geändert haben – sonst kein git-Aufruf.

@@ -1,9 +1,16 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { TabState } from '@shared/types'
 import { attachOnly, fitTerm, focusTerm } from '../terminal/registry'
 import { dotState, tabName } from '../format'
 
+/** Auswahl „Probleme“ statt eines Terminals. */
+export const PROBLEMS_TAB = 'problems'
+
 interface Props {
+  /** Liste der Probleme (eigener Reiter vor den Terminals). */
+  problems: React.ReactNode
+  problemCount: number
   tabs: TabState[]
   selected: string | null
   onSelect(id: string): void
@@ -19,9 +26,11 @@ interface Props {
  * hängen); die Terminal-Sicht holt ihn sich beim Einblenden zurück.
  */
 export function BottomPanel(p: Props): React.JSX.Element {
+  const { t: tr } = useTranslation('editor')
   const ref = useRef<HTMLDivElement>(null)
+  const showProblems = p.selected === PROBLEMS_TAB || !p.tabs.length
   const sel = p.tabs.find((t) => t.id === p.selected) ?? p.tabs[0]
-  const selId = sel?.id ?? null
+  const selId = showProblems ? null : (sel?.id ?? null)
 
   useEffect(() => {
     const el = ref.current
@@ -60,6 +69,14 @@ export function BottomPanel(p: Props): React.JSX.Element {
       <div className="row-resizer" onMouseDown={startResize} />
       <div className="bottom-head">
         <div className="bottom-tabs">
+          <button
+            className={`bottom-tab ${showProblems ? 'active' : ''}`}
+            onClick={() => p.onSelect(PROBLEMS_TAB)}
+            title={tr('bottom.problemsTitle')}
+          >
+            <span className="bottom-tab-name">{tr('bottom.problems')}</span>
+            {p.problemCount > 0 && <span className="bottom-badge">{p.problemCount}</span>}
+          </button>
           {p.tabs.map((t) => (
             <button
               key={t.id}
@@ -77,7 +94,7 @@ export function BottomPanel(p: Props): React.JSX.Element {
         </div>
         <button
           className="icon-btn"
-          title="Neues Terminal in der Gruppe"
+          title={tr('bottom.newTerminal')}
           onClick={async () => {
             const groupId = sel?.groupId
             if (!groupId) return
@@ -87,11 +104,17 @@ export function BottomPanel(p: Props): React.JSX.Element {
         >
           +
         </button>
-        <button className="icon-btn" title="Panel schließen (⌘J)" onClick={p.onClose}>
+        <button className="icon-btn" title={tr('bottom.closePanel')} onClick={p.onClose}>
           ⌄
         </button>
       </div>
-      <div className="bottom-term" ref={ref} onMouseDown={() => selId && focusTerm(selId)} />
+      {showProblems && <div className="bottom-problems">{p.problems}</div>}
+      <div
+        className="bottom-term"
+        ref={ref}
+        style={{ display: showProblems ? 'none' : undefined }}
+        onMouseDown={() => selId && focusTerm(selId)}
+      />
     </div>
   )
 }

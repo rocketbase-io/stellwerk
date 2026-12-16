@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Trans, useTranslation } from 'react-i18next'
 import type { GitChange, GitChanges, GitDiffSpec, GitWorkdir } from '@shared/types'
 import { DiffPane } from './DiffPane'
 import { drafts, errMsg, splitPath, type Act } from './util'
@@ -13,28 +14,18 @@ interface Props {
 }
 
 type Area = GitChange['area']
-const SECTIONS: { area: Area; title: string }[] = [
-  { area: 'conflict', title: 'Konflikte' },
-  { area: 'staged', title: 'Gestaged' },
-  { area: 'unstaged', title: 'Geändert' },
-  { area: 'untracked', title: 'Neu' },
-]
-const KIND_TITLE: Record<string, string> = {
-  M: 'geändert',
-  A: 'neu',
-  D: 'gelöscht',
-  R: 'umbenannt',
-  C: 'kopiert',
-  T: 'Typ geändert',
-  U: 'neu (nicht versioniert)',
-  '!': 'Konflikt',
-}
+const SECTIONS = ['conflict', 'staged', 'unstaged', 'untracked'] as const satisfies readonly Area[]
+// Schlüssel unter `changes.kind`; Texte erst beim Rendern übersetzen.
+const KIND_KEY = { M: 'M', A: 'A', D: 'D', R: 'R', C: 'C', T: 'T', U: 'U', '!': 'conflict' } as const
+const kindKey = (k: string): (typeof KIND_KEY)[keyof typeof KIND_KEY] | null =>
+  k in KIND_KEY ? KIND_KEY[k as keyof typeof KIND_KEY] : null
 
 const keyOf = (c: { path: string; area: Area }): string => `${c.area}:${c.path}`
 
 /** Offene Änderungen eines Arbeitsordners: Liste links (stagen, verwerfen, Konflikte), Diff rechts, Commit unten. */
 export function ChangesPanel(p: Props): React.JSX.Element {
   const { groupId, wd, act } = p
+  const { t } = useTranslation('git')
   const [data, setData] = useState<GitChanges | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
@@ -100,25 +91,27 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   const commit = async (push: boolean): Promise<void> => {
     if (!canCommit) return
     if (merging) {
-      if (!(await run({ type: 'merge-continue', wd: wd.path }, 'Merge abschließen'))) return
+      if (!(await run({ type: 'merge-continue', wd: wd.path }, t('action.completeMerge')))) return
     } else {
       // Nichts gestaged → alles committen (wie „Commit all“ in anderen Werkzeugen).
       if (staged.length === 0) {
         const all = changes.filter((c) => c.area === 'unstaged' || c.area === 'untracked').map((c) => c.path)
-        if (!(await run({ type: 'stage', wd: wd.path, paths: [...new Set(all)] }, 'Stagen'))) return
+        if (!(await run({ type: 'stage', wd: wd.path, paths: [...new Set(all)] }, t('action.stage')))) return
       }
-      if (!(await run({ type: 'commit', wd: wd.path, message: msg }, 'Commit'))) return
+      if (!(await run({ type: 'commit', wd: wd.path, message: msg }, t('action.commit')))) return
       drafts.delete(wd.path)
       setMsg('')
     }
-    if (push) await run({ type: 'push', wd: wd.path }, 'Push')
+    if (push) await run({ type: 'push', wd: wd.path }, t('action.push'))
   }
 
   const commitLabel = merging
-    ? 'Merge abschließen'
+    ? t('action.completeMerge')
     : staged.length === 0 && changes.length > 0
-      ? 'Alles committen'
-      : `Commit${staged.length ? ` (${staged.length})` : ''}`
+      ? t('changes.commitAll')
+      : staged.length
+        ? t('changes.commitCount', { n: staged.length })
+        : t('action.commit')
 
   return (
     <div className="git-split">
@@ -126,42 +119,52 @@ export function ChangesPanel(p: Props): React.JSX.Element {
         {merging && (
           <div className="git-merge-banner">
             <div>
-              Merge von <b>{data?.mergeSource ?? '?'}</b> läuft
-              {conflicts.length > 0
-                ? ` – ${conflicts.length} Konflikt${conflicts.length === 1 ? '' : 'e'} offen`
-                : ' – alle Konflikte gelöst'}
+              {conflicts.length > 0 ? (
+                <Trans
+                  t={t}
+                  i18nKey="changes.merging"
+                  count={conflicts.length}
+                  values={{ source: data?.mergeSource ?? '?' }}
+                  components={{ b: <b /> }}
+                />
+              ) : (
+                <Trans
+                  t={t}
+                  i18nKey="changes.mergingResolved"
+                  values={{ source: data?.mergeSource ?? '?' }}
+                  components={{ b: <b /> }}
+                />
+              )}
             </div>
             <div className="git-banner-actions">
               <button
                 className="pill-btn"
-                onClick={() => void run({ type: 'merge-abort', wd: wd.path }, 'Merge abbrechen')}
+                onClick={() => void run({ type: 'merge-abort', wd: wd.path }, t('action.abortMerge'))}
               >
-                Abbrechen
+                {t('changes.abort')}
               </button>
               <button
                 className="pill-btn primary"
                 disabled={conflicts.length > 0}
                 onClick={() => void commit(false)}
-                title={conflicts.length ? 'Erst alle Konflikte lösen' : 'Merge-Commit anlegen'}
+                title={conflicts.length ? t('changes.resolveFirst') : t('changes.createMergeCommit')}
               >
-                Abschließen
+                {t('changes.complete')}
               </button>
             </div>
           </div>
         )}
         <div className="git-files">
           {error && <div className="side-empty git-error">{error}</div>}
-          {data && changes.length === 0 && !error && (
-            <div className="side-empty">Keine Änderungen – alles committet.</div>
-          )}
-          {SECTIONS.map(({ area, title }) => {
+          {data && changes.length === 0 && !error && <div className="side-empty">{t('changes.none')}</div>}
+          {SECTIONS.map((area) => {
             const list = changes.filter((c) => c.area === area)
             if (list.length === 0) return null
             const paths = [...new Set(list.map((c) => c.path))]
             return (
               <div key={area} className="git-section">
                 <div className="side-head git-section-head">
-                  <span className="side-title">{title}</span>
+                  <span className="side-title">{t(`changes.section.${area}`)}</span>
                   <span className={`side-badge ${area === 'conflict' ? 'git-bad' : 'git-plain'}`}>
                     {list.length}
                   </span>
@@ -169,8 +172,8 @@ export function ChangesPanel(p: Props): React.JSX.Element {
                   {area === 'staged' && (
                     <button
                       className="icon-btn"
-                      title="Alle aus dem Index nehmen"
-                      onClick={() => void run({ type: 'unstage', wd: wd.path, paths }, 'Unstagen')}
+                      title={t('changes.unstageAll')}
+                      onClick={() => void run({ type: 'unstage', wd: wd.path, paths }, t('action.unstage'))}
                     >
                       −
                     </button>
@@ -179,15 +182,15 @@ export function ChangesPanel(p: Props): React.JSX.Element {
                     <>
                       <button
                         className="icon-btn"
-                        title="Alle verwerfen …"
-                        onClick={() => void run({ type: 'discard', wd: wd.path, paths }, 'Verwerfen')}
+                        title={t('changes.discardAll')}
+                        onClick={() => void run({ type: 'discard', wd: wd.path, paths }, t('action.discard'))}
                       >
                         ↺
                       </button>
                       <button
                         className="icon-btn"
-                        title="Alle stagen"
-                        onClick={() => void run({ type: 'stage', wd: wd.path, paths }, 'Stagen')}
+                        title={t('changes.stageAll')}
+                        onClick={() => void run({ type: 'stage', wd: wd.path, paths }, t('action.stage'))}
                       >
                         ＋
                       </button>
@@ -213,7 +216,9 @@ export function ChangesPanel(p: Props): React.JSX.Element {
           <textarea
             className="git-commit-msg"
             placeholder={
-              merging ? 'Merge-Nachricht kommt von git' : `Commit-Nachricht für ${wd.branch ?? wd.name} (⌘↩)`
+              merging
+                ? t('changes.mergeMessagePlaceholder')
+                : t('changes.commitPlaceholder', { name: wd.branch ?? wd.name })
             }
             value={msg}
             disabled={merging}
@@ -237,9 +242,9 @@ export function ChangesPanel(p: Props): React.JSX.Element {
               className="pill-btn"
               disabled={!canCommit || !wd.branch}
               onClick={() => void commit(true)}
-              title="Committen und danach pushen (⌘⇧↩)"
+              title={t('changes.commitAndPushTitle')}
             >
-              & Push
+              {t('changes.commitAndPush')}
             </button>
           </div>
         </div>
@@ -258,6 +263,8 @@ function ChangeRow(p: {
   run(a: Parameters<Act>[0], label: string): Promise<boolean>
 }): React.JSX.Element {
   const { c, wd, run } = p
+  const { t } = useTranslation('git')
+  const kk = kindKey(c.kind)
   const { name, dir } = splitPath(c.path)
   const stop = (fn: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -268,7 +275,7 @@ function ChangeRow(p: {
       className={`tree-row git-row git-change mark-${c.kind === '!' ? 'D' : c.kind} ${p.active ? 'active' : ''}`}
       onClick={p.onSelect}
       onDoubleClick={() => c.kind !== 'D' && p.onOpen()}
-      title={`${c.origPath ? `${c.origPath} → ` : ''}${c.path} · ${KIND_TITLE[c.kind] ?? c.kind}`}
+      title={`${c.origPath ? `${c.origPath} → ` : ''}${c.path} · ${kk ? t(`changes.kind.${kk}`) : c.kind}`}
     >
       <span className="tree-mark">{c.kind === 'U' ? 'N' : c.kind}</span>
       <span className="tree-name">
@@ -277,7 +284,7 @@ function ChangeRow(p: {
       </span>
       <span className="git-row-actions">
         {c.kind !== 'D' && (
-          <button className="icon-btn" title="Im Editor öffnen" onClick={stop(p.onOpen)}>
+          <button className="icon-btn" title={t('changes.openInEditor')} onClick={stop(p.onOpen)}>
             ↗
           </button>
         )}
@@ -285,22 +292,28 @@ function ChangeRow(p: {
           <>
             <button
               className="icon-btn git-word"
-              title="Deine Version übernehmen (ours)"
-              onClick={stop(() => void run({ type: 'resolve', wd, path: c.path, side: 'ours' }, 'Ours'))}
+              title={t('changes.takeOurs')}
+              onClick={stop(
+                () => void run({ type: 'resolve', wd, path: c.path, side: 'ours' }, t('action.ours')),
+              )}
             >
               ours
             </button>
             <button
               className="icon-btn git-word"
-              title="Hereinkommende Version übernehmen (theirs)"
-              onClick={stop(() => void run({ type: 'resolve', wd, path: c.path, side: 'theirs' }, 'Theirs'))}
+              title={t('changes.takeTheirs')}
+              onClick={stop(
+                () => void run({ type: 'resolve', wd, path: c.path, side: 'theirs' }, t('action.theirs')),
+              )}
             >
               theirs
             </button>
             <button
               className="icon-btn"
-              title="Als gelöst markieren (Datei so stagen, wie sie ist)"
-              onClick={stop(() => void run({ type: 'resolve', wd, path: c.path, side: 'mark' }, 'Gelöst'))}
+              title={t('changes.markResolved')}
+              onClick={stop(
+                () => void run({ type: 'resolve', wd, path: c.path, side: 'mark' }, t('action.resolved')),
+              )}
             >
               ✓
             </button>
@@ -309,8 +322,8 @@ function ChangeRow(p: {
         {c.area === 'staged' && (
           <button
             className="icon-btn"
-            title="Aus dem Index nehmen"
-            onClick={stop(() => void run({ type: 'unstage', wd, paths: [c.path] }, 'Unstagen'))}
+            title={t('changes.unstage')}
+            onClick={stop(() => void run({ type: 'unstage', wd, paths: [c.path] }, t('action.unstage')))}
           >
             −
           </button>
@@ -319,15 +332,15 @@ function ChangeRow(p: {
           <>
             <button
               className="icon-btn"
-              title="Änderungen verwerfen …"
-              onClick={stop(() => void run({ type: 'discard', wd, paths: [c.path] }, 'Verwerfen'))}
+              title={t('changes.discard')}
+              onClick={stop(() => void run({ type: 'discard', wd, paths: [c.path] }, t('action.discard')))}
             >
               ↺
             </button>
             <button
               className="icon-btn"
-              title="Stagen"
-              onClick={stop(() => void run({ type: 'stage', wd, paths: [c.path] }, 'Stagen'))}
+              title={t('changes.stage')}
+              onClick={stop(() => void run({ type: 'stage', wd, paths: [c.path] }, t('action.stage')))}
             >
               ＋
             </button>

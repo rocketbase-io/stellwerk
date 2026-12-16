@@ -2,7 +2,9 @@ import { watch, type FSWatcher } from 'node:fs'
 import type { FilesChanged } from '@shared/types'
 
 const DEBOUNCE_MS = 200
-const IGNORE = /(^|\/)(node_modules|\.DS_Store)(\/|$)|\.stellwerk-\d+-\d+\.tmp$/
+/** node_modules und Caches von Build-Werkzeugen (sonst löst jeder Build ständig git-Abfragen aus). */
+const IGNORE =
+  /(^|\/)(node_modules|\.DS_Store|\.next|\.nuxt|\.svelte-kit|\.turbo|\.parcel-cache|\.cache|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle)(\/|$)|\.stellwerk-\d+-\d+\.tmp$/
 
 /** Einordnung eines Watcher-Pfads (relativ zum Projektordner). */
 export function classify(rel: string): 'ignore' | 'git' | 'file' {
@@ -26,7 +28,11 @@ export class ProjectWatcher {
 
   constructor(private emit: (e: FilesChanged) => void) {}
 
+  /** Gruppen, die beobachtet werden sollen (bleibt bei einem Watcher-Fehler bestehen). */
+  private wanted = new Set<string>()
+
   watch(groupId: string, root: string): void {
+    this.wanted.add(groupId)
     if (this.watches.has(groupId)) return
     let watcher: FSWatcher
     try {
@@ -48,7 +54,15 @@ export class ProjectWatcher {
       }
       if (!w.timer) w.timer = setTimeout(() => this.flush(groupId, w), DEBOUNCE_MS)
     })
-    watcher.on('error', (e) => console.error('[stellwerk] Watcher', root, e))
+    watcher.on('error', (e) => {
+      console.error('[stellwerk] Watcher', root, e)
+      // Z. B. Ordner kurz weg (git checkout, umbenannt): neu aufsetzen, solange die Gruppe beobachtet wird.
+      if (this.watches.get(groupId) !== w) return
+      this.forget(groupId)
+      setTimeout(() => {
+        if (!this.watches.has(groupId) && this.wanted.has(groupId)) this.watch(groupId, root)
+      }, 2000)
+    })
     this.watches.set(groupId, w)
   }
 
@@ -67,6 +81,11 @@ export class ProjectWatcher {
   }
 
   unwatch(groupId: string): void {
+    this.wanted.delete(groupId)
+    this.forget(groupId)
+  }
+
+  private forget(groupId: string): void {
     const w = this.watches.get(groupId)
     if (!w) return
     if (w.timer) clearTimeout(w.timer)

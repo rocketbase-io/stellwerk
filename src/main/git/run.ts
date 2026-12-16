@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { t } from '@shared/i18n'
 import { userShell } from '../pty/env'
 
 export interface GitOut {
@@ -15,7 +16,7 @@ let pathPromise: Promise<string> | null = null
  * PATH der Login-Shell (wie im Terminal). Aus dem Finder gestartet kennt die App nur /usr/bin usw. –
  * Hooks (husky, lint-staged) brauchen aber node/pnpm.
  */
-function loginPath(): Promise<string> {
+export function loginPath(): Promise<string> {
   pathPromise ??= new Promise((resolve) => {
     const fallback = process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin'
     if (process.platform === 'win32') return resolve(fallback)
@@ -130,6 +131,6 @@ export function errorText(r: GitOut, fallback: string): string {
     .filter((l) => l && !/^hint: /.test(l))
     .join('\n')
     .trim()
-  if (r.code === null && !text) return `${fallback} (Zeitüberschreitung)`
+  if (r.code === null && !text) return t('git:main.timeout', { text: fallback })
   return text ? text.slice(-1500) : fallback
 }

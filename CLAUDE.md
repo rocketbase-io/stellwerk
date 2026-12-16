@@ -28,7 +28,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
   Watcher, Suche (`rg`, sonst `git grep`), Scripts (`runScript` startet einen Tab der Gruppe). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
-  (versteckt, nicht zerstört).
+  (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
+  (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 
 ## Fallstricke
 
@@ -54,7 +55,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
   sonst das Terminal). Monaco-Worker per Vite `?worker`, CSP braucht `worker-src 'self' blob:`. TS-Diagnose ohne
-  Semantik (kein Projektkontext). Im Dev-Modus ist Monaco als `window.__monaco` erreichbar (für `js:`-Dev-Hooks).
+  Semantik (kein Projektkontext). Im Dev-Modus sind Monaco als `window.__monaco` und der Editor-Zustand als
+  `window.__editor` erreichbar (für `js:`-Dev-Hooks; Seite neu laden blockiert `will-navigate` – App neu starten).
+- Speichern nie blind: `filesWrite` bekommt den Hash des Stands, auf dem die Änderung beruht (`contentHash`, BOM und
+  Kodierung aus `readTextFile`); weicht die Platte ab → `conflict`, der Banner bietet Vergleichen/Übernehmen/Behalten.
+  Ungespeichertes meldet der Renderer je Gruppe (`setUnsaved`); Main fragt vor Gruppe auflösen/löschen/Ordner
+  wechseln/Beenden und lässt über `saveAll` speichern. ⌘K registriert das Menü nicht (Monaco-Akkorde), das Terminal
+  fängt es selbst ab. Native Kontextmenüs aus dem Renderer über `popupMenu`. `TabState.edits` = zuletzt von der
+  Session geänderte Dateien (Markierungen im Editor).
 - Git-Sicht je Gruppe (`⌘⇧G`, Renderer `git/`): Main `src/main/git/` ist der **einzige** Ort, der dafür git ausführt
   (`run.ts`: feste Argumente ohne Shell, PATH der Login-Shell für Hooks, `GIT_TERMINAL_PROMPT=0`, ohne Terminal).
   Arbeitsordner = Worktrees des Repos im Gruppenordner + Klone aus Tab-Ordnern der Gruppe; jeder `wd` aus dem
@@ -73,17 +81,35 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
-- Stil + Akzent (Menü Darstellung › Stil / Akzentfarbe, Store `look`/`accent`): Main schickt `LookSettings`
-  (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
-  (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt). Akzente dürfen keinem
-  Tab-Status ähneln (Farbton-Prüfung `shared/accent.ts`, Test gegen `theme.css`; Systemfarbe, die kollidiert → Grün); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
-  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sechs Stile in zwei Familien (`LOOK_STYLES` in
-  `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
-  `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
-  Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
-  xterm-Farben. Standard für neue Installationen: `app-web` + Akzent `stellwerk` (Cyan, Landingpage-nah); fehlende Werte in
-  bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil IDE sichtbar. Vollbild: Klasse `fullscreen` am `body`.
-- Texte in der UI sind Deutsch.
+- Farben fest aus dem Erscheinungsbild (Website-Repo `stellwerk.astro`, Ordner `brand/`), in allen Stilen gleich und
+  nicht einstellbar (keine Akzentwahl): nur im Grundblock oben in `theme.css` (dunkel + hell), Stile setzen sie nie
+  (`test/colors.test.ts` prüft Werte und ≥ 3:1 auf jedem Stil-Grund). `--accent` = Gleisblau für Bedienelemente (als Textfarbe immer `--accent-soft`, sonst < 4,5:1)
+  (Auswahl, Hover, Buttons, Fokus); Signale nur für Status: `--green` (läuft, fertig, ok, hinzugefügt), `--wait` Gelb
+  (wartet auf dich), `--red`, `--off` (inaktiv); `--amber` = Koralle (ausstehend, Konflikt, geändert). Statuspunkte: busy gefüllt + Puls, done gefüllt + Hof,
+  idle grüner Ring, pending Koralle-Ring, wartet gelb. Toasts eigene
+  Variablen in `toast.css` (`--t-green`/`--t-wait`), gleiche Werte.
+- Stil (Menü Darstellung › Stil, Store `look`): Main schickt `LookSettings` (`IPC.look`), `appearance.ts` setzt
+  `data-look` und `data-variant` auf `<html>`. Drei gleichrangige Stile Classic, Modern, Web-App (`LOOK_STYLES` in `types.ts`,
+  Menü-Reihenfolge `LOOK_MENU`). `data-look` = nur interne CSS-Gruppe (`terminal` = Monospace überall: Modern; `app`
+  = Systemschrift, Block `:root[data-look='app']`, Code-Stellen per `--font-mono`), `data-variant` = einzelner Stil
+  (Blöcke „Stile im Einzelnen“ in `theme.css`; der Grundblock oben liefert Farben und Rückfallwerte). Stile ändern Flächen, Linien, Text und Schrift. `surface` in `LOOK_STYLES` = `--surface`
+  (Terminal/Monaco-Hintergrund). xterm (`CI_*_THEME` in `terminal/registry.ts`) und
+  Monaco (`CI_*_COLORS`) haben in allen Stilen dieselben Farben aus dem Erscheinungsbild, nur der Grund kommt vom Stil.
+  Auch die Flächen aller Stile sind Töne daraus (Tinte, Nacht, Schiefer; hell Papier, Stahl). Classic (`app-classic`; die früheren Stile IDE `app` und macOS
+  `app-native` sind darin aufgegangen, gespeichert → `app-classic`) = Reiterleiste, Explorer-Seitenleiste, Statusleiste, Flächen
+  Nacht/Papier, Inter und Barlow Semi Condensed (`--font-display`) für Rubriken. Standard für neue Installationen:
+  `app-classic` und dunkel (`appearance: 'dark'`, fehlender Wert ebenso; `system` nur, wenn gewählt), dazu beim ersten
+  Start die Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert
+  in bestehenden Daten → keine Auswahl). Fehlender, unbekannter oder entfallener Stil (Retro `terminal`, IDE, macOS) → `app-classic`,
+  Blöcke → `terminal-modern`. Statusleiste
+  (`StatusBar.tsx`) nur in Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+- Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
+  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
+  Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit
+  Du-Ansprache. React: `useTranslation('<ns>')`, sonst `t('<ns>:key')`; nie `t()` auf Modulebene (Sprache wird erst
+  nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
+  `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Erweiterungen sollen
+  später eigene Namespaces mitbringen (`addTranslations`).
 
 ## Releases
 
