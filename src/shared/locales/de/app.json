@@ -39,7 +39,7 @@
       "app-classic": "Classic",
       "app-web": "Web-App"
     },
-    "darkColors": "Farben im Dunkelmodus",
+    "darkColors": "Farbschema",
     "darkColorsIde": "Grau (IntelliJ)",
     "darkColorsBlue": "Blau (stellwerk)",
     "fontBigger": "Schrift größer",

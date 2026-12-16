@@ -71,7 +71,7 @@ the former Modern (`terminal-modern`) is now IDE.
 IDE (`app-ide`) follows IntelliJ's New UI and is the only style with its own colors: the gray surfaces and blue of
 IntelliJ's Dark and Light themes, plus IntelliJ's editor and console schemes for Monaco and xterm (`IDE_*` in
 `editor/monaco.ts` and `terminal/registry.ts`, chosen by `ideScheme()` in `appearance.ts`). In dark mode the user picks
-between two palettes (View › Dark mode colors, store `darkPalette`, `data-palette` on `<html>`): `ide` = gray,
+between two palettes (View › Color scheme, store `darkPalette`, `data-palette` on `<html>`): `ide` = gray,
 `blue` = the brand's night blue and Gleisblau with the brand's editor and terminal colors. Light is always IntelliJ
 Light. Signal colors stay the brand's in every case.
 
