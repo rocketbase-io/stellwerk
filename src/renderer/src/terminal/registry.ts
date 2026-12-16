@@ -160,7 +160,7 @@ export const CLASSIC_LIGHT_THEME: ITheme = {
 export const terminalTheme = (dark = isDark()): ITheme => {
   const bg = surfaceBackground(dark)
   if (!bg) return dark ? DARK_THEME : LIGHT_THEME
-  const classic = lookStyle() === 'app'
+  const classic = lookStyle() === 'app-classic'
   const base = classic
     ? dark
       ? CLASSIC_DARK_THEME

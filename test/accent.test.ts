@@ -5,9 +5,9 @@ import { hueDistance, oklch, STATUS_HUES, statusClash } from '../src/shared/acce
 import { ACCENT_PRESETS, LOOK_STYLES, lookDef, type LookStyle } from '../src/shared/types'
 
 const all = readFileSync(join(__dirname, '../src/renderer/src/theme.css'), 'utf8')
-// Classic (`app`) hat eigene Status-Farbtöne (Gelb = wartet, Koralle = ausstehend) – getrennt prüfen.
+// Classic (`app-classic`) hat eigene Status-Farbtöne (Gelb = wartet, Koralle = ausstehend) – getrennt prüfen.
 const classicStart = all.indexOf('/* ===== Anwendung · Classic')
-const classicEnd = all.indexOf("[data-variant='app'] .brand")
+const classicEnd = all.indexOf("[data-variant='app-classic'] .brand")
 const classic = all.slice(classicStart, classicEnd)
 const css = all.slice(0, classicStart) + all.slice(classicEnd)
 
@@ -48,13 +48,13 @@ describe('Akzentfarben gegen Tab-Status', () => {
   it('Classic: Status-Farben passen zu statusHues, Hausfarbe kollidiert nicht', () => {
     expect(classicStart).toBeGreaterThan(0)
     expect(classicEnd).toBeGreaterThan(classicStart)
-    const hues = lookDef('app').statusHues!
+    const hues = lookDef('app-classic').statusHues!
     for (const [name, hue] of Object.entries(hues)) {
       const found = values(name, classic)
       expect(found.length, name).toBe(2) // dunkel und hell
       for (const hex of found) expect(hueDistance(oklch(hex)!.h, hue), `${name} ${hex}`).toBeLessThan(20)
     }
-    expect(statusClash(lookDef('app').houseAccent!, hues)).toBeNull()
+    expect(statusClash(lookDef('app-classic').houseAccent!, hues)).toBeNull()
     expect(statusClash('#007aff', hues)).toBeNull() // macOS-Blau ist in Classic erlaubt
     expect(statusClash('#ffc600', hues)).toBe('wait')
   })
@@ -67,7 +67,7 @@ describe('Akzentfarben gegen Tab-Status', () => {
       expect(contrast(rgb(l), rgb(light)), `${name} hell`).toBeGreaterThanOrEqual(3)
     }
     // appearance.ts mischt erst unter 3:1 nach – Gleisblau bleibt also unverändert.
-    const house = rgb(lookDef('app').houseAccent!)
+    const house = rgb(lookDef('app-classic').houseAccent!)
     expect(contrast(house, rgb(dark))).toBeGreaterThanOrEqual(3)
     expect(contrast(house, rgb(light))).toBeGreaterThanOrEqual(3)
   })

@@ -61,7 +61,8 @@ Language** menu lists it automatically. Extensions will later bring their own na
 ## Styles
 
 Styles are defined in `LOOK_STYLES` (`src/shared/types.ts`): family, name, window and terminal backgrounds, and for
-Classic the house accent and status hues. The look lives in `src/renderer/src/theme.css`: `data-look` carries the
+Classic the house accent and status hues. Classic (`app-classic`) shares the layout rules of IDE (`app`) and
+brings its own colors and fonts. The look lives in `src/renderer/src/theme.css`: `data-look` carries the
 family (`terminal`/`app`), `data-variant` the single style. Colors exist only as variables. Status colors must keep
 their hue, which `test/accent.test.ts` checks.
 

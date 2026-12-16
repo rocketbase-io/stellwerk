@@ -90,7 +90,7 @@ export const DEFAULT_STORE: StoreData = {
   appearance: 'system',
   // Neue Installationen: Classic mit Hausfarbe (Gleisblau) und Auswahl hell/dunkel beim ersten Start.
   // Fehlt der Wert in bestehenden Daten, gilt der alte Stand (unten).
-  look: 'app',
+  look: 'app-classic',
   accent: 'stellwerk',
   lookChosen: false,
   language: 'system',

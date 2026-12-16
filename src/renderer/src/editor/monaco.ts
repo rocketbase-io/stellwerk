@@ -255,7 +255,7 @@ function themeData(dark: boolean): monaco.editor.IStandaloneThemeData {
   // Classic bringt eigene Bedienfarben mit; der Akzent (Cursor, Auswahl, Fokus) gilt in allen Stilen.
   const base = {
     ...(dark ? DARK_COLORS : LIGHT_COLORS),
-    ...(lookStyle() === 'app' ? (dark ? CLASSIC_DARK_COLORS : CLASSIC_LIGHT_COLORS) : {}),
+    ...(lookStyle() === 'app-classic' ? (dark ? CLASSIC_DARK_COLORS : CLASSIC_LIGHT_COLORS) : {}),
     ...accentColors(),
   }
   // Stile mit eigener Fläche (alle außer Retro): Hintergrund wie Terminal und Oberfläche.

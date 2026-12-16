@@ -39,7 +39,8 @@
       "terminal": "Retro",
       "terminal-modern": "Modern",
       "terminal-blocks": "Blocks",
-      "app": "Classic",
+      "app-classic": "Classic",
+      "app": "IDE",
       "app-web": "Web app",
       "app-native": "macOS"
     },

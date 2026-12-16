@@ -9,7 +9,11 @@ describe('normalizeStore', () => {
   })
 
   it('neue Installation: Classic mit Hausfarbe und Auswahl, bestehende Daten behalten ihren Stil', () => {
-    expect(normalizeStore(null)).toMatchObject({ look: 'app', accent: 'stellwerk', lookChosen: false })
+    expect(normalizeStore(null)).toMatchObject({
+      look: 'app-classic',
+      accent: 'stellwerk',
+      lookChosen: false,
+    })
     expect(normalizeStore({})).toMatchObject({ look: 'terminal', accent: 'green', lookChosen: true })
     expect(normalizeStore({ lookChosen: false })).toMatchObject({ lookChosen: false })
     expect(normalizeStore({ look: 'app-native', accent: 'pink' })).toMatchObject({

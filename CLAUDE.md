@@ -85,17 +85,18 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`IPC.look`, inkl. Systemfarbe), `appearance.ts` setzt `data-look` auf `<html>` und bei Systemfarbe/festen Farben
   (`ACCENT_PRESETS` in `types.ts`) `--accent*` inline (auf ≥ 3:1 Kontrast gemischt). Akzente dürfen keinem
   Tab-Status ähneln (Farbton-Prüfung `shared/accent.ts`, Test gegen `theme.css`; Systemfarbe, die kollidiert → Grün); Grün kommt aus `theme.css`. `--accent` = Bedienelemente (Auswahl, Hover, Buttons, Fokus), `--green` =
-  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sechs Stile in zwei Familien (`LOOK_STYLES` in
+  Status (idle, ok, hinzugefügt) – neue Regeln danach wählen. Sieben Stile in zwei Familien (`LOOK_STYLES` in
   `types.ts`): `data-look` = Familie (`terminal`/`app`, Block `:root[data-look='app']` = Systemschrift, Code-Stellen per
   `--font-mono`), `data-variant` = einzelner Stil (Blöcke „Stile im Einzelnen“ in `theme.css`; `terminal` = Retro =
   Grundlage). `surface` in `LOOK_STYLES` = `--surface` (Terminal/Monaco-Hintergrund), außer Retro neutrale
-  xterm-Farben. Classic (`app`, früher „IDE“) trägt das Erscheinungsbild der Website (Repo `stellwerk.astro`, Ordner `brand/`):
+  xterm-Farben. Classic (`app-classic`) hat den Aufbau von IDE (`app`; Aufbau-Regeln gemeinsam per
+  `:is([data-variant='app'], [data-variant='app-classic'])`, eigene Farbblöcke) und trägt das Erscheinungsbild der Website (Repo `stellwerk.astro`, Ordner `brand/`):
   Nacht/Papier, Inter, Barlow Semi Condensed (`--font-display`) für Rubriken, „wartet auf dich“ Gelb statt Blau
   (Variable `--wait`, sonst `var(--blue)`), `--amber` = Koralle. Abweichende Status-Farbtöne stehen in
-  `LOOK_STYLES.app.statusHues` (Akzent-Check im Main und in `accent.test.ts`), `houseAccent` = Gleisblau ersetzt dort
-  das Preset `stellwerk`. Standard für neue Installationen: `app` + Akzent `stellwerk`, dazu beim ersten Start die
+  `LOOK_STYLES['app-classic'].statusHues` (Akzent-Check im Main und in `accent.test.ts`), `houseAccent` = Gleisblau ersetzt dort
+  das Preset `stellwerk`. Standard für neue Installationen: `app-classic` + Akzent `stellwerk`, dazu beim ersten Start die
   Auswahl hell/dunkel (`LookPicker.tsx`, Store `lookChosen`; fehlt der Wert in bestehenden Daten → keine Auswahl).
-  Fehlende Werte in bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur im Stil Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
+  Fehlende Werte in bestehenden Daten → `terminal`/`green`. Statusleiste (`StatusBar.tsx`) nur in IDE und Classic sichtbar. Vollbild: Klasse `fullscreen` am `body`.
 - Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
   `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude), Englisch ist
   Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit

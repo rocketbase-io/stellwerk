@@ -191,7 +191,7 @@ export const LOOK_STYLES = {
     surface: { dark: '#181a22', light: '#ffffff' },
   },
   /** Classic: IDE-Aufbau in Farben und Schrift des Erscheinungsbilds (Standard für neue Installationen). */
-  app: {
+  'app-classic': {
     family: 'app',
     label: 'Classic',
     bg: { dark: '#18203a', light: '#ffffff' },
@@ -200,6 +200,12 @@ export const LOOK_STYLES = {
     houseAccent: '#3f79d6',
     /** Farbtöne der Status in diesem Stil (Grün, Gelb = wartet, Koralle = ausstehend, Rot). */
     statusHues: { green: 148, wait: 78, amber: 42, red: 26 },
+  },
+  app: {
+    family: 'app',
+    label: 'IDE',
+    bg: { dark: '#1f1f1f', light: '#ffffff' },
+    surface: { dark: '#1f1f1f', light: '#ffffff' },
   },
   'app-web': {
     family: 'app',
