@@ -1,5 +1,6 @@
 import * as pty from 'node-pty'
 import { shellArgs, shellEnv, userShell } from './env'
+import { INITIAL_PTY_SIZE } from '@shared/types'
 
 interface Entry {
   proc: pty.IPty
@@ -25,8 +26,8 @@ export class PtyManager {
   spawn(id: string, cwd: string, initialCommand?: string): void {
     const proc = pty.spawn(userShell(), shellArgs(), {
       name: 'xterm-256color',
-      cols: 100,
-      rows: 30,
+      cols: INITIAL_PTY_SIZE.cols,
+      rows: INITIAL_PTY_SIZE.rows,
       cwd,
       // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
       env: { ...shellEnv(), STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },

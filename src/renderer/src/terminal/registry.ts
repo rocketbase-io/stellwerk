@@ -2,6 +2,7 @@ import { Terminal, type ITheme } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { INITIAL_PTY_SIZE } from '@shared/types'
 import { isDark, lookStyle, onSchemeChange, onStyleChange, surfaceBackground } from '../appearance'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
@@ -211,6 +212,9 @@ export function onFontSize(cb: (size: number) => void): () => void {
 
 function create(id: string): Entry {
   const term = new Terminal({
+    // Wie die Shell starten (bis zum ersten fit), sonst bleibt zsh' `%` stehen.
+    cols: INITIAL_PTY_SIZE.cols,
+    rows: INITIAL_PTY_SIZE.rows,
     fontFamily: FONT_FAMILY,
     fontSize,
     lineHeight: 1.15,

@@ -148,6 +148,10 @@ export interface ResumeEntry {
  * `bg` = Fensterhintergrund (wie `--bg` in theme.css), `surface` = Fläche von Terminal und Editor
  * (wie `--surface`; null = eigene Farben des Terminal-Themes). `terminal` und `app` sind die alten Werte.
  */
+/** Größe, mit der jede Shell startet. xterm beginnt mit derselben, bis es sich einpasst – sonst bricht xterm die
+ *  ersten Zeilen anders um als die Shell sie füllt (zsh zeigt dann sein `%` für eine unvollständige Zeile). */
+export const INITIAL_PTY_SIZE = { cols: 100, rows: 30 } as const
+
 export interface LookStyleDef {
   family: 'terminal' | 'app'
   label: string
