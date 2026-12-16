@@ -279,7 +279,8 @@
       "starting": "{{name}}: starting …",
       "importing": "{{name}}: importing project …",
       "ready": "{{name}} ✓",
-      "stopped": "{{name}}: off"
+      "stopped": "{{name}}: off",
+      "offer": "{{name}}: install ({{size}})…"
     },
     "error": {
       "no-java": "{{name}}: no JDK ≥ 21 found",
@@ -290,7 +291,9 @@
     },
     "start": "Start {{name}} language server",
     "restart": "Restart {{name}} language server",
-    "stop": "Stop {{name}} language server"
+    "stop": "Stop {{name}} language server",
+    "install": "Install and start {{name}} language server ({{size}})",
+    "notForProject": "Not for this project"
   },
   "symbols": {
     "placeholder": "Search class, method or field in the project",

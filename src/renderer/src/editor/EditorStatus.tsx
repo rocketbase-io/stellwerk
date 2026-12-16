@@ -129,13 +129,23 @@ function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }):
   if (!p.lang || !s) return null
   const lang = p.lang
   const name = serverById(lang).name
+  const size = serverById(lang).askBeforeInstall ?? ''
   const pct = s.progress !== undefined ? ` ${s.progress} %` : ''
   const label =
     s.state === 'error'
       ? t(`lsp.error.${s.code ?? 'crash'}`, { name })
-      : `${t(`lsp.state.${s.state}`, { name })}${pct}`
+      : `${t(`lsp.state.${s.state}`, { name, size })}${pct}`
   const title = [t('lsp.title', { name }), s.note, s.message].filter(Boolean).join(' – ')
   const menu = async (): Promise<void> => {
+    if (s.state === 'offer') {
+      const choice = await window.stellwerk.popupMenu([
+        { id: 'install', label: t('lsp.install', { name, size }) },
+        { id: 'never', label: t('lsp.notForProject') },
+      ])
+      if (choice === 'install') restartServer(p.groupId, p.root, lang)
+      else if (choice === 'never') stopServer(p.groupId, lang)
+      return
+    }
     const off = s.state === 'stopped' || s.state === 'error'
     const choice = await window.stellwerk.popupMenu([
       { id: 'restart', label: off ? t('lsp.start', { name }) : t('lsp.restart', { name }) },
@@ -146,7 +156,9 @@ function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }):
   }
   return (
     <button className={`es-item es-java ${s.state}`} title={title} onClick={() => void menu()}>
-      {s.state !== 'ready' && s.state !== 'error' && s.state !== 'stopped' && <span className="es-spin" />}
+      {s.state !== 'ready' && s.state !== 'error' && s.state !== 'stopped' && s.state !== 'offer' && (
+        <span className="es-spin" />
+      )}
       {label}
     </button>
   )

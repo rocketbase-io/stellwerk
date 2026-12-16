@@ -279,7 +279,8 @@
       "starting": "{{name}}: startet …",
       "importing": "{{name}}: liest Projekt ein …",
       "ready": "{{name}} ✓",
-      "stopped": "{{name}}: aus"
+      "stopped": "{{name}}: aus",
+      "offer": "{{name}}: installieren ({{size}})…"
     },
     "error": {
       "no-java": "{{name}}: kein JDK ≥ 21 gefunden",
@@ -290,7 +291,9 @@
     },
     "start": "{{name}}-Sprachserver starten",
     "restart": "{{name}}-Sprachserver neu starten",
-    "stop": "{{name}}-Sprachserver beenden"
+    "stop": "{{name}}-Sprachserver beenden",
+    "install": "{{name}}-Sprachserver installieren und starten ({{size}})",
+    "notForProject": "Nicht für dieses Projekt"
   },
   "symbols": {
     "placeholder": "Klasse, Methode oder Feld im Projekt suchen",

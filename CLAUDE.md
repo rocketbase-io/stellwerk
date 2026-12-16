@@ -54,7 +54,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Inlay Hints (Parameternamen bei Literalen; Java `inlayHints`, TypeScript `typescript.inlayHints`, Kotlin
   `jetbrains.kotlin.hints` über `workspace/configuration` – ohne Antwort zeigt kotlin-lsp keine), Einstellung im Editor.
   Kotlin = JetBrains kotlin-lsp (`kotlin.ts`: Archiv mit eigenem JDK, ~365 MB, nach `userData/lsp/kotlin`, eigener
-  `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien.
+  `--system-path` je Projekt unter `kotlin-data/`), proaktiv nur bei `.kt`-Dateien; ist er nicht installiert, bietet
+  die Statuszeile ihn erst an (`askBeforeInstall`, Zustand `offer`) – viele Projekte haben Kotlin nur in `build.gradle.kts`.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die
   Beobachter doppelt an – nach Änderungen dort die App neu starten.
 - Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien
@@ -158,5 +159,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. DMG ist ad-hoc signiert
-(`identity: '-'`, ohne hardened runtime), nicht notarisiert.
+`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. Die CI baut mit
+`electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
+Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
+notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).
+Lokale Builds bleiben ad-hoc (`identity: '-'`, ohne Hardened Runtime). Neue native Helfer oder Rechte → Entitlements
+prüfen, sonst startet die signierte App bzw. der Helfer nicht.

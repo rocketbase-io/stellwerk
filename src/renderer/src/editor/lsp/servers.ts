@@ -17,6 +17,8 @@ export interface ServerConfig {
   triggerCharacters: string[]
   signatureTriggers?: string[]
   settings(root: string, files: readonly string[]): unknown
+  /** Großer Download: erst nach Rückfrage installieren (Größe für die Statuszeile, z. B. „~365 MB“). */
+  askBeforeInstall?: string
   initOptions?(
     root: string,
     rootUri: string,
@@ -86,8 +88,10 @@ export const SERVERS: ServerConfig[] = [
     name: 'Kotlin',
     monacoLangs: ['kotlin'],
     languageId: () => 'kotlin',
-    // Nur bei echten Kotlin-Quellen gleich starten (der Server braucht bis zu 2 GB).
+    // Nur bei echten Kotlin-Quellen gleich starten (der Server braucht bis zu 2 GB). Viele Projekte haben Kotlin nur
+    // in `build.gradle.kts` – deshalb vor dem ersten Download fragen.
     proactive: /\.kt$/,
+    askBeforeInstall: '~365 MB',
     triggerCharacters: ['.', ':', '@'],
     signatureTriggers: ['(', ','],
     // kotlin-lsp fragt `jetbrains.kotlin` ab; ohne Antwort zeigt er keine Inlay Hints.

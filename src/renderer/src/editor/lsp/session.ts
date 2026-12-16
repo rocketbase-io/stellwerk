@@ -12,7 +12,8 @@ import { projectServers, serverById, serverForLanguage, SERVERS, type ServerConf
 
 // ---------- Zustand je Gruppe und Server (für die Statuszeile) ----------
 
-export type LspState = 'installing' | 'starting' | 'importing' | 'ready' | 'error' | 'stopped'
+/** `offer`: großer Server noch nicht installiert – erst auf Klick laden (Kotlin, ~365 MB). */
+export type LspState = 'offer' | 'installing' | 'starting' | 'importing' | 'ready' | 'error' | 'stopped'
 export interface LspUiStatus {
   state: LspState
   message?: string
@@ -245,11 +246,34 @@ window.stellwerk.onLspStatus((st) => {
 
 /** Beim Öffnen des Projekts im Editor: Server mit erkanntem Projekt (Maven/Gradle, tsconfig) gleich starten. */
 export function ensureProjectServers(groupId: string, root: string, files: readonly string[]): void {
-  for (const cfg of projectServers(files)) {
-    const st = statuses.get(key(groupId, cfg.id))?.state
-    if (!sessions.has(key(groupId, cfg.id)) && st !== 'stopped' && st !== 'error')
-      startSession(groupId, root, cfg)
-  }
+  for (const cfg of projectServers(files)) startOrOffer(groupId, root, cfg)
+}
+
+/** Läuft gerade die Rückfrage „schon installiert?“ (nicht doppelt fragen). */
+const checking = new Set<string>()
+
+/**
+ * Laufende Sitzung oder neu starten – außer der Nutzer hat ihn beendet, er ist nicht startbar (kein Node/JDK) oder
+ * er ist groß und noch nicht installiert: dann bietet die Statuszeile ihn an (Kotlin, oft nur für Gradle-Skripte).
+ */
+function startOrOffer(groupId: string, root: string, cfg: ServerConfig): Session | null {
+  const k = key(groupId, cfg.id)
+  const running = sessions.get(k)
+  if (running) return running
+  const st = statuses.get(k)?.state
+  if (st === 'stopped' || st === 'error' || st === 'offer') return null
+  if (!cfg.askBeforeInstall) return startSession(groupId, root, cfg)
+  if (checking.has(k)) return null
+  checking.add(k)
+  void window.stellwerk
+    .lspInstalled(cfg.id)
+    .then((installed) => {
+      if (sessions.has(k)) return
+      if (installed) startSession(groupId, root, cfg)
+      else setStatus(groupId, cfg.id, { state: 'offer' })
+    })
+    .finally(() => checking.delete(k))
+  return null
 }
 
 /** Neu starten (z. B. nach geänderter pom.xml, oder wenn er hängt). */
@@ -408,11 +432,9 @@ function track(model: monaco.editor.ITextModel): void {
     const owner = modelOwner(model)
     if (!cfg || !owner) return
     const k = key(owner.groupId, cfg.id)
-    const st = statuses.get(k)?.state
-    // Vom Nutzer beendet oder nicht startbar (kein Node, kein JDK): nicht bei jeder Datei neu versuchen.
-    if (!sessions.has(k) && (st === 'stopped' || st === 'error')) return
-    const s = sessions.get(k) ?? startSession(owner.groupId, owner.root, cfg)
-    void s.ready.then((ok) => ok && sessions.get(k) === s && openDoc(s, model))
+    const s = startOrOffer(owner.groupId, owner.root, cfg)
+    // Ohne Sitzung (angeboten, beendet, Fehler): später öffnet `startSession` alle Modelle der Gruppe.
+    void s?.ready.then((ok) => ok && sessions.get(k) === s && openDoc(s, model))
   }, 0)
 }
 

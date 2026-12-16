@@ -245,6 +245,13 @@ export class LspManager {
     })
   }
 
+  /** Schon installiert? (Kotlin fragt vorher, ~365 MB.) */
+  isInstalled(lang: LspLang): boolean {
+    if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
+    if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
+    return installed(join(this.deps.dataDir, 'npm'), lang)
+  }
+
   send(groupId: string, lang: LspLang, msg: unknown): void {
     const s = this.servers.get(this.key(groupId, lang))
     if (s?.proc.stdin?.writable) s.proc.stdin.write(encodeMessage(msg))

@@ -51,6 +51,7 @@ const api: StellwerkApi = {
   lspStart: (g, lang, client) => ipcRenderer.invoke(IPC.lspStart, g, lang, client),
   lspSend: (g, lang, msg) => ipcRenderer.send(IPC.lspSend, g, lang, msg),
   lspStop: (g, lang) => ipcRenderer.send(IPC.lspStop, g, lang),
+  lspInstalled: (lang) => ipcRenderer.invoke(IPC.lspInstalled, lang),
   onLspMessage: (cb) => listen(IPC.lspMessage, cb),
   onLspStatus: (cb) => listen(IPC.lspStatus, cb),
   filesWatch: (g) => ipcRenderer.send(IPC.filesWatch, g),

@@ -697,6 +697,8 @@ export interface StellwerkApi {
   /** JSON-RPC-Nachricht an den Server. */
   lspSend(groupId: string, lang: LspLang, msg: unknown): void
   lspStop(groupId: string, lang: LspLang): void
+  /** Ist der Server schon heruntergeladen/installiert (dann startet er ohne Rückfrage)? */
+  lspInstalled(lang: LspLang): Promise<boolean>
   onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
   onLspStatus(cb: (s: LspStatus) => void): () => void
   filesWatch(groupId: string): void
@@ -826,6 +828,7 @@ export const IPC = {
   lspStart: 'lsp:start',
   lspSend: 'lsp:send',
   lspStop: 'lsp:stop',
+  lspInstalled: 'lsp:installed',
   lspMessage: 'lsp:message',
   lspStatus: 'lsp:status',
   saveAll: 'files:save-all',

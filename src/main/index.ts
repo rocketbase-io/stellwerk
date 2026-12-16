@@ -407,6 +407,7 @@ function registerFileIpc(): void {
   })
   ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
   ipcMain.on(IPC.lspStop, (_e, g: string) => lsp.stop(g))
+  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
   ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
