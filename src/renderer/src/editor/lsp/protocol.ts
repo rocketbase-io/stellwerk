@@ -291,6 +291,12 @@ function completionKind(k: number | undefined): monaco.languages.CompletionItemK
   return monaco.languages.CompletionItemKind[name as keyof typeof monaco.languages.CompletionItemKind]
 }
 
+/** Liegt der Ersetzungsbereich einer Vervollständigung ganz in der Zeile `line`? (Sonst verwirft Monaco ihn.) */
+export function onCursorLine(range: monaco.languages.CompletionItem['range'], line: number): boolean {
+  const rs = 'insert' in range ? [range.insert, range.replace] : [range]
+  return rs.every((r) => r.startLineNumber === line && r.endLineNumber === line)
+}
+
 export function toCompletion(it: CompletionItem, fallback: monaco.IRange): monaco.languages.CompletionItem {
   const te = it.textEdit
   const range: monaco.languages.CompletionItem['range'] = !te
@@ -586,9 +592,10 @@ export function initializeParams(
 }
 
 /** Startoptionen für jdtls (Einstellungen und Fähigkeiten, die über LSP hinausgehen). */
-export function javaInitOptions(rootUri: string): unknown {
+/** `bundles` = Erweiterungen für jdtls (Spring Tools); dann schickt jdtls deren Rückrufe als `executeClientCommand`. */
+export function javaInitOptions(rootUri: string, bundles: string[] = []): unknown {
   return {
-    bundles: [],
+    bundles,
     workspaceFolders: [rootUri],
     settings: JAVA_SETTINGS,
     extendedClientCapabilities: {
@@ -607,7 +614,7 @@ export function javaInitOptions(rootUri: string): unknown {
       clientHoverProvider: false,
       clientDocumentSymbolProvider: false,
       gradleChecksumWrapperPromptSupport: false,
-      executeClientCommandSupport: false,
+      executeClientCommandSupport: bundles.length > 0,
       snippetEditSupport: false,
     },
   }

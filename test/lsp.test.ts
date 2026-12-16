@@ -178,3 +178,29 @@ describe('ESLint im Monorepo', () => {
     expect(eslintWorkingDirectory('/r', [], '/r/z.ts')).toBe('/r')
   })
 })
+
+describe('Spring Boot Tools', () => {
+  it('erkennt Spring-Boot-Projekte auch im Monorepo, aber nicht in node_modules oder versteckten Ordnern', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const { isSpringProject, springArgs } = await import('../src/main/lsp/spring')
+    const root = mkdtempSync(join(tmpdir(), 'spring-'))
+    try {
+      writeFileSync(join(root, 'pom.xml'), '<project><modules><module>apps/backend</module></modules></project>')
+      expect(isSpringProject(root)).toBe(false)
+      mkdirSync(join(root, '.claude/worktrees/x'), { recursive: true })
+      writeFileSync(join(root, '.claude/worktrees/x/pom.xml'), 'spring-boot-starter')
+      mkdirSync(join(root, 'node_modules/y'), { recursive: true })
+      writeFileSync(join(root, 'node_modules/y/pom.xml'), 'spring-boot-starter')
+      expect(isSpringProject(root)).toBe(false)
+      mkdirSync(join(root, 'apps/backend'), { recursive: true })
+      writeFileSync(join(root, 'apps/backend/pom.xml'), '<artifactId>spring-boot-starter-parent</artifactId>')
+      expect(isSpringProject(root)).toBe(true)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+    expect(springArgs('/x/ls.jar').slice(-2)).toEqual(['-jar', '/x/ls.jar'])
+    expect(springArgs('/x/ls.jar')).toContain('-Dspring.main.web-application-type=NONE')
+  })
+})

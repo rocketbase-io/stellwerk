@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { LspLang } from '@shared/types'
 import { findDatasource, projectHasPgConfig } from './datasource'
 
-export type NpmLang = Exclude<LspLang, 'java' | 'kotlin'>
+export type NpmLang = Exclude<LspLang, 'java' | 'kotlin' | 'spring'>
 
 /** npm-Pakete je Server (fest, damit ein Update bewusst passiert). */
 export const NPM_PACKAGES: Record<NpmLang, Record<string, string>> = {

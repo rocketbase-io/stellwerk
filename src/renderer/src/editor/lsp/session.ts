@@ -167,7 +167,10 @@ function wireClient(s: Session): void {
   if (lang === 'java') {
     client.onNotification('language/status', (p) => {
       const { type, message } = p as { type: string; message: string }
-      if (type === 'Started') setStatus(groupId, lang, { state: 'ready' })
+      if (type === 'Started') {
+        setStatus(groupId, lang, { state: 'ready' })
+        linkSpring(groupId)
+      }
       else if (type === 'Error') setStatus(groupId, lang, { state: 'error', code: 'crash', message })
       else if (statuses.get(key(groupId, lang))?.state !== 'ready' && type === 'Starting')
         setStatus(groupId, lang, { state: 'importing', message })
@@ -198,6 +201,15 @@ function wireClient(s: Session): void {
     '$/logTrace',
   ])
     client.onNotification(m, () => {})
+  if (lang === 'java')
+    // Rückrufe der Spring-Erweiterungen in jdtls (Classpath geändert …) gehen an den Spring-Server.
+    client.onRequest('workspace/executeClientCommand', async (p) => {
+      const sp = sessions.get(key(groupId, 'spring'))
+      if (!sp || !(await sp.ready)) return null
+      const { command, arguments: args } = p as { command: string; arguments?: unknown[] }
+      return sp.client.request('workspace/executeCommand', { command, arguments: args ?? [] })
+    })
+  if (lang === 'spring') wireSpring(s)
   client.onRequest('workspace/configuration', (p) => {
     const files = getGroup(groupId)?.files ?? []
     return (p as { items: { section?: string; scopeUri?: string }[] }).items.map((i) =>
@@ -231,6 +243,70 @@ function wireClient(s: Session): void {
   })
   for (const m of ['workspace/inlayHint/refresh', 'workspace/codeLens/refresh'])
     client.onRequest(m, () => null)
+}
+
+// ---------- Spring Boot ⇄ jdtls ----------
+
+/** Anfragen des Spring-Servers, die jdtls (mit den Spring-Erweiterungen) beantwortet: Methode → jdtls-Befehl. */
+const SPRING_TO_JDT: Record<string, string> = {
+  'sts/javaType': 'sts.java.type',
+  'sts/javadocHoverLink': 'sts.java.javadocHoverLink',
+  'sts/javaLocation': 'sts.java.location',
+  'sts/javadoc': 'sts.java.javadoc',
+  'sts/javaSearchTypes': 'sts.java.search.types',
+  'sts/javaSearchPackages': 'sts.java.search.packages',
+  'sts/javaSubTypes': 'sts.java.hierarchy.subtypes',
+  'sts/javaSuperTypes': 'sts.java.hierarchy.supertypes',
+  'sts/javaCodeComplete': 'sts.java.code.completions',
+  'sts/project/gav': 'sts.project.gav',
+}
+
+/** jdtls der Gruppe, sobald er das Projekt eingelesen hat (sonst null). */
+async function javaFor(groupId: string): Promise<Session | null> {
+  const j = sessions.get(key(groupId, 'java'))
+  return j && (await j.ready) ? j : null
+}
+
+function wireSpring(s: Session): void {
+  const { client, groupId } = s
+  const viaJdt = async (command: string, args: unknown[]): Promise<unknown> => {
+    const j = await javaFor(groupId)
+    if (!j) throw new Error('jdtls läuft nicht')
+    return j.client.request('workspace/executeCommand', { command, arguments: args })
+  }
+  for (const [method, command] of Object.entries(SPRING_TO_JDT))
+    client.onRequest(method, (p) => viaJdt(command, [p]))
+  client.onRequest('sts/addClasspathListener', (p) =>
+    viaJdt('sts.java.addClasspathListener', [(p as { callbackCommandId: string }).callbackCommandId]),
+  )
+  client.onRequest('sts/removeClasspathListener', (p) =>
+    viaJdt('sts.java.removeClasspathListener', [(p as { callbackCommandId: string }).callbackCommandId]),
+  )
+  // Nur in VS Code sichtbar (Hervorhebungen von Live-Daten, Cursor setzen, Fortschritt).
+  client.onRequest('sts/moveCursor', () => ({ applied: true }))
+  for (const m of ['sts/highlight', 'sts/progress', 'sts/liveprocess/updated', 'sts/spring/index/updated'])
+    client.onNotification(m, () => {})
+  void s.ready.then((ok) => ok && linkSpring(groupId))
+}
+
+/** Gekoppelt (je Spring-Sitzung einmal): Spring darf jetzt Classpath-Beobachter bei jdtls anmelden. */
+const springLinked = new WeakSet<Session>()
+
+/** Erst wenn beide laufen und jdtls das Projekt kennt: Classpath-Abgleich einschalten. */
+function linkSpring(groupId: string): void {
+  const sp = sessions.get(key(groupId, 'spring'))
+  const j = sessions.get(key(groupId, 'java'))
+  if (!sp || !j || springLinked.has(sp) || statuses.get(key(groupId, 'java'))?.state !== 'ready') return
+  void sp.ready.then((ok) => {
+    if (!ok || springLinked.has(sp) || sessions.get(key(groupId, 'spring')) !== sp) return
+    springLinked.add(sp)
+    void sp.client
+      .request('workspace/executeCommand', {
+        command: 'sts.vscode-spring-boot.enableClasspathListening',
+        arguments: [true],
+      })
+      .catch(() => springLinked.delete(sp))
+  })
 }
 
 window.stellwerk.onLspStatus((st) => {
@@ -421,7 +497,7 @@ function schedulePull(s: Session, abs: string, delay = 300): void {
 
 function openDoc(s: Session, model: monaco.editor.ITextModel): void {
   const abs = absPath(model)
-  if (s.open.has(abs) || model.isDisposed()) return
+  if (s.open.has(abs) || model.isDisposed() || (s.cfg.accepts && !s.cfg.accepts(abs))) return
   const doc: Doc = { version: 1 }
   s.open.set(abs, doc)
   s.client.notify('textDocument/didOpen', {
@@ -662,7 +738,8 @@ export function registerLsp(): void {
 function ensureSemanticProvider(cfg: ServerConfig, caps: Record<string, unknown>): void {
   const sem = caps.semanticTokensProvider as
     { legend: monaco.languages.SemanticTokensLegend; full?: unknown } | undefined
-  if (!sem?.full || legends.has(cfg.id)) return
+  // Zusatzserver (Spring, ESLint …) nie: Monaco nimmt je Sprache nur einen Provider, der Hauptserver färbt.
+  if (!sem?.full || legends.has(cfg.id) || cfg.secondary) return
   legends.set(cfg.id, sem.legend)
   for (const language of cfg.monacoLangs)
     monaco.languages.registerDocumentSemanticTokensProvider(language, {
@@ -724,12 +801,16 @@ function registerProviders(language: string, cfg: ServerConfig): void {
           position.lineNumber,
           position.column,
         )
-        const suggestions = items.map((it) => {
-          const m = L.toCompletion(it, fallback)
-          m.command = cmd(m.command, s)
-          origin.set(m, { item: it, s })
-          return m
-        })
+        const suggestions = items
+          .map((it) => {
+            const m = L.toCompletion(it, fallback)
+            m.command = cmd(m.command, s)
+            origin.set(m, { item: it, s })
+            return m
+          })
+          // Monaco nimmt nur Bereiche in der Zeile des Cursors (Spring schreibt für bestehende YAML-Schlüssel
+          // mehrzeilig um) – die übrigen fielen mit Warnung weg.
+          .filter((m) => L.onCursorLine(m.range, position.lineNumber))
         return { suggestions, incomplete: !Array.isArray(res) && res.isIncomplete }
       }),
     resolveCompletionItem: async (item, token) => {

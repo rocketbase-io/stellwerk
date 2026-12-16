@@ -13,6 +13,7 @@ import { encodeMessage, MessageReader } from './rpc'
 import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
+import { installSpring, installedSpring, isSpringProject, springArgs, springBundles, springJar } from './spring'
 
 interface Server {
   groupId: string
@@ -42,6 +43,7 @@ const WATCHED: Record<LspLang, RegExp> = {
   docker: /Dockerfile[^/]*$/,
   json: /\.jsonc?$/,
   sql: /\.sql$/,
+  spring: /\.(java|properties|ya?ml)$|(^|\/)(pom\.xml|build\.gradle(\.kts)?)$/,
 }
 
 export class LspManager {
@@ -89,6 +91,7 @@ export class LspManager {
     const status = (state: LspStatus['state'], extra: Partial<LspStatus> = {}): void =>
       this.deps.status({ groupId, lang, state, ...extra })
     if (lang === 'kotlin') return this.startKotlin(groupId, root, client, status)
+    if (lang === 'spring') return this.startSpring(groupId, root, client, status)
     if (lang !== 'java') return this.startNpm(groupId, root, lang, client, status)
 
     const java = await findJava(userShell())
@@ -110,6 +113,13 @@ export class LspManager {
         status('error', { code: 'download', message })
         return { ok: false, code: 'download', message }
       }
+    }
+    // Spring-Boot-Projekt: jdtls lädt die Erweiterungen der Spring Tools (Typen und Classpath für deren Server) –
+    // die müssen schon beim Start da sein, also vorher installieren.
+    let bundles: string[] = []
+    if (isSpringProject(root)) {
+      const spring = await this.ensureSpring(status).catch(() => null)
+      if (spring) bundles = springBundles(spring)
     }
     // Arbeitsbereich je Projektordner (jdtls legt dort Index, Build-Ausgaben und – mit
     // `generatesMetadataFilesAtProjectRoot: false` – auch .project/.classpath/.settings ab, nicht im Projekt).
@@ -134,6 +144,59 @@ export class LspManager {
       return { ok: false, code: 'download', message }
     }
     this.run(groupId, root, lang, client, join(java.home, 'bin/java'), args, env, status)
+    return {
+      ok: true,
+      rootUri: pathToFileURL(root).href,
+      pid: process.pid,
+      paths: bundles.length ? { bundles: bundles.join('\n') } : undefined,
+    }
+  }
+
+  private installingSpring: Promise<string> | null = null
+
+  /** Spring Tools installiert? Sonst laden (~85 MB, nur für Spring-Boot-Projekte). */
+  private async ensureSpring(
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<string> {
+    const base = join(this.deps.dataDir, 'spring')
+    const dir = installedSpring(base)
+    if (dir) return dir
+    status('installing', { progress: 0 })
+    this.installingSpring ??= installSpring(base, (p) => status('installing', { progress: p })).finally(() => {
+      this.installingSpring = null
+    })
+    return this.installingSpring
+  }
+
+  /** Spring Boot Language Server (eigener Java-Prozess; spricht über den Renderer mit jdtls). */
+  private async startSpring(
+    groupId: string,
+    root: string,
+    client: string,
+    status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
+  ): Promise<LspStartResult> {
+    const java = await findJava(userShell())
+    if (!java) {
+      status('error', { code: 'no-java' })
+      return { ok: false, code: 'no-java' }
+    }
+    let dir: string
+    try {
+      dir = await this.ensureSpring(status)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      status('error', { code: 'download', message })
+      return { ok: false, code: 'download', message }
+    }
+    const jar = springJar(dir)
+    if (!jar) {
+      status('error', { code: 'download', message: 'spring-boot-language-server.jar fehlt' })
+      return { ok: false, code: 'download' }
+    }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
+    status('starting')
+    this.run(groupId, root, 'spring', client, join(java.home, 'bin/java'), springArgs(jar), env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
@@ -252,6 +315,7 @@ export class LspManager {
   isInstalled(lang: LspLang): boolean {
     if (lang === 'java') return !!installedJdtls(join(this.deps.dataDir, 'jdtls'))
     if (lang === 'kotlin') return !!installedKotlin(join(this.deps.dataDir, 'kotlin'))
+    if (lang === 'spring') return !!installedSpring(join(this.deps.dataDir, 'spring'))
     return installed(join(this.deps.dataDir, 'npm'), lang)
   }
 

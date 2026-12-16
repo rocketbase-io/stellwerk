@@ -62,6 +62,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (lädt `eslint/use-at-your-own-risk`, ab ESLint 10 prüft er dann still nichts), Arbeitsordner = Ordner der nächsten
   Konfiguration (`lsp/eslint.ts`). Tailwind schickt den Ersetzungsbereich in `itemDefaults` (`withItemDefaults`).
   Astro ist eine eigene Monaco-Sprache (HTML-Grammatik, `monaco.ts`), der Server bekommt `typescript.tsdk`.
+  Spring Boot Tools (`lsp/spring.ts`, Zusatzserver für Java, `application*.yml`/`.properties`): Server und
+  jdtls-Erweiterungen aus der VS-Code-Erweiterung (Open VSX, feste Version + SHA-256, nach `userData/lsp/spring`).
+  Bei Spring-Projekten installiert Main sie vor dem Start von jdtls (die Erweiterungen gehen als `bundles` hinein).
+  Der Spring-Server fragt Typen/Classpath als `sts/java…` an → Renderer reicht sie als `workspace/executeCommand`
+  an jdtls weiter, Rückrufe von jdtls (`workspace/executeClientCommand`) an den Spring-Server (`wireSpring`).
+  Erst wenn jdtls das Projekt kennt: `sts.vscode-spring-boot.enableClasspathListening` (`linkSpring`).
+  `accepts` begrenzt, welche Dateien ein Server bekommt; Zusatzserver färben nie semantisch.
 - Git im Kontextmenü des Editors (`CodeEditor.tsx`): Änderungen anzeigen, ausgewählte Zeilen zurücksetzen (⌥⌘Z,
   `revertLines` in `shared/textdiff.ts`), Datei auf letzten Commit zurücksetzen (nur im Editor, ⌘Z geht), stagen.
   `processId` = PID von Main: Server beenden sich mit stellwerk. In Dev legt Hot-Reload von `session.ts` die

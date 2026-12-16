@@ -29,6 +29,8 @@ export interface ServerConfig {
     files: readonly string[],
     read: (rel: string) => Promise<string | null>,
   ): boolean | Promise<boolean>
+  /** Nur diese Dateien der Sprachen bekommt der Server (Spring: Java und application*.yml/.properties). */
+  accepts?(path: string): boolean
   /** Großer Download: erst nach Rückfrage installieren (Größe für die Statuszeile, z. B. „~365 MB“). */
   askBeforeInstall?: string
   initOptions?(
@@ -64,6 +66,34 @@ async function usesTailwind(
     .slice(0, 30)
   for (const p of pkgs) if ((await read(p))?.includes('"tailwindcss"')) return true
   return false
+}
+
+/** Spring-Konfigurationsdateien (auch Profile: application-dev.yml, bootstrap.properties …). */
+export const SPRING_CONFIG = /(^|\/)(application|bootstrap)(-[^/]*)?\.(ya?ml|properties)$/
+
+/** Nutzt das Projekt Spring Boot? (Maven- oder Gradle-Datei mit Spring Boot.) */
+async function usesSpringBoot(
+  files: readonly string[],
+  read: (rel: string) => Promise<string | null>,
+): Promise<boolean> {
+  const builds = files
+    .filter((f) => /(^|\/)(pom\.xml|build\.gradle(\.kts)?|libs\.versions\.toml)$/.test(f))
+    .filter((f) => !f.includes('node_modules/') && f.split('/').length <= 3)
+    .slice(0, 20)
+  for (const f of builds) if (/spring-boot|org\.springframework\.boot/.test((await read(f)) ?? '')) return true
+  return false
+}
+
+/** Einstellungen der Spring Tools (`boot-java`, `spring-boot`): Vorgaben der Erweiterung, ohne Live-Daten. */
+const SPRING_SETTINGS = {
+  'boot-java': {
+    'live-information': { 'automatic-connection': { on: false } },
+    'highlight-codelens': { on: false },
+    'change-detection': { on: false },
+    validation: { java: { reconcilers: true }, spel: { on: true } },
+    'java-code-actions': { on: true },
+  },
+  'spring-boot': { ls: { problem: {} } },
 }
 
 /** Bekannte JSON-Schemata (SchemaStore) – lädt der JSON-Server selbst. */
@@ -118,7 +148,27 @@ export const SERVERS: ServerConfig[] = [
     triggerCharacters: ['.', '@', '#', '*', ':'],
     signatureTriggers: ['(', ','],
     settings: () => JAVA_SETTINGS,
-    initOptions: (_root, rootUri) => javaInitOptions(rootUri),
+    initOptions: (_root, rootUri, _files, paths) =>
+      javaInitOptions(rootUri, paths.bundles ? paths.bundles.split('\n') : []),
+  },
+  {
+    // Spring Boot Tools: application*.yml/.properties (Schlüssel aus den Metadaten der Abhängigkeiten) und Spring in
+    // Java (@Value, Beans, Request-Mappings in ⌘O). Typen und Classpath fragt er über uns bei jdtls an.
+    id: 'spring',
+    name: 'Spring Boot',
+    monacoLangs: ['java', 'yaml', 'ini'],
+    accepts: (p) => p.endsWith('.java') || SPRING_CONFIG.test(p),
+    languageId: (p) =>
+      p.endsWith('.java')
+        ? 'java'
+        : /\.ya?ml$/.test(p)
+          ? 'spring-boot-properties-yaml'
+          : 'spring-boot-properties',
+    secondary: true,
+    requires: usesSpringBoot,
+    triggerCharacters: ['.', '@', '$', '{', ':', '=', '"', '/', ' '],
+    settings: () => SPRING_SETTINGS,
+    initOptions: (_root, rootUri) => ({ workspaceFolders: [rootUri], enableJdtClasspath: false }),
   },
   {
     id: 'kotlin',
