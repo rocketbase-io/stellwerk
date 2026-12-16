@@ -130,7 +130,8 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
 
   return (
     <div className="git-diff">
-      <div className="git-diff-head">
+      {/* Ohne gewählte Datei keine Kopfzeile – sonst steht dort ein leerer Balken nur mit „inline“. */}
+      <div className="git-diff-head" hidden={!spec}>
         {spec && info && !note ? (
           <>
             <span className="git-diff-label">{info.originalLabel}</span>

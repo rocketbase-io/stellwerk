@@ -479,6 +479,17 @@
 [data-variant='app-ide'] .editor-tab.active::after {
   display: none;
 }
+/* Spalten wie in IntelliJ: gleiche Fläche der Werkzeugfenster, getrennt durch die dunkle Kante des Editors
+   statt einer helleren Linie (Editor- und Git-Sicht, unteres Panel, Statuszeile des Editors). */
+[data-variant='app-ide'] :is(.activity-bar, .editor-side, .git-list-col, .dbg-col) {
+  border-right-color: var(--ide-edge);
+}
+[data-variant='app-ide'] :is(.editor-tabs-row, .bottom-head) {
+  border-bottom-color: var(--ide-edge);
+}
+[data-variant='app-ide'] :is(.bottom-panel, .editor-status, .git-commit-box) {
+  border-top-color: var(--ide-edge);
+}
 [data-variant='app-ide'] :is(.editor-view, .project-view) {
   background: var(--surface);
 }
@@ -3297,8 +3308,13 @@ body.resizing-row * {
   gap: 8px;
   flex-shrink: 0;
   height: 40px;
+  position: relative;
+  z-index: 1;
   padding: 0 12px 0 16px;
   border-bottom: 1px solid var(--line);
+  /* Kopfzeile mit Pull/Push hebt sich von Liste und Diff darunter ab. */
+  background: var(--bg);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
   font-size: 11px;
   white-space: nowrap;
 }
@@ -3799,6 +3815,9 @@ body.resizing-row * {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+.git-diff-head[hidden] {
+  display: none;
 }
 .git-diff-head {
   display: flex;
