@@ -1,21 +1,23 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync, realpathSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
   GitAction,
+  GitBlocked,
   GitBranch,
   GitChanges,
   GitCommitDetail,
   GitDiff,
   GitDiffSpec,
   GitHunk,
+  GitLocalMode,
   GitLog,
   GitLogOptions,
   GitMergePreview,
   GitOp,
   GitOverview,
   GitRemoteBranch,
-  GitStash,
   GitTag,
   GitResult,
   GitWorkdir,
@@ -25,13 +27,18 @@ import { isInside, resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
   REF_FORMAT,
+  STASH_FORMAT,
+  parseBlocked,
   parseLog,
   parseMergeTreeConflicts,
   parseNameStatus,
+  parseRecent,
   parseRefs,
+  parseStashes,
   parseStatusV2,
   parseWorktrees,
   splitPatch,
+  stashMark,
   worktreeDirName,
 } from './parse'
 import { errorText, git, gitBuffer, type GitOut } from './run'
@@ -59,6 +66,7 @@ const MAX_FILE = 3 * 1024 * 1024
 const NET_TIMEOUT = 120_000
 const HOOK_TIMEOUT = 180_000
 const LOG_MAX = 2000
+const RECENT_MAX = 5
 /** `rebase --continue` & Co. öffnen sonst einen Editor für die Nachricht. */
 const NO_EDITOR = ['-c', 'core.editor=true']
 const OP_CMD: Record<GitOp, string> = {
@@ -75,6 +83,13 @@ function explain(r: GitOut, fallback: string): string {
   if (/Not possible to fast-forward|Diverging branches/i.test(out)) return t('git:main.diverged')
   if (/You have unstaged changes|Please commit or stash them|index contains uncommitted changes/.test(out))
     return t('git:main.dirtyTree')
+  if (
+    /resolve your current index first|you have unmerged files|is not possible because you have unmerged/i.test(
+      out,
+    )
+  )
+    return t('git:main.conflictsFirst')
+  if (/cannot switch branch while/.test(out)) return t('git:main.opFirst')
   return errorText(r, fallback)
 }
 
@@ -113,6 +128,8 @@ export class GitService {
   private entries = new Map<string, { at: number; repo: string | null; list: WorkdirEntry[] }>()
   private unpushed = new Map<string, number>()
   private unpushedSig = ''
+  /** Sessions, zu denen der Nutzer je Arbeitsordner zuletzt „Trotzdem“ gesagt hat. */
+  private busyAccepted = new Map<string, string[]>()
 
   constructor(private deps: GitDeps) {}
 
@@ -241,8 +258,20 @@ export class GitService {
     const workdirs = await Promise.all(list.map((e) => this.workdirState(e)))
     const { repo, main } = await this.ctx(groupId, wdSel)
     if (!repo)
-      return { repo: null, main: false, workdirs, branches: [], remoteBranches: [], remotes: [], tags: [] }
-    const [refsOut, remotesOut, tagsOut] = await Promise.all([
+      return {
+        repo: null,
+        main: false,
+        workdirs,
+        branches: [],
+        remoteBranches: [],
+        remotes: [],
+        tags: [],
+        recent: [],
+        left: [],
+      }
+    // HEAD und sein Reflog gehören dem einzelnen Arbeitsordner, nicht dem Repo.
+    const here = workdirs.find((w) => w.path === wdSel && !w.error) ?? workdirs.find((w) => w.path === repo)
+    const [refsOut, remotesOut, tagsOut, reflogOut, stashOut] = await Promise.all([
       git(repo, ['for-each-ref', `--format=${REF_FORMAT}`, 'refs/heads', 'refs/remotes'], {
         timeoutMs: 10_000,
       }),
@@ -258,6 +287,8 @@ export class GitService {
         ],
         { timeoutMs: 10_000 },
       ),
+      git(here?.path ?? repo, ['log', '-g', '-n300', '--format=%gs', 'HEAD', '--'], { timeoutMs: 5000 }),
+      git(repo, ['stash', 'list', `--format=${STASH_FORMAT}`], { timeoutMs: 5000 }),
     ])
     const tags: GitTag[] = (tagsOut.ok ? tagsOut.stdout.split('\n') : []).filter(Boolean).map((l) => {
       const [name, hash, date, ...subject] = l.split('\0')
@@ -301,7 +332,11 @@ export class GitService {
         subject: r.subject,
       }))
       .sort((a, b) => b.date - a.date)
-    return { repo, main, workdirs, branches, remoteBranches, remotes, tags }
+    const recent = (reflogOut.ok ? parseRecent(reflogOut.stdout) : [])
+      .filter((n) => n !== here?.branch && branches.some((b) => b.name === n))
+      .slice(0, RECENT_MAX)
+    const left = (stashOut.ok ? parseStashes(stashOut.stdout) : []).filter((s) => s.auto === 'left')
+    return { repo, main, workdirs, branches, remoteBranches, remotes, tags, recent, left }
   }
 
   private async countUnpushed(repo: string, ref: string, hash: string): Promise<number | null> {
@@ -360,14 +395,11 @@ export class GitService {
     const [st, { op, dir }, stash, last] = await Promise.all([
       git(wd, ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'], { timeoutMs: 10_000 }),
       this.opState(wd),
-      git(wd, ['stash', 'list', '--format=%H%x1f%ct%x1f%gs'], { timeoutMs: 5000 }),
+      git(wd, ['stash', 'list', `--format=${STASH_FORMAT}`], { timeoutMs: 5000 }),
       git(wd, ['log', '-1', '--format=%B'], { timeoutMs: 5000 }),
     ])
     if (!st.ok) throw new Error(errorText(st, t('git:main.statusFailed')))
-    const stashes: GitStash[] = (stash.ok ? stash.stdout.split('\n') : []).filter(Boolean).map((l) => {
-      const [hash, at, ...msg] = l.split('\x1f')
-      return { hash, date: Number(at) * 1000 || 0, message: msg.join('\x1f') }
-    })
+    const stashes = stash.ok ? parseStashes(stash.stdout) : []
     let opLabel: string | null = null
     if (op === 'rebase' && dir) {
       // Der Branch, der gerade umgesetzt wird (HEAD ist währenddessen losgelöst).
@@ -669,15 +701,156 @@ export class GitService {
     return next
   }
 
-  /** Arbeitet Claude gerade in `wd`? Dann vorher nachfragen. */
-  private async busyOk(wd: string, what: 'pull' | 'switch' | 'remove' | 'merge'): Promise<boolean> {
+  /**
+   * Arbeitet Claude gerade in `wd`? Dann vorher nachfragen. `again`: zweiter Anlauf derselben Aktion (nach der Frage
+   * zu den offenen Änderungen) – nur noch fragen, wenn inzwischen eine weitere Session arbeitet.
+   */
+  private async busyOk(
+    wd: string,
+    what: 'pull' | 'switch' | 'remove' | 'merge',
+    again = false,
+  ): Promise<boolean> {
     const names = this.deps.busyIn(wd)
-    if (names.length === 0) return true
-    return this.deps.confirm({
+    const accepted = again ? (this.busyAccepted.get(wd) ?? []) : []
+    if (names.every((n) => accepted.includes(n))) return true
+    const sure = await this.deps.confirm({
       message: t('git:main.busy.message', { folder: basename(wd) }),
       detail: t(`git:main.busy.${what}`, { names: names.join(', ') }),
       ok: t('git:main.busy.ok'),
     })
+    if (sure) this.busyAccepted.set(wd, names)
+    return sure
+  }
+
+  /** Scheitert eine Aktion nur an offenen Änderungen? Dann deren Dateien, sonst null. */
+  private async blockedBy(wd: string, r: GitOut): Promise<GitBlocked | null> {
+    const b = parseBlocked(`${r.stderr}\n${r.stdout}`)
+    // Mitten in einem angefangenen Vorgang hilft Stashen nicht.
+    if (!b || (await this.opState(wd)).op) return null
+    if (!b.vague) return { files: b.files, untracked: b.untracked }
+    const st = await git(wd, ['status', '--porcelain=v2', '-z', '--untracked-files=no'])
+    const open = st.ok ? parseStatusV2(st.stdout).changes : []
+    if (open.some((c) => c.area === 'conflict')) return null
+    return { files: [...new Set([...b.files, ...open.map((c) => c.path)])], untracked: b.untracked }
+  }
+
+  private async failed(wd: string, r: GitOut, fallback: string): Promise<GitResult> {
+    const blocked = await this.blockedBy(wd, r)
+    return blocked ? { ...fail(t('git:main.blocked')), blocked } : fail(explain(r, fallback))
+  }
+
+  /**
+   * Offene Änderungen beiseitelegen. Liefert den Commit des Eintrags (null: es gab nichts zu stashen). Gesucht wird
+   * er über die eigene Marke: den Stash teilen sich alle Worktrees, `stash@{0}` kann schon ein fremder sein.
+   */
+  private async stashAway(wd: string, kind: 'left' | 'smart'): Promise<string | null> {
+    const mark = stashMark(kind, randomBytes(6).toString('hex'))
+    const r = await git(wd, [
+      'stash',
+      'push',
+      ...(kind === 'left' ? ['--include-untracked'] : []),
+      '-m',
+      mark,
+    ])
+    const list = await git(wd, ['stash', 'list', `--format=${STASH_FORMAT}`], { timeoutMs: 5000 })
+    const hit = list.ok ? parseStashes(list.stdout).find((s) => s.message.endsWith(`: ${mark}`)) : undefined
+    if (!r.ok) {
+      // Ein Eintrag trotz Fehler hieße: gesichert, aber der Arbeitsordner ist nicht sauber. Nicht weitermachen.
+      throw new Error(errorText(r, t('git:main.stashFailed')))
+    }
+    return hit?.hash ?? null
+  }
+
+  /** Stash zurückholen, Gestagtes möglichst wieder gestaged. Der Eintrag fällt nur weg, wenn alles geklappt hat. */
+  private async stashBack(wd: string, hash: string, drop: boolean): Promise<GitResult> {
+    let r = await git(wd, ['stash', 'apply', '--index', hash])
+    // Passt der Index nicht auf den neuen Stand, bricht git ab, bevor es etwas anfasst.
+    if (!r.ok && /without --index/.test(r.stderr)) r = await git(wd, ['stash', 'apply', hash])
+    if (r.ok) {
+      const ref = drop ? await this.stashRef(wd, hash) : null
+      if (ref) await git(wd, ['stash', 'drop', ref])
+      return ok(t('git:main.stashApplied'))
+    }
+    const n = await this.conflictCount(wd)
+    return n
+      ? { ...fail(t('git:main.stashConflicts', { count: n })), conflicts: true }
+      : fail(t('git:main.stashApplyFailed', { text: errorText(r, '') }))
+  }
+
+  /** `git switch` mit dem gewählten Umgang für offene Änderungen; ohne Wahl meldet es nur, was im Weg steht. */
+  private async switchWith(
+    wd: string,
+    args: string[],
+    local: GitLocalMode | undefined,
+    done: string,
+    fallback: string,
+  ): Promise<GitResult> {
+    const go = (): Promise<GitOut> => git(wd, ['switch', ...args], { timeoutMs: HOOK_TIMEOUT })
+    if (local === 'smart' || local === 'leave') {
+      const hash = await this.stashAway(wd, local === 'leave' ? 'left' : 'smart')
+      const r = await go()
+      if (!r.ok) {
+        const why = await this.failed(wd, r, fallback)
+        const back = hash ? await this.stashBack(wd, hash, true) : null
+        return back && !back.ok
+          ? { ...fail(`${why.message}\n${back.message}`), conflicts: back.conflicts }
+          : why
+      }
+      if (!hash || local === 'leave') return ok(hash ? `${done}. ${t('git:main.leftBehind')}` : done)
+      const back = await this.stashBack(wd, hash, true)
+      return back.ok
+        ? ok(`${done}. ${t('git:main.carriedOver')}`)
+        : { ...back, message: `${done}. ${back.message}` }
+    }
+    let r = await go()
+    if (!r.ok && local === 'discard') {
+      const b = await this.blockedBy(wd, r)
+      if (b) {
+        const all = [...b.files, ...b.untracked]
+        const sure = await this.deps.confirm({
+          message:
+            all.length === 1
+              ? t('git:main.discardOne', { name: basename(all[0]) })
+              : t('git:main.discardMany', { n: all.length }),
+          detail: `${all.slice(0, 15).join('\n')}${all.length > 15 ? '\n…' : ''}\n\n${t('git:main.discardSwitchLost')}`,
+          ok: t('git:main.discardOk'),
+        })
+        if (!sure) return cancelled()
+        // Wörtliche Pfade: `[slug].astro` ist für git sonst ein Muster und träfe weitere Dateien.
+        if (b.files.length) {
+          const args = ['restore', '--source=HEAD', '--staged', '--worktree', '--', ...b.files]
+          const d = await git(wd, ['--literal-pathspecs', ...args])
+          if (!d.ok) return fail(errorText(d, t('git:main.discardFailed')))
+        }
+        if (b.untracked.length) {
+          const d = await git(wd, ['--literal-pathspecs', 'clean', '-f', '-q', '--', ...b.untracked])
+          if (!d.ok) return fail(errorText(d, t('git:main.deleteFailed')))
+        }
+        r = await go()
+      }
+    }
+    return r.ok ? ok(done) : this.failed(wd, r, fallback)
+  }
+
+  /**
+   * Ergebnis von Pull, Merge und Rebase. Mit `--autostash` holt git die offenen Änderungen selbst zurück (auch erst
+   * nach Fortsetzen oder Abbrechen) und meldet Konflikte dabei nicht über den Exit-Code – deshalb immer nachsehen.
+   */
+  private async integrated(
+    wd: string,
+    r: GitOut,
+    done: string,
+    fallback: string,
+    autostash = false,
+  ): Promise<GitResult> {
+    const n = await this.conflictCount(wd)
+    if (r.ok)
+      return n
+        ? { ...fail(`${done}. ${t('git:main.stashConflicts', { count: n })}`), conflicts: true }
+        : ok(done)
+    if (!n) return this.failed(wd, r, fallback)
+    const later = autostash ? ` ${t('git:main.autostashLater')}` : ''
+    return { ...fail(t('git:main.mergeConflicts', { count: n }) + later), conflicts: true }
   }
 
   private async validBranchName(wd: string, name: unknown): Promise<string> {
@@ -829,17 +1002,9 @@ export class GitService {
       }
       case 'stash-apply': {
         const { path: wd } = await this.wd(groupId, a.wd)
-        const ref = await this.stashRef(wd, a.hash)
-        if (!ref) return fail(t('git:main.stashGone'))
+        if (!(await this.stashRef(wd, a.hash))) return fail(t('git:main.stashGone'))
         if (!(await this.busyOk(wd, 'pull'))) return cancelled()
-        const r = await git(wd, ['stash', a.drop === true ? 'pop' : 'apply', ref])
-        if (r.ok) return ok(t('git:main.stashApplied'))
-        const n = await this.conflictCount(wd)
-        return fail(
-          n
-            ? t('git:main.stashConflicts', { count: n })
-            : t('git:main.stashApplyFailed', { text: errorText(r, '') }),
-        )
+        return this.stashBack(wd, a.hash, a.drop === true)
       }
       case 'stash-drop': {
         const { path: wd } = await this.wd(groupId, a.wd)
@@ -937,17 +1102,21 @@ export class GitService {
       }
       case 'pull': {
         const { path: wd } = await this.wd(groupId, a.wd)
-        if (!(await this.busyOk(wd, 'pull'))) return cancelled()
-        const r = await git(wd, ['pull', '--ff-only'], { timeoutMs: NET_TIMEOUT })
-        return r.ok ? ok(t('git:main.pulled')) : fail(explain(r, t('git:main.pullFailed')))
+        const auto = a.autostash === true
+        if (!(await this.busyOk(wd, 'pull', auto))) return cancelled()
+        const r = await git(wd, ['pull', '--ff-only', ...(auto ? ['--autostash'] : [])], {
+          timeoutMs: NET_TIMEOUT,
+        })
+        return this.integrated(wd, r, t('git:main.pulled'), t('git:main.pullFailed'))
       }
       case 'pull-rebase': {
         const { path: wd } = await this.wd(groupId, a.wd)
-        if (!(await this.busyOk(wd, 'pull'))) return cancelled()
-        const r = await git(wd, [...NO_EDITOR, 'pull', '--rebase'], { timeoutMs: NET_TIMEOUT })
-        if (r.ok) return ok(t('git:main.rebased'))
-        const n = await this.conflictCount(wd)
-        return fail(n ? t('git:main.mergeConflicts', { count: n }) : explain(r, t('git:main.pullFailed')))
+        const auto = a.autostash === true
+        if (!(await this.busyOk(wd, 'pull', auto))) return cancelled()
+        const r = await git(wd, [...NO_EDITOR, 'pull', '--rebase', ...(auto ? ['--autostash'] : [])], {
+          timeoutMs: NET_TIMEOUT,
+        })
+        return this.integrated(wd, r, t('git:main.rebased'), t('git:main.pullFailed'), auto)
       }
       case 'fetch': {
         const { repo, list } = await this.workdirs(groupId)
@@ -966,12 +1135,15 @@ export class GitService {
         const name = await this.validBranchName(wd, a.name)
         const from = await this.validCommitish(wd, a.from)
         if (a.checkout) {
-          if (!(await this.busyOk(wd, 'switch'))) return cancelled()
+          if (!(await this.busyOk(wd, 'switch', !!a.local))) return cancelled()
           // Ohne Tracking: sonst folgt ein Branch von origin/main eben origin/main, und Push scheitert.
-          const r = await git(wd, ['switch', '--no-track', '-c', name, from])
-          return r.ok
-            ? ok(t('git:main.createdCheckedOut', { name }))
-            : fail(errorText(r, t('git:main.createBranchFailed')))
+          return this.switchWith(
+            wd,
+            ['--no-track', '-c', name, from],
+            a.local,
+            t('git:main.createdCheckedOut', { name }),
+            t('git:main.createBranchFailed'),
+          )
         }
         const r = await git(wd, ['branch', '--no-track', name, from])
         return r.ok
@@ -981,27 +1153,17 @@ export class GitService {
       case 'switch': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const branch = plainRef(a.branch)
-        if (!(await this.busyOk(wd, 'switch'))) return cancelled()
-        if (await this.localBranchExists(wd, branch)) {
-          const r = await git(wd, ['switch', branch])
-          return r.ok
-            ? ok(t('git:main.switched', { branch }))
-            : fail(errorText(r, t('git:main.switchFailed')))
-        }
+        if (!(await this.busyOk(wd, 'switch', !!a.local))) return cancelled()
+        const go = (args: string[], done: string): Promise<GitResult> =>
+          this.switchWith(wd, args, a.local, done, t('git:main.switchFailed'))
+        if (await this.localBranchExists(wd, branch)) return go([branch], t('git:main.switched', { branch }))
         // Remote-Branch: lokalen Branch mit Tracking anlegen (oder vorhandenen nutzen).
         const remoteRef = await git(wd, ['show-ref', '--verify', '--quiet', `refs/remotes/${branch}`])
         if (!remoteRef.ok) return fail(t('git:main.branchNotFound', { branch }))
         const local = branch.split('/').slice(1).join('/')
-        if (local && (await this.localBranchExists(wd, local))) {
-          const r = await git(wd, ['switch', local])
-          return r.ok
-            ? ok(t('git:main.switched', { branch: local }))
-            : fail(errorText(r, t('git:main.switchFailed')))
-        }
-        const r = await git(wd, ['switch', '--track', branch])
-        return r.ok
-          ? ok(t('git:main.createdTracking', { local, branch }))
-          : fail(errorText(r, t('git:main.switchFailed')))
+        if (local && (await this.localBranchExists(wd, local)))
+          return go([local], t('git:main.switched', { branch: local }))
+        return go(['--track', branch], t('git:main.createdTracking', { local, branch }))
       }
       case 'delete-branch': {
         const repo = await this.ctxRepo(groupId, a.repo)
@@ -1036,20 +1198,29 @@ export class GitService {
       }
       case 'add-worktree': {
         const repo = await this.repoOf(groupId)
-        const branch = a.newBranch ? await this.validBranchName(repo, a.branch) : plainRef(a.branch)
+        let branch = a.newBranch ? await this.validBranchName(repo, a.branch) : plainRef(a.branch)
         const from = a.newBranch ? await this.validCommitish(repo, a.from) : null
-        if (!a.newBranch && !(await this.localBranchExists(repo, branch)))
-          return fail(t('git:main.branchMissing', { branch }))
+        // Remote-Branch: seinen lokalen Branch nehmen oder mit Tracking anlegen.
+        let track: string | null = null
+        if (!a.newBranch && !(await this.localBranchExists(repo, branch))) {
+          const remote = await git(repo, ['show-ref', '--verify', '--quiet', `refs/remotes/${branch}`])
+          const local = branch.split('/').slice(1).join('/')
+          if (!remote.ok || !local) return fail(t('git:main.branchMissing', { branch }))
+          if (!(await this.localBranchExists(repo, local))) track = branch
+          branch = local
+        }
         const name = worktreeDirName(basename(repo), branch)
         let target = join(dirname(repo), name)
         for (let i = 2; existsSync(target); i++) target = join(dirname(repo), `${name}-${i}`)
         const args = a.newBranch
           ? ['worktree', 'add', '--no-track', '-b', branch, target, from!]
-          : ['worktree', 'add', target, branch]
+          : track
+            ? ['worktree', 'add', '--track', '-b', branch, target, track]
+            : ['worktree', 'add', target, branch]
         const r = await git(repo, args, { timeoutMs: HOOK_TIMEOUT })
         this.entries.delete(groupId)
         return r.ok
-          ? ok(t('git:main.worktreeCreated', { path: target }))
+          ? { ...ok(t('git:main.worktreeCreated', { path: target })), path: real(target) }
           : fail(errorText(r, t('git:main.worktreeCreateFailed')))
       }
       case 'remove-worktree': {
@@ -1072,13 +1243,11 @@ export class GitService {
       case 'merge': {
         const { path: wd } = await this.wd(groupId, a.wd)
         const source = await this.validCommitish(wd, a.source)
-        if (!(await this.busyOk(wd, 'merge'))) return cancelled()
-        const r = await git(wd, ['merge', '--no-edit', a.ff ? '--ff-only' : '--no-ff', source], {
-          timeoutMs: HOOK_TIMEOUT,
-        })
-        if (r.ok) return ok(t('git:main.merged', { source }))
-        const n = await this.conflictCount(wd)
-        return fail(n ? t('git:main.mergeConflicts', { count: n }) : explain(r, t('git:main.mergeFailed')))
+        const auto = a.autostash === true
+        if (!(await this.busyOk(wd, 'merge', auto))) return cancelled()
+        const flags = ['--no-edit', a.ff ? '--ff-only' : '--no-ff', ...(auto ? ['--autostash'] : [])]
+        const r = await git(wd, ['merge', ...flags, source], { timeoutMs: HOOK_TIMEOUT })
+        return this.integrated(wd, r, t('git:main.merged', { source }), t('git:main.mergeFailed'), auto)
       }
       case 'op-abort': {
         const { path: wd } = await this.wd(groupId, a.wd)
@@ -1091,7 +1260,9 @@ export class GitService {
         })
         if (!sure) return cancelled()
         const r = await git(wd, [OP_CMD[op], '--abort'])
-        return r.ok ? ok(t('git:main.aborted')) : fail(errorText(r, t('git:main.abortFailed')))
+        return r.ok
+          ? this.integrated(wd, r, t('git:main.aborted'), '')
+          : fail(errorText(r, t('git:main.abortFailed')))
       }
       case 'op-continue': {
         const { path: wd } = await this.wd(groupId, a.wd)
@@ -1101,12 +1272,8 @@ export class GitService {
           op === 'merge'
             ? await git(wd, ['commit', '--no-edit'], { timeoutMs: HOOK_TIMEOUT })
             : await git(wd, [...NO_EDITOR, OP_CMD[op], '--continue'], { timeoutMs: HOOK_TIMEOUT })
-        if (r.ok) return ok(t(`git:main.completed.${op}`))
         // Ein Rebase hält beim nächsten Commit mit Konflikt wieder an.
-        const n = await this.conflictCount(wd)
-        return fail(
-          n ? t('git:main.mergeConflicts', { count: n }) : errorText(r, t('git:main.completeFailed')),
-        )
+        return this.integrated(wd, r, t(`git:main.completed.${op}`), t('git:main.completeFailed'))
       }
       case 'resolve': {
         const { path: wd } = await this.wd(groupId, a.wd)

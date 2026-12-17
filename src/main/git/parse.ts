@@ -1,4 +1,4 @@
-import type { GitChange, GitChangeKind, GitCommit } from '@shared/types'
+import type { GitBlocked, GitChange, GitChangeKind, GitCommit, GitStash } from '@shared/types'
 
 /** Ein Eintrag aus `git worktree list --porcelain`. */
 export interface WorktreeEntry {
@@ -273,4 +273,65 @@ export function worktreeDirName(repoName: string, branch: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
   return `${repoName}-${slug || 'worktree'}`
+}
+
+/**
+ * Stehen offene Änderungen im Weg? Wertet die Meldungen von switch, merge, pull und rebase aus; null = anderer Fehler.
+ * `vague`: git nennt die versionierten Dateien nicht oder nicht eindeutig (beim Merge mit Gestagtem stehen sie durch
+ * Leerzeichen getrennt in einer Zeile) – dann muss die Liste aus `git status` kommen.
+ */
+export function parseBlocked(output: string): (GitBlocked & { vague: boolean }) | null {
+  const files = new Set<string>()
+  const untracked = new Set<string>()
+  let vague = false
+  let hit = false
+  let into: Set<string> | null = null
+  for (const l of output.split('\n')) {
+    if (/local changes to the following files would be overwritten by/.test(l)) into = files
+    else if (/untracked working tree files would be (overwritten|removed) by/.test(l)) into = untracked
+    else if (into && l.startsWith('\t')) into.add(l.slice(1))
+    else if (into === files && l.startsWith('  ')) vague = true
+    else {
+      into = null
+      if (/You have unstaged changes|index contains uncommitted changes/i.test(l)) vague = true
+    }
+    if (into || vague) hit = true
+  }
+  return hit ? { files: [...files], untracked: [...untracked], vague } : null
+}
+
+/** Zuletzt verlassene Branches aus dem Reflog von HEAD (`%gs`, neueste zuerst). */
+export function parseRecent(output: string): string[] {
+  const out = new Set<string>()
+  for (const l of output.split('\n')) {
+    const m = /^checkout: moving from (\S+) to \S+$/.exec(l)
+    if (m) out.add(m[1])
+  }
+  return [...out]
+}
+
+export const STASH_FORMAT = '%H%x1f%ct%x1f%gs'
+
+/** Marke der Stash-Einträge, die stellwerk selbst anlegt; `id` macht den eigenen Eintrag auffindbar. */
+export const stashMark = (kind: 'left' | 'smart', id: string): string => `stellwerk-${kind}-${id}`
+
+/** Wertet `git stash list --format=STASH_FORMAT` aus. */
+export function parseStashes(output: string): GitStash[] {
+  return output
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [hash, at, ...msg] = l.split('\x1f')
+      const message = msg.join('\x1f')
+      // „On <branch>: <Nachricht>“ bzw. „WIP on <branch>: …“; ein Branch-Name enthält nie einen Doppelpunkt.
+      const branch = /^(?:WIP on|On) ([^:]+): /.exec(message)?.[1] ?? null
+      const auto = /: stellwerk-(left|smart)-[0-9a-f]+$/.exec(message)?.[1] as 'left' | 'smart' | undefined
+      return {
+        hash,
+        date: Number(at) * 1000 || 0,
+        message,
+        branch: branch === '(no branch)' ? null : branch,
+        auto: auto ?? null,
+      }
+    })
 }

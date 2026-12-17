@@ -5,7 +5,7 @@ import { popupChoices, stashChoices } from './actions'
 import { DiffPane } from './DiffPane'
 import { HunkBar } from './HunkBar'
 import { relativeTime } from '../format'
-import { changeRows, drafts, errMsg, splitPath, type Act } from './util'
+import { changeRows, drafts, errMsg, splitPath, type Act, stashLabel } from './util'
 
 interface Props {
   groupId: string
@@ -109,9 +109,11 @@ export function ChangesPanel(p: Props): React.JSX.Element {
     setAmend(on)
     setMsg(on ? (data?.lastMessage ?? '') : (drafts.get(wd.path) ?? ''))
   }
-  // Im Rebase sind die Seiten vertauscht: „ours“ ist dort die neue Basis, „theirs“ der eigene Commit.
-  const mine = op === 'rebase' ? 'theirs' : 'ours'
-  const incoming = op === 'rebase' ? 'ours' : 'theirs'
+  // Im Rebase sind die Seiten vertauscht: „ours“ ist dort die neue Basis, „theirs“ der eigene Commit. Ebenso bei
+  // Konflikten ohne laufenden Vorgang – die stammen vom Zurückholen eines Stashs: „theirs“ sind die eigenen Änderungen.
+  const swapped = op === 'rebase' || op === null
+  const mine = swapped ? 'theirs' : 'ours'
+  const incoming = swapped ? 'ours' : 'theirs'
   const committing = useRef(false)
 
   const commit = async (push: boolean): Promise<void> => {
@@ -309,10 +311,10 @@ export function ChangesPanel(p: Props): React.JSX.Element {
                     e.preventDefault()
                     void popupChoices(stashChoices(s, wd.path, act))
                   }}
-                  title={s.message}
+                  title={stashLabel(s)}
                 >
                   <span className="git-icon">▤</span>
-                  <span className="tree-name">{s.message}</span>
+                  <span className="tree-name">{stashLabel(s)}</span>
                   <span className="git-date">{relativeTime(s.date)}</span>
                 </div>
               ))}

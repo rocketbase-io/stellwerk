@@ -3902,6 +3902,130 @@ body.resizing-row * {
 .git-modes input {
   accent-color: var(--accent);
 }
+/* Auswege, wenn offene Änderungen im Weg stehen: ein Knopf je Zeile mit Erklärung. */
+.git-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+.git-choices:empty {
+  display: none;
+}
+.git-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-align: left;
+}
+.git-choice:hover,
+.git-choice:focus-visible {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.08);
+}
+.git-choice.primary {
+  border-color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.14);
+}
+.git-choice-label {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-strong);
+  font-size: 12px;
+}
+.git-choice.danger .git-choice-label {
+  color: var(--red);
+}
+.git-choice-key {
+  color: var(--muted);
+}
+.git-choice-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Branch-Popup unter dem Branch-Namen im Kopf. */
+.git-branch-pick {
+  position: relative;
+  min-width: 0;
+}
+.git-branch-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 5px;
+  color: var(--accent-soft);
+  font-size: 11px;
+}
+.git-branch-btn:hover,
+.git-branch-btn.on {
+  background: rgb(var(--accent-rgb) / 0.14);
+}
+.git-branch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 400px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-side);
+  box-shadow: 0 16px 40px rgb(0 0 0 / calc(0.5 * var(--shadow)));
+}
+.git-pop-new {
+  align-self: flex-start;
+}
+.git-pop-list {
+  max-height: min(420px, 60vh);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.git-pop-title {
+  padding: 8px 6px 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.git-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 4px 0 6px;
+  border-radius: 5px;
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.git-pop-row.active {
+  background: rgb(var(--accent-rgb) / 0.16);
+}
+.git-pop-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.git-pop-row .icon-btn {
+  visibility: hidden;
+}
+.git-pop-row.active .icon-btn {
+  visibility: visible;
+}
 .git-dialog-block {
   margin-top: 12px;
   font-size: 11px;
@@ -4297,5 +4421,4 @@ body.resizing-row * {
   border-color: var(--line);
   background: var(--bg-side);
   text-align: center;
-}
 }

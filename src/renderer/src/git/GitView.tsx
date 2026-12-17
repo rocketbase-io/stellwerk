@@ -4,10 +4,18 @@ import type { GitAction, GitOverview, GitResult, TabGroup, TabState } from '@sha
 import { relativeTime } from '../format'
 import { ChangesPanel } from './ChangesPanel'
 import { CommitsPanel } from './CommitsPanel'
-import { MergeDialog, NewBranchDialog, TagDialog } from './dialogs'
+import { BranchPopup } from './BranchPopup'
+import {
+  BlockedDialog,
+  canRetry,
+  MergeDialog,
+  NewBranchDialog,
+  TagDialog,
+  type BlockedAction,
+} from './dialogs'
 import { popupChoices, workdirChoices } from './actions'
 import { GitSide } from './GitSide'
-import { errMsg, inside, lastFetch, uiState, wdLabel } from './util'
+import { errMsg, inside, lastFetch, postponed, uiState, wdLabel } from './util'
 
 const FETCH_EVERY = 5 * 60_000
 
@@ -40,6 +48,11 @@ export function GitView(p: Props): React.JSX.Element {
   const [running, setRunning] = useState<string | null>(null)
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [dialog, setDialog] = useState<Dialog>(null)
+  // Eigener Zustand: der Merge- oder Branch-Dialog, aus dem die Aktion kam, schließt sich danach noch selbst.
+  const [blocked, setBlocked] = useState<BlockedAction | null>(null)
+  const [branchesOpen, setBranchesOpen] = useState(false)
+  const closeBranches = useCallback(() => setBranchesOpen(false), [])
+  const [, setPostponed] = useState(0)
   const [tick, setTick] = useState(0)
   const [fetching, setFetching] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
@@ -79,7 +92,9 @@ export function GitView(p: Props): React.JSX.Element {
         r = { ok: false, message: errMsg(e) }
       }
       setRunning(null)
-      if (r && !r.cancelled && a.type !== 'open-terminal') setStatus({ ok: r.ok, text: r.message })
+      if (r?.blocked && canRetry(a)) setBlocked({ action: a, label, blocked: r.blocked })
+      else if (r && !r.cancelled && a.type !== 'open-terminal') setStatus({ ok: r.ok, text: r.message })
+      if (r?.conflicts) setTab('changes')
       loadOverview()
       setTick((t) => t + 1)
       return r
@@ -157,6 +172,21 @@ export function GitView(p: Props): React.JSX.Element {
   const canPush = !!wd?.branch && remote && !wd.op
   const pushWanted = !!wd && canPush && wd.behind === 0 && (wd.ahead > 0 || !wd.upstream)
 
+  const left =
+    wd && !wd.op && !wd.conflicts && wd.branch
+      ? overview?.left.find((s) => s.branch === wd.branch && !postponed.has(s.hash))
+      : undefined
+  const selectWd = (path: string): void => {
+    setWdPath(path)
+    setLogRef(null)
+  }
+  const showLog = (ref: string): void => {
+    setLogRef(ref)
+    setTab('commits')
+  }
+  const newBranch = (from: string | null): void => setDialog({ type: 'branch', from })
+  const merge = (source: string): void => setDialog({ type: 'merge', source })
+
   const startResize = (e: React.MouseEvent): void => {
     e.preventDefault()
     const x0 = e.clientX
@@ -204,18 +234,12 @@ export function GitView(p: Props): React.JSX.Element {
             fetching={fetching}
             fetchInfo={fetchInfo}
             fetchError={fetchError}
-            onSelectWd={(path) => {
-              setWdPath(path)
-              setLogRef(null)
-            }}
-            onShowLog={(ref) => {
-              setLogRef(ref)
-              setTab('commits')
-            }}
+            onSelectWd={selectWd}
+            onShowLog={showLog}
             onToggleRemotes={() => setRemotesOpen((v) => !v)}
             onFetch={() => void fetchNow(false)}
-            onNewBranch={(from) => setDialog({ type: 'branch', from })}
-            onMerge={(source) => setDialog({ type: 'merge', source })}
+            onNewBranch={newBranch}
+            onMerge={merge}
             act={act}
           />
         ) : (
@@ -231,12 +255,33 @@ export function GitView(p: Props): React.JSX.Element {
               {wd.name}
             </span>
             <span className="git-dir">{wdLabel(wd)}</span>
-            {wd.branch ? (
-              <span className="crumb branch" title={t('view.branchTitle', { wd: wd.name })}>
-                ⎇ {wd.branch}
+            {(wd.branch || wd.head) && (
+              <span className="git-branch-pick">
+                <button
+                  className={`git-branch-btn ${branchesOpen ? 'on' : ''}`}
+                  title={`${wd.branch ?? wd.head}\n${t('view.branchTitle', { wd: wd.name })} – ${t('view.switchBranch')}`}
+                  aria-expanded={branchesOpen}
+                  disabled={!!running}
+                  onClick={() => setBranchesOpen((v) => !v)}
+                >
+                  <span className="git-branch-name">
+                    ⎇ {wd.branch ?? t('side.detached', { hash: wd.head!.slice(0, 7) })}
+                  </span>
+                  <span aria-hidden="true">▾</span>
+                </button>
+                {branchesOpen && overview && (
+                  <BranchPopup
+                    overview={overview}
+                    wd={wd}
+                    act={act}
+                    onSelectWd={selectWd}
+                    onShowLog={showLog}
+                    onNewBranch={newBranch}
+                    onMerge={merge}
+                    onClose={closeBranches}
+                  />
+                )}
               </span>
-            ) : (
-              wd.head && <span className="git-dir">{t('side.detached', { hash: wd.head.slice(0, 7) })}</span>
             )}
             {wd.branch &&
               (wd.upstream ? (
@@ -300,10 +345,10 @@ export function GitView(p: Props): React.JSX.Element {
                       overview: overview!,
                       wd,
                       act,
-                      onSelectWd: setWdPath,
-                      onShowLog: () => undefined,
-                      onNewBranch: () => undefined,
-                      onMerge: () => undefined,
+                      onSelectWd: selectWd,
+                      onShowLog: showLog,
+                      onNewBranch: newBranch,
+                      onMerge: merge,
                     }).filter((c) => c.id !== 'terminal'),
                   )
                 }
@@ -335,6 +380,37 @@ export function GitView(p: Props): React.JSX.Element {
                 onClick={() => void act({ type: 'pull-rebase', wd: wd.path }, t('action.rebase'))}
               >
                 {t('view.divergedRebase', { upstream: wd.upstream })}
+              </button>
+            </div>
+          </div>
+        )}
+        {wd && left && (
+          <div className="git-sync">
+            <div>
+              <b>{t('view.leftTitle', { branch: wd.branch, time: relativeTime(left.date) })}</b>{' '}
+              {t('view.leftDetail')}
+            </div>
+            <div className="git-banner-actions">
+              <button
+                className="pill-btn primary"
+                disabled={!!running}
+                onClick={() =>
+                  void act(
+                    { type: 'stash-apply', wd: wd.path, hash: left.hash, drop: true },
+                    t('action.stashApply'),
+                  )
+                }
+              >
+                {t('view.leftRestore')}
+              </button>
+              <button
+                className="pill-btn"
+                onClick={() => {
+                  postponed.add(left.hash)
+                  setPostponed((n) => n + 1)
+                }}
+              >
+                {t('view.leftLater')}
               </button>
             </div>
           </div>
@@ -378,6 +454,16 @@ export function GitView(p: Props): React.JSX.Element {
         )}
       </section>
 
+      {blocked && (
+        <BlockedDialog
+          b={blocked}
+          wd={workdirs.find((w) => w.path === blocked.action.wd) ?? null}
+          canWorktree={!!overview?.main}
+          act={act}
+          onWorktree={selectWd}
+          onClose={() => setBlocked(null)}
+        />
+      )}
       {dialog?.type === 'branch' && overview && (
         <NewBranchDialog
           overview={overview}

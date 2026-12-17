@@ -1,5 +1,5 @@
 import { t } from '@shared/i18n'
-import type { GitAction, GitResult, GitWorkdir, TabState } from '@shared/types'
+import type { GitAction, GitResult, GitStash, GitWorkdir, TabState } from '@shared/types'
 import { buildTree, compactDir, type TreeDir } from '../editor/tree'
 
 /** Fehlermeldung ohne Electron-Präfix („Error invoking remote method …“). */
@@ -26,6 +26,16 @@ export type Act = (a: GitAction, label: string) => Promise<GitResult | null>
 export function wdLabel(w: GitWorkdir): string {
   return t(`git:workdirKind.${w.kind}`)
 }
+
+/** Lesbarer Name eines Stash-Eintrags; die Marken von stellwerk selbst sagen dem Nutzer nichts. */
+export function stashLabel(s: GitStash): string {
+  if (!s.auto) return s.message
+  const branch = s.branch ?? t('git:changes.detached')
+  return t(s.auto === 'left' ? 'git:changes.stashLeft' : 'git:changes.stashSmart', { branch })
+}
+
+/** Stash-Einträge, deren Hinweis der Nutzer mit „Später“ weggeklickt hat. */
+export const postponed = new Set<string>()
 
 /** Ausgewählte Ansicht je Gruppe – überlebt das Aus- und Einblenden der Git-Sicht. */
 export interface GitUiState {

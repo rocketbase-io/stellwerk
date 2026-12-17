@@ -101,7 +101,10 @@
     "amendMessage": "Change message",
     "stashTitle": "Put all open changes aside (including new files) – the working folder is clean afterwards",
     "stashes": "Stashed",
-    "stashNote": "Applies to the whole repository, not just this working folder"
+    "stashNote": "Applies to the whole repository, not just this working folder",
+    "stashLeft": "Left on {{branch}}",
+    "stashSmart": "Smart checkout backup from {{branch}}",
+    "detached": "detached HEAD"
   },
   "commits": {
     "none": "No commits yet",
@@ -199,7 +202,12 @@
     "divergedTitle": "{{branch}} and {{upstream}} have diverged.",
     "divergedDetail": "{{ahead}} only on your side, {{behind}} only on the remote. Push works once the remote state is included.",
     "divergedMerge": "Merge {{upstream}} …",
-    "divergedRebase": "Rebase onto {{upstream}}"
+    "divergedRebase": "Rebase onto {{upstream}}",
+    "switchBranch": "Switch branch",
+    "leftTitle": "You have changes waiting on {{branch}} ({{time}}).",
+    "leftDetail": "They stayed here when you switched.",
+    "leftRestore": "Restore",
+    "leftLater": "Later"
   },
   "dialog": {
     "cancel": "Cancel",
@@ -230,7 +238,7 @@
       "commits_other": "{{count}} commits come in",
       "more": "… and {{count}} more",
       "noFf": "Create merge commit (otherwise fast-forward)",
-      "dirty": "{{name}} has open changes – git aborts if the merge touches them.",
+      "dirty": "{{name}} has open changes – if they are in the way of the merge, you can have them stashed.",
       "mergeWithConflicts": "Merge (resolve conflicts)",
       "merge": "Merge",
       "title": "Merge {{source}} into {{target}}"
@@ -243,6 +251,35 @@
       "message": "Description",
       "messagePlaceholder": "optional – makes it an annotated tag",
       "create": "Create"
+    },
+    "blocked": {
+      "title": "Open changes are in the way",
+      "switch_one": "This file is different on {{target}}. Switching would overwrite your change:",
+      "switch_other": "These {{count}} files are different on {{target}}. Switching would overwrite your changes:",
+      "integrate_one": "{{action}} needs the change to this file set aside first:",
+      "integrate_other": "{{action}} needs the changes to these {{count}} files set aside first:",
+      "untracked_one": "This file is untracked here but also exists there:",
+      "untracked_other": "These {{count}} files are untracked here but also exist there:",
+      "untrackedHelp": "Rename, commit or delete them, then try again.",
+      "more": "… and {{count}} more",
+      "smart": "Smart checkout",
+      "smartHint": "Stash your changes, switch, and restore them there.",
+      "leave": "Leave here",
+      "leaveHint": "All open changes stay on {{branch}} and wait there until you come back.",
+      "leaveHintDetached": "All open changes are stashed; you find them under “Stashed”.",
+      "worktree": "Open as worktree",
+      "worktreeHint": "{{target}} gets its own folder, everything here stays as it is.",
+      "discard": "Discard and switch …",
+      "discardHint": "Only the changes to the listed files are lost. Asks first.",
+      "autostash": "Stash and continue",
+      "autostashHint": "Stash your changes and restore them afterwards."
+    },
+    "branches": {
+      "search": "Search branches",
+      "recent": "Recent",
+      "local": "Local",
+      "remote": "Remote",
+      "none": "No branch found"
     }
   },
   "main": {
@@ -388,7 +425,14 @@
     "deleteTag": "Delete tag {{name}}?",
     "deleteTagDetail": "Only the local tag is deleted; it stays on the remote.",
     "tagDeleted": "Tag {{name}} deleted",
-    "tagPushed": "Tag {{name}} pushed to {{remote}}"
+    "tagPushed": "Tag {{name}} pushed to {{remote}}",
+    "conflictsFirst": "Not possible while there are unresolved conflicts. Resolve them first.",
+    "opFirst": "Not possible while an operation (merge, rebase …) is in progress. Finish or abort it first.",
+    "blocked": "Open changes are in the way.",
+    "leftBehind": "Your changes stayed on the old branch.",
+    "carriedOver": "Your changes came along.",
+    "discardSwitchLost": "All changes to these files are lost, including staged ones. This cannot be undone.",
+    "autostashLater": "Your open changes come back once the operation is finished or aborted."
   },
   "choice": {
     "pull_one": "Get {{count}} commit from {{upstream}} (pull)",

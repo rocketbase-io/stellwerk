@@ -683,6 +683,10 @@ export interface GitStash {
   hash: string
   message: string
   date: number
+  /** Branch, auf dem der Eintrag entstand (null: losgelöst oder fremdes Format). */
+  branch: string | null
+  /** Von stellwerk beim Wechsel angelegt: `left` = „Hier lassen“, `smart` = Sicherung eines Smart Checkouts. */
+  auto: 'left' | 'smart' | null
 }
 
 /** Ein zusammenhängender Block geänderter Zeilen einer Datei (zum einzelnen Stagen). */
@@ -706,6 +710,10 @@ export interface GitOverview {
   main: boolean
   /** Neueste zuerst, höchstens 200. */
   tags: GitTag[]
+  /** Zuletzt im gewählten Arbeitsordner ausgecheckte Branches, ohne den aktuellen. */
+  recent: string[]
+  /** Änderungen, die beim Wechsel bewusst auf ihrem Branch geblieben sind (neueste zuerst). */
+  left: GitStash[]
   workdirs: GitWorkdir[]
   branches: GitBranch[]
   remoteBranches: GitRemoteBranch[]
@@ -824,6 +832,12 @@ export interface GitMergePreview {
   upToDate: boolean
 }
 
+/**
+ * Umgang mit offenen Änderungen, die einem Branch-Wechsel im Weg stehen: mitnehmen (stashen, wechseln,
+ * zurückholen), als Stash beim alten Branch lassen oder die blockierenden Dateien verwerfen.
+ */
+export type GitLocalMode = 'smart' | 'leave' | 'discard'
+
 export type GitAction =
   | { type: 'stage'; wd: string; paths: string[] }
   | { type: 'unstage'; wd: string; paths: string[] }
@@ -837,21 +851,35 @@ export type GitAction =
   | { type: 'delete-tag'; name: string; repo?: string | null }
   | { type: 'push-tag'; name: string; repo?: string | null }
   | { type: 'push'; wd: string }
-  | { type: 'pull'; wd: string }
-  | { type: 'pull-rebase'; wd: string }
+  | { type: 'pull'; wd: string; autostash?: boolean }
+  | { type: 'pull-rebase'; wd: string; autostash?: boolean }
   | { type: 'fetch' }
   | { type: 'push-branch'; branch: string; repo?: string | null }
   | { type: 'update-branch'; branch: string; repo?: string | null }
-  | { type: 'create-branch'; wd: string; name: string; from: string; checkout: boolean }
-  | { type: 'switch'; wd: string; branch: string }
+  | {
+      type: 'create-branch'
+      wd: string
+      name: string
+      from: string
+      checkout: boolean
+      local?: GitLocalMode
+    }
+  | { type: 'switch'; wd: string; branch: string; local?: GitLocalMode }
   | { type: 'delete-branch'; branch: string; repo?: string | null }
   | { type: 'add-worktree'; branch: string; from: string; newBranch: boolean }
   | { type: 'remove-worktree'; wd: string }
-  | { type: 'merge'; wd: string; source: string; ff: boolean }
+  | { type: 'merge'; wd: string; source: string; ff: boolean; autostash?: boolean }
   | { type: 'op-abort'; wd: string }
   | { type: 'op-continue'; wd: string }
   | { type: 'resolve'; wd: string; path: string; side: 'ours' | 'theirs' | 'mark' }
   | { type: 'open-terminal'; wd: string }
+
+/** Dateien, deren offene Änderungen git am Weitermachen hindern. */
+export interface GitBlocked {
+  files: string[]
+  /** Nicht versionierte Dateien, die es im Ziel auch gibt. */
+  untracked: string[]
+}
 
 export interface GitResult {
   ok: boolean
@@ -859,6 +887,12 @@ export interface GitResult {
   message: string
   /** Vom Nutzer in einer Rückfrage abgebrochen. */
   cancelled?: boolean
+  /** Nichts passiert: offene Änderungen stehen im Weg. Der Renderer bietet Auswege an. */
+  blocked?: GitBlocked
+  /** Im Arbeitsordner stehen jetzt Konflikte zum Auflösen. */
+  conflicts?: boolean
+  /** Ordner des neuen Worktrees. */
+  path?: string
 }
 
 export interface StellwerkApi {
