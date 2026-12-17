@@ -10,6 +10,7 @@ import type {
   IndexInfo,
   ObjectKind,
   QueryResult,
+  SchemaGraph,
   TableStructure,
 } from '../../shared/protocol'
 import { firstKeyword, qualified, quoteIdent } from '../../shared/sql'
@@ -202,6 +203,70 @@ export async function openPostgres(opts: ConnectOptions): Promise<Session> {
       ))
         ((out[r.s] ??= {})[r.t] ??= []).push(r.c)
       return out
+    },
+
+    async graph(schema) {
+      const cols = await rows<{
+        rel: string
+        kind: string
+        comment: string | null
+        name: string | null
+        type: string | null
+        notnull: boolean | null
+        pk: boolean | null
+      }>(
+        `SELECT c.relname AS rel, c.relkind AS kind, obj_description(c.oid, 'pg_class') AS comment,
+                a.attname AS name, format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS notnull,
+                EXISTS (SELECT 1 FROM pg_index i WHERE i.indrelid = c.oid AND i.indisprimary
+                        AND a.attnum = ANY(i.indkey)) AS pk
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+         LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         WHERE n.nspname = $1 AND c.relkind IN ('r','p','v','m','f') AND NOT c.relispartition
+         ORDER BY c.relname, a.attnum`,
+        [schema],
+      )
+      const tables = new Map<string, SchemaGraph['tables'][number]>()
+      for (const r of cols) {
+        let t = tables.get(r.rel)
+        if (!t) {
+          t = { name: r.rel, kind: KINDS[r.kind] ?? 'table', columns: [], comment: r.comment }
+          tables.set(r.rel, t)
+        }
+        if (r.name)
+          t.columns.push({ name: r.name, type: r.type ?? '', nullable: !r.notnull, primaryKey: !!r.pk })
+      }
+      const fks = await rows<{
+        name: string
+        rel: string
+        refschema: string
+        reftable: string
+        cols: string[]
+        refcols: string[]
+      }>(
+        `SELECT con.conname AS name, c.relname AS rel, fn.nspname AS refschema, fc.relname AS reftable,
+                array(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY k(n, o)
+                      JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.n ORDER BY k.o) AS cols,
+                array(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY k(n, o)
+                      JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.o) AS refcols
+         FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_class fc ON fc.oid = con.confrelid JOIN pg_namespace fn ON fn.oid = fc.relnamespace
+         WHERE con.contype = 'f' AND n.nspname = $1 AND NOT c.relispartition
+         ORDER BY c.relname, con.conname`,
+        [schema],
+      )
+      return {
+        schema,
+        tables: [...tables.values()],
+        foreignKeys: fks.map((r) => ({
+          name: r.name,
+          table: r.rel,
+          columns: r.cols,
+          refSchema: r.refschema === schema ? null : r.refschema,
+          refTable: r.reftable,
+          refColumns: r.refcols,
+        })),
+      } satisfies SchemaGraph
     },
 
     query(sql, maxRows) {

@@ -37,6 +37,11 @@
     "src/renderer/src/tabFit.ts",
     "src/renderer/src/dialogs/paths.ts",
     "src/renderer/src/editor/markdown.ts",
-    "src/renderer/src/editor/lsp/textEdits.ts"
+    "src/renderer/src/editor/lsp/textEdits.ts",
+    "plugins/database/ui-src/diagram/model.ts",
+    "plugins/database/ui-src/diagram/layout.ts",
+    "plugins/database/ui-src/diagram/scene.ts",
+    "plugins/database/ui-src/diagram/pdf.ts",
+    "plugins/database/ui-src/diagram/vendor.d.ts"
   ]
 }

@@ -1,6 +1,7 @@
 import type { ConnectionConfig, DbObject, DetectedConnection, InitResponse } from '../shared/protocol'
 import { connectionDialog } from './connDialog'
 import { ConsoleTab, forgetCompletion } from './consoleTab'
+import { DiagramTab } from './diagramTab'
 import { h, icon, splitter } from './dom'
 import { setTexts, t } from './i18n'
 import { bridge, call, onConnectionState } from './rpc'
@@ -8,10 +9,11 @@ import './style.css'
 import { TableTab } from './tableTab'
 import { Tree } from './tree'
 
-type Tab = { key: string; connId: string; pane: TableTab | ConsoleTab }
+type Tab = { key: string; connId: string; pane: TableTab | ConsoleTab | DiagramTab }
 type SavedTab =
   | { kind: 'table'; connId: string; schema: string; obj: DbObject }
   | { kind: 'console'; connId: string; id: string }
+  | { kind: 'diagram'; connId: string; schema: string }
 
 const app = document.getElementById('app')!
 
@@ -32,6 +34,7 @@ async function start(): Promise<void> {
     {
       openTable: (connId, schema, obj) => openTable(connId, schema, obj),
       openConsole: (connId, schema) => openConsole(connId, null, schema),
+      openDiagram: (connId, schema, table) => openDiagram(connId, schema, table),
       edit: (c) => void edit(c),
       remove: (c) => void remove(c),
       failed: () => undefined,
@@ -84,7 +87,9 @@ async function start(): Promise<void> {
     const saved: SavedTab[] = tabs.map((tab) =>
       tab.pane instanceof TableTab
         ? { kind: 'table', connId: tab.connId, ...tab.pane.saved }
-        : { kind: 'console', connId: tab.connId, id: tab.pane.id },
+        : tab.pane instanceof DiagramTab
+          ? { kind: 'diagram', connId: tab.connId, ...tab.pane.saved }
+          : { kind: 'console', connId: tab.connId, id: tab.pane.id },
     )
     localStorage.setItem(`tabs:${scope}`, JSON.stringify({ saved, active }))
   }
@@ -94,6 +99,7 @@ async function start(): Promise<void> {
       ...tabs.map((tab) => {
         const c = conn(tab.connId)
         const isTable = tab.pane instanceof TableTab
+        const isDiagram = tab.pane instanceof DiagramTab
         const close = h(
           'span',
           {
@@ -115,11 +121,11 @@ async function start(): Promise<void> {
             onclick: () => activate(tab.key),
             onauxclick: (e) => (e as MouseEvent).button === 1 && void requestClose(tab.key),
           },
-          icon(isTable ? 'table' : 'console', 13),
+          icon(isTable ? 'table' : isDiagram ? 'diagram' : 'console', 13),
           h(
             'span',
             { class: 'label' },
-            isTable ? tab.pane.title : t('tab.console', { name: tab.pane.title }),
+            isTable ? tab.pane.title : t(isDiagram ? 'tab.diagram' : 'tab.console', { name: tab.pane.title }),
           ),
           close,
         )
@@ -183,6 +189,25 @@ async function start(): Promise<void> {
     else {
       tabs.push(tab)
       panes.append(tab.pane.el)
+    }
+  }
+
+  function openDiagram(connId: string, schema: string, table: string | null, focus = true): void {
+    const c = conn(connId)
+    if (!c) return
+    const key = `diagram:${connId}:${schema}`
+    const open = tabs.find((x) => x.key === key)
+    if (open) {
+      if (focus) activate(key)
+      if (table && open.pane instanceof DiagramTab) open.pane.reveal(table)
+      return
+    }
+    const pane = new DiagramTab(c, schema, { openTable: (s, obj) => openTable(connId, s, obj) }, table)
+    const tab = { key, connId, pane }
+    if (focus) add(tab)
+    else {
+      tabs.push(tab)
+      panes.append(pane.el)
     }
   }
 
@@ -351,6 +376,7 @@ async function start(): Promise<void> {
     for (const s of raw?.saved ?? []) {
       if (!conn(s.connId)) continue
       if (s.kind === 'table') openTable(s.connId, s.schema, s.obj, false)
+      else if (s.kind === 'diagram') openDiagram(s.connId, s.schema, null, false)
       else openConsole(s.connId, s.id, null, false)
     }
     active = tabs.some((x) => x.key === raw?.active) ? raw!.active : (tabs[0]?.key ?? null)

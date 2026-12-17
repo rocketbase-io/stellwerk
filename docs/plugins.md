@@ -148,6 +148,10 @@ export function activate(ctx) {
 }
 ```
 
+The page cannot download files. To export something, send it to the plugin code and call
+`ctx.ui.saveFile({ name: 'diagram.svg', data, groupId })` (text, or base64 with `encoding: 'base64'`): the user picks a
+folder, an existing file is never overwritten, and the Finder shows the result. No permission is needed.
+
 `/__stellwerk.js` sets the colors of the current theme as CSS variables (`--bg`, `--surface`, `--text`, `--muted`,
 `--line`, `--accent`, `--green`, `--wait`, `--red`, `--viz-1` to `--viz-7` …) and updates them. `/__stellwerk.css` is an
 optional base style. The bundled [Resources plugin](../plugins/resources) is a complete example.

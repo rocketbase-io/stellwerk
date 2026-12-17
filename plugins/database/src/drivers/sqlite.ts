@@ -7,6 +7,7 @@ import type {
   ForeignKeyInfo,
   IndexInfo,
   QueryResult,
+  SchemaGraph,
   TableStructure,
 } from '../../shared/protocol'
 import { firstKeyword, quoteIdent } from '../../shared/sql'
@@ -96,6 +97,54 @@ export function openSqlite(opts: Pick<ConnectOptions, 'file' | 'readOnly'>): Ses
         ddl,
         estimatedRows: null,
       } satisfies TableStructure
+    },
+
+    async graph(schema) {
+      const out: SchemaGraph = { schema, tables: [], foreignKeys: [] }
+      for (const o of await session.objects(schema)) {
+        const t = o.name.replace(/'/g, "''")
+        out.tables.push({
+          name: o.name,
+          kind: o.kind,
+          columns: rows<{ name: string; type: string; notnull: number; pk: number; hidden: number }>(
+            `PRAGMA ${q(schema)}.table_xinfo('${t}')`,
+          )
+            .filter((c) => c.hidden !== 1)
+            .map((c) => ({
+              name: c.name,
+              type: c.type || 'ANY',
+              nullable: !c.notnull && !c.pk,
+              primaryKey: c.pk > 0,
+            })),
+        })
+        if (o.kind !== 'table') continue
+        const byId = new Map<number, SchemaGraph['foreignKeys'][number]>()
+        for (const r of rows<{ id: number; table: string; from: string; to: string | null }>(
+          `PRAGMA ${q(schema)}.foreign_key_list('${t}')`,
+        )) {
+          const fk = byId.get(r.id) ?? {
+            name: `fk_${o.name}_${r.id}`,
+            table: o.name,
+            columns: [],
+            refSchema: null,
+            refTable: r.table,
+            refColumns: [],
+          }
+          fk.columns.push(r.from)
+          if (r.to) fk.refColumns.push(r.to)
+          byId.set(r.id, fk)
+        }
+        out.foreignKeys.push(...byId.values())
+      }
+      // Ohne Zielspalte verweist SQLite auf den Primärschlüssel der Zieltabelle.
+      for (const fk of out.foreignKeys)
+        if (!fk.refColumns.length)
+          fk.refColumns =
+            out.tables
+              .find((x) => x.name === fk.refTable)
+              ?.columns.filter((c) => c.primaryKey)
+              .map((c) => c.name) ?? []
+      return out
     },
 
     async completion() {

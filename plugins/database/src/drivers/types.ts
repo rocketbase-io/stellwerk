@@ -4,6 +4,7 @@ import type {
   DbObject,
   ObjectKind,
   QueryResult,
+  SchemaGraph,
   SchemasResponse,
   TableRef,
   TableStructure,
@@ -15,6 +16,8 @@ export interface Session {
   objects(schema: string): Promise<DbObject[]>
   structure(ref: TableRef, kind: ObjectKind): Promise<TableStructure>
   completion(): Promise<CompletionSchema>
+  /** Tabellen, Views, Spalten und Fremdschlüssel eines Schemas (Diagramm). */
+  graph(schema: string): Promise<SchemaGraph>
   /** Höchstens `maxRows` Zeilen; `more` sagt, ob es weitere gäbe. */
   query(sql: string, maxRows: number): Promise<QueryResult>
   /** Parametrisierte Anweisung (Bearbeiten im Grid); Ergebnis = betroffene Zeilen. */

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseRemote } from '../src/main/git/remotes'
 import { createApi, type ApiDeps } from '../src/main/plugins/api'
 import { PluginStorage } from '../src/main/plugins/data'
+import { writeNew } from '../src/main/plugins/saveFile'
 import { hostMatches, parseManifest, resolveViewUrl } from '../src/main/plugins/manifest'
 import { PluginProcess, type ForkHost, type ProcessDeps } from '../src/main/plugins/PluginProcess'
 import { PluginService, type ServiceDeps } from '../src/main/plugins/PluginService'
@@ -106,7 +107,12 @@ describe('API', () => {
     openTerminal: (o) => void opened.push(o.command),
     confirm: async () => true,
     openExternal: () => undefined,
+    saveFile: async (o) => {
+      saved.push(o)
+      return `/x/${o.name}`
+    },
   }
+  const saved: { name: string; data: Buffer; start: string | null }[] = []
   const data = {
     settings: () => ({}),
     storageGet: () => undefined,
@@ -129,6 +135,23 @@ describe('API', () => {
     await expect(api(['exec:gh'])('exec', ['node', []])).rejects.toThrow()
     await expect(api(['exec:node'])('exec', ['node', [], { groupId: 'g1' }])).rejects.toThrow()
     await expect(api([])('constructor', [])).rejects.toThrow(/unknown call/)
+  })
+
+  it('speichert Dateien nur mit sauberem Namen, Start im Projekt nur mit Recht', async () => {
+    saved.length = 0
+    expect(await api([])('ui.saveFile', [{ name: 'a.svg', data: '<svg/>' }])).toBe('/x/a.svg')
+    expect(saved[0]).toMatchObject({ name: 'a.svg', start: null })
+    expect(saved[0].data.toString()).toBe('<svg/>')
+    await api(['project:read'])('ui.saveFile', [
+      { name: 'b.png', data: 'AAEC', encoding: 'base64', groupId: 'g1' },
+    ])
+    expect(saved[1].data).toEqual(Buffer.from([0, 1, 2]))
+    expect(saved[1].start).toBe(tmpdir())
+    await api([])('ui.saveFile', [{ name: 'c.png', data: '', groupId: 'g1' }])
+    expect(saved[2].start).toBeNull()
+    for (const name of ['../x.svg', '.zshrc', 'a/b.svg', 'a\\b', '', 'x\u0000y', 'a:b'])
+      await expect(api([])('ui.saveFile', [{ name, data: '' }]), name).rejects.toThrow()
+    await expect(api([])('ui.saveFile', [{ name: 'a.svg', data: 1 }])).rejects.toThrow()
   })
 
   it('führt Programme ohne Shell aus und begrenzt die Zeit', async () => {
@@ -450,5 +473,17 @@ describe('Sprachserver aus Plugins', () => {
     expect(r.manifest?.languageServers.map((l) => l.id)).toEqual(['zig'])
     expect(r.manifest?.languageServers[0].extensions).toEqual(['.zig'])
     expect(r.warnings.join('\n')).toMatch(/exec:other/)
+  })
+})
+
+describe('writeNew', () => {
+  it('überschreibt nie, sondern zählt hoch', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-save-'))
+    const a = await writeNew(dir, 'schema.svg', Buffer.from('1'))
+    const b = await writeNew(dir, 'schema.svg', Buffer.from('2'))
+    const c = await writeNew(dir, 'schema.svg', Buffer.from('3'))
+    expect([a, b, c]).toEqual([join(dir, 'schema.svg'), join(dir, 'schema 2.svg'), join(dir, 'schema 3.svg')])
+    expect(readFileSync(a, 'utf8')).toBe('1')
+    expect(readFileSync(c, 'utf8')).toBe('3')
   })
 })

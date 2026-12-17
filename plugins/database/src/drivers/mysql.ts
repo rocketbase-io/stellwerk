@@ -9,6 +9,7 @@ import type {
   IndexInfo,
   ObjectKind,
   QueryResult,
+  SchemaGraph,
   TableStructure,
 } from '../../shared/protocol'
 import { firstKeyword, quoteIdent } from '../../shared/sql'
@@ -178,6 +179,64 @@ export async function openMysql(opts: ConnectOptions): Promise<Session> {
         ddl,
         estimatedRows: est == null ? null : Number(est),
       } satisfies TableStructure
+    },
+
+    async graph(schema) {
+      const tables = new Map<string, SchemaGraph['tables'][number]>()
+      for (const r of await rows<{ name: string; type: string; comment: string | null }>(
+        `SELECT TABLE_NAME AS name, TABLE_TYPE AS type, TABLE_COMMENT AS comment FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME`,
+        [schema],
+      ))
+        tables.set(r.name, {
+          name: r.name,
+          kind: /VIEW/.test(r.type) ? 'view' : 'table',
+          columns: [],
+          comment: r.comment || null,
+        })
+      for (const c of await rows<{ t: string; name: string; type: string; nullable: string; ckey: string }>(
+        `SELECT TABLE_NAME AS t, COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable,
+                COLUMN_KEY AS ckey
+         FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION`,
+        [schema],
+      ))
+        tables.get(c.t)?.columns.push({
+          name: c.name,
+          type: c.type,
+          nullable: c.nullable === 'YES',
+          primaryKey: c.ckey === 'PRI',
+        })
+      const fks = new Map<string, SchemaGraph['foreignKeys'][number]>()
+      for (const r of await rows<{
+        name: string
+        t: string
+        col: string
+        refschema: string
+        reftable: string
+        refcol: string
+      }>(
+        `SELECT CONSTRAINT_NAME AS name, TABLE_NAME AS t, COLUMN_NAME AS col,
+                REFERENCED_TABLE_SCHEMA AS refschema, REFERENCED_TABLE_NAME AS reftable,
+                REFERENCED_COLUMN_NAME AS refcol
+         FROM information_schema.KEY_COLUMN_USAGE
+         WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
+         ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
+        [schema],
+      )) {
+        const key = `${r.t}\0${r.name}`
+        const fk = fks.get(key) ?? {
+          name: r.name,
+          table: r.t,
+          columns: [],
+          refSchema: r.refschema === schema ? null : r.refschema,
+          refTable: r.reftable,
+          refColumns: [],
+        }
+        fk.columns.push(r.col)
+        fk.refColumns.push(r.refcol)
+        fks.set(key, fk)
+      }
+      return { schema, tables: [...tables.values()], foreignKeys: [...fks.values()] } satisfies SchemaGraph
     },
 
     async completion() {

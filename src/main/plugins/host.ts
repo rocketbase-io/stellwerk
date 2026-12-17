@@ -60,6 +60,7 @@ function context(init: HostInit): PluginContext {
       openTerminal: (o) => call<void>('ui.openTerminal', o),
       confirm: (o) => call<boolean>('ui.confirm', o),
       openExternal: (url) => call<void>('ui.openExternal', url),
+      saveFile: (o) => call<string | null>('ui.saveFile', o),
     },
     settings: {
       get: () => call('settings.get'),

@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
+import { writeNew } from './plugins/saveFile'
 import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
@@ -525,6 +526,17 @@ function initPlugins(): Plugins {
         tabs.create({ groupId, command, name: name || undefined })
       },
       openExternal: (url) => void shell.openExternal(url),
+      saveFile: async ({ name, data, start }) => {
+        const dir = await dialogs.folder({
+          title: t('plugins:dialog.saveIn', { name }),
+          ok: t('plugins:dialog.saveHere'),
+          start: start ?? app.getPath('downloads'),
+        })
+        if (!dir) return null
+        const path = await writeNew(dir, name, data)
+        shell.showItemInFolder(path)
+        return path
+      },
     },
     onChange: () => {
       // Menü und Theme nur anfassen, wenn sich dort etwas geändert hat – Statusanzeigen wechseln oft.

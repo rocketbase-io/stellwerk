@@ -70,6 +70,8 @@
     "removeFolder": "The plugin's settings and stored credentials will be deleted. The folder itself is kept.",
     "removeOk": "Remove",
     "chooseFolder": "Choose a folder with stellwerk.plugin.json",
+    "saveIn": "Save “{{name}}” in …",
+    "saveHere": "Save here",
     "upToDate": "“{{name}}” is up to date ({{version}})."
   },
   "view": {
