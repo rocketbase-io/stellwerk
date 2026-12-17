@@ -10,6 +10,8 @@ import { DictationOverlay } from './terminal/DictationOverlay'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
+import { isRunId } from '@shared/run'
+import { openInPreview } from './run/state'
 import { RunView } from './run/RunView'
 import { DialogHost } from './dialogs/DialogHost'
 import { cancelDialog, dialogOpen } from './dialogs/store'
@@ -38,9 +40,14 @@ import {
   selectAll,
   selection,
   setFileLinkTarget,
+  setWebLinkTarget,
 } from './terminal/registry'
+import { BrowserView } from './browser/BrowserView'
+import { PinBar } from './browser/PinBar'
 
 const VIEWS_KEY = 'stellwerk.views'
+const SIDE_WIDTH_KEY = 'stellwerk.browser.sideWidth'
+const MIN_SIDE = 280
 
 /** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
 type GlobalView = 'times' | 'plugins' | PluginViewKey
@@ -113,6 +120,31 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [runOpen, setRunOpen] = useState<{ groupId: string; profileId: string; tab: string | null } | null>(
     null,
   )
+  /** Tab, dessen eingebauter Browser offen ist (gilt nur, solange dieser Tab aktiv ist). */
+  const [browserOpen, setBrowserOpen] = useState<string | null>(null)
+  const browserOpenRef = useRef(browserOpen)
+  useEffect(() => {
+    browserOpenRef.current = browserOpen
+  }, [browserOpen])
+  /** Tabs, deren Browser als Spalte neben dem Terminal steht (statt die ganze Fläche zu füllen). */
+  const [docked, setDocked] = useState<string[]>([])
+  const dockedRef = useRef(docked)
+  useEffect(() => {
+    dockedRef.current = docked
+  }, [docked])
+  const [sideWidth, setSideWidth] = useState(() => {
+    const w = Number(localStorage.getItem(SIDE_WIDTH_KEY))
+    return Number.isFinite(w) && w >= MIN_SIDE ? w : 520
+  })
+  /** Zuletzt geladene Adresse je Browser (markiert den passenden angehefteten Link). */
+  const [browserUrls, setBrowserUrls] = useState<Record<string, string>>({})
+  useEffect(
+    () =>
+      window.stellwerk.onBrowserState((s) =>
+        setBrowserUrls((cur) => (cur[s.tabId] === s.url ? cur : { ...cur, [s.tabId]: s.url })),
+      ),
+    [],
+  )
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -150,11 +182,18 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       ? 'run'
       : projectGroup
         ? 'project'
-        : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
-          ? inGroup!
-          : 'terminal')
+        : browserOpen && browserOpen === app.activeTabId
+          ? 'browser'
+          : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
+            ? inGroup!
+            : 'terminal')
   /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
   const timesOpenId = view === 'project' && !projectOpen?.settings ? (projectGroup?.id ?? null) : null
+  /** Browser als Spalte neben dem Terminal des aktiven Tabs. */
+  const sideOpen = view === 'terminal' && app.activeTabId !== null && docked.includes(app.activeTabId)
+  /** Im Browser von stellwerk sichtbare Adresse des aktiven Tabs (markiert den angehefteten Link). */
+  const pinOpenUrl =
+    app.activeTabId && (view === 'browser' || sideOpen) ? (browserUrls[app.activeTabId] ?? null) : null
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
     : null
@@ -169,6 +208,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       if (!gid) return
       setGlobalOpen(null)
       setRunOpen(null)
+      setBrowserOpen(null)
       setProjectOpen({ groupId: gid, tab: app.activeTabId, settings })
     },
     [activeGroupId, app.activeTabId],
@@ -177,6 +217,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     (groupId: string, profileId: string) => {
       setGlobalOpen(null)
       setProjectOpen(null)
+      setBrowserOpen(null)
       setRunOpen({ groupId, profileId, tab: app.activeTabId })
     },
     [app.activeTabId],
@@ -185,6 +226,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     (v: GlobalView) => {
       setProjectOpen(null)
       setRunOpen(null)
+      setBrowserOpen(null)
       setGlobalOpen({ view: v, tab: app.activeTabId })
     },
     [app.activeTabId],
@@ -195,7 +237,84 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setGlobalOpen(null)
     setProjectOpen(null)
     setRunOpen(null)
+    setBrowserOpen(null)
   }, [])
+  /** Browser des Tabs geteilt neben dem Terminal zeigen (Terminal-Sicht, andere Sichten des Tabs schließen). */
+  const showSplit = useCallback((tabId: string) => {
+    if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
+    setGlobalOpen(null)
+    setProjectOpen(null)
+    setRunOpen(null)
+    setBrowserOpen(null)
+    setDocked((cur) => (cur.includes(tabId) ? cur : [...cur, tabId]))
+    setViews((cur) => {
+      const gid = appRef.current.tabs.find((t) => t.id === tabId)?.groupId
+      if (!gid || cur[gid]?.tab !== tabId) return cur
+      const next = { ...cur }
+      delete next[gid]
+      localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
+      return next
+    })
+  }, [])
+  /**
+   * Adresse im eingebauten Browser eines Tabs öffnen (⌘-Klick, Pin): geteilt neben dem Terminal – außer der Browser
+   * des Tabs füllt gerade die ganze Fläche, dann lädt sie dort.
+   */
+  const openBrowser = useCallback(
+    (tabId: string, url: string) => {
+      window.stellwerk.browserOpen(tabId, url)
+      const full = browserOpenRef.current === tabId && appRef.current.activeTabId === tabId
+      if (!full) showSplit(tabId)
+    },
+    [showSplit],
+  )
+  /** Geteilt (true) oder nur Browser (false). */
+  const dockBrowser = useCallback(
+    (tabId: string, side: boolean) => {
+      if (side) return showSplit(tabId)
+      setDocked((cur) => cur.filter((x) => x !== tabId))
+      setBrowserOpen(tabId)
+    },
+    [showSplit],
+  )
+  /** Browser schließen: nur noch das Terminal (die Seite bleibt geladen, der Globus holt sie zurück). */
+  const closeBrowser = useCallback((tabId: string) => {
+    setDocked((cur) => cur.filter((x) => x !== tabId))
+    setBrowserOpen((cur) => (cur === tabId ? null : cur))
+  }, [])
+  const startSideResize = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = sideWidth
+    let w = startW
+    const move = (ev: MouseEvent): void => {
+      w = Math.min(window.innerWidth - 420, Math.max(MIN_SIDE, startW - (ev.clientX - startX)))
+      setSideWidth(w)
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      document.body.classList.remove('resizing')
+      localStorage.setItem(SIDE_WIDTH_KEY, String(Math.round(w)))
+    }
+    document.body.classList.add('resizing')
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+  useEffect(() => {
+    setWebLinkTarget((id, url) => {
+      // Ausgabe eines Startprofils gehört zu keinem Tab: der Link lädt in dessen Vorschau.
+      if (!isRunId(id)) openBrowser(id, url)
+      else if (!openInPreview(id, url)) window.stellwerk.openExternal(url)
+    })
+    // Dev: Browser ohne ⌘-Klick öffnen (für `js:`-Dev-Hooks).
+    if (import.meta.env.DEV)
+      (window as unknown as { __browser: (url: string) => void }).__browser = (url) => {
+        const id = appRef.current.activeTabId
+        if (id) openBrowser(id, url)
+      }
+    return () => setWebLinkTarget(null)
+  }, [openBrowser])
 
   const setView = useCallback(
     (v: View) => {
@@ -212,6 +331,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       setGlobalOpen(null)
       setProjectOpen(null)
       setRunOpen(null)
+      setBrowserOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
@@ -431,14 +551,41 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           onView={setView}
           onBack={closeOverlayView}
           projectGroup={view === 'run' ? runGroup : projectGroup}
+          browserShown={view === 'browser' || sideOpen}
+          onToggleBrowser={() => {
+            const id = app.activeTabId
+            if (!id) return
+            if (view === 'browser' || sideOpen) closeBrowser(id)
+            else showSplit(id)
+          }}
         />
+        {activeTab && (
+          <PinBar tab={activeTab} openUrl={pinOpenUrl} onOpen={(url) => openBrowser(activeTab.id, url)} />
+        )}
         <div className="stage">
-          <div className={`terminals ${view === 'terminal' ? '' : 'away'}`}>
+          <div
+            className={`terminals ${view === 'terminal' ? '' : 'away'}`}
+            style={sideOpen ? { right: sideWidth } : undefined}
+          >
             {app.tabs.map((t) => (
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
+          {sideOpen && activeTab && (
+            <div className="browser-side" style={{ width: sideWidth }}>
+              <div className="browser-side-grip" onMouseDown={startSideResize} />
+              <BrowserView
+                key={`side-${activeTab.id}`}
+                tabId={activeTab.id}
+                pins={activeTab.pins}
+                docked
+                hasPage={activeTab.id in browserUrls}
+                onDock={(side) => dockBrowser(activeTab.id, side)}
+                onClose={() => closeBrowser(activeTab.id)}
+              />
+            </div>
+          )}
           <DictationOverlay />
           <ProjectFlash group={activeGroup} />
           {mounted.map((gid) => {
@@ -490,6 +637,17 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               activeTab={activeTab ?? null}
               visible
               onOpenFile={openInEditor}
+            />
+          )}
+          {view === 'browser' && activeTab && (
+            <BrowserView
+              key={activeTab.id}
+              tabId={activeTab.id}
+              pins={activeTab.pins}
+              docked={false}
+              hasPage={activeTab.id in browserUrls}
+              onDock={(side) => dockBrowser(activeTab.id, side)}
+              onClose={() => closeBrowser(activeTab.id)}
             />
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}

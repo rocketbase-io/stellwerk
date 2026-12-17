@@ -67,6 +67,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Diagnosen geschlossener Dateien (`diagnosticsUnder`); aus geschlossenen nur Fehler. Läuft, wenn Claude fertig ist oder
   „Probleme“ offen steht (`projectCheck.ts`). Suchfilter: `shared/globs.ts`, in ripgrep als Ignore-Datei statt `--glob`
   (höbe `.gitignore` auf).
+- Eingebauter Browser je Tab (`main/browser/BrowserViews.ts`, Renderer `browser/`): `WebContentsView` mit einer
+  gemeinsamen Session `persist:browser` (einmal anmelden), ohne Preload, Downloads → Standardbrowser. Terminal-Links:
+  Klick = Standardbrowser, ⌘-Klick = stellwerk (Hinweis beim Darüberfahren, `showLinkHint` in `terminal/registry.ts`).
+  ⌘-Klick und Pins öffnen geteilt neben dem Terminal (`docked`/`showSplit` in `App.tsx`), außer der Browser des Tabs
+  füllt gerade die Fläche (Sicht `browser`). Globus in der Kopfzeile öffnet/schließt ihn (ohne Seite: Startfläche mit
+  Adressfeld, Eingabe → `toAddress`). Angeheftete
+  Links: `TabState.pins` (Store, `normalizePins`), Zeile unter den Reitern (`PinBar.tsx`, Klick = stellwerk,
+  ⌘-Klick = Standardbrowser). Titel von Anmeldeseiten nie übernehmen (`isLoginPage`/`pinTarget`), Main zieht den Titel
+  nach, wenn die Seite echt geladen ist (`retitlePin`).
 - Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen

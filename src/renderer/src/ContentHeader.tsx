@@ -5,11 +5,13 @@ import type { AppState, TabGroup, TabState } from '@shared/types'
 import { PluginIcon } from './plugins/PluginIcon'
 import { projectViews, usePlugins } from './plugins/state'
 import { GroupBar } from './GroupBar'
+import { GlobeIcon } from './browser/icons'
 import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
 import { fitTabs } from './tabFit'
 
-export type View = 'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | PluginViewKey
+export type View =
+  'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | 'browser' | PluginViewKey
 
 // Platz in der Kopfzeile neben „Zurück“ und Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
 let slotEl: HTMLElement | null = null
@@ -70,6 +72,10 @@ interface Props {
   onBack(): void
   /** Gruppe der offenen Projekt-Sicht oder Vorschau (kann eine andere als die des aktiven Tabs sein). */
   projectGroup: TabGroup | null
+  /** Eingebauter Browser des Tabs ist zu sehen (geteilt oder allein). */
+  browserShown: boolean
+  /** Browser des aktiven Tabs öffnen (geteilt) bzw. schließen. */
+  onToggleBrowser(): void
 }
 
 const DOT_RANK: Partial<Record<DotState, number>> = { question: 4, busy: 3, done: 2, idle: 1 }
@@ -95,7 +101,16 @@ function groupDot(tabs: TabState[]): DotState | null {
  * (`editor/EditorPath.tsx`). Sichten ohne eigenen Reiter (Projekt, Zeiterfassung, Plugins) zeigen statt des
  * Umschalters „Zurück“, ihren Titel und daneben ihre Unterreiter; Ordner und Branch des Tabs nur in Stilen ohne Statusleiste (CSS).
  */
-export function ContentHeader({ app, home, view, onView, onBack, projectGroup }: Props): React.JSX.Element {
+export function ContentHeader({
+  app,
+  home,
+  view,
+  onView,
+  onBack,
+  projectGroup,
+  browserShown,
+  onToggleBrowser,
+}: Props): React.JSX.Element {
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? (app.groups.find((g) => g.id === active.groupId) ?? null) : null
   const members = group ? app.tabs.filter((t) => t.groupId === group.id) : []
@@ -208,7 +223,9 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
             ? { main: projectGroup.name }
             : view === 'run' && projectGroup
               ? { main: projectGroup.name, sub: t('run.title') }
-              : null
+              : view === 'browser'
+                ? { main: t('header.browser') }
+                : null
 
   return (
     <header className="content-header">
@@ -279,6 +296,17 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
           <span className="hc-path">{shortPath(active.cwd, home)}</span>
           {active.git?.branch && <span className="hc-branch">⎇ {active.git.branch}</span>}
         </div>
+      )}
+
+      {active && (
+        <button
+          className={`header-browser ${browserShown ? 'on' : ''}`}
+          aria-pressed={browserShown}
+          title={browserShown ? t('header.browserClose') : t('header.browserOpen')}
+          onClick={onToggleBrowser}
+        >
+          <GlobeIcon />
+        </button>
       )}
 
       <GroupBar app={app} home={home} />

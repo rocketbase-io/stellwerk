@@ -26,6 +26,7 @@ const tab = (over: Partial<TabState>): TabState => ({
   unseen: null,
   conflicts: [],
   edits: [],
+  pins: [],
   ...over,
 })
 

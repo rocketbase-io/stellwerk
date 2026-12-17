@@ -2,6 +2,7 @@ import { Terminal, type ILink, type ILinkProvider, type ITheme } from '@xterm/xt
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { t } from '@shared/i18n'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 import { ideScheme, isDark, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
 import { findFileLinks } from './fileLinks'
@@ -183,6 +184,54 @@ const isClearKey = (e: KeyboardEvent): boolean =>
   !e.altKey &&
   (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey)
 
+// ---------- Web-Links ----------
+
+/** Öffnet einen Link im eingebauten Browser des Tabs (gesetzt von App). */
+let webLinkTarget: ((tabId: string, url: string) => void) | null = null
+export function setWebLinkTarget(fn: ((tabId: string, url: string) => void) | null): void {
+  webLinkTarget = fn
+}
+
+/** Klick = Standardbrowser, ⌘-Klick (sonst Strg) = Browser in stellwerk. */
+function openWebLink(id: string, e: MouseEvent, uri: string): void {
+  hideLinkHint()
+  const inApp = IS_MAC_TERM ? e.metaKey : e.ctrlKey
+  if (inApp && webLinkTarget && /^https?:\/\//i.test(uri)) webLinkTarget(id, uri)
+  else window.stellwerk.openExternal(uri)
+}
+
+// ---------- Hinweis beim Darüberfahren ----------
+
+const IS_MAC_TERM = navigator.platform.startsWith('Mac')
+let hintEl: HTMLDivElement | null = null
+
+/** Kleiner Hinweis an der Maus, was Klick bzw. ⌘-Klick mit dem Link macht (liegt im Terminal, `xterm-hover`). */
+function showLinkHint(term: Terminal, e: MouseEvent, text: string): void {
+  const root = term.element
+  if (!root) return
+  hideLinkHint()
+  const el = document.createElement('div')
+  el.className = 'xterm-hover term-link-hint'
+  el.textContent = text
+  el.style.left = `${e.clientX + 12}px`
+  el.style.top = `${e.clientY + 16}px`
+  root.appendChild(el)
+  // Nicht über den Fensterrand hinaus.
+  const r = el.getBoundingClientRect()
+  if (r.right > window.innerWidth - 8) el.style.left = `${Math.max(8, window.innerWidth - 8 - r.width)}px`
+  if (r.bottom > window.innerHeight - 8) el.style.top = `${e.clientY - 10 - r.height}px`
+  hintEl = el
+}
+
+function hideLinkHint(): void {
+  hintEl?.remove()
+  hintEl = null
+}
+
+const modKey = (): string => (IS_MAC_TERM ? '⌘' : t('shell:shortcut.ctrl'))
+const webHint = (): string => t('shell:linkHint.web', { key: modKey() })
+const fileHint = (): string => t('shell:linkHint.file', { key: modKey() })
+
 // ---------- Datei:Zeile-Links → Editor ----------
 
 /** Ein Pfad in der Terminal-Ausgabe, den die App im Editor öffnen kann. */
@@ -212,9 +261,12 @@ function fileLinkProvider(id: string, term: Terminal): ILinkProvider {
           range: { start: { x: f.start + 1, y }, end: { x: f.end, y } },
           text: text.slice(f.start, f.end),
           decorations: { pointerCursor: true, underline: true },
+          hover: (e) => showLinkHint(term, e, fileHint()),
+          leave: hideLinkHint,
           activate: (e) => {
             // Nur mit ⌘ (wie iTerm), damit ein Klick zum Markieren nicht den Editor öffnet.
             if (!(e.metaKey || e.ctrlKey)) return
+            hideLinkHint()
             target.open(id, rel, f.line, f.col)
           },
         })
@@ -250,11 +302,21 @@ function create(id: string): Entry {
     minimumContrastRatio: 4.5,
     // OSC-8-Links (z. B. von Claude): ohne eigenen Handler fragt xterm per confirm() und öffnet
     // window.open() ohne URL – das lehnt der WindowOpenHandler als about:blank ab.
-    linkHandler: { activate: (_e, uri) => window.stellwerk.openExternal(uri), allowNonHttpProtocols: false },
+    linkHandler: {
+      activate: (e, uri) => openWebLink(id, e, uri),
+      hover: (e) => showLinkHint(term, e, webHint()),
+      leave: hideLinkHint,
+      allowNonHttpProtocols: false,
+    },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  term.loadAddon(new WebLinksAddon((_e, uri) => window.stellwerk.openExternal(uri)))
+  term.loadAddon(
+    new WebLinksAddon((e, uri) => openWebLink(id, e, uri), {
+      hover: (e) => showLinkHint(term, e, webHint()),
+      leave: hideLinkHint,
+    }),
+  )
   term.onData((data) => {
     window.stellwerk.ptyWrite(id, data)
     trackInput(id, data)

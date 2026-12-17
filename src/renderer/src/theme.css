@@ -1711,6 +1711,20 @@ button {
 .term-pane.drop-hover {
   box-shadow: inset 0 0 0 2px var(--accent-dim);
 }
+/* Hinweis beim Darüberfahren über einen Link im Terminal (`showLinkHint` in terminal/registry.ts). */
+.term-link-hint {
+  position: fixed;
+  z-index: 20;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-pop);
+  color: var(--text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / calc(0.3 * var(--shadow)));
+}
 .term-host {
   width: 100%;
   height: 100%;

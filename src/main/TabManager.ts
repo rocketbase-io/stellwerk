@@ -9,7 +9,7 @@ import { DirtyCache, GitCache, lastCommitAt } from './inspect/git'
 import { findConflicts } from './conflicts'
 import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
 import { TranscriptPool } from './claude/transcript'
-import { pruneStore, type Store } from './store'
+import { normalizePins, pruneStore, type Store } from './store'
 import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
@@ -23,6 +23,7 @@ import type {
   FileEdit,
   GroupPatch,
   GitInfo,
+  PinnedLink,
   ResumeEntry,
   TabGroup,
   TabSection,
@@ -62,6 +63,7 @@ interface RuntimeTab {
   busySince: number
   unseen: ToastKind | null
   conflicts: FileConflict[]
+  pins: PinnedLink[]
 }
 
 export interface ClaudeEvent {
@@ -124,6 +126,7 @@ export class TabManager {
       tab.groupId = t.groupId
       tab.sectionId = t.sectionId
       tab.sessionId = t.sessionId
+      tab.pins = t.pins
       this.tabs.push(tab)
       this.spawn(tab, t.sessionId)
     }
@@ -194,6 +197,36 @@ export class TabManager {
     } else {
       tab.customName = clean
     }
+    this.changed()
+  }
+
+  /** Link am Tab anheften; gleiche Adresse → nur den Titel übernehmen. */
+  pin(id: string, url: string, title: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab) return
+    // Bereits angeheftet: Platz behalten, nur den Titel übernehmen.
+    const known = tab.pins.some((p) => p.url === url)
+    const pins = known
+      ? tab.pins.map((p) => (p.url === url ? { url, title } : p))
+      : [...tab.pins, { url, title }]
+    tab.pins = normalizePins(pins)
+    this.syncStore()
+    this.changed()
+  }
+
+  /** Titel eines angehefteten Links nachziehen (z. B. nach der Anmeldung); fügt nichts hinzu. */
+  retitlePin(id: string, url: string, title: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    const pin = tab?.pins.find((p) => p.url === url)
+    if (!tab || !pin || pin.title === title) return
+    this.pin(id, url, title)
+  }
+
+  unpin(id: string, url: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab || !tab.pins.some((p) => p.url === url)) return
+    tab.pins = tab.pins.filter((p) => p.url !== url)
+    this.syncStore()
     this.changed()
   }
 
@@ -499,6 +532,7 @@ export class TabManager {
         unseen: t.unseen,
         conflicts: t.conflicts,
         edits: this.recentEdits(t),
+        pins: t.pins,
       })),
     }
   }
@@ -574,6 +608,7 @@ export class TabManager {
       busySince: 0,
       unseen: null,
       conflicts: [],
+      pins: [],
     }
   }
 
@@ -637,6 +672,7 @@ export class TabManager {
         groupId: t.groupId,
         sectionId: t.sectionId,
         sessionId: t.claude?.sessionId ?? t.sessionId,
+        pins: t.pins,
       }))
       d.groups = this.groups.map(cloneGroup)
       d.activeTabId = this.activeId

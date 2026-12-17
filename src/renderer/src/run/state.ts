@@ -32,6 +32,13 @@ export const useRun = (groupId: string, profileId: string): RunState | null =>
 export const usePreview = (groupId: string, profileId: string): PreviewState | null =>
   useSyncExternalStore(subscribe, () => previews[runId(groupId, profileId)] ?? null)
 
+/** Adresse in der Vorschau eines Laufs (`runId`) laden; false = er hat keine. */
+export function openInPreview(id: string, url: string): boolean {
+  const p = previews[id]
+  if (p) window.stellwerk.previewNavigate(p.groupId, p.profileId, url)
+  return !!p
+}
+
 export const isActive = (r: RunState | null): boolean => r?.status === 'running' || r?.status === 'stopping'
 
 /** Claude-Session der Gruppe wählen: die einzige, sonst per Menü; null = keine oder abgebrochen. */

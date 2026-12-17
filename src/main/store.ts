@@ -10,6 +10,7 @@ import {
   isProjectMarkKind,
   type DarkPalettes,
   type LookStyle,
+  type PinnedLink,
   type ResumeEntry,
   type TabGroup,
   type TabSection,
@@ -25,7 +26,24 @@ export interface StoredTab {
   sectionId: string | null
   /** Zuletzt im Tab erkannte Claude-Session; wird beim Start fortgesetzt. */
   sessionId: string | null
+  /** Am Tab angeheftete Links. */
+  pins: PinnedLink[]
 }
+
+/** Angeheftete Links aus dem Store: nur http(s), ohne Doppelte, begrenzt. */
+export function normalizePins(raw: unknown): PinnedLink[] {
+  if (!Array.isArray(raw)) return []
+  const out: PinnedLink[] = []
+  for (const p of raw) {
+    if (!isObj(p)) continue
+    const url = typeof p.url === 'string' ? p.url.trim() : ''
+    if (!/^https?:\/\//i.test(url) || url.length > 2000 || out.some((x) => x.url === url)) continue
+    const title = typeof p.title === 'string' && p.title.trim() ? p.title.trim().slice(0, 200) : url
+    out.push({ url, title })
+  }
+  return out.slice(0, MAX_PINS)
+}
+export const MAX_PINS = 20
 
 /** Zeitraum, in dem eine Claude-Session in einem stellwerk-Tab einer Gruppe lief (Grundlage der Zeiterfassung). */
 export interface SessionSpan {
@@ -202,6 +220,7 @@ export function normalizeStore(raw: unknown): StoreData {
                 groupId: s(t.groupId),
                 sectionId: s(t.sectionId),
                 sessionId: s(t.sessionId),
+                pins: normalizePins(t.pins),
               },
             ]
           : []

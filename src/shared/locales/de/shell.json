@@ -1,7 +1,8 @@
 {
   "shortcut": {
     "ctrlShift": "Strg+Umschalt+",
-    "ctrlAlt": "Strg+Alt+"
+    "ctrlAlt": "Strg+Alt+",
+    "ctrl": "Strg+"
   },
   "worktree": "Worktree {{name}}",
   "sidebar": {
@@ -30,7 +31,10 @@
     "timeTracking": "Zeiterfassung",
     "allProjects": "alle Projekte",
     "revealFile": "Im Dateibaum zeigen",
-    "revealFolder": "Ordner im Dateibaum aufklappen"
+    "revealFolder": "Ordner im Dateibaum aufklappen",
+    "browser": "Browser",
+    "browserOpen": "Browser neben dem Terminal öffnen",
+    "browserClose": "Browser schließen"
   },
   "groupBar": {
     "status": {
@@ -230,5 +234,41 @@
     "env": "Umgebungsvariablen",
     "custom": "Eigenes Profil",
     "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Mac, unverschlüsselt."
+  },
+  "browser": {
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "reload": "Neu laden",
+    "pin": "Am Tab anheften",
+    "pinned": "Angeheftet",
+    "pinTitle": "Seite am Tab anheften: Sie bleibt in der Zeile unter den Reitern",
+    "unpinTitle": "Vom Tab lösen",
+    "openExternal": "Im Standardbrowser öffnen",
+    "loading": "Wird geladen …",
+    "loadFailed": "Die Seite ließ sich nicht laden: {{error}}",
+    "dock": "Browser neben dem Terminal zeigen",
+    "undock": "Nur den Browser zeigen, über die ganze Fläche",
+    "close": "Browser schließen – nur das Terminal zeigen",
+    "layout": "Anordnung",
+    "split": "Geteilt",
+    "full": "Nur Browser",
+    "closeShort": "Schließen",
+    "addressPlaceholder": "Adresse oder Suchbegriff",
+    "editAddress": "Adresse ändern",
+    "startTitle": "Wohin soll es gehen?",
+    "startHint": "Enter öffnet die Seite. Links im Terminal öffnest du hier mit ⌘-Klick."
+  },
+  "pins": {
+    "label": "Angeheftete Links",
+    "hint": "Klick: in stellwerk · {{key}}Klick: Standardbrowser",
+    "openInApp": "In stellwerk öffnen",
+    "openExternal": "Im Standardbrowser öffnen",
+    "copy": "Link kopieren",
+    "unpin": "Lösen",
+    "heading": "Angeheftet"
+  },
+  "linkHint": {
+    "web": "Klick: Standardbrowser · {{key}}Klick: daneben in stellwerk öffnen",
+    "file": "{{key}}Klick: im Editor öffnen"
   }
 }
