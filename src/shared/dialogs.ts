@@ -1,5 +1,7 @@
 // Rückfragen und Ordnerauswahl: Main fragt, der Renderer zeigt sie im Aussehen der App (`renderer/dialogs/`).
 
+import type { MenuItem } from './menu'
+
 export interface DialogButton {
   id: string
   label: string
@@ -28,7 +30,9 @@ export interface FolderOptions {
 }
 
 export type DialogRequest = { id: number } & (
-  { type: 'ask'; options: AskOptions } | { type: 'folder'; options: FolderOptions }
+  | { type: 'ask'; options: AskOptions }
+  | { type: 'folder'; options: FolderOptions }
+  | { type: 'menu'; items: MenuItem[] }
 )
 
 /** Woran ein Ordner als Projekt erkannt wurde. */

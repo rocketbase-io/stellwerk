@@ -74,7 +74,6 @@ const api: StellwerkApi = {
   filesTrash: (g, rel) => ipcRenderer.invoke(IPC.filesTrash, g, rel),
   filesFormat: (g, rel, content) => ipcRenderer.invoke(IPC.filesFormat, g, rel, content),
   filesEditorConfig: (g, rel) => ipcRenderer.invoke(IPC.filesEditorConfig, g, rel),
-  popupMenu: (items) => ipcRenderer.invoke(IPC.popupMenu, items),
   dictationStart: (tab, locale) => ipcRenderer.send(IPC.dictationStart, tab, locale),
   dictationStop: () => ipcRenderer.send(IPC.dictationStop),
   dictationCancel: () => ipcRenderer.send(IPC.dictationCancel),

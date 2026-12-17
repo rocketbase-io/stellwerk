@@ -6,6 +6,7 @@ import { DiffPane } from './DiffPane'
 import { HunkBar } from './HunkBar'
 import { relativeTime } from '../format'
 import { changeRows, drafts, errMsg, splitPath, type Act, stashLabel } from './util'
+import { showMenu } from '../menu/store'
 
 interface Props {
   groupId: string
@@ -157,11 +158,14 @@ export function ChangesPanel(p: Props): React.JSX.Element {
   // Selten gebrauchtes (und Gefährliches) hinter „⋯“ statt als Knopf im Kopf.
   const sectionMenu = async (area: Area, paths: string[]): Promise<void> => {
     const canDiscard = area === 'unstaged' || area === 'untracked'
-    const choice = await window.stellwerk.popupMenu([
+    const choice = await showMenu([
       { id: 'tree', label: t('changes.viewTree'), checked: mode === 'tree' },
       { id: 'flat', label: t('changes.viewFlat'), checked: mode === 'flat' },
       ...(canDiscard
-        ? [{ separator: true } as const, { id: 'discard', label: t('changes.discardAll') }]
+        ? [
+            { separator: true } as const,
+            { id: 'discard', label: t('changes.discardAll'), icon: 'undo' as const, danger: true },
+          ]
         : []),
     ])
     if (choice === 'tree' || choice === 'flat') {

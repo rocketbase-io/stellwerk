@@ -14,6 +14,7 @@ import {
 } from './state'
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
+import { showMenu } from '../menu/store'
 
 export const DRAG = 'application/x-stellwerk-file'
 
@@ -40,20 +41,40 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
     const others = g.open.filter((f) => f.path !== path).map((f) => f.path)
     const right = g.open.slice(i + 1).map((f) => f.path)
     const saved = g.open.filter((f) => !g.dirty.includes(f.path)).map((f) => f.path)
-    const choice = await window.stellwerk.popupMenu([
-      { id: 'close', label: t('tabs.menu.close'), accelerator: 'CmdOrCtrl+W' },
-      { id: 'others', label: t('tabs.menu.closeOthers'), enabled: others.length > 0 },
-      { id: 'right', label: t('tabs.menu.closeRight'), enabled: right.length > 0 },
-      { id: 'saved', label: t('tabs.menu.closeSaved'), enabled: saved.length > 0 },
-      { id: 'all', label: t('tabs.menu.closeAll') },
+    const choice = await showMenu([
+      { id: 'close', label: t('tabs.menu.close'), icon: 'close', accelerator: 'CmdOrCtrl+W' },
+      {
+        id: 'close-more',
+        label: t('tabs.menu.closeMore'),
+        submenu: [
+          { id: 'others', label: t('tabs.menu.closeOthers'), enabled: others.length > 0 },
+          { id: 'right', label: t('tabs.menu.closeRight'), enabled: right.length > 0 },
+          { id: 'saved', label: t('tabs.menu.closeSaved'), enabled: saved.length > 0 },
+          { separator: true },
+          { id: 'all', label: t('tabs.menu.closeAll') },
+        ],
+      },
       { separator: true },
-      { id: 'split', label: t('tabs.menu.openRight') },
+      { id: 'split', label: t('tabs.menu.openRight'), icon: 'split' },
       { separator: true },
-      { id: 'rel', label: t('tabs.menu.copyRelPath') },
-      { id: 'abs', label: t('tabs.menu.copyPath') },
-      { separator: true },
-      { id: 'tree', label: t('tabs.menu.revealInTree') },
-      { id: 'finder', label: IS_MAC ? t('tabs.revealInFinder') : t('tabs.revealInFolder') },
+      {
+        id: 'copy-path',
+        label: t('tabs.menu.copyPathGroup'),
+        icon: 'copy',
+        submenu: [
+          { id: 'rel', label: t('tabs.menu.pathRelative') },
+          { id: 'abs', label: t('tabs.menu.pathAbsolute') },
+        ],
+      },
+      {
+        id: 'open-in',
+        label: t('tabs.menu.openIn'),
+        icon: 'external',
+        submenu: [
+          { id: 'tree', label: t('tabs.menu.inTree') },
+          { id: 'finder', label: IS_MAC ? t('tabs.menu.inFinder') : t('tabs.menu.inFolder') },
+        ],
+      },
     ])
     switch (choice) {
       case 'close':

@@ -30,6 +30,7 @@ function setup(open = true) {
     close: (id) => closed.push(id),
     nativeAsk,
     nativeFolder,
+    nativeMenu: async () => null,
   })
   return { d, sent, closed, nativeAsk, nativeFolder }
 }

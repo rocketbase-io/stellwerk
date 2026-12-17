@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { revealInTree } from './state'
+import { showMenu } from '../menu/store'
 
 /** So viele Ordner stehen aus, bevor die Mitte zu „…“ wird (der erste und die letzten beiden bleiben). */
 const MAX_DIRS = 6
@@ -26,7 +27,7 @@ export function EditorPath({ groupId, name, path }: Props): React.JSX.Element {
   const tail = hidden.length ? dirs.slice(-2) : []
 
   const openHidden = async (): Promise<void> => {
-    const id = await window.stellwerk.popupMenu(hidden.map((d) => ({ id: d.path, label: d.label })))
+    const id = await showMenu(hidden.map((d) => ({ id: d.path, label: d.label })))
     if (id) revealInTree(groupId, id, true)
   }
   const folder = (d: { label: string; path: string }): React.JSX.Element => (

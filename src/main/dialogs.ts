@@ -1,4 +1,5 @@
 import type { AskOptions, DialogRequest, FolderOptions } from '@shared/dialogs'
+import type { MenuItem } from '@shared/menu'
 
 /** Meldet sich der Renderer nicht (lädt noch, hängt), übernimmt nach dieser Zeit der Dialog des Systems. */
 const ACK_MS = 1500
@@ -10,6 +11,7 @@ export interface DialogDeps {
   close(id: number): void
   nativeAsk(o: AskOptions): Promise<string>
   nativeFolder(o: FolderOptions): Promise<string | null>
+  nativeMenu(items: MenuItem[]): Promise<string | null>
 }
 
 interface Pending {
@@ -39,6 +41,13 @@ export class Dialogs {
   async folder(options: FolderOptions): Promise<string | null> {
     const id = ++this.seq
     const r = await this.run({ id, type: 'folder', options }, null, () => this.deps.nativeFolder(options))
+    return typeof r === 'string' && r ? r : null
+  }
+
+  /** Kontextmenü an der Maus; liefert die id des gewählten Eintrags. */
+  async menu(items: MenuItem[]): Promise<string | null> {
+    const id = ++this.seq
+    const r = await this.run({ id, type: 'menu', items }, null, () => this.deps.nativeMenu(items))
     return typeof r === 'string' && r ? r : null
   }
 

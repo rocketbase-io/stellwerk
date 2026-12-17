@@ -77,7 +77,10 @@
     "startAll": "Alle starten",
     "stopAll": "Alle stoppen",
     "runProfiles": "Startprofile…",
-    "startWith": "Starten: {{command}}"
+    "startWith": "Starten: {{command}}",
+    "report": "Report",
+    "move": "Verschieben",
+    "remove": "Entfernen"
   },
   "sectionMenu": {
     "newTerminal": "Neues Terminal hier",

@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { runId, type PreviewState, type RunState } from '@shared/run'
 import type { TabState } from '@shared/types'
 import { baseName } from '../editor/tree'
+import { showMenu } from '../menu/store'
 
 let runs: RunState[] = []
 let previews: Record<string, PreviewState> = {}
@@ -45,7 +46,7 @@ export const isActive = (r: RunState | null): boolean => r?.status === 'running'
 export async function pickClaude(tabs: TabState[], busyLabel: string): Promise<TabState | null> {
   const list = tabs.filter((t) => t.claude)
   if (list.length < 2) return list[0] ?? null
-  const id = await window.stellwerk.popupMenu(
+  const id = await showMenu(
     list.map((t) => ({
       id: t.id,
       label: `${t.customName ?? t.claude?.name ?? t.claude?.title ?? baseName(t.cwd)}${t.claude?.status === 'busy' ? ` ${busyLabel}` : ''}`,

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { GitDiff, GitDiffSpec } from '@shared/types'
 import { EDITOR_OPTIONS, monaco } from '../editor/monaco'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { attachReadOnlyMenu } from '../editor/editorMenu'
 import { ImageDiff } from '../editor/ImageView'
 import { errMsg } from './util'
 
@@ -49,6 +50,8 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
       automaticLayout: true,
     })
     edRef.current = ed
+    attachReadOnlyMenu(ed.getOriginalEditor())
+    attachReadOnlyMenu(ed.getModifiedEditor())
     const off = onFontSize((size) => ed.updateOptions({ fontSize: size }))
     return () => {
       off()

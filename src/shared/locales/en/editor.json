@@ -82,7 +82,16 @@
       "copyRelPath": "Copy relative path",
       "copyPath": "Copy path",
       "revealInTree": "Show in file tree",
-      "openRight": "Open to the right"
+      "openRight": "Open to the right",
+      "closeMore": "Close more",
+      "copyPathGroup": "Copy path",
+      "pathRelative": "Relative to the project",
+      "pathAbsolute": "Absolute",
+      "openIn": "Open in",
+      "inTerminal": "Terminal",
+      "inFinder": "Finder",
+      "inFolder": "File manager",
+      "inTree": "File tree"
     },
     "revealInFolder": "Show in folder",
     "lastChangedBy": "Last changed by Claude “{{name}}”",
@@ -121,7 +130,8 @@
       "trashMany_one": "Move {{count}} item to trash",
       "trashMany_other": "Move {{count}} items to trash",
       "showChanges": "Show changes",
-      "discard": "Discard changes …"
+      "discard": "Discard changes …",
+      "new": "New"
     },
     "newFile": "New file",
     "newDir": "New folder",
@@ -337,7 +347,8 @@
     "editFailed": "Not fully applied. Can't change: {{files}}",
     "editDone": "{{count}} files changed",
     "importsUpdated_one": "Updated imports in {{count}} file",
-    "importsUpdated_other": "Updated imports in {{count}} files"
+    "importsUpdated_other": "Updated imports in {{count}} files",
+    "nothingToRename": "There is nothing to rename here."
   },
   "symbols": {
     "placeholder": "Search class, method or field in the project",
@@ -420,5 +431,41 @@
       "stopped": "paused",
       "ended": "ended"
     }
+  },
+  "menu": {
+    "quickFix": "Show actions…",
+    "cut": "Cut",
+    "copy": "Copy",
+    "paste": "Paste",
+    "goto": "Go to",
+    "definition": "Definition",
+    "typeDefinition": "Type definition",
+    "implementation": "Implementations",
+    "references": "Usages",
+    "peek": "Peek definition",
+    "callHierarchy": "Call hierarchy",
+    "typeHierarchy": "Type hierarchy",
+    "symbol": "Symbol in file…",
+    "line": "Line…",
+    "search": "Search in project",
+    "rename": "Rename…",
+    "code": "Code",
+    "refactor": "Refactor…",
+    "sourceAction": "Source actions…",
+    "organizeImports": "Organize imports",
+    "changeAll": "Change all occurrences",
+    "comment": "Comment line",
+    "format": "Format document",
+    "gitDiff": "Show changes",
+    "gitStage": "Stage file",
+    "gitAnnotate": "Annotate (blame)",
+    "gitHistory": "File history",
+    "gitCompare": "Compare with branch…",
+    "gitRollbackLines": "Revert selected lines",
+    "gitRollbackFile": "Revert file",
+    "claudeSelection": "Send selection to Claude",
+    "claudeFile": "Send file to Claude",
+    "palette": "Command palette…",
+    "selectAll": "Select all"
   }
 }

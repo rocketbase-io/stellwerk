@@ -6,6 +6,7 @@ import type { GitCommit, GitCommitDetail, GitDiffSpec, GitWorkdir } from '@share
 import { relativeTime } from '../format'
 import { DiffPane } from './DiffPane'
 import { errMsg, splitPath } from './util'
+import { showMenu } from '../menu/store'
 
 interface Props {
   groupId: string
@@ -162,10 +163,11 @@ export function CommitsPanel(p: Props): React.JSX.Element {
   }
 
   const menu = async (c: GitCommit): Promise<void> => {
-    const id = await window.stellwerk.popupMenu([
-      { id: 'copy', label: t('commits.copyHash', { hash: c.short }) },
-      { id: 'branch', label: t('commits.branchFromHere') },
-      { id: 'tag', label: t('commits.tagHere') },
+    const id = await showMenu([
+      { id: 'copy', label: t('commits.copyHash', { hash: c.short }), icon: 'copy' },
+      { separator: true },
+      { id: 'branch', label: t('commits.branchFromHere'), icon: 'branch' },
+      { id: 'tag', label: t('commits.tagHere'), icon: 'tag' },
     ])
     if (id === 'copy') copy(c.hash)
     else if (id === 'branch') p.onNewBranch(c.hash)

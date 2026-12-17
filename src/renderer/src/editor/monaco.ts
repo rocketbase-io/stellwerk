@@ -608,7 +608,8 @@ export const EDITOR_OPTIONS: monaco.editor.IStandaloneEditorConstructionOptions 
   scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false },
   overviewRulerBorder: false,
   // Kürzel wie ⌘P/⌘E/⌘S gehören stellwerk (Anwendungsmenü), nicht Monacos eigener Befehlspalette.
-  contextmenu: true,
+  // Eigenes Menü (`editorMenu.ts`).
+  contextmenu: false,
   // Vervollständigung wie in IntelliJ: Member zuerst, Vorlagen (Postfix `for`, `null` …) unten, Auswahl in der
   // Liste mit Vorschau im Text, nahe Bezeichner bevorzugt.
   snippetSuggestions: 'bottom',
