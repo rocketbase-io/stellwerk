@@ -9,6 +9,9 @@
 #   releases/latest/download/stellwerk-macos-arm64.dmg
 #   releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg
 #
+# Updates der App (src/main/update/): jedes Release enthält latest-mac.yml und ein ZIP. Der Kanal „Vorab“ liest
+# develop-latest, „Stabil“ das neueste vX.Y.Z. Nummern vergibt scripts/release-version.mjs.
+#
 # Signiert mit Developer ID und notarisiert (electron-builder.signed.yml). Die Secrets liegen im
 # Environment „signing“, das nur main und develop nutzen dürfen:
 #   MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD           – Zertifikat „Developer ID Application“ als .p12 (base64)
@@ -74,34 +77,15 @@ jobs:
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          base=$(node -p "require('./package.json').version")
           if [ "$INPUT_CHANNEL" = "develop-latest" ]; then
-            version="$base-dev.$GITHUB_RUN_NUMBER"
             channel=develop
           else
             if [ "$GITHUB_REF_NAME" != "main" ]; then
               echo "::error::latest wird nur vom Branch main gebaut (gewählt: $GITHUB_REF_NAME)"; exit 1
             fi
             channel=release
-            if [ -n "$INPUT_VERSION" ]; then
-              version="${INPUT_VERSION#v}"
-              if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-                echo "::error::Ungültige Version '$INPUT_VERSION' – erwartet z. B. 1.2.0"; exit 1
-              fi
-            else
-              # Letzten Release-Tag nehmen und den Patch erhöhen; eine höhere Version in package.json gewinnt.
-              last=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-              if [ -z "$last" ]; then
-                version="$base"
-              else
-                bumped=$(echo "$last" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
-                version=$(printf '%s\n%s\n' "$bumped" "$base" | sort -V | tail -1)
-              fi
-            fi
           fi
-          if [ "$channel" = "release" ] && git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
-            echo "::error::Tag v$version existiert schon"; exit 1
-          fi
+          version=$(node scripts/release-version.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "### stellwerk $version ($channel)" >> "$GITHUB_STEP_SUMMARY"
@@ -165,7 +149,10 @@ jobs:
             cp "dist/stellwerk-$v-arm64.dmg" upload/stellwerk-macos-arm64.dmg
             cp "dist/stellwerk-$v-arm64.dmg" "upload/stellwerk-$v-macos-arm64.dmg"
           fi
-          (cd upload && shasum -a 256 *.dmg > SHA256SUMS.txt)
+          # Für die Updates: ZIP, Prüfsummen der Blöcke (lädt nur Geändertes) und die Beschreibung der Version.
+          cp "dist/stellwerk-$v-mac-arm64.zip" "dist/stellwerk-$v-mac-arm64.zip.blockmap" dist/latest-mac.yml upload/
+          grep -q "stellwerk-$v-mac-arm64.zip" upload/latest-mac.yml
+          (cd upload && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt)
           ls -la upload
 
       - uses: actions/upload-artifact@v7

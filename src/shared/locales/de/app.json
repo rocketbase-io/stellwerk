@@ -131,5 +131,24 @@
   "tabs": {
     "newSubgroup": "Neue Untergruppe",
     "unnamed": "unbenannt"
+  },
+  "update": {
+    "check": "Nach Updates suchen…",
+    "menu": "Update-Kanal",
+    "stable": "Stabil",
+    "preview": "Vorab (develop)",
+    "automatic": "Updates automatisch laden",
+    "none": "Du hast die neueste Version ({{version}}).",
+    "noneDetail": "Kanal: {{channel}}",
+    "failed": "Die Suche nach Updates ist fehlgeschlagen.",
+    "failedDetail": "Bist du online? Sonst versuch es in ein paar Minuten noch einmal. Kanal: {{channel}}",
+    "off": "Diese Version ({{version}}) bekommt keine Updates.",
+    "offDetail": "Sie ist selbst gebaut. Updates gibt es für die App aus den Releases auf GitHub.",
+    "install": "Version {{version}} jetzt einspielen?",
+    "installDetail": "stellwerk startet neu. Tabs und Claude-Sessions kommen danach wieder, andere laufende Programme in den Terminals enden. „Später“ spielt die Version beim nächsten Beenden ein.",
+    "busy_one": "Claude arbeitet gerade in einer Session, die dabei unterbrochen wird.",
+    "busy_other": "Claude arbeitet gerade in {{count}} Sessions, die dabei unterbrochen werden.",
+    "later": "Später",
+    "now": "Neu starten"
   }
 }

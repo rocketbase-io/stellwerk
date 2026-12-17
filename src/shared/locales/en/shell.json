@@ -272,5 +272,11 @@
   "linkHint": {
     "web": "Click: default browser · {{key}}click: open beside the terminal",
     "file": "{{key}}click: open in editor"
+  },
+  "update": {
+    "ready": "Version {{version}} is ready",
+    "notes": "What's new?",
+    "restart": "Restart",
+    "restartTitle": "Install and restart – otherwise the next time you quit"
   }
 }

@@ -26,7 +26,11 @@ mac:
     NSSpeechRecognitionUsageDescription: stellwerk wandelt Diktate mit Apples Spracherkennung in Text um.
   # Nur arm64-Binaries von node-pty mitnehmen: Intel-Code im Bundle lässt macOS vor Rosetta warnen
   # („wird ab macOS 28 nicht mehr unterstützt“). Geladen wird build/Release bzw. prebuilds/darwin-arm64.
+  # Die ersten drei wie oben: stehen hier nur Ausschlüsse, packt electron-builder das ganze Repo mit ein.
   files:
+    - out/**
+    - '!out/native/**'
+    - package.json
     - '!node_modules/node-pty/bin/**'
     - '!node_modules/node-pty/prebuilds/darwin-x64/**'
     - '!node_modules/node-pty/prebuilds/win32-*/**'

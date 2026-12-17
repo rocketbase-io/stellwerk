@@ -131,5 +131,24 @@
   "tabs": {
     "newSubgroup": "New subgroup",
     "unnamed": "untitled"
+  },
+  "update": {
+    "check": "Check for updates…",
+    "menu": "Update channel",
+    "stable": "Stable",
+    "preview": "Preview (develop)",
+    "automatic": "Download updates automatically",
+    "none": "You have the latest version ({{version}}).",
+    "noneDetail": "Channel: {{channel}}",
+    "failed": "Checking for updates failed.",
+    "failedDetail": "Are you online? Otherwise try again in a few minutes. Channel: {{channel}}",
+    "off": "This version ({{version}}) doesn't get updates.",
+    "offDetail": "You built it yourself. Updates are for the app from the GitHub releases.",
+    "install": "Install version {{version}} now?",
+    "installDetail": "stellwerk restarts. Tabs and Claude sessions come back afterwards, other programs running in the terminals end. “Later” installs the version the next time you quit.",
+    "busy_one": "Claude is working in one session, which will be interrupted.",
+    "busy_other": "Claude is working in {{count}} sessions, which will be interrupted.",
+    "later": "Later",
+    "now": "Restart"
   }
 }

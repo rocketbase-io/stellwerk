@@ -316,6 +316,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 ## Releases
 
+Updates (`main/update/`, electron-updater, `shared/update.ts`): Kanal Stabil = `releases/latest`, Vorab = `develop-latest`;
+je Release `latest-mac.yml` + ZIP. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
+Hintergrund, spielt beim Beenden ein oder auf Klick (`installUpdate`: fragt, `shutDown()`, dann `quitAndInstall`) – nie
+von selbst. Nummern vergibt `scripts/release-version.mjs`: Vorabversionen müssen neuer als das letzte stabile Release sein.
+
 PRs auf `develop`/`main` prüft `.github/workflows/checks.yml` (Linux, ohne Install-Skripte): Typen, Lint, Prettier,
 Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS voraussetzen.
 

@@ -41,8 +41,9 @@ your sessions:
 - **Keep going:** editor, Git view, time tracking and your 5-hour and weekly limits live in the same window. After a
   restart, every session continues with `claude --resume`.
 
-stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and nothing leaves your Mac. Only
-plugins talk to other services, for example the GitHub plugin when you open its view.
+stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac.
+stellwerk looks for updates on GitHub, which you can turn off. Beyond that, only plugins talk to other services, for
+example the GitHub plugin when you open its view.
 
 **Plugins** add views, commands, themes and language servers without a fork: lists of CI runs, your own interfaces,
 embedded web apps. GitHub Actions and memory use per tab are included. [How to write one](docs/plugins.md).
@@ -78,9 +79,10 @@ language and its server. Plugins can add more ([docs/plugins.md](docs/plugins.md
 You need a Mac with Apple Silicon and [Claude Code](https://docs.claude.com/en/docs/claude-code).
 
 **Preview build:** the [releases](https://github.com/rocketbase-io/stellwerk/releases) contain a DMG from the
-development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications.
+development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications. From then on it
+updates itself. The channel, stable or preview, is in the **stellwerk** menu under _Update channel_.
 
-**From source** (Node.js 22+ and pnpm):
+**From source** (Node.js 24 and pnpm):
 
 ```sh
 git clone https://github.com/rocketbase-io/stellwerk.git
@@ -105,6 +107,14 @@ Architecture, translations, styles, releases and the dev hooks for automated scr
 **Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty · Monaco · i18next
 
 Developed and tested on macOS (Apple Silicon). Linux and Windows builds are prepared but untested.
+
+## Contributing and license
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) describes how, and
+[SECURITY.md](SECURITY.md) how to report security problems privately.
+
+stellwerk is open source under the [MIT license](LICENSE). stellwerk is not affiliated with Anthropic. Claude is a
+trademark of Anthropic.
 
 <br>
 

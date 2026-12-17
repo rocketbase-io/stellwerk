@@ -7,3 +7,20 @@ mac:
   hardenedRuntime: true
   entitlements: resources/entitlements.signed.plist
   entitlementsInherit: resources/entitlements.signed.plist
+  # ZIP für die Updates (Squirrel.Mac spielt keine DMG ein); Name mit „arm64“, danach wählt electron-updater aus.
+  artifactName: stellwerk-${version}-mac-${arch}.${ext}
+  target:
+    - target: dmg
+      arch: arm64
+    - target: zip
+      arch: arm64
+dmg:
+  artifactName: stellwerk-${version}-${arch}.${ext}
+  writeUpdateInfo: false
+# Schreibt `app-update.yml` in die App (daran erkennt sie, dass sie sich aktualisieren darf) und `latest-mac.yml` nach
+# dist. Hochgeladen wird in release.yml; die Adresse setzt zur Laufzeit der Kanal (src/shared/update.ts).
+publish:
+  provider: generic
+  url: https://github.com/rocketbase-io/stellwerk/releases/latest/download
+# Auch Vorabversionen heißen `latest-mac.yml`: je Kanal gibt es einen eigenen Ordner.
+detectUpdateChannel: false

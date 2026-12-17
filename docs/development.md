@@ -126,6 +126,14 @@ a macOS runner and publishes it as a GitHub release. It only runs by hand: _Acti
 - **`develop-latest`** (usually from `develop`) → pre-release `develop-latest`, replaced on every run.
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
+**Updates.** The app updates itself from these releases (`src/main/update/`, electron-updater): the channel _Stable_
+reads the newest `vX.Y.Z`, _Preview_ reads `develop-latest`. Each release therefore also contains `latest-mac.yml` and a
+ZIP. Only CI builds update themselves, because macOS requires the same signature. The release assets must be public, so
+the repository must be too.
+
+`scripts/release-version.mjs` assigns the numbers. A preview is always newer than the last stable release and older than
+the next one: after `0.1.0` comes `0.1.1-dev.57`. For a new minor version, raise `version` in `package.json`.
+
 Asset names are fixed (`stellwerk-macos-arm64.dmg`, `stellwerk-develop-macos-arm64.dmg`) because download links
 depend on them.
 

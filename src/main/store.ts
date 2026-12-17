@@ -3,6 +3,7 @@ import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectCo
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { cleanRuns } from '@shared/run'
+import { isUpdateChannel, type UpdateChannel } from '@shared/update'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import {
   isDarkPalette,
@@ -106,6 +107,10 @@ export interface StoreData {
   sidebarWidth: number
   /** Benachrichtigungen (Fertig/Nachfrage) anzeigen. */
   notifications: boolean
+  /** Kanal der Updates; null = nach der laufenden Version (Vorabversion → Vorab). */
+  updateChannel: UpdateChannel | null
+  /** Updates von selbst suchen und laden. */
+  autoUpdate: boolean
   /** Limits über eine eigene Claude-Statusline live mitlesen. */
   liveLimits: boolean
   /** Claude-Sessions einer Gruppe per Hook voneinander wissen lassen. */
@@ -144,6 +149,8 @@ export const DEFAULT_STORE: StoreData = {
   window: null,
   sidebarWidth: 260,
   notifications: true,
+  updateChannel: null,
+  autoUpdate: true,
   liveLimits: true,
   groupSync: true,
   sessionNames: {},
@@ -273,6 +280,8 @@ export function normalizeStore(raw: unknown): StoreData {
         : null,
     sidebarWidth: typeof raw.sidebarWidth === 'number' ? Math.min(520, Math.max(180, raw.sidebarWidth)) : 260,
     notifications: raw.notifications !== false,
+    updateChannel: isUpdateChannel(raw.updateChannel) ? raw.updateChannel : null,
+    autoUpdate: raw.autoUpdate !== false,
     liveLimits: raw.liveLimits !== false,
     groupSync: raw.groupSync !== false,
     sessionNames,
