@@ -82,7 +82,7 @@ You need a Mac with Apple Silicon and [Claude Code](https://docs.claude.com/en/d
 development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications. From then on it
 updates itself. The channel, stable or preview, is in the **stellwerk** menu under _Update channel_.
 
-**From source** (Node.js 22+ and pnpm):
+**From source** (Node.js 24 and pnpm):
 
 ```sh
 git clone https://github.com/rocketbase-io/stellwerk.git
