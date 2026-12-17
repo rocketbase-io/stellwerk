@@ -127,7 +127,7 @@ a macOS runner and publishes it as a GitHub release. It only runs by hand: _Acti
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
 **Licenses.** Every build collects the license texts of the packages inside the app into `LICENSES.txt`
-(`pnpm licenses`, menu _stellwerk › Licenses_). It fails if a text is missing or a license is not on the list in
+(`pnpm build:licenses`, menu _stellwerk › Licenses_). It fails if a text is missing or a license is not on the list in
 `scripts/licenses.mjs`. The PR checks run it too.
 
 **Updates.** The app updates itself from these releases (`src/main/update/`, electron-updater): the channel _Stable_

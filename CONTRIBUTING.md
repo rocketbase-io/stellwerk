@@ -32,7 +32,7 @@ pnpm dev        # runs next to an installed stellwerk, with its own app data
    ```
 
 3. Add tests for logic. They run on Linux without Electron, so keep logic separate from Electron APIs.
-4. New dependencies need a permissive license. `pnpm licenses` (after a build) checks it.
+4. New dependencies need a permissive license. `pnpm build:licenses` (after a build) checks it.
 5. Put UI texts into `src/shared/locales/`, always in both English and German. Ask for help if you don't speak one.
 6. Write commit messages as one line in the style of [Conventional Commits](https://www.conventionalcommits.org), for
    example `fix(editor): keep the cursor when a file changes on disk`.

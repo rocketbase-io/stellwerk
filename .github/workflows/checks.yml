@@ -55,4 +55,4 @@ jobs:
 
       # Neue Abhängigkeit ohne Lizenztext oder mit nicht freigegebener Lizenz: hier auffallen, nicht erst im Release.
       - name: Lizenzen der enthaltenen Pakete
-        run: pnpm licenses
+        run: pnpm build:licenses

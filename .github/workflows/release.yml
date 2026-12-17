@@ -127,7 +127,7 @@ jobs:
           pnpm build:plugins
           pnpm build:native
           # Bricht ab, wenn einem Paket in der App der Lizenztext fehlt oder seine Lizenz nicht freigegeben ist.
-          pnpm licenses
+          pnpm build:licenses
           pnpm exec electron-builder --mac --arm64 --publish never \
             --config electron-builder.signed.yml \
             -c.extraMetadata.version=${{ steps.v.outputs.version }}
