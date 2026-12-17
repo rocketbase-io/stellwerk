@@ -2,6 +2,9 @@
   "name": "stellwerk",
   "productName": "stellwerk",
   "version": "0.1.0",
+  "engines": {
+    "node": ">=24"
+  },
   "description": "Vertikales Terminal, speziell für Claude",
   "private": true,
   "main": "./out/main/index.js",

@@ -10,7 +10,7 @@ pnpm install:app  # checks, builds and replaces /Applications/stellwerk.app
 pnpm build        # → dist/mac-arm64/stellwerk.app
 ```
 
-Node runs as x64 under Rosetta on some machines; the build script targets arm64 explicitly.
+The build targets arm64 explicitly, because CI builds on an Intel runner (and Node may run under Rosetta).
 
 ## Layout
 
