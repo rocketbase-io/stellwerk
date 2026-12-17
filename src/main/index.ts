@@ -1058,7 +1058,17 @@ function showTabMenu(id: string): void {
   ]).popup({ window: win ?? undefined })
 }
 
-/** Das App-Menü von macOS, ergänzt um die Updates. */
+/** Lizenztexte der enthaltenen Pakete (`scripts/licenses.mjs`); im Dev-Modus der Stand des letzten Builds. */
+function openLicenses(): void {
+  const file = app.isPackaged
+    ? join(process.resourcesPath, 'LICENSES.txt')
+    : join(app.getAppPath(), 'out/licenses/LICENSES.txt')
+  void shell.openPath(file).then((error) => {
+    if (error) console.error('[stellwerk] Lizenzen', error)
+  })
+}
+
+/** Das App-Menü von macOS, ergänzt um Lizenzen und Updates. */
 function appMenu(): MenuItemConstructorOptions {
   const channel = updateChannel()
   const setUpdates = (patch: { updateChannel?: UpdateChannel; autoUpdate?: boolean }): void => {
@@ -1070,6 +1080,7 @@ function appMenu(): MenuItemConstructorOptions {
     label: app.name,
     submenu: [
       { role: 'about' },
+      { label: t('app:menu.licenses'), click: openLicenses },
       { label: t('app:update.check'), click: () => void checkForUpdates() },
       {
         label: t('app:update.menu'),

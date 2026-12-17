@@ -59,7 +59,8 @@
     "formatDocument": "Dokument formatieren",
     "sendToClaude": "Auswahl an Claude senden",
     "editorSettings": "Editor-Einstellungen…",
-    "projectSettings": "Projekt-Einstellungen"
+    "projectSettings": "Projekt-Einstellungen",
+    "licenses": "Lizenzen"
   },
   "groupMenu": {
     "newTerminal": "Neues Terminal in der Gruppe",

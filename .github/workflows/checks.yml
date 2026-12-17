@@ -1,4 +1,4 @@
-# Prüfungen für Pull Requests auf develop und main: Typen, Lint, Format, Tests und Build der Plugins.
+# Prüfungen für Pull Requests auf develop und main: Typen, Lint, Format, Tests, Build und Lizenzen.
 # Läuft auf Linux (günstigste Minuten); die App selbst baut nur release.yml auf macOS.
 name: Checks
 
@@ -48,5 +48,11 @@ jobs:
       - name: Tests
         run: pnpm test
 
-      - name: Plugins bauen
-        run: pnpm build:plugins
+      - name: App und Plugins bauen
+        run: |
+          pnpm exec electron-vite build
+          pnpm build:plugins
+
+      # Neue Abhängigkeit ohne Lizenztext oder mit nicht freigegebener Lizenz: hier auffallen, nicht erst im Release.
+      - name: Lizenzen der enthaltenen Pakete
+        run: pnpm licenses

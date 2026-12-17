@@ -6,7 +6,12 @@ directories:
 files:
   - out/**
   - '!out/native/**'
+  - '!out/licenses/**'
   - package.json
+# Lizenztexte der enthaltenen Pakete (scripts/licenses.mjs), zu öffnen über das App-Menü.
+extraResources:
+  - from: out/licenses/LICENSES.txt
+    to: LICENSES.txt
 asarUnpack:
   - node_modules/node-pty/**
 npmRebuild: true
@@ -30,6 +35,7 @@ mac:
   files:
     - out/**
     - '!out/native/**'
+    - '!out/licenses/**'
     - package.json
     - '!node_modules/node-pty/bin/**'
     - '!node_modules/node-pty/prebuilds/darwin-x64/**'

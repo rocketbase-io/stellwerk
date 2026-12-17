@@ -1,12 +1,15 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import { collectLicenses } from './scripts/licenses.mjs'
 
 const shared = { '@shared': resolve(__dirname, 'src/shared') }
 
 export default defineConfig({
   main: {
     resolve: { alias: shared },
+    // Merkt sich die gebündelten Pakete für `scripts/licenses.mjs`.
+    plugins: [collectLicenses('main')],
     build: {
       rollupOptions: {
         input: {
@@ -19,10 +22,12 @@ export default defineConfig({
   },
   preload: {
     resolve: { alias: shared },
+    plugins: [collectLicenses('preload')],
   },
   renderer: {
     resolve: { alias: shared },
-    plugins: [react()],
+    plugins: [react(), collectLicenses('renderer')],
+    worker: { plugins: () => [collectLicenses('worker')] },
     build: {
       rollupOptions: {
         input: {
