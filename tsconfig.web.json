@@ -15,5 +15,11 @@
     "noEmit": true,
     "paths": { "@shared/*": ["./src/shared/*"] }
   },
-  "include": ["src/renderer/src/**/*", "src/shared/**/*", "src/preload/*.d.ts"]
+  "include": [
+    "src/renderer/src/**/*",
+    "plugins/*/ui-src/**/*",
+    "plugins/*/shared/**/*",
+    "src/shared/**/*",
+    "src/preload/*.d.ts"
+  ]
 }

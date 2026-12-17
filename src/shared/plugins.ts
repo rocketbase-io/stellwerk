@@ -7,7 +7,7 @@ export type PluginViewType = 'list' | 'webview' | 'url'
 /** `project` = Umschalter der Gruppe, `app` = Eintrag in der Seitenleiste. */
 export type PluginViewScope = 'project' | 'app'
 
-export const PLUGIN_ICONS = ['plug', 'ci', 'server', 'chart', 'ticket', 'list', 'globe'] as const
+export const PLUGIN_ICONS = ['plug', 'ci', 'server', 'chart', 'ticket', 'list', 'globe', 'database'] as const
 export type PluginIcon = (typeof PLUGIN_ICONS)[number]
 
 export interface ManifestView {

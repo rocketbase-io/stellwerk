@@ -21,6 +21,7 @@
     "vitest.config.mts",
     "src/main/**/*",
     "plugins/*/src/**/*",
+    "plugins/*/shared/**/*",
     "src/preload/**/*",
     "src/shared/**/*",
     "test/**/*",
