@@ -1,5 +1,6 @@
 {
   "menu": {
+    "splitEditor": "Editor teilen",
     "language": "Sprache",
     "languageSystem": "Wie System",
     "shell": "Shell",
@@ -26,7 +27,7 @@
     "togglePanel": "Terminal-Panel ein/aus",
     "gitView": "Git-Ansicht",
     "times": "Zeiten",
-    "projectTimes": "Projekt: Zeiten & Einstellungen",
+    "projectTimes": "Zeiten des Projekts",
     "timeTracking": "Zeiterfassung (alle Projekte)",
     "view": "Darstellung",
     "appearance": "Erscheinungsbild",
@@ -57,19 +58,25 @@
     "saveAll": "Alle speichern",
     "formatDocument": "Dokument formatieren",
     "sendToClaude": "Auswahl an Claude senden",
-    "editorSettings": "Editor-Einstellungen…"
+    "editorSettings": "Editor-Einstellungen…",
+    "projectSettings": "Projekt-Einstellungen"
   },
   "groupMenu": {
     "newTerminal": "Neues Terminal in der Gruppe",
     "addSubgroup": "Untergruppe anlegen",
     "rename": "Umbenennen",
     "changeFolder": "Projektordner ändern…",
-    "timesSettings": "Zeiten & Einstellungen",
+    "times": "Zeiten",
+    "projectSettings": "Projekt-Einstellungen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "dissolve": "Gruppe auflösen (Terminals behalten)",
     "deleteWithTabs": "Gruppe löschen und Terminals schließen…",
-    "delete": "Gruppe löschen"
+    "delete": "Gruppe löschen",
+    "startAll": "Alle starten",
+    "stopAll": "Alle stoppen",
+    "runProfiles": "Startprofile…",
+    "startWith": "Starten: {{command}}"
   },
   "sectionMenu": {
     "newTerminal": "Neues Terminal hier",
@@ -83,13 +90,17 @@
     "newGroupFromTab": "Neue Gruppe aus diesem Tab"
   },
   "dialog": {
+    "ok": "OK",
+    "openProject": "Öffnen",
+    "projectLogo": "Logo des Projekts wählen",
+    "images": "Bilder",
     "cancel": "Abbrechen",
     "discard": "Verwerfen",
     "delete": "Löschen",
     "choose": "Auswählen",
     "unsaved_one": "Eine Datei im Editor ist nicht gespeichert.",
     "unsaved_other": "{{count}} Dateien im Editor sind nicht gespeichert.",
-    "newGroupFolder": "Projektordner für die neue Gruppe",
+    "newGroupFolder": "Projekt öffnen",
     "groupFolder": "Projektordner der Gruppe",
     "deleteGroup": "Gruppe „{{name}}“ löschen?",
     "deleteGroupDetail_one": "Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.",

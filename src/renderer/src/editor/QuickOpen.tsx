@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { fuzzyFilter, type FuzzyMatch } from './fuzzy'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
-import { openFile, type GroupEditor } from './state'
+import { currentPath, openFile, type GroupEditor } from './state'
 import { IS_MAC } from '../format'
 
 /** ⌘P: Datei per Namen öffnen – zentriertes Overlay wie Spotlight. */
@@ -12,17 +12,18 @@ export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): 
   const [query, setQuery] = useState('')
   const [sel, setSel] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const current = currentPath(g)
 
   const results: FuzzyMatch[] = useMemo(() => {
     if (!query.trim()) {
       const files = new Set(g.files)
-      const recent = g.recent.filter((p) => files.has(p) && p !== g.active)
+      const recent = g.recent.filter((p) => files.has(p) && p !== current)
       const rest = g.files.filter((p) => !recent.includes(p)).slice(0, 40)
       return [...recent, ...rest].slice(0, 60).map((path) => ({ path, score: 0, hits: [] }))
     }
     return fuzzyFilter(query, g.files)
-  }, [query, g.files, g.recent, g.active])
-  const recentCount = query.trim() ? 0 : g.recent.filter((p) => g.files.includes(p) && p !== g.active).length
+  }, [query, g.files, g.recent, current])
+  const recentCount = query.trim() ? 0 : g.recent.filter((p) => g.files.includes(p) && p !== current).length
 
   useEffect(() => {
     listRef.current?.querySelector('.qo-item.sel')?.scrollIntoView({ block: 'nearest' })

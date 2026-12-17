@@ -394,7 +394,7 @@ export function toSymbol(s: DocumentSymbol): monaco.languages.DocumentSymbol {
   }
 }
 
-/** Textänderungen je Datei-URI (aus `changes` oder `documentChanges`; Anlegen/Umbenennen wird übergangen). */
+/** Textänderungen je Datei-URI. Anlegen/Umbenennen von Dateien und geschlossene Dateien: `workspaceEdit.ts`. */
 export function editsByUri(e: WorkspaceEdit): Map<string, TextEdit[]> {
   const out = new Map<string, TextEdit[]>()
   for (const [uri, edits] of Object.entries(e.changes ?? {})) out.set(uri, edits)
@@ -421,11 +421,16 @@ export function toMonacoEdit(
   return { edits }
 }
 
+/** Eigener Befehl: WorkspaceEdit anwenden, danach den Befehl der Aktion ausführen. */
+export const APPLY_EDIT = 'stellwerk.applyEdit'
+
 export function toCodeAction(
   a: Command | CodeAction,
   target: unknown[],
   exec: string,
   model: monaco.editor.ITextModel,
+  /** Änderungen, die Monaco nicht anwenden kann: laufen als Befehl `APPLY_EDIT`. */
+  own: (e: WorkspaceEdit) => boolean,
 ): monaco.languages.CodeAction {
   const run = (c: Command): monaco.languages.Command => ({
     id: exec,
@@ -434,6 +439,14 @@ export function toCodeAction(
   })
   if (typeof (a as Command).command === 'string') return { title: a.title, command: run(a as Command) }
   const ca = a as CodeAction
+  if (ca.edit && own(ca.edit))
+    return {
+      title: ca.title,
+      kind: ca.kind,
+      isPreferred: ca.isPreferred,
+      disabled: ca.disabled?.reason,
+      command: run({ command: APPLY_EDIT, title: ca.title, arguments: [ca.edit, ca.command] }),
+    }
   return {
     title: ca.title,
     kind: ca.kind,
@@ -516,7 +529,12 @@ export function initializeParams(
     capabilities: {
       workspace: {
         applyEdit: true,
-        workspaceEdit: { documentChanges: true },
+        workspaceEdit: {
+          documentChanges: true,
+          resourceOperations: ['create', 'rename', 'delete'],
+          failureHandling: 'abort',
+        },
+        fileOperations: { willRename: true, didRename: true },
         configuration: true,
         workspaceFolders: true,
         didChangeConfiguration: { dynamicRegistration: true },

@@ -1,7 +1,8 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
-import { cleanEmoji, cleanInitials, isProjectColor, pickProjectColor } from '@shared/project'
+import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { cleanRuns } from '@shared/run'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
 import {
   isDarkPalette,
@@ -201,6 +202,8 @@ export function normalizeStore(raw: unknown): StoreData {
           mark: isProjectMarkKind(g.mark) ? g.mark : 'logo',
           emoji: cleanEmoji(g.emoji),
           initials: cleanInitials(g.initials),
+          logo: cleanLogoPath(g.logo),
+          runs: cleanRuns(g.runs),
         })
     }
   }

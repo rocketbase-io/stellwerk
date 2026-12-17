@@ -12,8 +12,9 @@ import { TranscriptPool } from './claude/transcript'
 import { normalizePins, pruneStore, type Store } from './store'
 import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
-import { cleanEmoji, cleanInitials, isProjectColor, pickProjectColor } from '@shared/project'
+import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
 import { isProjectMarkKind } from '@shared/types'
+import { cleanRuns } from '@shared/run'
 import type {
   AppState,
   ClaudeInfo,
@@ -396,11 +397,13 @@ export class TabManager {
     if (isProjectMarkKind(patch.mark)) g.mark = patch.mark
     if (patch.emoji !== undefined) g.emoji = cleanEmoji(patch.emoji)
     if (patch.initials !== undefined) g.initials = cleanInitials(patch.initials)
+    if (patch.logo !== undefined) g.logo = cleanLogoPath(patch.logo)
+    if (patch.runs !== undefined) g.runs = cleanRuns(patch.runs)
     this.changed()
   }
 
-  /** Erkennungszeichen einer neuen Gruppe: noch wenig benutzte Farbe, Logo (sonst Kürzel aus dem Namen). */
-  private newMark(): Pick<TabGroup, 'color' | 'mark' | 'emoji' | 'initials'> {
+  /** Startwerte einer neuen Gruppe: noch wenig benutzte Farbe, Logo (sonst Kürzel aus dem Namen), keine Startprofile. */
+  private newMark(): Pick<TabGroup, 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'runs'> {
     return {
       color: pickProjectColor(
         this.groups.map((g) => g.color),
@@ -409,6 +412,8 @@ export class TabManager {
       mark: 'logo',
       emoji: '',
       initials: '',
+      logo: '',
+      runs: [],
     }
   }
 

@@ -2,11 +2,20 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { baseName, dirName } from './tree'
 import { fileIcon } from './icons'
-import { moveFile, pinFile, revealInTree, setActive, toggleDiff, type GroupEditor } from './state'
+import {
+  currentPath,
+  moveFile,
+  openRight,
+  pinFile,
+  revealInTree,
+  setActive,
+  toggleDiff,
+  type GroupEditor,
+} from './state'
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
 
-const DRAG = 'application/x-stellwerk-file'
+export const DRAG = 'application/x-stellwerk-file'
 
 interface Props {
   g: GroupEditor
@@ -22,7 +31,9 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
   // Gleiche Dateinamen in verschiedenen Ordnern: Ordner dazuschreiben.
   const names = new Map<string, number>()
   for (const f of g.open) names.set(baseName(f.path), (names.get(baseName(f.path)) ?? 0) + 1)
-  const active = g.open.find((f) => f.path === g.active)
+  const current = currentPath(g)
+  const beside = g.right && (g.focus === 'right' ? g.active : g.right)
+  const active = g.open.find((f) => f.path === current)
   const canDiff = active && ((g.marks[active.path] && g.marks[active.path] !== 'D') || active.diff === 'head')
 
   const menu = async (path: string, i: number): Promise<void> => {
@@ -35,6 +46,8 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
       { id: 'right', label: t('tabs.menu.closeRight'), enabled: right.length > 0 },
       { id: 'saved', label: t('tabs.menu.closeSaved'), enabled: saved.length > 0 },
       { id: 'all', label: t('tabs.menu.closeAll') },
+      { separator: true },
+      { id: 'split', label: t('tabs.menu.openRight') },
       { separator: true },
       { id: 'rel', label: t('tabs.menu.copyRelPath') },
       { id: 'abs', label: t('tabs.menu.copyPath') },
@@ -53,6 +66,8 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
         return onClose(saved)
       case 'all':
         return onClose(g.open.map((f) => f.path))
+      case 'split':
+        return openRight(g.groupId, path)
       case 'rel':
         return void navigator.clipboard.writeText(path)
       case 'abs':
@@ -81,7 +96,7 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
               key={f.path}
               className={[
                 'editor-tab',
-                f.path === g.active ? 'active' : '',
+                f.path === current ? 'active' : f.path === beside ? 'beside' : '',
                 f.preview ? 'preview' : '',
                 dirty ? 'dirty' : '',
                 saved ? 'saved' : '',
@@ -158,6 +173,17 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
               onClick={() => toggleDiff(g.groupId, active.path, 'head')}
             >
               {t('tabs.diffButton')}
+            </button>
+          )}
+          {!g.right && (
+            <button
+              className="icon-btn svg"
+              title={t('tabs.split')}
+              onClick={() => openRight(g.groupId, active.path)}
+            >
+              <svg viewBox="0 0 24 24">
+                <path d="M5 5h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1M12 5v14" />
+              </svg>
             </button>
           )}
           <button

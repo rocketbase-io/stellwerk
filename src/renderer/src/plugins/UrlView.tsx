@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PluginViewInfo, UrlViewState } from '@shared/plugins'
+import { watchNativeSlot } from './nativeSlot'
 
 /**
  * Eingebettete Website. Die Seite selbst liegt als eigene Ansicht über dem Fenster (`main/plugins/urlViews.ts`);
@@ -29,42 +30,19 @@ export function UrlView({
 
   useEffect(() => {
     let alive = true
-    const place = (): void => {
+    const stop = watchNativeSlot([slot.current], (covered) => {
       const el = slot.current
       if (!el) return
-      const covered =
-        failed !== null ||
-        document.querySelector('.overlay') !== null ||
-        /\bresizing/.test(document.body.className)
       const r = el.getBoundingClientRect()
+      const bounds = { x: r.x, y: r.y, width: r.width, height: r.height }
       void window.stellwerk
-        .pluginUrlShow(key, groupId, covered ? null : { x: r.x, y: r.y, width: r.width, height: r.height })
+        .pluginUrlShow(key, groupId, covered || failed !== null ? null : bounds)
         .then((ok) => alive && setMissing(!ok))
         .catch(() => alive && setMissing(true))
-    }
-    place()
-    const size = new ResizeObserver(place)
-    if (slot.current) size.observe(slot.current)
-    const dom = new MutationObserver((list) => {
-      if (
-        list.some(
-          (m) =>
-            m.type === 'attributes' ||
-            [...m.addedNodes, ...m.removedNodes].some(
-              (n) => n instanceof Element && (n.matches('.overlay') || n.querySelector('.overlay')),
-            ),
-        )
-      )
-        place()
     })
-    dom.observe(document.body, { childList: true, subtree: true })
-    const cls = new MutationObserver(place)
-    cls.observe(document.body, { attributes: true, attributeFilter: ['class'] })
     return () => {
       alive = false
-      size.disconnect()
-      dom.disconnect()
-      cls.disconnect()
+      stop()
       void window.stellwerk.pluginUrlShow(key, groupId, null)
     }
   }, [key, groupId, failed])

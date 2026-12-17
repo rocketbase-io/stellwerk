@@ -1,11 +1,12 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
-import { extname, join } from 'node:path'
+import { readdir, realpath } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import type { ProjectLogo } from '@shared/types'
 import { isBroadRoot, isInside } from './files/guard'
+import { readImage } from './files/image'
 
 // Logo eines Projekts für sein Erkennungszeichen (Seitenleiste, Terminal-Leiste, Schild beim Wechsel). Gesucht wird
-// nur an üblichen Stellen, nie rekursiv; das Bild geht als data-URL an den Renderer (CSP `img-src data:`, SVG läuft
-// als <img> ohne Skripte).
+// nur an üblichen Stellen, nie rekursiv – oder der Nutzer nennt die Datei selbst (`TabGroup.logo`). Das Bild geht als
+// data-URL an den Renderer (CSP `img-src data:`, SVG läuft als <img> ohne Skripte).
 
 /** Übliche Orte, wichtigste zuerst: ausdrückliche Logos vor Favicons und App-Icons. */
 export const LOGO_CANDIDATES = [
@@ -50,16 +51,29 @@ export const LOGO_CANDIDATES = [
 ]
 /** In Mono-Repos zusätzlich je Paket (erste Ebene unter diesen Ordnern). */
 const MONO_DIRS = ['apps', 'packages']
-const MONO_CANDIDATES = ['public/logo.svg', 'public/favicon.svg', 'src/assets/logo.svg', 'public/favicon.png']
+const MONO_CANDIDATES = [
+  'public/logo.svg',
+  'public/favicon.svg',
+  'src/assets/logo.svg',
+  'public/favicon.png',
+  'public/apple-touch-icon.png',
+]
 const MAX_BYTES = 512 * 1024
-const MIME: Record<string, string> = {
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-}
+/** Selbst gewählte Dateien dürfen größer sein (App-Icons mit 1024 px). */
+const MAX_CHOSEN_BYTES = 4 * 1024 * 1024
 const CACHE_MS = 30_000
 
 const cache = new Map<string, { at: number; logo: Promise<ProjectLogo | null> }>()
+
+/**
+ * Logo einer Gruppe: die selbst gewählte Datei `path` (muss im Projektordner liegen), sonst das automatisch gefundene.
+ * Die gewählte Datei wird auch gelesen, wenn der Ordner das Home ist: es ist genau eine, vom Nutzer genannte.
+ */
+export async function projectLogo(cwd: string, path: string, fresh = false): Promise<ProjectLogo | null> {
+  const root = path ? await realpath(cwd).catch(() => null) : null
+  const chosen = root ? await load(root, path, MAX_CHOSEN_BYTES) : null
+  return chosen ?? findProjectLogo(cwd, fresh)
+}
 
 /** Logo im Projektordner (gecacht, 30 s); null = keins gefunden oder Ordner zu weit gefasst. */
 export function findProjectLogo(cwd: string, fresh = false): Promise<ProjectLogo | null> {
@@ -91,16 +105,11 @@ async function search(cwd: string): Promise<ProjectLogo | null> {
   return null
 }
 
-async function load(root: string, rel: string): Promise<ProjectLogo | null> {
-  const mime = MIME[extname(rel).toLowerCase()]
-  if (!mime) return null
+async function load(root: string, path: string, max = MAX_BYTES): Promise<ProjectLogo | null> {
   try {
-    const real = await realpath(join(root, rel))
-    if (!isInside(root, real)) return null
-    const st = await stat(real)
-    if (!st.isFile() || st.size === 0 || st.size > MAX_BYTES) return null
-    const data = await readFile(real)
-    return { path: rel, src: `data:${mime};base64,${data.toString('base64')}` }
+    const real = await realpath(resolve(root, path))
+    const image = isInside(root, real) ? await readImage(real, max) : null
+    return image && { path, src: image.src }
   } catch {
     return null
   }

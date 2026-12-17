@@ -14,7 +14,7 @@ import {
 } from '../src/shared/project'
 import { LOOK_STYLES } from '../src/shared/types'
 import { normalizeStore } from '../src/main/store'
-import { findProjectLogo } from '../src/main/projectLogo'
+import { findProjectLogo, projectLogo } from '../src/main/projectLogo'
 
 /** Alle Flächen, auf denen Projektfarben stehen (Fenstergrund und Terminal je Stil, Modus und Farbschema). */
 function grounds(mode: 'dark' | 'light'): string[] {
@@ -134,6 +134,29 @@ describe('Logo im Projekt', () => {
     mkdirSync(join(root, 'apps/web/public'), { recursive: true })
     writeFileSync(join(root, 'apps/web/public/favicon.svg'), '<svg/>')
     expect((await findProjectLogo(root, true))?.path).toBe('apps/web/public/favicon.svg')
+  })
+
+  it('nimmt die selbst gewählte Datei, auch mit absolutem Pfad', async () => {
+    const root = dir()
+    writeFileSync(join(root, 'logo.png'), 'png')
+    mkdirSync(join(root, 'apps/web'), { recursive: true })
+    writeFileSync(join(root, 'apps/web/icon.JPG'), 'jpg')
+    const logo = await projectLogo(root, 'apps/web/icon.JPG', true)
+    expect(logo?.path).toBe('apps/web/icon.JPG')
+    expect(logo?.src.startsWith('data:image/jpeg;base64,')).toBe(true)
+    const abs = join(root, 'apps/web/icon.JPG')
+    expect((await projectLogo(root, abs, true))?.path).toBe(abs)
+  })
+
+  it('gewählte Datei fehlt, ist kein Bild oder liegt außerhalb: automatisch gefundenes Logo', async () => {
+    const outside = dir()
+    writeFileSync(join(outside, 'x.png'), 'png')
+    const root = dir()
+    writeFileSync(join(root, 'logo.png'), 'png')
+    writeFileSync(join(root, 'notes.txt'), 'text')
+    symlinkSync(join(outside, 'x.png'), join(root, 'link.png'))
+    for (const path of ['weg.png', 'notes.txt', 'link.png', join(outside, 'x.png'), '../x.png', ''])
+      expect((await projectLogo(root, path, true))?.path).toBe('logo.png')
   })
 
   it('ohne Logo: null', async () => {

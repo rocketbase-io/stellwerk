@@ -21,6 +21,8 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
     caseSensitive: false,
     wholeWord: false,
     regex: false,
+    include: '',
+    exclude: '',
   })
   const [result, setResult] = useState<SearchResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -28,6 +30,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
   const inputRef = useRef<HTMLInputElement>(null)
   const seq = useRef(0)
   const [replaceOpen, setReplaceOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [replacement, setReplacement] = useState('')
   /** Zweiter Klick bestätigt „Alle ersetzen“ (Datei oder alle). */
   const [armed, setArmed] = useState<string | null>(null)
@@ -97,13 +100,22 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
     return m
   }, [result])
 
-  const toggle = (k: keyof Omit<SearchOptions, 'query'>): void => setOpts((o) => ({ ...o, [k]: !o[k] }))
+  const toggle = (k: 'caseSensitive' | 'wholeWord' | 'regex'): void => setOpts((o) => ({ ...o, [k]: !o[k] }))
 
   return (
     <div className="side-panel">
       <div className="side-head">
         <span className="side-title">{tr('search.title')}</span>
         {busy && <span className="spinner" />}
+        <span className="side-spacer" />
+        <button
+          className={`pill-btn ${filterOpen || opts.include || opts.exclude ? 'on' : ''}`}
+          aria-expanded={filterOpen}
+          title={tr('search.filterTitle')}
+          onClick={() => setFilterOpen((v) => !v)}
+        >
+          {tr('search.filter')}
+        </button>
       </div>
       <div className="search-box">
         <button
@@ -176,6 +188,28 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           </button>
         </div>
       )}
+      {filterOpen &&
+        (['include', 'exclude'] as const).map((k) => (
+          <div key={k} className="search-box filter-box">
+            <input
+              className="search-input"
+              placeholder={tr(`search.${k}`)}
+              aria-label={tr(`search.${k}`)}
+              spellCheck={false}
+              value={opts[k]}
+              onChange={(e) => setOpts((o) => ({ ...o, [k]: e.target.value }))}
+            />
+            {opts[k] && (
+              <button
+                className="filter-clear"
+                title={tr('search.filterClear')}
+                onClick={() => setOpts((o) => ({ ...o, [k]: '' }))}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
       <div className="search-summary">
         {result?.error ? (
           <span className="err">{result.error}</span>

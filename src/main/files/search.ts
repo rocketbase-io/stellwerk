@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { t } from '@shared/i18n'
+import { expandGlobs } from '@shared/globs'
 import { isBroadRoot } from './guard'
 
 export const MAX_HITS = 2000
@@ -112,7 +113,13 @@ const running = new Map<string, () => void>()
  * Startet das Suchprogramm ohne Shell und liest gestreamt. `enough(out)` beendet vorzeitig (genug Treffer),
  * ohne die Ausgabe zu verlieren.
  */
-function exec(cmd: string, args: string[], cwd: string, enough: (out: string) => boolean): Promise<ExecOut> {
+function exec(
+  cmd: string,
+  args: string[],
+  cwd: string,
+  enough: (out: string) => boolean,
+  input: string | null = null,
+): Promise<ExecOut> {
   running.get(cwd)?.()
   return new Promise((resolve) => {
     let out = ''
@@ -120,11 +127,13 @@ function exec(cmd: string, args: string[], cwd: string, enough: (out: string) =>
     let stopped: ExecOut['stopped'] = null
     let child: ReturnType<typeof spawn>
     try {
-      child = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] })
+      child = spawn(cmd, args, { cwd, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] })
     } catch {
       resolve({ out: '', code: null, err: 'start', stopped: null })
       return
     }
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(input)
     const stop = (why: NonNullable<ExecOut['stopped']>): void => {
       if (stopped) return
       stopped = why
@@ -177,6 +186,8 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
   if (isBroadRoot(root)) return { hits: [], truncated: false, error: t('editor:errors.homeRoot') }
   const matcher = buildMatcher(o)
   if (!matcher) return { hits: [], truncated: false, error: t('editor:errors.invalidRegex') }
+  const include = expandGlobs(o.include ?? '')
+  const exclude = expandGlobs(o.exclude ?? '')
   const rg = findRg()
   if (rg) {
     const args = ['--json', '--max-count', String(MAX_PER_FILE), '--max-filesize', '5M']
@@ -185,8 +196,12 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     args.push(o.caseSensitive ? '--case-sensitive' : '--ignore-case')
     if (o.wholeWord) args.push('--word-regexp')
     if (!o.regex) args.push('--fixed-strings')
+    for (const x of exclude) args.push('--glob', `!${x}`)
+    // Nur bestimmte Dateien: als Ignore-Datei, nicht als --glob – das höbe .gitignore auf (node_modules).
+    if (include.length) args.push('--ignore-file', '/dev/stdin')
     args.push('-e', o.query, '--', '.')
-    const r = await exec(rg, args, root, (out) => countRg(out) > MAX_HITS)
+    const only = include.length ? ['*', '!*/', ...include.map((x) => `!${x}`)].join('\n') : null
+    const r = await exec(rg, args, root, (out) => countRg(out) > MAX_HITS, only)
     if (r.stopped === 'cancelled') return CANCELLED
     if (r.code === 0 || r.code === 1 || r.stopped) {
       const hits = parseRgJson(r.out)
@@ -203,6 +218,12 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
   if (o.wholeWord) args.push('-w')
   // -P (Perl) versteht \d, \b usw. wie JavaScript; -E nicht.
   args.push(o.regex ? '-P' : '-F', '-e', o.query)
+  if (include.length || exclude.length)
+    args.push(
+      '--',
+      ...(include.length ? include.map((x) => `:(glob)${x}`) : ['.']),
+      ...exclude.map((x) => `:(exclude,glob)${x}`),
+    )
   const enough = (out: string): boolean => countLines(out) > MAX_HITS
   let r = await exec('git', args, root, enough)
   if (r.stopped === 'cancelled') return CANCELLED
@@ -214,7 +235,12 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
   }
   // Ohne git-Repo: --no-index durchsucht den Ordner trotzdem.
   if (r.code === 128 && /not a git repository/i.test(r.err)) {
-    r = await exec('git', [...args.filter((a) => a !== '--untracked'), '--no-index'], root, enough)
+    r = await exec(
+      'git',
+      ['grep', '--no-index', ...args.slice(1).filter((a) => a !== '--untracked')],
+      root,
+      enough,
+    )
     if (r.stopped === 'cancelled') return CANCELLED
   }
   if (r.code === 0 || r.code === 1 || r.stopped) {

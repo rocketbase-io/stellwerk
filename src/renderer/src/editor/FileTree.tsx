@@ -20,6 +20,8 @@ import {
   openFile,
   pinFile,
   renamePath,
+  currentPath,
+  openRight,
   showDiff,
   toggleDir,
   trashPath,
@@ -210,6 +212,9 @@ export function FileTree({
     const dir = !row ? '' : row.kind === 'dir' ? row.path : dirName(row.path)
     if (row) setCursor(row.path)
     const choice = await window.stellwerk.popupMenu([
+      ...(row?.kind === 'file' && g.active
+        ? [{ id: 'split', label: t('tabs.menu.openRight') }, { separator: true } as const]
+        : []),
       { id: 'new-file', label: t('tree.menu.newFile') },
       { id: 'new-dir', label: t('tree.menu.newDir') },
       { separator: true },
@@ -240,6 +245,9 @@ export function FileTree({
       case 'new-file':
       case 'new-dir':
         return startNew(choice, dir)
+      case 'split':
+        if (row) openRight(g.groupId, row.path)
+        return
       case 'rename':
         if (row) setEdit({ kind: 'rename', path: row.path, isDir })
         return
@@ -381,7 +389,7 @@ export function FileTree({
         aria-label={t('view.files')}
         onKeyDown={onKey}
         onFocus={() => {
-          if (!cursor && rows.length) setCursor(g.active ?? rows[0].path)
+          if (!cursor && rows.length) setCursor(currentPath(g) ?? rows[0].path)
         }}
         onContextMenu={(e) => {
           if (e.target === e.currentTarget) {
@@ -453,7 +461,7 @@ export function FileTree({
                   path={row.path}
                   depth={row.depth}
                   groupId={g.groupId}
-                  active={g.active === row.path}
+                  active={currentPath(g) === row.path}
                   cursor={cursor === row.path}
                   selected={selected.has(row.path)}
                   pick={pick}

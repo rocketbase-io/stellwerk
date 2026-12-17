@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabSection, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
+import { RunRows } from '../run/RunRows'
 import { ProjectMark } from '../project/mark'
 import { dotState } from '../format'
 import { TimeIcon } from '../time/TimeIcon'
@@ -20,10 +21,12 @@ interface Props {
   onRenameGroup(id: string | null): void
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
-  /** Projekt-Sicht (Zeiten, Report, Einstellungen) einer Gruppe öffnen. */
-  /** Gruppe, deren Projekt-Sicht gerade offen ist (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
+  /** Gruppe, deren Zeiten gerade offen sind (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
   projectOpenId: string | null
   onOpenProject(groupId: string): void
+  /** Offene Vorschau eines Startprofils. */
+  runOpen: { groupId: string; profileId: string } | null
+  onOpenRun(groupId: string, profileId: string): void
 }
 
 const draggedTab = (e: React.DragEvent): string | null => e.dataTransfer.getData(DRAG_TYPE) || null
@@ -101,6 +104,8 @@ export function TabList(p: Props): React.JSX.Element {
           onRenameSection={p.onRenameSection}
           projectOpen={p.projectOpenId === g.id}
           onOpenProject={() => p.onOpenProject(g.id)}
+          runOpenId={p.runOpen?.groupId === g.id ? p.runOpen.profileId : null}
+          onOpenRun={(profileId) => p.onOpenRun(g.id, profileId)}
           renderTab={renderTab}
         />
       ))}
@@ -123,6 +128,8 @@ interface GroupProps {
   onRenameSection(id: string | null): void
   projectOpen: boolean
   onOpenProject(): void
+  runOpenId: string | null
+  onOpenRun(profileId: string): void
   renderTab(x: { tab: TabState; index: number }): React.JSX.Element
 }
 
@@ -250,6 +257,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         shown.length > 0 && <ul className="tab-list group-tabs">{shown.map(p.renderTab)}</ul>
       ) : (
         <div className="group-body">
+          <RunRows group={group} openId={p.runOpenId} onOpen={p.onOpenRun} />
           {rootTabs.length > 0 && <ul className="tab-list group-tabs">{rootTabs.map(p.renderTab)}</ul>}
           {group.sections.map((sec) => (
             <SectionBlock

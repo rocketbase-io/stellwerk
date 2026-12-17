@@ -25,13 +25,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (eigene Palette ohne Signal-
   und Akzentfarben, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
   `--project`/`--project-rgb`; beim Anlegen die am wenigsten benutzte Farbe) und Symbol: Logo aus dem Projekt
-  (`main/projectLogo.ts`, feste Kandidaten, nie rekursiv, data-URL) → `emoji` → `initials`/aus dem Namen
-  (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
+  (`main/projectLogo.ts`: selbst gewählte Datei `TabGroup.logo`, sonst feste Kandidaten, nie rekursiv, data-URL) →
+  `emoji` → `initials`/aus dem Namen (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
   auch der Diktat-Knopf), Toasts und als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`).
 - Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
-  (Wochenkalender), Report, Einstellungen (Name, Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag
-  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`CORE` in `ContentHeader.tsx`), dahinter
-  Plugins; Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
+  (Wochenkalender), Report, Einstellungen (Name, Beschreibung, Farbe, Symbol → `updateGroup`; eigener Menüpunkt
+  „Projekt-Einstellungen“, der Uhr-Knopf öffnet immer die Zeiten). Gesamt-Zeiterfassung über den Eintrag
+  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`core` in `ContentHeader.tsx`), dahinter
+  Plugins, so viele der Platz hergibt (gemessen, `tabFit.ts`; Rest unter „Mehr“);
+  Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
   Kopfzeile „Zurück“ + Titel statt des Umschalters (`onBack` → zuvor offene Sicht).
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
@@ -39,7 +41,33 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
-  (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+  (localStorage), Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
+  Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Dialoge: Rückfragen und Ordnerauswahl zeigt die App selbst (`main/dialogs.ts` → `renderer/dialogs/`, Typen
+  `shared/dialogs.ts`), nie `dialog.show…` direkt. Main: `dialogs.ask`/`confirm()`/`dialogs.folder`, Renderer:
+  `askDialog()`, `pickImage()`. Bestätigt der Renderer nicht binnen 1,5 s, kommt der Systemdialog; verschwindet das
+  Fenster, gilt „Abbrechen“. `files/browse.ts` listet nur, solange eine Auswahl läuft (`isPicking`), und schaut von
+  selbst nie in geschützte Ordner.
+- Startprofile (`TabGroup.runs`, `shared/run.ts`, nur in den App-Daten, Umgebung unverschlüsselt): `main/run/RunManager.ts`
+  führt sie in eigenen ptys aus (Kennung `run:<gruppe>:<profil>`, `isRunId`; kein Tab), immer im Projektordner. Stoppen =
+  ⌃C → SIGTERM → SIGKILL, danach übrige Kindprozesse (`reap`). Oberfläche: Adresse aus der Ausgabe, wenn der Port dem
+  Prozessbaum gehört (`lsof`), sonst der Port, der HTML liefert; fremde Ports (Gradle-Daemon, Docker) erst nach 10 s.
+  Vorschläge `suggest.ts` aus `readBuilders`: Start im Projektordner (`dev`) ist der Hauptvorschlag, Teile (`dev:web`,
+  einzelne Ordner) kommen danach. Mehrere Oberflächen eines Monorepos → `RunState.pages`, wählbar; `TURBO_UI=false`. Renderer `run/` (Zeilen in der Seitenleiste, Sicht `run`, Einstellungen).
+- Vorschau (`main/run/Previews.ts`): Seite und DevTools als `WebContentsView` über dem Fenster, Flächen meldet
+  `plugins/nativeSlot.ts` (auch `UrlView`); Screenshots der Dev-Hooks zeigen sie nicht (`cmd:winstate` nennt die Lage).
+  Cookies je Projekt. Fehler aus `console-message` und `webRequest`, nicht über das DevTools-Protokoll. Was an Claude
+  geht, läuft durch `plain()` (`report.ts`): Steuerzeichen aus der Seite könnten sonst die Einfügung im Terminal beenden.
+- Geteilte Ansicht: `GroupEditor.active` = links, `right` = rechts, `focus` = Hälfte, auf die sich Öffnen, Speichern und
+  Statuszeile beziehen. Die offene Datei ist daher `currentPath(g)`, nicht `g.active`. Reiter sind gemeinsam, je Hälfte
+  ein `EditorPane.tsx`. Vorschau (Markdown mit marked + DOMPurify, SVG) über `OpenFile.view`.
+- Änderungen eines Sprachservers laufen über `lsp/workspaceEdit.ts` (erst alles prüfen, dann ändern; geschlossene Dateien
+  direkt auf der Platte), Monaco wendet nur solche an, die allein offene Dateien treffen (`needsDisk`). `renamePath` fragt
+  vorher `willRenameFiles` (Importe), `moveOnDisk` benennt nur um.
+- Probleme im ganzen Projekt: `files/check.ts` (`tsc --noEmit` des Projekts, Zwischenstand in `userData/check`) und
+  Diagnosen geschlossener Dateien (`diagnosticsUnder`); aus geschlossenen nur Fehler. Läuft, wenn Claude fertig ist oder
+  „Probleme“ offen steht (`projectCheck.ts`). Suchfilter: `shared/globs.ts`, in ripgrep als Ignore-Datei statt `--glob`
+  (höbe `.gitignore` auf).
 - Eingebauter Browser je Tab (`main/browser/BrowserViews.ts`, Renderer `browser/`): `WebContentsView` mit einer
   gemeinsamen Session `persist:browser` (einmal anmelden), ohne Preload, Downloads → Standardbrowser. Terminal-Links:
   Klick = Standardbrowser, ⌘-Klick = stellwerk (Hinweis beim Darüberfahren, `showLinkHint` in `terminal/registry.ts`).

@@ -335,7 +335,8 @@ export const SERVERS: ServerConfig[] = [
         analysis: {
           autoSearchPaths: true,
           useLibraryCodeForTypes: true,
-          diagnosticMode: 'openFilesOnly',
+          // Auch geschlossene Dateien: Claude ändert meist mehr, als offen ist.
+          diagnosticMode: 'workspace',
           typeCheckingMode: 'standard',
         },
       },

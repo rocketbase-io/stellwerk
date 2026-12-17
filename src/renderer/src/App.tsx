@@ -10,6 +10,11 @@ import { DictationOverlay } from './terminal/DictationOverlay'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
+import { isRunId } from '@shared/run'
+import { openInPreview } from './run/state'
+import { RunView } from './run/RunView'
+import { DialogHost } from './dialogs/DialogHost'
+import { cancelDialog, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
@@ -76,7 +81,7 @@ interface MenuCtx {
   view: View
   groupId: string | null
   setView(v: View): void
-  openProject(groupId: string | null): void
+  openProject(groupId: string | null, settings?: boolean): void
   openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
@@ -106,7 +111,15 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
   const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
   /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
-  const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
+  const [projectOpen, setProjectOpen] = useState<{
+    groupId: string
+    tab: string | null
+    settings: boolean
+  } | null>(null)
+  /** Offene Vorschau eines Startprofils, gebunden an den Tab wie die Projekt-Sicht. */
+  const [runOpen, setRunOpen] = useState<{ groupId: string; profileId: string; tab: string | null } | null>(
+    null,
+  )
   /** Tab, dessen eingebauter Browser offen ist (gilt nur, solange dieser Tab aktiv ist). */
   const [browserOpen, setBrowserOpen] = useState<string | null>(null)
   const browserOpenRef = useRef(browserOpen)
@@ -149,6 +162,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     projectOpen && projectOpen.tab === app.activeTabId
       ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
       : null
+  const runGroup =
+    runOpen && runOpen.tab === app.activeTabId
+      ? (app.groups.find((g) => g.id === runOpen.groupId) ?? null)
+      : null
+  const runProfile = runGroup?.runs.find((r) => r.id === runOpen?.profileId) ?? null
   const groupPlugins = projectViews(plugins, activeGroupId)
   // Ansichten eines ausgeschalteten Plugins gibt es nicht mehr → Terminal (die Wahl bleibt gemerkt).
   const globalView =
@@ -160,13 +178,17 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const inGroup = groupView?.view
   const view: View =
     globalView ??
-    (projectGroup
-      ? 'project'
-      : browserOpen && browserOpen === app.activeTabId
-        ? 'browser'
-        : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
-          ? inGroup!
-          : 'terminal')
+    (runProfile
+      ? 'run'
+      : projectGroup
+        ? 'project'
+        : browserOpen && browserOpen === app.activeTabId
+          ? 'browser'
+          : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
+            ? inGroup!
+            : 'terminal')
+  /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
+  const timesOpenId = view === 'project' && !projectOpen?.settings ? (projectGroup?.id ?? null) : null
   /** Browser als Spalte neben dem Terminal des aktiven Tabs. */
   const sideOpen = view === 'terminal' && app.activeTabId !== null && docked.includes(app.activeTabId)
   /** Im Browser von stellwerk sichtbare Adresse des aktiven Tabs (markiert den angehefteten Link). */
@@ -181,18 +203,29 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
   const openProject = useCallback(
-    (groupId: string | null) => {
+    (groupId: string | null, settings = false) => {
       const gid = groupId ?? activeGroupId
       if (!gid) return
       setGlobalOpen(null)
+      setRunOpen(null)
       setBrowserOpen(null)
-      setProjectOpen({ groupId: gid, tab: app.activeTabId })
+      setProjectOpen({ groupId: gid, tab: app.activeTabId, settings })
     },
     [activeGroupId, app.activeTabId],
+  )
+  const openRun = useCallback(
+    (groupId: string, profileId: string) => {
+      setGlobalOpen(null)
+      setProjectOpen(null)
+      setBrowserOpen(null)
+      setRunOpen({ groupId, profileId, tab: app.activeTabId })
+    },
+    [app.activeTabId],
   )
   const openGlobal = useCallback(
     (v: GlobalView) => {
       setProjectOpen(null)
+      setRunOpen(null)
       setBrowserOpen(null)
       setGlobalOpen({ view: v, tab: app.activeTabId })
     },
@@ -203,6 +236,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const closeOverlayView = useCallback(() => {
     setGlobalOpen(null)
     setProjectOpen(null)
+    setRunOpen(null)
     setBrowserOpen(null)
   }, [])
   /** Browser des Tabs geteilt neben dem Terminal zeigen (Terminal-Sicht, andere Sichten des Tabs schließen). */
@@ -210,6 +244,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
     setGlobalOpen(null)
     setProjectOpen(null)
+    setRunOpen(null)
     setBrowserOpen(null)
     setDocked((cur) => (cur.includes(tabId) ? cur : [...cur, tabId]))
     setViews((cur) => {
@@ -267,7 +302,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     window.addEventListener('mouseup', up)
   }
   useEffect(() => {
-    setWebLinkTarget(openBrowser)
+    setWebLinkTarget((id, url) => {
+      // Ausgabe eines Startprofils gehört zu keinem Tab: der Link lädt in dessen Vorschau.
+      if (!isRunId(id)) openBrowser(id, url)
+      else if (!openInPreview(id, url)) window.stellwerk.openExternal(url)
+    })
     // Dev: Browser ohne ⌘-Klick öffnen (für `js:`-Dev-Hooks).
     if (import.meta.env.DEV)
       (window as unknown as { __browser: (url: string) => void }).__browser = (url) => {
@@ -291,6 +330,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       }
       setGlobalOpen(null)
       setProjectOpen(null)
+      setRunOpen(null)
       setBrowserOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
@@ -374,7 +414,14 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       window.stellwerk.onAppState(setApp),
       window.stellwerk.onAccount(setAccount),
       window.stellwerk.onHistory(setHistory),
-      window.stellwerk.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
+      window.stellwerk.onMenu((cmd) => {
+        // Offene Rückfrage: wie beim Systemdialog wirken nur die Befehle fürs Eingabefeld, ⌘W bricht sie ab.
+        if (dialogOpen() && !IN_DIALOG.has(cmd.type)) {
+          if (cmd.type === 'close') cancelDialog()
+          return
+        }
+        if (menuCtx.current) handleMenu(cmd, menuCtx.current)
+      }),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -410,7 +457,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – gewählt wirkt dann ihr Eintrag, nicht der Tab. */}
-      <aside className={`sidebar ${view === 'project' || globalView ? 'view-away' : ''}`}>
+      <aside className={`sidebar ${view === 'project' || view === 'run' || globalView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -477,9 +524,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
-            projectOpenId={view === 'project' ? (projectGroup?.id ?? null) : null}
-            onOpenProject={(gid) =>
-              view === 'project' && projectGroup?.id === gid ? closeOverlayView() : openProject(gid)
+            projectOpenId={timesOpenId}
+            onOpenProject={(gid) => (timesOpenId === gid ? closeOverlayView() : openProject(gid))}
+            runOpen={view === 'run' ? runOpen : null}
+            onOpenRun={(gid, pid) =>
+              view === 'run' && runOpen?.groupId === gid && runOpen.profileId === pid
+                ? closeOverlayView()
+                : openRun(gid, pid)
             }
           />
         </div>
@@ -499,7 +550,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           view={view}
           onView={setView}
           onBack={closeOverlayView}
-          projectGroup={projectGroup}
+          projectGroup={view === 'run' ? runGroup : projectGroup}
           browserShown={view === 'browser' || sideOpen}
           onToggleBrowser={() => {
             const id = app.activeTabId
@@ -552,7 +603,31 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             )
           })}
           {view === 'project' && projectGroup && (
-            <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
+            <ProjectView
+              key={projectGroup.id}
+              app={app}
+              group={projectGroup}
+              home={initial.home}
+              visible
+              settings={projectOpen?.settings ?? false}
+              onSettings={(settings) => setProjectOpen((cur) => cur && { ...cur, settings })}
+            />
+          )}
+          {view === 'run' && runGroup && runProfile && (
+            <RunView
+              key={`${runGroup.id}:${runProfile.id}`}
+              group={runGroup}
+              profile={runProfile}
+              tabs={app.tabs.filter((x) => x.groupId === runGroup.id)}
+              onProfile={(pid) => openRun(runGroup.id, pid)}
+              onSettings={() => openProject(runGroup.id, true)}
+              onSent={(tabId) => {
+                closeOverlayView()
+                if (groupView && tabId === app.activeTabId) setView('terminal')
+                window.stellwerk.setActiveTab(tabId)
+                requestAnimationFrame(() => focusTerm(tabId))
+              }}
+            />
           )}
           {view === 'git' && activeGroup && (
             <GitView
@@ -604,9 +679,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <StatusBar app={app} home={initial.home} onOpenView={setView} />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
+      <DialogHost />
     </div>
   )
 }
+
+const IN_DIALOG = new Set<MenuCommand['type']>(['cut', 'copy', 'select-all', 'undo', 'redo'])
 
 function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
@@ -726,8 +804,11 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       if (!inEditor) ctx.setView('editor')
       editorCommand(groupId, cmd.type)
       return
+    case 'split-editor':
+      if (inEditor) editorCommand(groupId, 'split')
+      return
     case 'open-project':
-      ctx.openProject(cmd.id)
+      ctx.openProject(cmd.id, cmd.settings)
       return
     case 'open-times':
       if (view === 'times') ctx.setView('terminal')

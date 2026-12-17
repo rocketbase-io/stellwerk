@@ -33,6 +33,11 @@ export function shellArgs(): string[] {
   return process.platform === 'win32' ? [] : ['-l']
 }
 
+/** Einen Befehl ausführen; interaktiv, damit auch nvm, mise usw. aus der .zshrc gelten. */
+export function commandArgs(command: string): string[] {
+  return process.platform === 'win32' ? ['-Command', command] : ['-l', '-i', '-c', command]
+}
+
 export function resumeCommand(sessionId: string, name: string | null): string {
   return name
     ? `claude --resume ${shQuote(sessionId)} --name ${shQuote(name)}`

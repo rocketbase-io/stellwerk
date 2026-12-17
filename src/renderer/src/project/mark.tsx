@@ -4,13 +4,13 @@ import type { ProjectLogo, TabGroup } from '@shared/types'
 
 // Erkennungszeichen eines Projekts: Logo aus dem Projektordner, Emoji oder Kürzel (Wahl je Gruppe) – immer in der
 // Projektfarbe (`data-pc`, CSS aus `shared/project.ts`). Logos sucht Main (`main/projectLogo.ts`); hier nur ein Cache
-// je Gruppe und Ordner, damit Seitenleiste, Terminal-Leiste und Schild nicht jeweils neu fragen.
+// je Gruppe, Ordner und gewählter Datei, damit Seitenleiste, Terminal-Leiste und Schild nicht jeweils neu fragen.
 
 const logos = new Map<string, ProjectLogo | null>()
 const pending = new Set<string>()
 const listeners = new Set<() => void>()
 
-const keyOf = (g: TabGroup): string => `${g.id}|${g.cwd}`
+const keyOf = (g: TabGroup): string => `${g.id}|${g.cwd}|${g.logo}`
 
 /** Logo (neu) suchen; `fresh` umgeht auch den Cache in Main (z. B. beim Öffnen der Einstellungen). */
 export async function refreshLogo(group: TabGroup, fresh = false): Promise<void> {
@@ -18,7 +18,7 @@ export async function refreshLogo(group: TabGroup, fresh = false): Promise<void>
   if (pending.has(key)) return
   pending.add(key)
   try {
-    logos.set(key, await window.stellwerk.projectLogo(group.id, fresh))
+    logos.set(key, await window.stellwerk.projectLogo(group.id, group.logo, fresh))
   } catch {
     logos.set(key, null)
   } finally {
@@ -26,6 +26,9 @@ export async function refreshLogo(group: TabGroup, fresh = false): Promise<void>
   }
   for (const fn of listeners) fn()
 }
+
+/** true, sobald das Logo dieser Gruppe gesucht wurde (gefunden oder nicht). */
+export const logoChecked = (group: TabGroup): boolean => logos.has(keyOf(group))
 
 /** Gefundenes Logo der Gruppe; null = keins, nicht gewählt oder noch nicht gesucht. */
 export function useProjectLogo(group: TabGroup | null): ProjectLogo | null {
@@ -40,7 +43,7 @@ export function useProjectLogo(group: TabGroup | null): ProjectLogo | null {
   const wanted = group?.mark === 'logo'
   useEffect(() => {
     if (group && wanted && key && !logos.has(key)) void refreshLogo(group)
-    // Nur bei anderem Ordner bzw. Schalter neu suchen, nicht bei jedem neuen Gruppen-Objekt.
+    // Nur bei anderem Ordner, Pfad oder Schalter neu suchen, nicht bei jedem neuen Gruppen-Objekt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, wanted])
   return group && wanted && key ? (logos.get(key) ?? null) : null
@@ -58,7 +61,7 @@ export function ProjectMark({
 }: {
   group: TabGroup
   size?: MarkSize
-  preview?: Partial<Pick<TabGroup, 'name' | 'color' | 'mark' | 'emoji' | 'initials'>>
+  preview?: Partial<Pick<TabGroup, 'name' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo'>>
 }): React.JSX.Element {
   const g = preview ? { ...group, ...preview } : group
   const logo = useProjectLogo(g)

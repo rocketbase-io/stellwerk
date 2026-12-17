@@ -24,6 +24,8 @@ export interface EditorSettings {
   inlayHints: boolean
   /** Code Lenses: Verwendungen über Deklarationen, „▶ Ausführen“ über Tests. */
   codeLens: boolean
+  /** TypeScript des ganzen Projekts prüfen, wenn Claude fertig ist oder „Probleme“ offen steht. */
+  projectCheck: boolean
 }
 
 export const DEFAULT_SETTINGS: EditorSettings = {
@@ -40,6 +42,7 @@ export const DEFAULT_SETTINGS: EditorSettings = {
   previewTabs: true,
   inlayHints: true,
   codeLens: true,
+  projectCheck: true,
 }
 
 const KEY = 'stellwerk.editor.settings'

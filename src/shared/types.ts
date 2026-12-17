@@ -1,6 +1,8 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
+import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
+import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 
@@ -68,6 +70,10 @@ export interface TabGroup {
   emoji: string
   /** Eigenes Kürzel; '' = aus dem Namen. */
   initials: string
+  /** Selbst gewählte Bilddatei für `mark: 'logo'` (relativ zum Projektordner); '' = automatisch suchen. */
+  logo: string
+  /** Startprofile (`shared/run.ts`). */
+  runs: RunProfile[]
 }
 
 /** Symbol eines Projekts: Logo aus dem Ordner (`main/projectLogo.ts`), eigenes Emoji oder Kürzel. */
@@ -78,7 +84,7 @@ export const isProjectMarkKind = (v: unknown): v is ProjectMarkKind =>
 
 /** Änderbare Angaben einer Gruppe (Projekt › Einstellungen). */
 export type GroupPatch = Partial<
-  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials'>
+  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'runs'>
 >
 
 /** Gefundenes Logo eines Projekts: Pfad relativ zum Projektordner und Bild als data-URL. */
@@ -364,7 +370,9 @@ export type MenuCommand =
   | { type: 'quick-open' }
   | { type: 'search' }
   | { type: 'toggle-panel' }
-  | { type: 'open-project'; id: string | null }
+  /** `settings`: direkt die Projekt-Einstellungen statt der Zeiten. */
+  | { type: 'open-project'; id: string | null; settings?: boolean }
+  | { type: 'split-editor' }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
@@ -427,11 +435,36 @@ export type FileReadResult =
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' }
 
+/** Fehler aus der Prüfung des ganzen Projekts (`main/files/check.ts`). */
+export interface CheckProblem {
+  /** Relativ zum Projektordner. */
+  path: string
+  line: number
+  col: number
+  severity: 'error' | 'warning'
+  message: string
+  source: string
+}
+/** `none` = nichts zu prüfen (kein TypeScript), `failed` = mindestens ein Lauf abgebrochen. */
+export interface ProjectCheck {
+  state: 'ok' | 'none' | 'failed'
+  problems: CheckProblem[]
+}
+
+/** Bild als data-URL samt Dateigröße in Bytes. */
+export interface ImageFile {
+  src: string
+  size: number
+}
+
 export interface SearchOptions {
   query: string
   caseSensitive: boolean
   wholeWord: boolean
   regex: boolean
+  /** Nur in diesen Dateien bzw. nicht in diesen, kommagetrennt (`*.ts, src/`, siehe `shared/globs.ts`). */
+  include?: string
+  exclude?: string
 }
 
 export interface SearchHit {
@@ -866,6 +899,8 @@ export interface GitDiff {
   modifiedLabel: string
   binary: boolean
   tooLarge: boolean
+  /** Beide Stände, wenn die Datei ein Bild ist; eine Seite ist null, wenn es sie dort nicht gibt. */
+  images: { original: ImageFile | null; modified: ImageFile | null } | null
 }
 
 export interface GitChanges {
@@ -987,11 +1022,47 @@ export interface StellwerkApi {
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: GroupPatch): void
-  /** Logo im Projektordner der Gruppe suchen (null = keins gefunden). */
-  projectLogo(groupId: string, fresh?: boolean): Promise<ProjectLogo | null>
+  /** Logo der Gruppe: die Datei `path`, sonst (leer oder nicht lesbar) automatisch gesucht; null = keins gefunden. */
+  projectLogo(groupId: string, path: string, fresh?: boolean): Promise<ProjectLogo | null>
+  /** Bilddatei wählen: Pfad relativ zum Projektordner, absolut falls außerhalb; null = abgebrochen. */
+  pickProjectLogo(groupId: string): Promise<string | null>
   toggleGroup(id: string): void
   /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
   moveGroup(id: string, toIndex: number): void
+  // Rückfragen und Ordnerauswahl von Main (`shared/dialogs.ts`). Ordner auflisten geht nur, solange die Auswahl `id` läuft.
+  onDialog(cb: (r: DialogRequest) => void): () => void
+  onDialogClose(cb: (id: number) => void): () => void
+  dialogShown(id: number): void
+  dialogDone(id: number, value: string | null): void
+  browseStart(id: number): Promise<BrowseStart>
+  browseDir(id: number, path: string, hidden: boolean): Promise<BrowseListing>
+  /** Neuer Ordner; liefert seinen Pfad, wirft bei ungültigem oder vergebenem Namen. */
+  browseCreate(id: number, parent: string, name: string): Promise<string>
+  /** Auswahl des Systems (Finder) als Ausweg. */
+  browseNative(id: number, start: string | null): Promise<string | null>
+  // Startprofile und Vorschau
+  runs(): Promise<RunState[]>
+  onRuns(cb: (all: RunState[]) => void): () => void
+  /** `profileId` null = alle Profile des Projekts. */
+  runAction(groupId: string, profileId: string | null, action: RunAction): void
+  /** Profile, die zum Projekt passen und noch fehlen. */
+  runSuggestions(groupId: string, have: RunProfile[]): Promise<RunSuggestion[]>
+  /** Vorschau zeigen; `bounds` null = ausblenden, `tools` = Fläche der DevTools. */
+  previewShow(
+    groupId: string,
+    profileId: string,
+    url: string,
+    bounds: ViewBounds | null,
+    tools: ViewBounds | null,
+  ): void
+  previewCloseTools(groupId: string, profileId: string): void
+  /** `back`, `forward`, `reload`, `external` oder eine Adresse. */
+  previewNavigate(groupId: string, profileId: string, what: string): void
+  onPreview(cb: (s: PreviewState) => void): () => void
+  /** Bericht für Claude: Fehler der Vorschau und/oder Ausgabe des Programms. */
+  runReport(groupId: string, profileId: string, what: { problems: boolean; output: boolean }): Promise<string>
+  /** Bild der Vorschau; liefert den Pfad. */
+  previewScreenshot(groupId: string, profileId: string): Promise<string | null>
   /** Native Kontextmenüs. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
@@ -1004,6 +1075,10 @@ export interface StellwerkApi {
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
   filesList(groupId: string): Promise<FileListing>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
+  /** Bilddatei zum Anzeigen (`head`: Stand des letzten Commits); null = kein Bildformat, nicht lesbar oder zu groß. */
+  filesImage(groupId: string, rel: string, head?: boolean): Promise<ImageFile | null>
+  /** Ganzes Projekt prüfen (TypeScript). */
+  projectCheck(groupId: string): Promise<ProjectCheck>
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
   /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
   filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
@@ -1165,6 +1240,17 @@ export const IPC = {
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
+  runs: 'run:states',
+  runsChanged: 'run:changed',
+  runAction: 'run:action',
+  runSuggestions: 'run:suggestions',
+  runReport: 'run:report',
+  previewShow: 'preview:show',
+  previewCloseTools: 'preview:close-tools',
+  previewNavigate: 'preview:navigate',
+  previewState: 'preview:state',
+  previewScreenshot: 'preview:screenshot',
+  pickProjectLogo: 'group:pick-logo',
   toggleGroup: 'group:toggle',
   moveGroup: 'group:move',
   tabMenu: 'menu:tab',
@@ -1174,6 +1260,16 @@ export const IPC = {
   openExternal: 'shell:open-external',
   filesList: 'files:list',
   filesRead: 'files:read',
+  filesImage: 'files:image',
+  projectCheck: 'files:check',
+  dialogOpen: 'dialog:open',
+  dialogClose: 'dialog:close',
+  dialogShown: 'dialog:shown',
+  dialogDone: 'dialog:done',
+  browseStart: 'dialog:browse-start',
+  browseDir: 'dialog:browse-dir',
+  browseCreate: 'dialog:browse-create',
+  browseNative: 'dialog:browse-native',
   filesWrite: 'files:write',
   filesCreate: 'files:create',
   filesRename: 'files:rename',

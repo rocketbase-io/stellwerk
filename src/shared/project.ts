@@ -79,3 +79,12 @@ export function projectColorCss(): string {
   ).join('\n')
   return `:root { ${vars('dark')} }\n@media (prefers-color-scheme: light) { :root { ${vars('light')} } }\n${rules}\n`
 }
+
+/** Pfad der selbst gewählten Logo-Datei; '' = automatisch suchen. Ob sie im Projekt liegt, prüft `projectLogo.ts`. */
+export const cleanLogoPath = (v: unknown): string =>
+  typeof v === 'string' && !v.includes('\0')
+    ? v
+        .trim()
+        .replace(/^(\.\/)+/, '')
+        .slice(0, 1000)
+    : ''

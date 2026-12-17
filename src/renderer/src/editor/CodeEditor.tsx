@@ -38,6 +38,8 @@ interface Props {
   diff: DiffKind
   diffSource?: DiffSource
   visible: boolean
+  /** Hälfte mit dem Fokus – nur sie holt ihn sich und führt Sprünge aus. */
+  focused: boolean
   readOnly: boolean
   /** Registriert Zugriff auf den aktiven Editor (für Befehle, Statuszeile und Fokus). */
   onEditor(ed: monaco.editor.ICodeEditor | null): void
@@ -64,6 +66,7 @@ export function CodeEditor({
   diff,
   diffSource,
   visible,
+  focused,
   readOnly,
   onEditor,
   onSendToClaude,
@@ -79,7 +82,9 @@ export function CodeEditor({
   const [headMissing, setHeadMissing] = useState(false)
   const sendRef = useRef(onSendToClaude)
   const groupRef = useRef(g.groupId)
+  const focusedRef = useRef(focused)
   useEffect(() => {
+    focusedRef.current = focused
     sendRef.current = onSendToClaude
     groupRef.current = g.groupId
   })
@@ -387,8 +392,8 @@ export function CodeEditor({
     ed.setModel(model)
     currentPath.current = model ? path : null
     if (model && entry?.viewState) ed.restoreViewState(entry.viewState)
-    if (model && visible) ed.focus()
-  }, [model, path, diff, g.groupId, entry, visible])
+    if (model && visible && focused) ed.focus()
+  }, [model, path, diff, g.groupId, entry, visible, focused])
 
   // Diff gegen HEAD bzw. gegen den Stand auf der Platte. Der Diff-Editor wird nur beim Öffnen aufgebaut; ändert sich
   // git (Commit) oder die Platte, bekommt nur die linke Seite neuen Text – sonst flackert er und verliert die Position.
@@ -445,7 +450,7 @@ export function CodeEditor({
         const change = diffRef.current?.getLineChanges()?.[0]
         if (change) mod.revealLineInCenter(change.modifiedStartLineNumber || change.originalStartLineNumber)
       })
-      mod.focus()
+      if (focusedRef.current) mod.focus()
     })
     return () => {
       cancelled = true
@@ -481,6 +486,7 @@ export function CodeEditor({
     const frame = requestAnimationFrame(() => {
       edRef.current?.layout()
       diffRef.current?.layout()
+      if (!focusedRef.current) return
       if (diff) diffRef.current?.getModifiedEditor().focus()
       else edRef.current?.focus()
     })
@@ -597,6 +603,8 @@ export function CodeEditor({
   useEffect(() => {
     const r = g.reveal
     const ed = diff ? diffRef.current?.getModifiedEditor() : edRef.current
+    // Der Sprung gilt der Hälfte mit dem Fokus; die andere holt ihn später nicht nach.
+    if (r && !focused) handledReveal.current = r.at
     if (!r || r.at === handledReveal.current || r.path !== path || !ed || ed.getModel() !== model || !model)
       return
     const line = Math.min(Math.max(1, r.line), model.getLineCount())
@@ -632,7 +640,7 @@ export function CodeEditor({
       cancelAnimationFrame(frame)
       window.clearTimeout(t)
     }
-  }, [g.reveal, path, model, diff, g.groupId])
+  }, [g.reveal, path, model, diff, g.groupId, focused])
 
   return (
     <div className="code-editor">

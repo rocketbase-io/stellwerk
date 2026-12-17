@@ -1826,6 +1826,20 @@ button {
 .view-switch.disabled button.on {
   color: var(--text);
 }
+.view-switch .vs-measure {
+  position: absolute;
+  left: 0;
+  display: flex;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+.vs-measure button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
 .vs-dirty {
   color: var(--amber);
   font-size: 10px;
@@ -2505,6 +2519,308 @@ button {
 }
 .reveal-line {
   background: rgb(var(--accent-rgb) / 0.1);
+}
+.editor-panes {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.editor-half {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+.editor-half + .editor-half {
+  border-left: 1px solid var(--line);
+}
+.editor-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.editor-pane-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding-right: 8px;
+}
+.editor-pane-head .editor-path {
+  flex: 1;
+  min-width: 0;
+}
+/* Geteilt: die Hälfte mit dem Fokus hat eine Linie im Akzent. */
+.editor-pane::before {
+  flex-shrink: 0;
+  height: 0;
+  content: '';
+}
+.editor-half:not(:only-child) .editor-pane::before {
+  height: 2px;
+}
+.editor-pane.focused::before {
+  background: var(--accent-dim);
+}
+.editor-panes.drop-right::after {
+  position: absolute;
+  inset: 4px 4px 4px 50%;
+  z-index: 8;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: rgb(var(--accent-rgb) / 0.12);
+  content: '';
+  pointer-events: none;
+}
+.editor-tab.beside {
+  color: var(--text);
+  box-shadow: inset 0 -2px 0 var(--accent-dim);
+}
+.pane-views {
+  display: flex;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.pane-views button {
+  height: 20px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.pane-views button:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.pane-views button.on {
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--text);
+}
+.editor-pane .editor-body {
+  display: flex;
+}
+.pane-code,
+.pane-preview {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.pane-code.hidden {
+  display: none;
+}
+.pane-code + .pane-preview {
+  border-left: 1px solid var(--line);
+}
+.pane-code.hidden + .pane-preview {
+  border-left: 0;
+}
+
+.image-diff {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.image-side {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.image-side + .image-side {
+  border-left: 1px solid var(--line);
+}
+.image-info b {
+  margin-right: 8px;
+  color: var(--text);
+  font-weight: 600;
+}
+.git-diff-images {
+  position: absolute;
+  inset: 32px 0 0;
+  background: var(--surface);
+}
+
+.md-view {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  background: var(--surface);
+}
+.md-body {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  user-select: text;
+}
+.md-body > :first-child {
+  margin-top: 0;
+}
+.md-body :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.6em 0 0.6em;
+  color: var(--text-strong);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.md-body h1 {
+  font-size: 1.8em;
+}
+.md-body h2 {
+  font-size: 1.4em;
+}
+.md-body h3 {
+  font-size: 1.15em;
+}
+.md-body :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.md-body :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--line);
+}
+.md-body :is(p, ul, ol, blockquote, table, pre) {
+  margin: 0 0 1em;
+}
+.md-body :is(ul, ol) {
+  padding-left: 1.8em;
+}
+.md-body li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+.md-body li:has(> input[type='checkbox']) {
+  margin-left: -1.4em;
+  list-style: none;
+}
+.md-body a {
+  color: var(--accent-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.md-body :is(code, pre) {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.md-body :not(pre) > code {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--bg-hover);
+}
+.md-body pre {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-side);
+  line-height: 1.5;
+  overflow: auto;
+}
+.md-body blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.md-body table {
+  display: block;
+  border-collapse: collapse;
+  overflow: auto;
+}
+.md-body :is(th, td) {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.md-body th {
+  background: var(--bg-side);
+  font-weight: 600;
+}
+.md-body img {
+  max-width: 100%;
+}
+.md-body hr {
+  height: 1px;
+  margin: 2em 0;
+  border: 0;
+  background: var(--line);
+}
+.md-noimg {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.problems-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.problems-bar .err {
+  color: var(--red);
+}
+.search-box.filter-box .search-input {
+  padding-right: 28px;
+}
+.filter-clear {
+  position: absolute;
+  top: 4px;
+  right: 14px;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+}
+.filter-clear:hover {
+  color: var(--text);
+}
+
+.image-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.image-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+}
+.image-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  object-fit: contain;
+  /* Schachbrett: macht durchsichtige Stellen sichtbar. */
+  background: repeating-conic-gradient(var(--bg-hover) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  cursor: zoom-in;
+}
+.image-stage.full img {
+  flex-shrink: 0;
+  max-width: none;
+  max-height: none;
+  cursor: zoom-out;
+}
+.image-info {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
 }
 .editor-empty {
   position: absolute;
@@ -4428,6 +4744,23 @@ body.resizing-row * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.logo-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.field .logo-file input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+.logo-file .pill-btn {
+  flex-shrink: 0;
+  height: 32px;
+}
+.field small.invalid {
+  color: var(--red);
 }
 .field .pmark-choice-input {
   width: 64px;

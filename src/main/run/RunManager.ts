@@ -1,0 +1,304 @@
+import { descendants, type Proc, type ProcTable } from '../inspect/ProcessTree'
+import { cleanRuns, parseEnv, runId, type RunAction, type RunProfile, type RunState } from '@shared/run'
+import { portOf, urlsIn, type Probe } from './detect'
+
+/** Der Teil des PtyManagers, den Startprofile brauchen. */
+export interface RunPty {
+  spawn(id: string, cwd: string, run: { command: string; env: Record<string, string> }): void
+  write(id: string, data: string): void
+  resize(id: string, cols: number, rows: number): void
+  pid(id: string): number | null
+  killAll(): Promise<void>
+}
+
+export interface RunDeps {
+  pty(events: { onData(id: string, data: string): void; onExit(id: string, code: number): void }): RunPty
+  group(groupId: string): { cwd: string; runs: RunProfile[] } | null
+  /** Ordner eines Profils (wirft, wenn er nicht im Projekt liegt). */
+  folder(root: string, dir: string): string
+  procs(): Promise<ProcTable | null>
+  ports(pids: number[]): Promise<number[]>
+  probe(url: string): Promise<Probe>
+  branch(cwd: string): Promise<string | null>
+  kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
+  onData(id: string, data: string): void
+  /** Neuer Lauf: bisherige Ausgabe verwerfen. */
+  onReset(id: string): void
+  onState(all: RunState[]): void
+}
+
+/** Solange die Oberfläche gesucht wird bzw. danach. */
+const FAST_MS = 1500
+const SLOW_MS = 6000
+/** So lange nach ⌃C bzw. SIGTERM, bis härter beendet wird. */
+const GRACE_MS = 5000
+/** Danach zählt auch ein Port fremder Prozesse: Gradle-Daemon und Docker starten die App nicht unter uns. */
+const FOREIGN_MS = 10_000
+/** So lange haben echte Seiten Vorrang vor Weiterleitungen: auch ein Backend leitet gern zum Login um. */
+const REDIRECT_MS = 15_000
+/** Danach gilt: hat keine Oberfläche (reine API, Worker). */
+const GIVE_UP_MS = 180_000
+const TAIL = 64 * 1024
+
+interface Run {
+  state: RunState
+  cwd: string
+  output: string
+  timer: NodeJS.Timeout | null
+  /** Wartet auf das Ende (Stoppen, Neustart). */
+  waiting: (() => void)[]
+  kills: NodeJS.Timeout[]
+  /** Prozesse beim Stoppen: was danach noch lebt, wird beendet. */
+  family: Proc[]
+  stopping: boolean
+}
+
+/**
+ * Startet die Profile der Projekte, je Profil höchstens einmal und immer im Projektordner (nie im Worktree eines Tabs).
+ * Findet heraus, wo die Oberfläche läuft, und beendet mit dem Programm auch alles, was es gestartet hat.
+ */
+export class RunManager {
+  private runs = new Map<string, Run>()
+  private pty: RunPty
+
+  constructor(private deps: RunDeps) {
+    this.pty = deps.pty({ onData: (id, d) => this.data(id, d), onExit: (id, c) => this.exited(id, c) })
+  }
+
+  states(): RunState[] {
+    return [...this.runs.values()].map((r) => r.state)
+  }
+
+  /** Letzte Ausgabe eines Laufs (roh). */
+  output(id: string): string {
+    return this.runs.get(id)?.output ?? ''
+  }
+
+  write(id: string, data: string): void {
+    this.pty.write(id, data)
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    this.pty.resize(id, cols, rows)
+  }
+
+  /** `profileId` null = alle Profile der Gruppe. */
+  async action(groupId: string, profileId: string | null, action: RunAction): Promise<void> {
+    const profiles = (this.deps.group(groupId)?.runs ?? []).filter((r) => !profileId || r.id === profileId)
+    await Promise.all(
+      profiles.map(async (p) => {
+        if (action !== 'start') await this.stop(runId(groupId, p.id))
+        if (action !== 'stop') this.start(groupId, p.id)
+      }),
+    )
+  }
+
+  private start(groupId: string, profileId: string): void {
+    const id = runId(groupId, profileId)
+    const group = this.deps.group(groupId)
+    // Frisch lesen: zwischen Stoppen und Starten kann sich das Profil geändert haben.
+    const profile = cleanRuns(group?.runs).find((r) => r.id === profileId)
+    if (!group || !profile || this.active(id)) return
+    const run: Run = {
+      state: {
+        groupId,
+        profileId,
+        status: 'running',
+        exitCode: null,
+        ports: [],
+        url: profile.url || null,
+        pages: [],
+        branch: null,
+        startedAt: Date.now(),
+      },
+      cwd: group.cwd,
+      output: '',
+      timer: null,
+      waiting: [],
+      kills: [],
+      family: [],
+      stopping: false,
+    }
+    this.runs.set(id, run)
+    this.deps.onReset(id)
+    try {
+      this.pty.spawn(id, this.deps.folder(group.cwd, profile.dir), {
+        command: profile.command,
+        // turbo: fortlaufende Ausgabe statt seiner Vollbild-Ansicht – darin stehen die Adressen, und sie lässt sich an
+        // Claude geben. Das Profil kann es überschreiben.
+        env: { TURBO_UI: 'false', ...parseEnv(profile.env) },
+      })
+    } catch (e) {
+      this.data(id, `${e instanceof Error ? e.message : String(e)}\r\n`)
+      run.state = { ...run.state, status: 'failed' }
+    }
+    this.emit()
+    if (run.state.status === 'running') this.poll(id, run, 300)
+  }
+
+  private active(id: string): boolean {
+    const s = this.runs.get(id)?.state.status
+    return s === 'running' || s === 'stopping'
+  }
+
+  /** ⌃C wie im Terminal; reagiert das Programm nicht, SIGTERM und zuletzt SIGKILL. Fertig, wenn es beendet ist. */
+  private async stop(id: string): Promise<void> {
+    const run = this.runs.get(id)
+    if (!run || !this.active(id)) return
+    const ended = new Promise<void>((resolve) => run.waiting.push(resolve))
+    if (!run.stopping) {
+      run.stopping = true
+      this.set(run, { status: 'stopping' })
+      run.family = await this.family(id)
+      if (this.active(id)) {
+        this.pty.write(id, '\x03')
+        run.kills = [
+          setTimeout(() => void this.signal(id, run, 'SIGTERM'), GRACE_MS),
+          setTimeout(() => void this.signal(id, run, 'SIGKILL'), GRACE_MS * 2),
+        ]
+      }
+    }
+    await ended
+  }
+
+  private async family(id: string): Promise<Proc[]> {
+    const pid = this.pty.pid(id)
+    const table = pid ? await this.deps.procs() : null
+    return pid && table ? descendants(table, pid) : []
+  }
+
+  private async signal(id: string, run: Run, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
+    const pid = this.pty.pid(id)
+    const all = [...(await this.family(id)).map((p) => p.pid), ...(pid ? [pid] : [])]
+    if (this.runs.get(id) === run && this.active(id)) for (const p of all) this.deps.kill(p, signal)
+  }
+
+  private data(id: string, data: string): void {
+    const run = this.runs.get(id)
+    if (run) run.output = (run.output + data).slice(-TAIL)
+    this.deps.onData(id, data)
+  }
+
+  private exited(id: string, code: number): void {
+    const run = this.runs.get(id)
+    if (!run) return
+    if (run.timer) clearTimeout(run.timer)
+    for (const k of run.kills) clearTimeout(k)
+    const failed = !run.stopping && code !== 0
+    this.set(run, {
+      status: failed ? 'failed' : 'stopped',
+      exitCode: failed ? code : null,
+      ports: [],
+      url: null,
+      pages: [],
+      startedAt: null,
+    })
+    void this.reap(run).finally(() => {
+      for (const done of run.waiting.splice(0)) done()
+    })
+  }
+
+  /** Übriggebliebene Kindprozesse (Dev-Server, der ⌃C ignoriert) beenden – sonst bleibt der Port belegt. */
+  private async reap(run: Run): Promise<void> {
+    if (!run.family.length) return
+    const alive = async (): Promise<Proc[]> => {
+      const table = await this.deps.procs()
+      // Gleiche Nummer und gleicher Befehl: nicht versehentlich einen neuen Prozess treffen.
+      return run.family.filter((p) => table?.get(p.pid)?.args === p.args)
+    }
+    let left = await alive()
+    if (!left.length) return
+    for (const p of left) this.deps.kill(p.pid, 'SIGTERM')
+    for (let i = 0; i < 10 && left.length; i++) {
+      await new Promise((r) => setTimeout(r, 200))
+      left = await alive()
+    }
+    for (const p of left) this.deps.kill(p.pid, 'SIGKILL')
+  }
+
+  private poll(id: string, run: Run, ms: number): void {
+    run.timer = setTimeout(() => {
+      void this.look(id, run)
+        .catch(() => undefined)
+        .finally(() => {
+          if (this.runs.get(id) !== run || run.state.status !== 'running') return
+          const age = Date.now() - (run.state.startedAt ?? 0)
+          this.poll(id, run, run.state.url || age > GIVE_UP_MS ? SLOW_MS : FAST_MS)
+        })
+    }, ms)
+  }
+
+  private async look(id: string, run: Run): Promise<void> {
+    const pid = this.pty.pid(id)
+    if (!pid) return
+    const [family, branch] = await Promise.all([this.family(id), this.deps.branch(run.cwd)])
+    const ports = await this.deps.ports([pid, ...family.map((p) => p.pid)])
+    const { pages, url } = await this.findPages(run, ports)
+    if (this.runs.get(id) === run && run.state.status === 'running')
+      this.set(run, { ports, branch, pages, url: run.state.url ?? url })
+  }
+
+  /** Seiten in der Reihenfolge, in der die Ausgabe sie nennt; Ports ohne Nennung dahinter. */
+  private async findPages(run: Run, ports: number[]): Promise<{ pages: string[]; url: string | null }> {
+    const age = Date.now() - (run.state.startedAt ?? 0)
+    const foreign = !ports.length && age > FOREIGN_MS
+    // Genannt ist oft auch das Backend hinter einem Proxy – nur Adressen nehmen, die uns gehören.
+    const own = urlsIn(run.output).filter((u) => foreign || ports.includes(portOf(u)))
+    const named = new Set(own.map(portOf))
+    const candidates = [...own, ...ports.filter((p) => !named.has(p)).map((p) => `http://localhost:${p}/`)]
+    const pages: string[] = []
+    let redirect: string | null = null
+    for (const u of candidates.slice(0, 12)) {
+      // Schon erkannte nicht bei jeder Runde neu abrufen.
+      const r = run.state.pages.includes(u) ? 'page' : await this.deps.probe(u)
+      if (r === 'page' && !pages.some((x) => portOf(x) === portOf(u))) pages.push(u)
+      else if (r === 'redirect') redirect ??= u
+    }
+    return { pages, url: pages[0] ?? (age > REDIRECT_MS ? redirect : null) }
+  }
+
+  private set(run: Run, patch: Partial<RunState>): void {
+    const next = { ...run.state, ...patch }
+    if (JSON.stringify(next) === JSON.stringify(run.state)) return
+    run.state = next
+    this.emit()
+  }
+
+  private emit(): void {
+    this.deps.onState(this.states())
+  }
+
+  /** Gruppe oder Profil gelöscht bzw. Projektordner gewechselt: beenden und vergessen. */
+  sync(): void {
+    for (const [id, run] of this.runs) {
+      const g = this.deps.group(run.state.groupId)
+      if (g && g.cwd === run.cwd && g.runs.some((r) => r.id === run.state.profileId)) continue
+      if (run.stopping && this.active(id)) continue
+      void this.stop(id).then(() => {
+        if (this.runs.get(id) !== run) return
+        this.runs.delete(id)
+        this.emit()
+      })
+    }
+  }
+
+  /** Vor dem Beenden der App: alles stoppen, höchstens einige Sekunden. */
+  async shutdown(timeoutMs = 4000): Promise<void> {
+    const ids = [...this.runs.keys()].filter((id) => this.active(id))
+    if (ids.length) {
+      let timer: NodeJS.Timeout | undefined
+      await Promise.race([
+        Promise.all(ids.map((id) => this.stop(id))),
+        new Promise((r) => (timer = setTimeout(r, timeoutMs))),
+      ])
+      clearTimeout(timer)
+      for (const id of ids) {
+        const run = this.runs.get(id)
+        if (!run || !this.active(id)) continue
+        for (const k of run.kills) clearTimeout(k)
+        await this.signal(id, run, 'SIGKILL')
+      }
+    }
+    await this.pty.killAll()
+  }
+}

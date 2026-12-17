@@ -17,8 +17,10 @@ import {
   screen,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
 import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
@@ -31,7 +33,11 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
-import { findProjectLogo } from './projectLogo'
+import { IMAGE_MIME } from '@shared/images'
+import { cleanLogoPath } from '@shared/project'
+import { cleanRuns, isRunId, runId, type RunAction } from '@shared/run'
+import type { ViewBounds } from '@shared/plugins'
+import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
   lookGround,
@@ -60,6 +66,11 @@ import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
+import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
+import { browseCreate, browseDir, browseStart } from './files/browse'
+import { checkProject, stopCheck } from './files/check'
+import { Dialogs } from './dialogs'
+import { gitBuffer } from './git/run'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
@@ -75,8 +86,16 @@ import {
   readHeadFile,
   readRepoFileAt,
   readStatusMarks,
+  readGit,
 } from './inspect/git'
 import { LocalHistory } from './files/history'
+import { PtyManager } from './pty/PtyManager'
+import { readProcTable } from './inspect/ProcessTree'
+import { RunManager } from './run/RunManager'
+import { Previews } from './run/Previews'
+import { listeningPorts, probe } from './run/detect'
+import { buildReport, tailOf } from './run/report'
+import { suggestRuns } from './run/suggest'
 import { DebugManager } from './debug/DebugManager'
 import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
@@ -146,7 +165,7 @@ const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
     browsers.retain(ids)
-    for (const id of replay.keys()) if (!ids.has(id)) replay.delete(id)
+    for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id)) replay.delete(id)
     // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
     let waiting = 0
     for (const t of s.tabs) {
@@ -159,6 +178,7 @@ const tabs = new TabManager(store, profile.userData, {
     updateGroupContext(s)
     timeTracker.observe(s)
     void plugins?.service.groupsChanged(s.groups)
+    syncRuns()
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -179,12 +199,106 @@ const tabs = new TabManager(store, profile.userData, {
     return false
   },
   onHistory: (h) => send(IPC.history, h),
-  onPtyData: (id, data) => {
-    const next = (replay.get(id) ?? '') + data
-    replay.set(id, next.length > REPLAY_MAX ? next.slice(next.length - REPLAY_MAX) : next)
-    send(IPC.ptyData, id, data)
-  },
+  onPtyData: ptyData,
 })
+
+function ptyData(id: string, data: string): void {
+  const next = (replay.get(id) ?? '') + data
+  replay.set(id, next.length > REPLAY_MAX ? next.slice(next.length - REPLAY_MAX) : next)
+  send(IPC.ptyData, id, data)
+}
+
+// ---------- Startprofile und Vorschau ----------
+
+const runs = new RunManager({
+  pty: (events) => {
+    const pty = new PtyManager(events, profile.userData)
+    return {
+      spawn: (id, cwd, run) => pty.spawn(id, cwd, undefined, run),
+      write: (id, data) => pty.write(id, data),
+      resize: (id, cols, rows) => pty.resize(id, cols, rows),
+      pid: (id) => pty.pid(id),
+      killAll: () => pty.killAll(),
+    }
+  },
+  group: (id) => tabs.groupInfo(id)?.group ?? null,
+  folder: (root, dir) => {
+    const abs = resolveInside(root, dir || '.')
+    if (!existsSync(abs)) throw new Error(t('shell:run.noFolder', { dir }))
+    return abs
+  },
+  procs: readProcTable,
+  ports: listeningPorts,
+  probe,
+  branch: async (cwd) => (await readGit(cwd))?.branch ?? null,
+  kill: (pid, signal) => {
+    try {
+      process.kill(pid, signal)
+    } catch {
+      // schon beendet
+    }
+  },
+  onData: ptyData,
+  onReset: (id) => {
+    replay.delete(id)
+    // Terminal samt Verlauf leeren: es zeigt immer nur den aktuellen Lauf.
+    ptyData(id, '\x1bc')
+  },
+  onState: (all) => send(IPC.runsChanged, all),
+})
+
+const previews = new Previews(
+  () => (win && !win.isDestroyed() ? win : null),
+  join(profile.userData, 'preview'),
+  (s) => send(IPC.previewState, s),
+)
+
+let lastRuns = ''
+/** Profil gelöscht, Gruppe weg oder Ordner gewechselt: Lauf und Vorschau beenden. */
+function syncRuns(): void {
+  const sig = JSON.stringify(tabs.groupList().map((g) => [g.id, g.cwd, g.runs.map((r) => r.id)]))
+  if (sig === lastRuns) return
+  lastRuns = sig
+  runs.sync()
+  previews.prune((g, p) => !!tabs.groupInfo(g)?.group.runs.some((r) => r.id === p))
+}
+
+function registerRunIpc(): void {
+  ipcMain.handle(IPC.runs, () => runs.states())
+  ipcMain.on(IPC.runAction, (_e, g: string, p: string | null, action: RunAction) => {
+    if (action !== 'start' && action !== 'stop' && action !== 'restart') return
+    void runs.action(String(g), p === null ? null : String(p), action)
+  })
+  ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
+    const group = tabs.groupInfo(g)?.group
+    if (!group || isBroadRoot(group.cwd)) return []
+    return suggestRuns(group.cwd, readBuilders(group.cwd, shQuote), cleanRuns(have))
+  })
+  ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
+    const found = what?.problems ? previews.problems(g, p) : null
+    return buildReport({
+      name: tabs.groupInfo(g)?.group.runs.find((r) => r.id === p)?.name ?? '',
+      url: found?.url ?? null,
+      console: found?.console ?? [],
+      network: found?.network ?? [],
+      output: what?.output ? tailOf(runs.output(runId(g, p))) : null,
+    })
+  })
+  const bounds = (b: ViewBounds | null): ViewBounds | null =>
+    b && { x: Number(b.x), y: Number(b.y), width: Number(b.width), height: Number(b.height) }
+  ipcMain.on(
+    IPC.previewShow,
+    (_e, g: string, p: string, url: string, b: ViewBounds | null, tools: ViewBounds | null) =>
+      previews.show(String(g), String(p), String(url), bounds(b), bounds(tools)),
+  )
+  ipcMain.on(IPC.previewCloseTools, (_e, g: string, p: string) => previews.closeTools(String(g), String(p)))
+  ipcMain.on(IPC.previewNavigate, (_e, g: string, p: string, what: string) =>
+    previews.navigate(String(g), String(p), String(what)),
+  )
+  ipcMain.handle(IPC.previewScreenshot, (_e, g: string, p: string) =>
+    previews.screenshot(String(g), String(p)),
+  )
+}
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
 
@@ -220,6 +334,51 @@ function unsavedIn(groupId: string | null): number {
   return Object.values(unsavedCounts).reduce((a, b) => a + b, 0)
 }
 
+/** Rückfragen und Ordnerauswahl im Fenster der App (Systemdialoge nur als Rückfall). */
+const dialogs = new Dialogs({
+  open: (r) => {
+    if (!win || win.isDestroyed() || win.webContents.isLoadingMainFrame()) return false
+    showMainWindow()
+    send(IPC.dialogOpen, r)
+    return true
+  },
+  close: (id) => send(IPC.dialogClose, id),
+  nativeAsk: async (o) => {
+    const opts: Electron.MessageBoxOptions = {
+      type: o.kind,
+      message: o.message,
+      detail: o.detail,
+      buttons: o.buttons.map((b) => b.label),
+      defaultId: Math.max(
+        0,
+        o.buttons.findIndex((b) => b.id === (o.focus ?? o.buttons.find((x) => x.role === 'primary')?.id)),
+      ),
+      cancelId: o.buttons.findIndex((b) => b.id === o.cancel),
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return o.buttons[r.response]?.id ?? o.cancel
+  },
+  nativeFolder: (o) => nativeFolder(o.title, o.start ?? undefined),
+})
+
+/** Rückfrage mit „Abbrechen“ und einem Knopf; true = bestätigt. Fokus auf „Abbrechen“, außer die Aktion ist harmlos. */
+async function confirm(
+  o: { message: string; detail?: string; ok: string },
+  kind: 'warning' | 'question' = 'warning',
+): Promise<boolean> {
+  const r = await dialogs.ask({
+    kind,
+    message: o.message,
+    detail: o.detail,
+    buttons: [
+      { id: 'cancel', label: t('app:dialog.cancel') },
+      { id: 'ok', label: o.ok, role: kind === 'warning' ? 'danger' : 'primary' },
+    ],
+    cancel: 'cancel',
+  })
+  return r === 'ok'
+}
+
 /** Wobei nach ungespeicherten Dateien gefragt wird (Schlüssel unter `app:dialog.unsavedBefore`). */
 type UnsavedAction = 'deleteGroup' | 'changeFolder' | 'dissolveGroup' | 'close' | 'quit'
 
@@ -247,26 +406,37 @@ function requestSaveAll(groupId: string | null): Promise<boolean> {
 async function confirmUnsaved(groupId: string | null, what: UnsavedAction): Promise<boolean> {
   const n = unsavedIn(groupId)
   if (n === 0 || !win || win.isDestroyed()) return true
-  const r = await dialog.showMessageBox(win, {
-    type: 'warning',
-    message: t('app:dialog.unsaved', { count: n }),
-    detail: t(`app:dialog.unsavedBefore.${what}`),
-    buttons: [t('app:dialog.saveAll'), t('app:dialog.cancel'), t('app:dialog.discard')],
-    defaultId: 0,
-    cancelId: 1,
-  })
-  if (r.response === 1) return false
-  if (r.response === 2) return true
-  const ok = await requestSaveAll(groupId)
-  if (!ok) {
-    await dialog.showMessageBox(win, {
-      type: 'error',
+  // Das Fenster bleibt bedienbar: ein zweites ⌘Q während der Frage stellt sie nicht noch einmal.
+  if (askingUnsaved) return false
+  askingUnsaved = true
+  try {
+    const r = await dialogs.ask({
+      kind: 'warning',
+      message: t('app:dialog.unsaved', { count: n }),
+      detail: t(`app:dialog.unsavedBefore.${what}`),
+      buttons: [
+        { id: 'discard', label: t('app:dialog.discard'), role: 'danger' },
+        { id: 'cancel', label: t('app:dialog.cancel') },
+        { id: 'save', label: t('app:dialog.saveAll'), role: 'primary' },
+      ],
+      cancel: 'cancel',
+    })
+    if (r === 'discard') return true
+    if (r !== 'save') return false
+    if (await requestSaveAll(groupId)) return true
+    await dialogs.ask({
+      kind: 'error',
       message: t('app:dialog.saveFailed'),
       detail: t('app:dialog.saveFailedDetail'),
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
     })
+    return false
+  } finally {
+    askingUnsaved = false
   }
-  return ok
 }
+let askingUnsaved = false
 
 function groupRoot(groupId: string): string {
   const info = tabs.groupInfo(groupId)
@@ -286,18 +456,7 @@ const gitService = new GitService({
       .state()
       .tabs.filter((t) => t.claude?.status === 'busy' && isInside(dir, t.cwd))
       .map((t) => t.customName ?? t.claude?.name ?? folderName(t.cwd, homedir())),
-  confirm: async ({ message, detail, ok }) => {
-    const opts: Electron.MessageBoxOptions = {
-      type: 'warning',
-      message,
-      detail,
-      buttons: [t('app:dialog.cancel'), ok],
-      defaultId: 0,
-      cancelId: 0,
-    }
-    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
-    return r.response === 1
-  },
+  confirm: (o) => confirm(o),
   openTerminal: (g, cwd) => {
     tabs.create({ groupId: g, cwd })
   },
@@ -340,6 +499,8 @@ function initPlugins(): Plugins {
     lang: uiLang,
     getWin: () => (win && !win.isDestroyed() ? win : null),
     send,
+    ask: (o) => dialogs.ask(o),
+    pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
     api: {
       project: pluginProject,
       projects: async () =>
@@ -389,6 +550,16 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
+  )
+  ipcMain.handle(IPC.filesImage, async (_e, g: string, rel: string, head?: boolean) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    if (head !== true) return readImage(abs)
+    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
+    return data && toImage(rel, data)
+  })
+  ipcMain.handle(IPC.projectCheck, (_e, g: string) =>
+    checkProject(groupRoot(g), join(profile.userData, 'check')),
   )
   ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
     const root = groupRoot(g)
@@ -481,6 +652,8 @@ function registerFileIpc(): void {
   ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
     watcher.unwatch(g)
     lsp.stop(g)
+    const root = tabs.groupInfo(g)?.group.cwd
+    if (root) stopCheck(root)
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
     if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
@@ -591,7 +764,11 @@ function menuCmd(cmd: MenuCommand): () => void {
     // Hat die Oberfläche eines Plugins den Fokus, gelten Kopieren, Rückgängig usw. dort.
     if (cmd.type in PAGE_EDITS) {
       const inFrame = win?.webContents.focusedFrame?.url.startsWith(`${PLUGIN_SCHEME}:`)
-      const page = browsers.focused() ?? plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
+      const page =
+        browsers.focused() ??
+        plugins?.urls.focused() ??
+        previews.focused() ??
+        (inFrame ? win!.webContents : null)
       if (page) return page[PAGE_EDITS[cmd.type as keyof typeof PAGE_EDITS]]()
     }
     send(IPC.menu, cmd)
@@ -623,8 +800,8 @@ function showTestNotifications(): void {
   )
 }
 
-/** Ordner wählen (für Projektgruppen). */
-async function pickFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
+/** Ordnerauswahl des Systems. */
+async function nativeFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
   const opts: Electron.OpenDialogOptions = {
     title,
     defaultPath,
@@ -635,9 +812,27 @@ async function pickFolder(title: string, defaultPath: string | undefined): Promi
   return r.canceled ? null : (r.filePaths[0] ?? null)
 }
 
+/** Bilddatei wählen: Pfad relativ zu `root`, absolut falls sie nicht darin liegt. */
+async function pickImage(title: string, root: string): Promise<string | null> {
+  const opts: Electron.OpenDialogOptions = {
+    title,
+    defaultPath: root,
+    buttonLabel: t('app:dialog.choose'),
+    filters: [{ name: t('app:dialog.images'), extensions: Object.keys(IMAGE_MIME).map((e) => e.slice(1)) }],
+    properties: ['openFile'],
+  }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  const file = r.canceled ? undefined : r.filePaths[0]
+  if (!file) return null
+  return isInside(root, file) ? relative(root, file) : file
+}
+
 async function createGroupInteractive(): Promise<void> {
-  const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
-  const cwd = await pickFolder(t('app:dialog.newGroupFolder'), active?.cwd ?? homedir())
+  const cwd = await dialogs.folder({
+    title: t('app:dialog.newGroupFolder'),
+    ok: t('app:dialog.openProject'),
+    start: null,
+  })
   if (cwd) tabs.createGroup(cwd)
 }
 
@@ -672,16 +867,12 @@ async function closeGroupInteractive(id: string): Promise<void> {
   if (!info) return
   if (!(await confirmUnsaved(id, 'deleteGroup'))) return
   if (info.tabCount > 0) {
-    const opts: Electron.MessageBoxOptions = {
-      type: 'warning',
+    const sure = await confirm({
       message: t('app:dialog.deleteGroup', { name: info.group.name }),
       detail: t('app:dialog.deleteGroupDetail', { count: info.tabCount }),
-      buttons: [t('app:dialog.delete'), t('app:dialog.cancel')],
-      defaultId: 0,
-      cancelId: 1,
-    }
-    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
-    if (r.response !== 0) return
+      ok: t('app:dialog.delete'),
+    })
+    if (!sure) return
   }
   tabs.closeGroup(id)
 }
@@ -691,6 +882,12 @@ function showGroupMenu(id: string): void {
   if (!info) return
   const groups = tabs.groupList()
   const idx = groups.findIndex((g) => g.id === id)
+  // Noch kein Startprofil: den Start aus dem Projektordner (`pnpm run dev`) gleich anbieten.
+  const { cwd } = info.group
+  const start =
+    info.group.runs.length || isBroadRoot(cwd)
+      ? null
+      : (suggestRuns(cwd, readBuilders(cwd, shQuote, 0), []).find((r) => r.main) ?? null)
   Menu.buildFromTemplate([
     { label: t('app:groupMenu.newTerminal'), click: () => tabs.create({ groupId: id }) },
     {
@@ -704,13 +901,47 @@ function showGroupMenu(id: string): void {
     {
       label: t('app:groupMenu.changeFolder'),
       click: async () => {
-        const cwd = await pickFolder(t('app:dialog.groupFolder'), info.group.cwd)
+        const cwd = await dialogs.folder({
+          title: t('app:dialog.groupFolder'),
+          ok: t('app:dialog.choose'),
+          start: info.group.cwd,
+        })
         if (cwd && cwd !== info.group.cwd && (await confirmUnsaved(id, 'changeFolder')))
           tabs.setGroupCwd(id, cwd)
       },
     },
     { type: 'separator' },
-    { label: t('app:groupMenu.timesSettings'), click: menuCmd({ type: 'open-project', id }) },
+    ...(info.group.runs.length
+      ? [
+          { label: t('app:groupMenu.startAll'), click: () => void runs.action(id, null, 'start') },
+          {
+            label: t('app:groupMenu.stopAll'),
+            enabled: runs.states().some((r) => r.groupId === id && r.status === 'running'),
+            click: () => void runs.action(id, null, 'stop'),
+          },
+        ]
+      : start
+        ? [
+            {
+              label: t('app:groupMenu.startWith', { command: start.command }),
+              click: () => {
+                const profile = { ...start, id: randomUUID().slice(0, 8) }
+                tabs.updateGroup(id, { runs: [profile] })
+                void runs.action(id, profile.id, 'start')
+              },
+            },
+          ]
+        : []),
+    {
+      label: t('app:groupMenu.runProfiles'),
+      click: menuCmd({ type: 'open-project', id, settings: true }),
+    },
+    { type: 'separator' },
+    { label: t('app:groupMenu.times'), click: menuCmd({ type: 'open-project', id }) },
+    {
+      label: t('app:groupMenu.projectSettings'),
+      click: menuCmd({ type: 'open-project', id, settings: true }),
+    },
     { type: 'separator' },
     { label: t('app:groupMenu.moveUp'), enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
     {
@@ -981,7 +1212,16 @@ function buildMenu(): void {
           accelerator: 'CmdOrCtrl+,',
           click: menuCmd({ type: 'editor-settings' }),
         },
+        {
+          label: t('app:menu.projectSettings'),
+          click: menuCmd({ type: 'open-project', id: null, settings: true }),
+        },
         { type: 'separator' },
+        {
+          label: t('app:menu.splitEditor'),
+          accelerator: isMac ? 'Cmd+Ctrl+Right' : 'Ctrl+Alt+Right',
+          click: menuCmd({ type: 'split-editor' }),
+        },
         { label: t('app:menu.togglePanel'), accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
         { type: 'separator' },
         {
@@ -1130,6 +1370,7 @@ function buildMenu(): void {
 function registerIpc(): void {
   registerFileIpc()
   registerGitIpc()
+  registerRunIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,
@@ -1141,8 +1382,10 @@ function registerIpc(): void {
     notifications: store.data.notifications,
     replay: Object.fromEntries(replay),
   }))
-  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => tabs.write(id, data))
-  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) => tabs.resize(id, cols, rows))
+  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => (isRunId(id) ? runs : tabs).write(id, data))
+  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
+    (isRunId(id) ? runs : tabs).resize(id, cols, rows),
+  )
   ipcMain.handle(IPC.createTab, (_e, opts?: CreateTabOptions) => tabs.create(opts ?? {}))
   ipcMain.on(IPC.closeTab, (_e, id: string) => tabs.close(id))
   ipcMain.on(IPC.renameTab, (_e, id: string, name: string | null) => tabs.rename(id, name))
@@ -1196,13 +1439,42 @@ function registerIpc(): void {
     tabs.renameSection(g, sec, name),
   )
   ipcMain.on(IPC.sectionMenu, (_e, g: string, sec: string) => showSectionMenu(g, sec))
+  ipcMain.on(IPC.dialogShown, (_e, id: number) => dialogs.shown(Number(id)))
+  ipcMain.on(IPC.dialogDone, (_e, id: number, value: unknown) => dialogs.done(Number(id), value))
+  const picking = (id: unknown): void => {
+    if (!dialogs.isPicking(Number(id))) throw new Error('no folder selection')
+  }
+  ipcMain.handle(IPC.browseStart, (_e, id: number) => {
+    picking(id)
+    const recent = tabs.history().map((h) => h.cwd)
+    return browseStart(
+      tabs.groupList().map((g) => g.cwd),
+      [...tabs.state().tabs.map((x) => x.cwd), ...recent],
+    )
+  })
+  ipcMain.handle(IPC.browseDir, (_e, id: number, path: string, hidden: boolean) => {
+    picking(id)
+    return browseDir(String(path), hidden === true)
+  })
+  ipcMain.handle(IPC.browseCreate, (_e, id: number, parent: string, name: string) => {
+    picking(id)
+    return browseCreate(String(parent), String(name))
+  })
+  ipcMain.handle(IPC.browseNative, (_e, id: number, start: string | null) => {
+    picking(id)
+    return nativeFolder(t('app:dialog.newGroupFolder'), typeof start === 'string' ? start : undefined)
+  })
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
   ipcMain.on(IPC.updateGroup, (_e, id: string, patch: GroupPatch) => tabs.updateGroup(id, patch))
-  ipcMain.handle(IPC.projectLogo, (_e, groupId: string, fresh?: boolean) => {
+  ipcMain.handle(IPC.projectLogo, (_e, groupId: string, path: unknown, fresh?: boolean) => {
     // Auch bei abgeschaltetem Logo: die Einstellungen zeigen, was gefunden würde.
     const g = tabs.groupInfo(groupId)?.group
-    return g ? findProjectLogo(g.cwd, fresh === true) : null
+    return g ? projectLogo(g.cwd, cleanLogoPath(path), fresh === true) : null
+  })
+  ipcMain.handle(IPC.pickProjectLogo, async (_e, groupId: string) => {
+    const g = tabs.groupInfo(groupId)?.group
+    return g ? pickImage(t('app:dialog.projectLogo'), g.cwd) : null
   })
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
   ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))
@@ -1326,6 +1598,12 @@ function createWindow(): void {
   win.on('enter-full-screen', sendFullScreen)
   win.on('leave-full-screen', sendFullScreen)
   win.webContents.on('did-finish-load', sendFullScreen)
+  // Offene Rückfragen nicht hängen lassen, wenn ihr Fenster verschwindet.
+  win.webContents.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) dialogs.abort()
+  })
+  win.webContents.on('render-process-gone', () => dialogs.abort())
+  win.on('closed', () => dialogs.abort())
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
@@ -1420,6 +1698,7 @@ app.on('before-quit', (e) => {
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()
+  stopCheck()
   debug.closeAll()
   account.stop()
   timeTracker.stop()
@@ -1427,7 +1706,7 @@ app.on('before-quit', (e) => {
   plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
-  void tabs.shutdown().finally(() => {
+  void Promise.all([tabs.shutdown(), runs.shutdown()]).finally(() => {
     shutdown = 'done'
     app.quit()
   })
