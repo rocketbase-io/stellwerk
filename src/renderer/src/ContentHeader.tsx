@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
 import type { AppState, TabGroup, TabState } from '@shared/types'
@@ -7,6 +7,7 @@ import { projectViews, usePlugins } from './plugins/state'
 import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
+import { fitTabs } from './tabFit'
 
 export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | PluginViewKey
 
@@ -27,10 +28,38 @@ export const useHeaderSlot = (): HTMLElement | null =>
     () => slotEl,
   )
 
-/** Feste Knöpfe des Umschalters in ihrer Reihenfolge; dahinter folgen die Ansichten der Plugins. */
-const CORE: View[] = ['terminal', 'editor', 'git']
-/** So viele Plugin-Ansichten haben einen eigenen Knopf, der Rest steht unter „Mehr“. */
-const MAX_PLUGIN_TABS = 2
+/** Bleibt neben dem Umschalter frei: Griff zum Ziehen des Fensters. */
+const DRAG_SPACE = 48
+/** Höchstens so viel Platz hält der Umschalter für Ordner und Branch frei (Stile ohne Statusleiste, kürzt selbst). */
+const CONTEXT_SPACE = 140
+
+/** Feste Reiter (Terminal, Editor, Git); dahinter folgen die Ansichten der Plugins. */
+const CORE_TABS = 3
+
+/** Reiter des Umschalters. */
+interface TabDef {
+  key: View
+  title?: string
+  disabled?: boolean
+  content: React.ReactNode
+}
+
+/** Breite, die der Umschalter in der Kopfzeile einnehmen darf (ohne seinen eigenen Rand). */
+function roomFor(sw: HTMLElement): number {
+  const header = sw.parentElement!
+  const px = (v: string): number => parseFloat(v) || 0
+  const hs = getComputedStyle(header)
+  const ss = getComputedStyle(sw)
+  let room = header.clientWidth - px(hs.paddingLeft) - px(hs.paddingRight) - DRAG_SPACE
+  room -= px(ss.paddingLeft) + px(ss.paddingRight) + px(ss.borderLeftWidth) + px(ss.borderRightWidth)
+  for (const el of header.children) {
+    if (!(el instanceof HTMLElement) || el === sw || getComputedStyle(el).display === 'none') continue
+    room -= px(hs.columnGap)
+    if (el.classList.contains('header-context')) room -= Math.min(el.scrollWidth, CONTEXT_SPACE)
+    else if (!el.classList.contains('header-fill')) room -= el.offsetWidth
+  }
+  return room
+}
 
 interface Props {
   app: AppState
@@ -76,16 +105,93 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
   const { t: tp } = useTranslation('plugins')
   const plugins = usePlugins()
   const extra = projectViews(plugins, group?.id ?? null)
-  const shown = extra.slice(0, extra.length > MAX_PLUGIN_TABS ? MAX_PLUGIN_TABS : undefined)
-  const current = extra.find((v) => v.key === view)
-  // Eine Ansicht aus „Mehr“ bekommt den letzten Platz, solange sie offen ist.
-  if (current && !shown.includes(current)) shown[shown.length - 1] = current
+  const currentExtra = extra.findIndex((v) => v.key === view)
+  // Welche Plugin-Ansichten einen Reiter bekommen, entscheidet der Platz: gemessen an einer unsichtbaren Zeile mit
+  // allen Reitern. Was nicht passt, steht unter „Mehr“.
+  const switchRef = useRef<HTMLDivElement>(null)
+  const measureRef = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<number[]>([])
+  // Nach jedem Zeichnen: Titel, Zähler und die Sessions rechts ändern den Platz ebenso wie das Fenster und
+  // nachgeladene Schriften (die meldet nur der ResizeObserver).
+  useLayoutEffect(() => {
+    const sw = switchRef.current
+    const row = measureRef.current
+    if (!sw?.parentElement || !row) return
+    const measure = (): void => {
+      const w = [...row.children].map((el) => Math.ceil(el.getBoundingClientRect().width))
+      const more = w.pop() ?? 0
+      const extras = w.splice(CORE_TABS)
+      const next = fitTabs({ core: w, extra: extras, more }, roomFor(sw), currentExtra)
+      setFit((cur) => (cur.join() === next.join() ? cur : next))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(sw.parentElement)
+    ro.observe(row)
+    return () => ro.disconnect()
+  })
+  const shown = fit.flatMap((i) => extra[i] ?? [])
   const rest = extra.filter((v) => !shown.includes(v))
-  const order: View[] = [...CORE, ...shown.map((v) => v.key)]
-  const index = order.indexOf(view)
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
     : null
+  const mod = IS_MAC ? '⌘' : t('shortcut.ctrlShift')
+  const core: TabDef[] = [
+    {
+      key: 'terminal',
+      title: t('header.terminalTitle', { key: `${mod}E` }),
+      content: (
+        <>
+          <span className="vs-icon">❯_</span>
+          <span>{t('header.terminal')}</span>
+          {dot && (
+            <span className={`dot dot-${dot}`} title={hasTitle(dot) ? t(`header.dot.${dot}`) : undefined} />
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'editor',
+      title: group ? t('header.editorTitle', { key: `${mod}E` }) : undefined,
+      disabled: !group,
+      content: (
+        <>
+          <span className="vs-icon">{'{ }'}</span>
+          <span>{t('header.editor')}</span>
+          {dirty > 0 && (
+            <span className="vs-dirty" title={t('header.unsaved', { count: dirty })}>
+              ●{dirty > 1 ? dirty : ''}
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'git',
+      title: group ? t('header.gitTitle', { key: IS_MAC ? '⌘⇧G' : `${t('shortcut.ctrlAlt')}G` }) : undefined,
+      disabled: !group,
+      content: (
+        <>
+          <span className="vs-icon">⎇</span>
+          <span>{t('header.git')}</span>
+        </>
+      ),
+    },
+  ]
+  const pluginTab = (v: PluginViewInfo): TabDef => ({
+    key: v.key,
+    title: v.pluginName,
+    content: (
+      <>
+        <PluginIcon name={v.icon} size={12} />
+        <span>{v.title}</span>
+      </>
+    ),
+  })
+  const tabs = [...core, ...shown.map(pluginTab)]
+  /** Offene Ansicht, für die selbst kein Reiter Platz hat: dann heißt „Mehr“ so und ist markiert. */
+  const hidden = rest.find((v) => v.key === view)
+  const index = hidden ? tabs.length : tabs.findIndex((x) => x.key === view)
   const openMore = async (): Promise<void> => {
     const key = await window.stellwerk.popupMenu(rest.map((v) => ({ id: v.key, label: v.title })))
     if (isPluginView(key)) onView(key)
@@ -101,7 +207,6 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
           : view === 'project' && projectGroup
             ? { main: projectGroup.name }
             : null
-  const mod = IS_MAC ? '⌘' : t('shortcut.ctrlShift')
 
   return (
     <header className="content-header">
@@ -122,10 +227,11 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
       ) : (
         <>
           <div
+            ref={switchRef}
             className={`view-switch ${index < 0 ? 'no-pill' : ''} ${group ? '' : 'disabled'}`}
             style={
               {
-                '--vs-count': order.length + (rest.length ? 1 : 0),
+                '--vs-count': tabs.length + (rest.length ? 1 : 0),
                 '--vs-index': Math.max(0, index),
               } as React.CSSProperties
             }
@@ -133,71 +239,34 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
             title={group ? undefined : t('header.noGroup')}
           >
             <span className="view-pill" />
-            <button
-              role="tab"
-              aria-selected={view === 'terminal'}
-              className={view === 'terminal' ? 'on' : ''}
-              title={t('header.terminalTitle', { key: `${mod}E` })}
-              onClick={() => onView('terminal')}
-            >
-              <span className="vs-icon">❯_</span>
-              <span>{t('header.terminal')}</span>
-              {dot && (
-                <span
-                  className={`dot dot-${dot}`}
-                  title={hasTitle(dot) ? t(`header.dot.${dot}`) : undefined}
-                />
-              )}
-            </button>
-            <button
-              role="tab"
-              aria-selected={view === 'editor'}
-              className={view === 'editor' ? 'on' : ''}
-              disabled={!group}
-              title={group ? t('header.editorTitle', { key: `${mod}E` }) : undefined}
-              onClick={() => onView('editor')}
-            >
-              <span className="vs-icon">{'{ }'}</span>
-              <span>{t('header.editor')}</span>
-              {dirty > 0 && (
-                <span className="vs-dirty" title={t('header.unsaved', { count: dirty })}>
-                  ●{dirty > 1 ? dirty : ''}
-                </span>
-              )}
-            </button>
-            <button
-              role="tab"
-              aria-selected={view === 'git'}
-              className={view === 'git' ? 'on' : ''}
-              disabled={!group}
-              title={
-                group
-                  ? t('header.gitTitle', { key: IS_MAC ? '⌘⇧G' : `${t('shortcut.ctrlAlt')}G` })
-                  : undefined
-              }
-              onClick={() => onView('git')}
-            >
-              <span className="vs-icon">⎇</span>
-              <span>{t('header.git')}</span>
-            </button>
-            {shown.map((v) => (
+            {tabs.map((x) => (
               <button
-                key={v.key}
+                key={x.key}
                 role="tab"
-                aria-selected={view === v.key}
-                className={view === v.key ? 'on' : ''}
-                title={v.pluginName}
-                onClick={() => onView(v.key)}
+                aria-selected={view === x.key}
+                className={view === x.key ? 'on' : ''}
+                disabled={x.disabled}
+                title={x.title}
+                onClick={() => onView(x.key)}
               >
-                <PluginIcon name={v.icon} size={12} />
-                <span>{v.title}</span>
+                {x.content}
               </button>
             ))}
             {rest.length > 0 && (
-              <button title={tp('view.more')} onClick={() => void openMore()}>
-                <span>{tp('view.more')} ▾</span>
+              <button className={hidden ? 'on' : ''} title={tp('view.more')} onClick={() => void openMore()}>
+                <span>{hidden?.title ?? tp('view.more')} ▾</span>
               </button>
             )}
+            <div ref={measureRef} className="vs-measure" aria-hidden="true">
+              {[...core, ...extra.map(pluginTab)].map((x) => (
+                <button key={x.key} tabIndex={-1}>
+                  {x.content}
+                </button>
+              ))}
+              <button tabIndex={-1}>
+                <span>{tp('view.more')} ▾</span>
+              </button>
+            </div>
           </div>
           <span className="header-fill" />
         </>

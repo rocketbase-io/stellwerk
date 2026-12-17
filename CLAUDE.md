@@ -25,13 +25,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (eigene Palette ohne Signal-
   und Akzentfarben, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
   `--project`/`--project-rgb`; beim Anlegen die am wenigsten benutzte Farbe) und Symbol: Logo aus dem Projekt
-  (`main/projectLogo.ts`, feste Kandidaten, nie rekursiv, data-URL) → `emoji` → `initials`/aus dem Namen
-  (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
+  (`main/projectLogo.ts`: selbst gewählte Datei `TabGroup.logo`, sonst feste Kandidaten, nie rekursiv, data-URL) →
+  `emoji` → `initials`/aus dem Namen (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
   auch der Diktat-Knopf), Toasts und als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`).
 - Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
-  (Wochenkalender), Report, Einstellungen (Name, Beschreibung → `updateGroup`). Gesamt-Zeiterfassung über den Eintrag
-  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`CORE` in `ContentHeader.tsx`), dahinter
-  Plugins; Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
+  (Wochenkalender), Report, Einstellungen (Name, Beschreibung, Farbe, Symbol → `updateGroup`; eigener Menüpunkt
+  „Projekt-Einstellungen“, der Uhr-Knopf öffnet immer die Zeiten). Gesamt-Zeiterfassung über den Eintrag
+  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`core` in `ContentHeader.tsx`), dahinter
+  Plugins, so viele der Platz hergibt (gemessen, `tabFit.ts`; Rest unter „Mehr“);
+  Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
   Kopfzeile „Zurück“ + Titel statt des Umschalters (`onBack` → zuvor offene Sicht).
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
@@ -39,7 +41,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
-  (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+  (localStorage), Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
+  Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 - Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen

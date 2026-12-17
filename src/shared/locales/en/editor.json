@@ -10,6 +10,8 @@
     "terminalPanel": "Terminal panel ({{keys}})",
     "changedOnDisk": "Changed on disk – your changes are not saved yet.",
     "keepMine": "Keep mine",
+    "imageFull": "Click for actual size",
+    "imageFit": "Click to fit",
     "binary": "Binary file – can't be shown here.",
     "tooLarge": "File is too large for the editor (over 5 MB).",
     "revealInFinder": "Show in Finder",

@@ -111,7 +111,7 @@
     "doneUnseen": "{{count}} done, not viewed yet",
     "tabs_one": "{{count}} tab",
     "tabs_other": "{{count}} tabs",
-    "projectTimes": "Project times & settings",
+    "projectTimes": "Project times",
     "newTerminalGroup": "New terminal in this project",
     "emptyGroup": "empty – + starts a terminal",
     "sectionTitle": "Click to collapse or expand, drag tabs here",

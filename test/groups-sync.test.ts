@@ -134,6 +134,7 @@ const state = (): AppState => ({
       mark: 'logo',
       emoji: '',
       initials: '',
+      logo: '',
     },
   ],
   tabs: [

@@ -111,7 +111,7 @@
     "doneUnseen": "{{count}} fertig, noch nicht angesehen",
     "tabs_one": "{{count}} Tabs",
     "tabs_other": "{{count}} Tabs",
-    "projectTimes": "Zeiten & Einstellungen des Projekts",
+    "projectTimes": "Zeiten des Projekts",
     "newTerminalGroup": "Neues Terminal in dieser Gruppe",
     "emptyGroup": "leer – + startet ein Terminal",
     "sectionTitle": "Klicken zum Ein-/Ausklappen, Tabs hierher ziehen",

@@ -20,8 +20,7 @@ interface Props {
   onRenameGroup(id: string | null): void
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
-  /** Projekt-Sicht (Zeiten, Report, Einstellungen) einer Gruppe öffnen. */
-  /** Gruppe, deren Projekt-Sicht gerade offen ist (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
+  /** Gruppe, deren Zeiten gerade offen sind (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
   projectOpenId: string | null
   onOpenProject(groupId: string): void
 }

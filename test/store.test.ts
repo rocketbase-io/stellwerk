@@ -103,6 +103,7 @@ describe('Gruppen und Aufräumen', () => {
         mark: 'logo',
         emoji: '',
         initials: '',
+        logo: '',
       },
     ])
   })

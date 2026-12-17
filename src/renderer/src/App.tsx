@@ -71,7 +71,7 @@ interface MenuCtx {
   view: View
   groupId: string | null
   setView(v: View): void
-  openProject(groupId: string | null): void
+  openProject(groupId: string | null, settings?: boolean): void
   openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
@@ -101,7 +101,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
   const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
   /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
-  const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
+  const [projectOpen, setProjectOpen] = useState<{
+    groupId: string
+    tab: string | null
+    settings: boolean
+  } | null>(null)
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -135,6 +139,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
         ? inGroup!
         : 'terminal')
+  /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
+  const timesOpenId = view === 'project' && !projectOpen?.settings ? (projectGroup?.id ?? null) : null
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
     : null
@@ -144,11 +150,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
   const openProject = useCallback(
-    (groupId: string | null) => {
+    (groupId: string | null, settings = false) => {
       const gid = groupId ?? activeGroupId
       if (!gid) return
       setGlobalOpen(null)
-      setProjectOpen({ groupId: gid, tab: app.activeTabId })
+      setProjectOpen({ groupId: gid, tab: app.activeTabId, settings })
     },
     [activeGroupId, app.activeTabId],
   )
@@ -365,10 +371,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
-            projectOpenId={view === 'project' ? (projectGroup?.id ?? null) : null}
-            onOpenProject={(gid) =>
-              view === 'project' && projectGroup?.id === gid ? closeOverlayView() : openProject(gid)
-            }
+            projectOpenId={timesOpenId}
+            onOpenProject={(gid) => (timesOpenId === gid ? closeOverlayView() : openProject(gid))}
           />
         </div>
         <TimeEntry
@@ -413,7 +417,15 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             )
           })}
           {view === 'project' && projectGroup && (
-            <ProjectView key={projectGroup.id} app={app} group={projectGroup} home={initial.home} visible />
+            <ProjectView
+              key={projectGroup.id}
+              app={app}
+              group={projectGroup}
+              home={initial.home}
+              visible
+              settings={projectOpen?.settings ?? false}
+              onSettings={(settings) => setProjectOpen((cur) => cur && { ...cur, settings })}
+            />
           )}
           {view === 'git' && activeGroup && (
             <GitView
@@ -577,7 +589,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       editorCommand(groupId, cmd.type)
       return
     case 'open-project':
-      ctx.openProject(cmd.id)
+      ctx.openProject(cmd.id, cmd.settings)
       return
     case 'open-times':
       if (view === 'times') ctx.setView('terminal')

@@ -18,7 +18,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
 import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
@@ -30,7 +30,9 @@ import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
-import { findProjectLogo } from './projectLogo'
+import { IMAGE_MIME } from '@shared/images'
+import { cleanLogoPath } from '@shared/project'
+import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
   lookGround,
@@ -58,6 +60,7 @@ import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
+import { readImage } from './files/image'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
@@ -376,6 +379,7 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
   )
+  ipcMain.handle(IPC.filesImage, (_e, g: string, rel: string) => readImage(resolveInside(groupRoot(g), rel)))
   ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
     const root = groupRoot(g)
     const abs = resolveInside(root, rel)
@@ -621,6 +625,21 @@ async function pickFolder(title: string, defaultPath: string | undefined): Promi
   return r.canceled ? null : (r.filePaths[0] ?? null)
 }
 
+/** Bilddatei wählen: Pfad relativ zu `root`, absolut falls sie nicht darin liegt. */
+async function pickImage(title: string, root: string): Promise<string | null> {
+  const opts: Electron.OpenDialogOptions = {
+    title,
+    defaultPath: root,
+    buttonLabel: t('app:dialog.choose'),
+    filters: [{ name: t('app:dialog.images'), extensions: Object.keys(IMAGE_MIME).map((e) => e.slice(1)) }],
+    properties: ['openFile'],
+  }
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+  const file = r.canceled ? undefined : r.filePaths[0]
+  if (!file) return null
+  return isInside(root, file) ? relative(root, file) : file
+}
+
 async function createGroupInteractive(): Promise<void> {
   const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
   const cwd = await pickFolder(t('app:dialog.newGroupFolder'), active?.cwd ?? homedir())
@@ -696,7 +715,11 @@ function showGroupMenu(id: string): void {
       },
     },
     { type: 'separator' },
-    { label: t('app:groupMenu.timesSettings'), click: menuCmd({ type: 'open-project', id }) },
+    { label: t('app:groupMenu.times'), click: menuCmd({ type: 'open-project', id }) },
+    {
+      label: t('app:groupMenu.projectSettings'),
+      click: menuCmd({ type: 'open-project', id, settings: true }),
+    },
     { type: 'separator' },
     { label: t('app:groupMenu.moveUp'), enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
     {
@@ -967,6 +990,10 @@ function buildMenu(): void {
           accelerator: 'CmdOrCtrl+,',
           click: menuCmd({ type: 'editor-settings' }),
         },
+        {
+          label: t('app:menu.projectSettings'),
+          click: menuCmd({ type: 'open-project', id: null, settings: true }),
+        },
         { type: 'separator' },
         { label: t('app:menu.togglePanel'), accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
         { type: 'separator' },
@@ -1160,10 +1187,14 @@ function registerIpc(): void {
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
   ipcMain.on(IPC.updateGroup, (_e, id: string, patch: GroupPatch) => tabs.updateGroup(id, patch))
-  ipcMain.handle(IPC.projectLogo, (_e, groupId: string, fresh?: boolean) => {
+  ipcMain.handle(IPC.projectLogo, (_e, groupId: string, path: unknown, fresh?: boolean) => {
     // Auch bei abgeschaltetem Logo: die Einstellungen zeigen, was gefunden würde.
     const g = tabs.groupInfo(groupId)?.group
-    return g ? findProjectLogo(g.cwd, fresh === true) : null
+    return g ? projectLogo(g.cwd, cleanLogoPath(path), fresh === true) : null
+  })
+  ipcMain.handle(IPC.pickProjectLogo, async (_e, groupId: string) => {
+    const g = tabs.groupInfo(groupId)?.group
+    return g ? pickImage(t('app:dialog.projectLogo'), g.cwd) : null
   })
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
   ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))

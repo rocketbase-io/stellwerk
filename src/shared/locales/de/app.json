@@ -26,7 +26,7 @@
     "togglePanel": "Terminal-Panel ein/aus",
     "gitView": "Git-Ansicht",
     "times": "Zeiten",
-    "projectTimes": "Projekt: Zeiten & Einstellungen",
+    "projectTimes": "Zeiten des Projekts",
     "timeTracking": "Zeiterfassung (alle Projekte)",
     "view": "Darstellung",
     "appearance": "Erscheinungsbild",
@@ -57,14 +57,16 @@
     "saveAll": "Alle speichern",
     "formatDocument": "Dokument formatieren",
     "sendToClaude": "Auswahl an Claude senden",
-    "editorSettings": "Editor-Einstellungen…"
+    "editorSettings": "Editor-Einstellungen…",
+    "projectSettings": "Projekt-Einstellungen"
   },
   "groupMenu": {
     "newTerminal": "Neues Terminal in der Gruppe",
     "addSubgroup": "Untergruppe anlegen",
     "rename": "Umbenennen",
     "changeFolder": "Projektordner ändern…",
-    "timesSettings": "Zeiten & Einstellungen",
+    "times": "Zeiten",
+    "projectSettings": "Projekt-Einstellungen",
     "moveUp": "Nach oben",
     "moveDown": "Nach unten",
     "dissolve": "Gruppe auflösen (Terminals behalten)",
@@ -83,6 +85,8 @@
     "newGroupFromTab": "Neue Gruppe aus diesem Tab"
   },
   "dialog": {
+    "projectLogo": "Logo des Projekts wählen",
+    "images": "Bilder",
     "cancel": "Abbrechen",
     "discard": "Verwerfen",
     "delete": "Löschen",

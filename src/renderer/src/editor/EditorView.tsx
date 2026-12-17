@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as tr } from '@shared/i18n'
+import { isImagePath } from '@shared/images'
 import type { TabGroup, TabState } from '@shared/types'
 import { monaco } from './monaco'
 import { CodeEditor } from './CodeEditor'
 import { EditorTabs } from './EditorTabs'
 import { EditorPath } from './EditorPath'
+import { ImageView } from './ImageView'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
 import { SymbolSearch } from './SymbolSearch'
@@ -580,6 +582,16 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const session = active ? sessions.get(active.path) : undefined
   const entry = active ? getModel(group.id, active.path) : undefined
 
+  const unreadableNote = (path: string): React.JSX.Element => (
+    <div className="editor-empty">
+      <div className="empty-title">{baseName(path)}</div>
+      <div className="empty-sub">{unreadable === 'binary' ? t('view.binary') : t('view.tooLarge')}</div>
+      <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, path)}>
+        {IS_MAC ? t('view.revealInFinder') : t('view.revealInFolder')}
+      </button>
+    </div>
+  )
+
   const startSideResize = (e: React.MouseEvent): void => {
     e.preventDefault()
     const startX = e.clientX
@@ -759,17 +771,18 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
               onSendToClaude={() => void sendToClaude()}
             />
           )}
-          {active && unreadable && (
-            <div className="editor-empty">
-              <div className="empty-title">{baseName(active.path)}</div>
-              <div className="empty-sub">
-                {unreadable === 'binary' ? t('view.binary') : t('view.tooLarge')}
-              </div>
-              <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, active.path)}>
-                {IS_MAC ? t('view.revealInFinder') : t('view.revealInFolder')}
-              </button>
-            </div>
-          )}
+          {active &&
+            unreadable &&
+            (isImagePath(active.path) ? (
+              <ImageView
+                key={active.path}
+                groupId={group.id}
+                path={active.path}
+                fallback={unreadableNote(active.path)}
+              />
+            ) : (
+              unreadableNote(active.path)
+            ))}
           {!active && (
             <div className="editor-empty">
               <div className="empty-mark">{'{ }'}</div>

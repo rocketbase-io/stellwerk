@@ -68,6 +68,8 @@ export interface TabGroup {
   emoji: string
   /** Eigenes Kürzel; '' = aus dem Namen. */
   initials: string
+  /** Selbst gewählte Bilddatei für `mark: 'logo'` (relativ zum Projektordner); '' = automatisch suchen. */
+  logo: string
 }
 
 /** Symbol eines Projekts: Logo aus dem Ordner (`main/projectLogo.ts`), eigenes Emoji oder Kürzel. */
@@ -78,7 +80,7 @@ export const isProjectMarkKind = (v: unknown): v is ProjectMarkKind =>
 
 /** Änderbare Angaben einer Gruppe (Projekt › Einstellungen). */
 export type GroupPatch = Partial<
-  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials'>
+  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo'>
 >
 
 /** Gefundenes Logo eines Projekts: Pfad relativ zum Projektordner und Bild als data-URL. */
@@ -306,7 +308,8 @@ export type MenuCommand =
   | { type: 'quick-open' }
   | { type: 'search' }
   | { type: 'toggle-panel' }
-  | { type: 'open-project'; id: string | null }
+  /** `settings`: direkt die Projekt-Einstellungen statt der Zeiten. */
+  | { type: 'open-project'; id: string | null; settings?: boolean }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
@@ -368,6 +371,12 @@ export type FileReadResult =
   | { kind: 'binary'; size: number }
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' }
+
+/** Bild als data-URL samt Dateigröße in Bytes. */
+export interface ImageFile {
+  src: string
+  size: number
+}
 
 export interface SearchOptions {
   query: string
@@ -920,8 +929,10 @@ export interface StellwerkApi {
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: GroupPatch): void
-  /** Logo im Projektordner der Gruppe suchen (null = keins gefunden). */
-  projectLogo(groupId: string, fresh?: boolean): Promise<ProjectLogo | null>
+  /** Logo der Gruppe: die Datei `path`, sonst (leer oder nicht lesbar) automatisch gesucht; null = keins gefunden. */
+  projectLogo(groupId: string, path: string, fresh?: boolean): Promise<ProjectLogo | null>
+  /** Bilddatei wählen: Pfad relativ zum Projektordner, absolut falls außerhalb; null = abgebrochen. */
+  pickProjectLogo(groupId: string): Promise<string | null>
   toggleGroup(id: string): void
   /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
   moveGroup(id: string, toIndex: number): void
@@ -937,6 +948,8 @@ export interface StellwerkApi {
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
   filesList(groupId: string): Promise<FileListing>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
+  /** Bilddatei zum Anzeigen; null = kein Bildformat, nicht lesbar oder zu groß. */
+  filesImage(groupId: string, rel: string): Promise<ImageFile | null>
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
   /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
   filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
@@ -1092,6 +1105,7 @@ export const IPC = {
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
+  pickProjectLogo: 'group:pick-logo',
   toggleGroup: 'group:toggle',
   moveGroup: 'group:move',
   tabMenu: 'menu:tab',
@@ -1101,6 +1115,7 @@ export const IPC = {
   openExternal: 'shell:open-external',
   filesList: 'files:list',
   filesRead: 'files:read',
+  filesImage: 'files:image',
   filesWrite: 'files:write',
   filesCreate: 'files:create',
   filesRename: 'files:rename',
