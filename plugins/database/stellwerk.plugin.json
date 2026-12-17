@@ -1,0 +1,27 @@
+{
+  "id": "rocketbase.database",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "%name%",
+  "description": "%description%",
+  "author": "rocketbase",
+  "homepage": "https://stellwerkide.app",
+  "main": "main.mjs",
+  "permissions": ["project:read", "secrets"],
+  "contributes": {
+    "views": [
+      {
+        "id": "db",
+        "type": "webview",
+        "scope": "project",
+        "title": "%view.db%",
+        "icon": "database",
+        "entry": "ui/index.html"
+      }
+    ],
+    "settings": [
+      { "key": "pageSize", "type": "number", "title": "%setting.pageSize%", "default": 200 },
+      { "key": "maxRows", "type": "number", "title": "%setting.maxRows%", "default": 1000 }
+    ]
+  }
+}

@@ -46,7 +46,7 @@ Claude sessions.
   embedded websites. Bundle dependencies: nothing is installed.
 - `activation`: without it, the process starts when a view opens or a command runs. `"startup"` starts it with the app.
 - Texts like `%refresh%` come from `locales/<lang>.json`, a flat JSON file. English is the fallback.
-- `icon`: `plug`, `ci`, `server`, `chart`, `ticket`, `list` or `globe`.
+- `icon`: `plug`, `ci`, `server`, `chart`, `ticket`, `list`, `globe` or `database`.
 - Setting types: `string`, `number`, `boolean`, `select` (with `options`) and `secret`.
 
 | Permission        | Allows                                                            |
@@ -293,7 +293,10 @@ it.
 
 ## Bundled plugins
 
-`plugins/<name>/` holds the plugins that ship with the app. `scripts/build-plugins.mjs` bundles `src/main.ts` and copies
-manifest, `locales/` and `ui/` to `out/plugins/`. It runs as part of `pnpm dev` and `pnpm build`; after a change during
-`pnpm dev`, run `pnpm build:plugins` and reload the plugin. Bundled plugins only use the public API and import nothing
-from `src/` except types.
+`plugins/<name>/` holds the plugins that ship with the app. `scripts/build-plugins.mjs` bundles `src/main.ts` with its
+dependencies and copies manifest, `locales/` and `ui/` to `out/plugins/`. A plugin with `ui-src/main.ts` also gets
+`ui/app.js` and `ui/app.css` bundled from it, for interfaces that need libraries; code that both sides use goes in
+`shared/`. Every `src/**/*.worker.ts` becomes its own `<name>.worker.mjs` next to `main.mjs`, for work in a child process
+or thread. It runs as part of `pnpm dev` and `pnpm build`; after a change during `pnpm dev`, run `pnpm build:plugins` and
+reload the plugin. Bundled plugins only use the public API and import nothing from `src/` except types. Their libraries
+are devDependencies of the app, because they end up in the bundle.

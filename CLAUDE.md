@@ -44,7 +44,19 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
-  `plugins/` (GitHub, Ressourcen), gebaut von `pnpm build:plugins` nach `out/plugins`.
+  `plugins/` (GitHub, Ressourcen, Datenbank), gebaut von `pnpm build:plugins` nach `out/plugins` (Abhängigkeiten
+  gebündelt; `ui-src/` → `ui/app.js`, gemeinsamer Code in `shared/`, in beiden tsconfigs).
+  Datenbank (`plugins/database`, standardmäßig aus): Postgres (`pg` + Cursor, Werte als Text), MySQL/MariaDB (`mysql2`),
+  SQLite (`node:sqlite`); Verbindungen je Projektordner in `ctx.storage`, Passwörter in `ctx.secrets`, Vorschläge aus
+  Spring/.env/docker-compose/SQLite-Dateien (`detect.ts`). Oberfläche ohne Framework: Baum, virtualisiertes Grid,
+  Konsole mit CodeMirror. Nur-Lesen wird zusätzlich in der Datenbank-Sitzung gesetzt; SSH-Tunnel fehlen noch.
+  Postgres-Abfragen je Verbindung nacheinander (`serial`, pg 9 reiht nicht mehr ein). SQLite läuft in einem eigenen
+  Kindprozess (`sqlite.worker.ts`, Electron mit `ELECTRON_RUN_AS_NODE`): `node:sqlite` ist synchron und kennt kein
+  Unterbrechen, Abbrechen beendet den Prozess (wartende Aufrufe gehen an den neuen). `*.worker.ts` baut
+  `build-plugins.mjs` als eigenen Einstieg. Bearbeiten im Grid nur mit Primärschlüssel: Änderungen sammelt
+  `tableTab.ts`, `shared/edit.ts` baut parametrisierte Anweisungen, Main führt sie über eine eigene Verbindung in einer
+  Transaktion aus und rollt zurück, wenn eine nicht genau eine Zeile trifft. Secrets erst beim Verbinden lesen, nie beim
+  Start der Ansicht (sonst wartet sie auf den Schlüsselbund-Dialog).
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
   geht nur an api.github.com, die Weiterleitung zum Asset folgt ohne ihn (Nodes `fetch`, `net.fetch` kann kein
@@ -266,6 +278,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   eigene Texte mit, aufgelöst im Main (`localize` in `plugins/manifest.ts`).
 
 ## Releases
+
+PRs auf `develop`/`main` prüft `.github/workflows/checks.yml` (Linux, ohne Install-Skripte): Typen, Lint, Prettier,
+Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS voraussetzen.
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,

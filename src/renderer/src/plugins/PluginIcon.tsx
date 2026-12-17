@@ -10,6 +10,8 @@ const PATHS: Record<Name, string> = {
   list: 'M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.01M2.5 8h.01M2.5 12h.01',
   globe:
     'M2.25 8a5.75 5.75 0 1 0 11.5 0 5.75 5.75 0 1 0-11.5 0M2.5 8h11M8 2.25c3 3.5 3 8 0 11.5M8 2.25c-3 3.5-3 8 0 11.5',
+  database:
+    'M2.75 4a5.25 1.75 0 1 0 10.5 0 5.25 1.75 0 1 0-10.5 0M2.75 4v8c0 .97 2.35 1.75 5.25 1.75s5.25-.78 5.25-1.75V4M2.75 8c0 .97 2.35 1.75 5.25 1.75s5.25-.78 5.25-1.75',
 }
 
 export function PluginIcon({ name, size = 14 }: { name: Name; size?: number }): React.JSX.Element {
