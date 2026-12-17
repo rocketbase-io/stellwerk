@@ -1,6 +1,8 @@
 import { t } from '@shared/i18n'
 import type { GitBranch, GitOverview, GitRemoteBranch, GitStash, GitTag, GitWorkdir } from '@shared/types'
+import type { MenuIcon, MenuItem } from '@shared/menu'
 import type { Act } from './util'
+import { showMenu } from '../menu/store'
 
 /** Eine Aktion mit ausgeschriebenem Text – für das Aktionsfeld unter einem Branch und das Kontextmenü. */
 export interface GitChoice {
@@ -265,12 +267,27 @@ export function stashChoices(s: GitStash, wd: string, act: Act): GitChoice[] {
   ]
 }
 
-/** Dieselben Aktionen als natives Kontextmenü (Rechtsklick). */
+const ICONS: Record<string, MenuIcon> = {
+  pull: 'download',
+  update: 'download',
+  push: 'upload',
+  goto: 'folder',
+  log: 'clock',
+  branch: 'branch',
+  terminal: 'terminal',
+  pop: 'undo',
+  delete: 'trash',
+  drop: 'trash',
+  remove: 'trash',
+}
+
+/** Dieselben Aktionen als Kontextmenü (Rechtsklick); was dabei passiert, steht im Tooltip. */
 export async function popupChoices(choices: GitChoice[]): Promise<void> {
-  const items = choices.flatMap((c) => [
-    ...(c.danger ? [{ separator: true } as const] : []),
-    { id: c.id, label: c.label },
+  const items = choices.flatMap((c, i): MenuItem[] => [
+    // Was den Branch selbst ändert, von Ansehen und Ableiten trennen; Löschen steht für sich.
+    ...(c.danger || (c.id === 'log' && i > 0) ? [{ separator: true } as const] : []),
+    { id: c.id, label: c.label, hint: c.hint, danger: c.danger, icon: ICONS[c.id] },
   ])
-  const id = await window.stellwerk.popupMenu(items)
+  const id = await showMenu(items)
   choices.find((c) => c.id === id)?.run()
 }

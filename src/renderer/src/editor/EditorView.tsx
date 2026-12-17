@@ -657,13 +657,13 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         <ActivityButton
           icon="palette"
           active={false}
-          title={`Befehlspalette (${IS_MAC ? '⇧⌘P' : 'Strg+Umschalt+P'})`}
+          title={`${t('view.commandPalette')} (${IS_MAC ? '⇧⌘P' : t('keys.ctrlShift', { key: 'P' })})`}
           onClick={() => setPalette('commands')}
         />
         <ActivityButton
           icon="settings"
           active={false}
-          title={`Editor-Einstellungen (${IS_MAC ? '⌘,' : 'Strg+,'})`}
+          title={`${t('settings.title')} (${IS_MAC ? '⌘,' : t('keys.ctrl', { key: ',' })})`}
           onClick={() => setSettingsOpen(true)}
         />
         <ActivityButton

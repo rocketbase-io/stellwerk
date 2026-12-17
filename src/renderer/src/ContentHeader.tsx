@@ -9,6 +9,7 @@ import { GlobeIcon } from './browser/icons'
 import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
 import { fitTabs } from './tabFit'
+import { showMenu } from './menu/store'
 
 export type View =
   'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | 'browser' | PluginViewKey
@@ -208,7 +209,7 @@ export function ContentHeader({
   const hidden = rest.find((v) => v.key === view)
   const index = hidden ? tabs.length : tabs.findIndex((x) => x.key === view)
   const openMore = async (): Promise<void> => {
-    const key = await window.stellwerk.popupMenu(rest.map((v) => ({ id: v.key, label: v.title })))
+    const key = await showMenu(rest.map((v) => ({ id: v.key, label: v.title })))
     if (isPluginView(key)) onView(key)
   }
   // Titel nur für Sichten, die kein Reiter des Umschalters benennt.

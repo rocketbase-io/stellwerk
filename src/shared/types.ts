@@ -77,6 +77,9 @@ export interface TabGroup {
   runs: RunProfile[]
 }
 
+/** Unterreiter der Projekt-Sicht. */
+export type ProjectTab = 'calendar' | 'report' | 'settings'
+
 /** Symbol eines Projekts: Logo aus dem Ordner (`main/projectLogo.ts`), eigenes Emoji oder Kürzel. */
 export type ProjectMarkKind = 'logo' | 'emoji' | 'initials'
 export const PROJECT_MARK_KINDS: readonly ProjectMarkKind[] = ['logo', 'emoji', 'initials']
@@ -371,8 +374,8 @@ export type MenuCommand =
   | { type: 'quick-open' }
   | { type: 'search' }
   | { type: 'toggle-panel' }
-  /** `settings`: direkt die Projekt-Einstellungen statt der Zeiten. */
-  | { type: 'open-project'; id: string | null; settings?: boolean }
+  /** `tab` weggelassen = zuletzt offene Zeiten-Ansicht (Kalender oder Report). */
+  | { type: 'open-project'; id: string | null; tab?: ProjectTab }
   | { type: 'split-editor' }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
@@ -611,17 +614,6 @@ export interface LspStatus {
   code?: LspErrorCode
   message?: string
 }
-
-/** Eintrag eines nativen Kontextmenüs, das der Renderer anfragt (`popupMenu`). */
-export type PopupItem =
-  | {
-      id: string
-      label: string
-      accelerator?: string
-      enabled?: boolean
-      /** Häkchen (Umschalter). */ checked?: boolean
-    }
-  | { separator: true }
 
 /** Dateien im Projektordner haben sich geändert (relativ, gebündelt). */
 export interface FilesChanged {
@@ -1068,7 +1060,7 @@ export interface StellwerkApi {
   runReport(groupId: string, profileId: string, what: { problems: boolean; output: boolean }): Promise<string>
   /** Bild der Vorschau; liefert den Pfad. */
   previewScreenshot(groupId: string, profileId: string): Promise<string | null>
-  /** Native Kontextmenüs. */
+  /** Kontextmenüs, deren Einträge Main kennt. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
   setSidebarWidth(width: number): void
@@ -1094,8 +1086,6 @@ export interface StellwerkApi {
   /** Mit dem Prettier des Projekts formatieren; null = kein Prettier im Projekt bzw. Datei ignoriert. */
   filesFormat(groupId: string, rel: string, content: string): Promise<string | null>
   filesEditorConfig(groupId: string, rel: string): Promise<EditorConfig>
-  /** Natives Kontextmenü zeigen; liefert die id des gewählten Eintrags (null = abgebrochen). */
-  popupMenu(items: PopupItem[]): Promise<string | null>
   /** Diktat für einen Tab starten; Ereignisse über `onDictation`. `locale` z. B. de-DE. */
   dictationStart(tabId: string, locale: string): void
   /** Aufnahme beenden, das Ergebnis kommt als `final`. */
@@ -1284,7 +1274,6 @@ export const IPC = {
   filesTrash: 'files:trash',
   filesFormat: 'files:format',
   filesEditorConfig: 'files:editorconfig',
-  popupMenu: 'menu:popup',
   dictationStart: 'dictation:start',
   dictationStop: 'dictation:stop',
   dictationCancel: 'dictation:cancel',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { watchNativeSlot } from '../plugins/nativeSlot'
 import { PinIcon } from './PinBar'
 import { CloseIcon, ExternalIcon, FullIcon, SplitIcon } from './icons'
 import { pinTarget, toAddress, type BrowserAction, type BrowserState, type PinnedLink } from '@shared/types'
@@ -37,39 +38,15 @@ export function BrowserView({
   useEffect(() => window.stellwerk.onBrowserState((s) => s.tabId === tabId && setState(s)), [tabId])
 
   useEffect(() => {
-    const place = (): void => {
+    const stop = watchNativeSlot([slot.current], (covered) => {
       const el = slot.current
       if (!el) return
-      const covered =
-        failed !== null ||
-        document.querySelector('.overlay') !== null ||
-        /\bresizing/.test(document.body.className)
       const r = el.getBoundingClientRect()
-      window.stellwerk.browserShow(
-        tabId,
-        covered ? null : { x: r.x, y: r.y, width: r.width, height: r.height },
-      )
-    }
-    place()
-    const size = new ResizeObserver(place)
-    if (slot.current) size.observe(slot.current)
-    const dom = new MutationObserver((list) => {
-      if (
-        list.some((m) =>
-          [...m.addedNodes, ...m.removedNodes].some(
-            (n) => n instanceof Element && (n.matches('.overlay') || n.querySelector('.overlay')),
-          ),
-        )
-      )
-        place()
+      const hide = covered || failed !== null
+      window.stellwerk.browserShow(tabId, hide ? null : { x: r.x, y: r.y, width: r.width, height: r.height })
     })
-    dom.observe(document.body, { childList: true, subtree: true })
-    const cls = new MutationObserver(place)
-    cls.observe(document.body, { attributes: true, attributeFilter: ['class'] })
     return () => {
-      size.disconnect()
-      dom.disconnect()
-      cls.disconnect()
+      stop()
       window.stellwerk.browserShow(tabId, null)
     }
   }, [tabId, failed, ready])

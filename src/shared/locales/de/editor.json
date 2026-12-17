@@ -82,7 +82,16 @@
       "copyRelPath": "Relativen Pfad kopieren",
       "copyPath": "Pfad kopieren",
       "revealInTree": "Im Dateibaum zeigen",
-      "openRight": "Rechts öffnen"
+      "openRight": "Rechts öffnen",
+      "closeMore": "Weitere schließen",
+      "copyPathGroup": "Pfad kopieren",
+      "pathRelative": "Relativ zum Projekt",
+      "pathAbsolute": "Vollständig",
+      "openIn": "Öffnen in",
+      "inTerminal": "Terminal",
+      "inFinder": "Finder",
+      "inFolder": "Dateimanager",
+      "inTree": "Dateibaum"
     },
     "revealInFolder": "Im Ordner zeigen",
     "lastChangedBy": "Zuletzt von Claude „{{name}}“ geändert",
@@ -121,7 +130,8 @@
       "trashMany_one": "{{count}} Eintrag in den Papierkorb",
       "trashMany_other": "{{count}} Einträge in den Papierkorb",
       "showChanges": "Änderungen anzeigen",
-      "discard": "Änderungen verwerfen …"
+      "discard": "Änderungen verwerfen …",
+      "new": "Neu"
     },
     "newFile": "Neue Datei",
     "newDir": "Neuer Ordner",
@@ -337,7 +347,8 @@
     "editFailed": "Nicht vollständig ausgeführt. Nicht änderbar: {{files}}",
     "editDone": "{{count}} Dateien geändert",
     "importsUpdated_one": "Importe in {{count}} Datei angepasst",
-    "importsUpdated_other": "Importe in {{count}} Dateien angepasst"
+    "importsUpdated_other": "Importe in {{count}} Dateien angepasst",
+    "nothingToRename": "Hier gibt es nichts umzubenennen."
   },
   "symbols": {
     "placeholder": "Klasse, Methode oder Feld im Projekt suchen",
@@ -420,5 +431,41 @@
       "stopped": "angehalten",
       "ended": "beendet"
     }
+  },
+  "menu": {
+    "quickFix": "Aktionen anzeigen…",
+    "cut": "Ausschneiden",
+    "copy": "Kopieren",
+    "paste": "Einsetzen",
+    "goto": "Gehe zu",
+    "definition": "Definition",
+    "typeDefinition": "Typdefinition",
+    "implementation": "Implementierungen",
+    "references": "Verwendungen",
+    "peek": "Definition hier einblenden",
+    "callHierarchy": "Aufrufhierarchie",
+    "typeHierarchy": "Typhierarchie",
+    "symbol": "Symbol in der Datei…",
+    "line": "Zeile…",
+    "search": "Im Projekt suchen",
+    "rename": "Umbenennen…",
+    "code": "Code",
+    "refactor": "Refactoring…",
+    "sourceAction": "Quellcode-Aktionen…",
+    "organizeImports": "Importe ordnen",
+    "changeAll": "Alle Vorkommen ändern",
+    "comment": "Zeile auskommentieren",
+    "format": "Dokument formatieren",
+    "gitDiff": "Änderungen anzeigen",
+    "gitStage": "Datei stagen",
+    "gitAnnotate": "Annotieren (Blame)",
+    "gitHistory": "Verlauf der Datei",
+    "gitCompare": "Mit Branch vergleichen…",
+    "gitRollbackLines": "Ausgewählte Zeilen zurücksetzen",
+    "gitRollbackFile": "Datei zurücksetzen",
+    "claudeSelection": "Auswahl an Claude senden",
+    "claudeFile": "Datei an Claude senden",
+    "palette": "Befehlspalette…",
+    "selectAll": "Alles auswählen"
   }
 }

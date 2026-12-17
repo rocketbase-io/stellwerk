@@ -4,6 +4,7 @@ import { monaco } from './monaco'
 import type { LspLang } from '@shared/types'
 import { restartServer, stopServer, useLspStatus, type LspUiStatus } from './lsp/session'
 import { serverById, serverForLanguage } from './lsp/servers'
+import { showMenu } from '../menu/store'
 
 interface Props {
   groupId: string
@@ -138,7 +139,7 @@ function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }):
   const title = [t('lsp.title', { name }), s.note, s.message].filter(Boolean).join(' – ')
   const menu = async (): Promise<void> => {
     if (s.state === 'offer') {
-      const choice = await window.stellwerk.popupMenu([
+      const choice = await showMenu([
         { id: 'install', label: t('lsp.install', { name, size }) },
         { id: 'never', label: t('lsp.notForProject') },
       ])
@@ -147,7 +148,7 @@ function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }):
       return
     }
     const off = s.state === 'stopped' || s.state === 'error' || s.state === 'idle'
-    const choice = await window.stellwerk.popupMenu([
+    const choice = await showMenu([
       { id: 'restart', label: off ? t('lsp.start', { name }) : t('lsp.restart', { name }) },
       ...(s.state === 'stopped' ? [] : [{ id: 'stop', label: t('lsp.stop', { name }) }]),
     ])

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
-import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry } from '@shared/types'
+import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry, ProjectTab } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
@@ -14,11 +14,13 @@ import { isRunId } from '@shared/run'
 import { openInPreview } from './run/state'
 import { RunView } from './run/RunView'
 import { UpdateEntry } from './update/UpdateEntry'
+import { MenuHost } from './menu/MenuHost'
+import { closeMenu } from './menu/store'
 import { DialogHost } from './dialogs/DialogHost'
 import { cancelDialog, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
-import { AllTimesView, ProjectView } from './project/ProjectView'
+import { lastTimesTab, AllTimesView, ProjectView } from './project/ProjectView'
 import { GitView } from './git/GitView'
 import { TimeEntry } from './time/TimeEntry'
 import { StatusBar } from './StatusBar'
@@ -82,7 +84,7 @@ interface MenuCtx {
   view: View
   groupId: string | null
   setView(v: View): void
-  openProject(groupId: string | null, settings?: boolean): void
+  openProject(groupId: string | null, tab?: ProjectTab): void
   openTimes(): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
@@ -115,7 +117,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [projectOpen, setProjectOpen] = useState<{
     groupId: string
     tab: string | null
-    settings: boolean
+    show: ProjectTab
   } | null>(null)
   /** Offene Vorschau eines Startprofils, gebunden an den Tab wie die Projekt-Sicht. */
   const [runOpen, setRunOpen] = useState<{ groupId: string; profileId: string; tab: string | null } | null>(
@@ -189,7 +191,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             ? inGroup!
             : 'terminal')
   /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
-  const timesOpenId = view === 'project' && !projectOpen?.settings ? (projectGroup?.id ?? null) : null
+  const timesOpenId =
+    view === 'project' && projectOpen?.show !== 'settings' ? (projectGroup?.id ?? null) : null
   /** Browser als Spalte neben dem Terminal des aktiven Tabs. */
   const sideOpen = view === 'terminal' && app.activeTabId !== null && docked.includes(app.activeTabId)
   /** Im Browser von stellwerk sichtbare Adresse des aktiven Tabs (markiert den angehefteten Link). */
@@ -204,13 +207,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
   const openProject = useCallback(
-    (groupId: string | null, settings = false) => {
+    (groupId: string | null, show: ProjectTab = lastTimesTab()) => {
       const gid = groupId ?? activeGroupId
       if (!gid) return
       setGlobalOpen(null)
       setRunOpen(null)
       setBrowserOpen(null)
-      setProjectOpen({ groupId: gid, tab: app.activeTabId, settings })
+      setProjectOpen({ groupId: gid, tab: app.activeTabId, show })
     },
     [activeGroupId, app.activeTabId],
   )
@@ -421,6 +424,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           if (cmd.type === 'close') cancelDialog()
           return
         }
+        closeMenu()
         if (menuCtx.current) handleMenu(cmd, menuCtx.current)
       }),
     ]
@@ -611,8 +615,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               group={projectGroup}
               home={initial.home}
               visible
-              settings={projectOpen?.settings ?? false}
-              onSettings={(settings) => setProjectOpen((cur) => cur && { ...cur, settings })}
+              tab={projectOpen?.show ?? 'calendar'}
+              onTab={(show) => openProject(projectGroup.id, show)}
             />
           )}
           {view === 'run' && runGroup && runProfile && (
@@ -622,7 +626,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               profile={runProfile}
               tabs={app.tabs.filter((x) => x.groupId === runGroup.id)}
               onProfile={(pid) => openRun(runGroup.id, pid)}
-              onSettings={() => openProject(runGroup.id, true)}
+              onSettings={() => openProject(runGroup.id, 'settings')}
               onSent={(tabId) => {
                 closeOverlayView()
                 if (groupView && tabId === app.activeTabId) setView('terminal')
@@ -652,7 +656,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               onClose={() => closeBrowser(activeTab.id)}
             />
           )}
-          {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}
+          {view === 'times' && <AllTimesView app={app} visible onOpenProject={(gid) => openProject(gid)} />}
           {view === 'plugins' && <PluginManager />}
           {pluginView?.type === 'list' && (
             <ListView key={`${pluginView.key}@${pluginGroup}`} view={pluginView} groupId={pluginGroup} />
@@ -681,6 +685,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <StatusBar app={app} home={initial.home} onOpenView={setView} />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
+      <MenuHost />
       <DialogHost />
     </div>
   )
@@ -810,7 +815,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       if (inEditor) editorCommand(groupId, 'split')
       return
     case 'open-project':
-      ctx.openProject(cmd.id, cmd.settings)
+      ctx.openProject(cmd.id, cmd.tab)
       return
     case 'open-times':
       if (view === 'times') ctx.setView('terminal')

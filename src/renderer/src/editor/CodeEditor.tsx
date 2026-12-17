@@ -17,6 +17,7 @@ import {
   type GroupEditor,
 } from './state'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { attachEditorMenu, attachReadOnlyMenu } from './editorMenu'
 import { openHierarchy } from './Hierarchy'
 import {
   breakpointsOf,
@@ -112,6 +113,7 @@ export function CodeEditor({
       model: null,
     })
     edRef.current = ed
+    const menu = attachEditorMenu(ed, () => groupRef.current)
     const apply = (): void => {
       const o = settingsOptions(getSettings())
       ed.updateOptions(o)
@@ -357,6 +359,7 @@ export function CodeEditor({
       if (currentPath.current) saveViewState(groupRef.current, currentPath.current, ed.saveViewState())
       offFont()
       offSettings()
+      menu.dispose()
       send.dispose()
       gitActions.forEach((a) => a.dispose())
       blameOff.forEach((d) => d.dispose())
@@ -431,6 +434,8 @@ export function CodeEditor({
           renderOverviewRuler: false,
           minimap: { enabled: false },
         })
+        attachEditorMenu(diffRef.current.getModifiedEditor(), () => groupRef.current)
+        attachReadOnlyMenu(diffRef.current.getOriginalEditor())
       }
       const first = diffJumped.current !== `${path}|${diff}`
       diffJumped.current = `${path}|${diff}`

@@ -43,6 +43,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Kontextmenüs zeichnet die App selbst (`renderer/menu/`, Typen und `tidyMenu` in `shared/menu.ts`): Renderer
+  `showMenu(items)`, Main `openMenu()` (Einträge mit `click`, läuft über `dialogs.menu`, Systemmenü nur als Rückfall).
+  Aufbau wie IntelliJ: Häufiges oben, Themen als Untermenü, Symbole nur zur Orientierung (`menu/icons.tsx`), Löschen
+  `danger`. Der Editor hat Monacos Menü aus (`contextmenu: false`) und baut seins in `editor/editorMenu.ts`. Monaco ist
+  deutsch, weil `main.tsx` vor allem anderen `monaco-editor/nls/lang/de.js` lädt.
 - Dialoge: Rückfragen und Ordnerauswahl zeigt die App selbst (`main/dialogs.ts` → `renderer/dialogs/`, Typen
   `shared/dialogs.ts`), nie `dialog.show…` direkt. Main: `dialogs.ask`/`confirm()`/`dialogs.folder`, Renderer:
   `askDialog()`, `pickImage()`. Bestätigt der Renderer nicht binnen 1,5 s, kommt der Systemdialog; verschwindet das

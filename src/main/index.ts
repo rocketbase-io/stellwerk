@@ -55,7 +55,6 @@ import {
   type ManualEntryInput,
   type FileWriteOptions,
   type MenuCommand,
-  type PopupItem,
   type LspLang,
   type SearchOptions,
   type TimeBlockEdit,
@@ -70,6 +69,7 @@ import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
 import { browseCreate, browseDir, browseStart } from './files/browse'
 import { checkProject, stopCheck } from './files/check'
 import { Dialogs } from './dialogs'
+import { tidyMenu, type MenuAction, type MenuItem } from '@shared/menu'
 import { gitBuffer } from './git/run'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
@@ -372,6 +372,7 @@ const dialogs = new Dialogs({
     return o.buttons[r.response]?.id ?? o.cancel
   },
   nativeFolder: (o) => nativeFolder(o.title, o.start ?? undefined),
+  nativeMenu,
 })
 
 /** Rückfrage mit „Abbrechen“ und einem Knopf; true = bestätigt. Fokus auf „Abbrechen“, außer die Aktion ist harmlos. */
@@ -648,7 +649,6 @@ function registerFileIpc(): void {
     resolveInside(root, rel)
     return editorConfigFor(root, rel)
   })
-  ipcMain.handle(IPC.popupMenu, (_e, items: PopupItem[]) => popupChoice(items))
   ipcMain.on(IPC.dictationStart, (_e, tab: string, locale: string) =>
     dictation.start(String(tab), /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(locale) ? locale : 'en-US'),
   )
@@ -849,30 +849,51 @@ async function createGroupInteractive(): Promise<void> {
   if (cwd) tabs.createGroup(cwd)
 }
 
-/** Natives Kontextmenü für den Renderer; liefert die gewählte id oder null. */
-function popupChoice(items: PopupItem[]): Promise<string | null> {
+/** Systemmenü als Rückfall, wenn der Renderer nicht antwortet. */
+function nativeMenu(items: MenuItem[]): Promise<string | null> {
   return new Promise((resolve) => {
     let chosen: string | null = null
-    const template: MenuItemConstructorOptions[] = (Array.isArray(items) ? items : []).map((it) =>
-      'separator' in it
-        ? { type: 'separator' }
-        : {
-            label: String(it.label),
-            accelerator: it.accelerator,
-            registerAccelerator: false,
-            enabled: it.enabled !== false,
-            ...(typeof it.checked === 'boolean' ? { type: 'checkbox' as const, checked: it.checked } : {}),
-            click: () => {
-              chosen = String(it.id)
+    const build = (list: MenuItem[]): MenuItemConstructorOptions[] =>
+      list.map((it) =>
+        'separator' in it
+          ? { type: 'separator' }
+          : {
+              label: it.label,
+              accelerator: it.accelerator,
+              registerAccelerator: false,
+              enabled: it.enabled !== false,
+              ...(it.submenu ? { submenu: build(it.submenu) } : {}),
+              ...(it.checked === undefined ? {} : { type: 'checkbox' as const, checked: it.checked }),
+              click: () => {
+                chosen = it.id
+              },
             },
-          },
-    )
+      )
     // `callback` kommt nach dem Klick-Handler (macOS) – dann steht die Wahl fest.
-    Menu.buildFromTemplate(template).popup({
+    Menu.buildFromTemplate(build(tidyMenu(items))).popup({
       window: win ?? undefined,
       callback: () => setTimeout(() => resolve(chosen), 0),
     })
   })
+}
+
+/** Eintrag eines Menüs aus Main: mit Handler statt id. */
+type ClickItem =
+  (Omit<MenuAction, 'id' | 'submenu'> & { click?(): unknown; submenu?: ClickItem[] }) | { separator: true }
+
+/** Kontextmenü zeigen und den Handler des gewählten Eintrags ausführen. */
+async function openMenu(items: ClickItem[]): Promise<void> {
+  const handlers = new Map<string, () => unknown>()
+  const plain = (list: ClickItem[], prefix: string): MenuItem[] =>
+    list.map((it, i): MenuItem => {
+      if ('separator' in it) return it
+      const { click, submenu, ...rest } = it
+      const id = `${prefix}${i}`
+      if (click) handlers.set(id, click)
+      return { ...rest, id, ...(submenu ? { submenu: plain(submenu, `${id}.`) } : {}) }
+    })
+  const id = await dialogs.menu(plain(items, ''))
+  if (id) await handlers.get(id)?.()
 }
 
 async function closeGroupInteractive(id: string): Promise<void> {
@@ -901,8 +922,22 @@ function showGroupMenu(id: string): void {
     info.group.runs.length || isBroadRoot(cwd)
       ? null
       : (suggestRuns(cwd, readBuilders(cwd, shQuote, 0), []).find((r) => r.main) ?? null)
-  Menu.buildFromTemplate([
-    { label: t('app:groupMenu.newTerminal'), click: () => tabs.create({ groupId: id }) },
+  const running = runs.states().some((r) => r.groupId === id && r.status === 'running')
+  const changeFolder = async (): Promise<void> => {
+    const next = await dialogs.folder({
+      title: t('app:dialog.groupFolder'),
+      ok: t('app:dialog.choose'),
+      start: cwd,
+    })
+    if (next && next !== cwd && (await confirmUnsaved(id, 'changeFolder'))) tabs.setGroupCwd(id, next)
+  }
+  const startWith = (): void => {
+    const profile = { ...start!, id: randomUUID().slice(0, 8) }
+    tabs.updateGroup(id, { runs: [profile] })
+    void runs.action(id, profile.id, 'start')
+  }
+  void openMenu([
+    { label: t('app:groupMenu.newTerminal'), icon: 'terminal', click: () => tabs.create({ groupId: id }) },
     {
       label: t('app:groupMenu.addSubgroup'),
       click: () => {
@@ -910,81 +945,93 @@ function showGroupMenu(id: string): void {
         if (sec) send(IPC.menu, { type: 'rename-section', id: sec } satisfies MenuCommand)
       },
     },
-    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-group', id }) },
-    {
-      label: t('app:groupMenu.changeFolder'),
-      click: async () => {
-        const cwd = await dialogs.folder({
-          title: t('app:dialog.groupFolder'),
-          ok: t('app:dialog.choose'),
-          start: info.group.cwd,
-        })
-        if (cwd && cwd !== info.group.cwd && (await confirmUnsaved(id, 'changeFolder')))
-          tabs.setGroupCwd(id, cwd)
-      },
-    },
-    { type: 'separator' },
+    { separator: true },
     ...(info.group.runs.length
-      ? [
-          { label: t('app:groupMenu.startAll'), click: () => void runs.action(id, null, 'start') },
-          {
-            label: t('app:groupMenu.stopAll'),
-            enabled: runs.states().some((r) => r.groupId === id && r.status === 'running'),
-            click: () => void runs.action(id, null, 'stop'),
-          },
-        ]
+      ? ([
+          { label: t('app:groupMenu.startAll'), icon: 'play', click: () => runs.action(id, null, 'start') },
+          { label: t('app:groupMenu.stopAll'), enabled: running, click: () => runs.action(id, null, 'stop') },
+        ] satisfies ClickItem[])
       : start
-        ? [
+        ? ([
             {
               label: t('app:groupMenu.startWith', { command: start.command }),
-              click: () => {
-                const profile = { ...start, id: randomUUID().slice(0, 8) }
-                tabs.updateGroup(id, { runs: [profile] })
-                void runs.action(id, profile.id, 'start')
-              },
+              icon: 'play',
+              click: startWith,
             },
-          ]
+          ] satisfies ClickItem[])
         : []),
     {
       label: t('app:groupMenu.runProfiles'),
-      click: menuCmd({ type: 'open-project', id, settings: true }),
+      click: menuCmd({ type: 'open-project', id, tab: 'settings' }),
     },
-    { type: 'separator' },
-    { label: t('app:groupMenu.times'), click: menuCmd({ type: 'open-project', id }) },
+    { separator: true },
+    {
+      label: t('app:groupMenu.times'),
+      icon: 'clock',
+      click: menuCmd({ type: 'open-project', id, tab: 'calendar' }),
+    },
+    {
+      label: t('app:groupMenu.report'),
+      icon: 'chart',
+      click: menuCmd({ type: 'open-project', id, tab: 'report' }),
+    },
+    { separator: true },
     {
       label: t('app:groupMenu.projectSettings'),
-      click: menuCmd({ type: 'open-project', id, settings: true }),
+      icon: 'gear',
+      click: menuCmd({ type: 'open-project', id, tab: 'settings' }),
     },
-    { type: 'separator' },
-    { label: t('app:groupMenu.moveUp'), enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
+    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-group', id }) },
+    { label: t('app:groupMenu.changeFolder'), click: changeFolder },
     {
-      label: t('app:groupMenu.moveDown'),
-      enabled: idx < groups.length - 1,
-      click: () => tabs.moveGroup(id, 1),
+      label: t('app:groupMenu.move'),
+      submenu: [
+        { label: t('app:groupMenu.moveUp'), enabled: idx > 0, click: () => tabs.moveGroup(id, -1) },
+        {
+          label: t('app:groupMenu.moveDown'),
+          enabled: idx < groups.length - 1,
+          click: () => tabs.moveGroup(id, 1),
+        },
+      ],
     },
-    { type: 'separator' },
+    { separator: true },
     {
-      label: t('app:groupMenu.dissolve'),
-      enabled: info.tabCount > 0,
-      click: async () => {
-        if (await confirmUnsaved(id, 'dissolveGroup')) tabs.dissolveGroup(id)
-      },
+      label: t('app:groupMenu.remove'),
+      icon: 'trash',
+      submenu: [
+        {
+          label: t('app:groupMenu.dissolve'),
+          enabled: info.tabCount > 0,
+          click: async () => {
+            if (await confirmUnsaved(id, 'dissolveGroup')) tabs.dissolveGroup(id)
+          },
+        },
+        {
+          label: info.tabCount > 0 ? t('app:groupMenu.deleteWithTabs') : t('app:groupMenu.delete'),
+          danger: true,
+          click: () => closeGroupInteractive(id),
+        },
+      ],
     },
-    {
-      label: info.tabCount > 0 ? t('app:groupMenu.deleteWithTabs') : t('app:groupMenu.delete'),
-      click: () => void closeGroupInteractive(id),
-    },
-  ]).popup({ window: win ?? undefined })
+  ])
 }
 
 function showSectionMenu(groupId: string, sectionId: string): void {
   const info = tabs.sectionInfo(groupId, sectionId)
   if (!info) return
   const count = info.group.sections.length
-  Menu.buildFromTemplate([
-    { label: t('app:sectionMenu.newTerminal'), click: () => tabs.create({ groupId, sectionId }) },
-    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-section', id: sectionId }) },
-    { type: 'separator' },
+  void openMenu([
+    {
+      label: t('app:sectionMenu.newTerminal'),
+      icon: 'terminal',
+      click: () => tabs.create({ groupId, sectionId }),
+    },
+    { separator: true },
+    {
+      label: t('app:groupMenu.rename'),
+      icon: 'pencil',
+      click: menuCmd({ type: 'rename-section', id: sectionId }),
+    },
     {
       label: t('app:groupMenu.moveUp'),
       enabled: info.index > 0,
@@ -995,12 +1042,9 @@ function showSectionMenu(groupId: string, sectionId: string): void {
       enabled: info.index < count - 1,
       click: () => tabs.moveSection(groupId, sectionId, 1),
     },
-    { type: 'separator' },
-    {
-      label: t('app:sectionMenu.dissolve'),
-      click: () => tabs.dissolveSection(groupId, sectionId),
-    },
-  ]).popup({ window: win ?? undefined })
+    { separator: true },
+    { label: t('app:sectionMenu.dissolve'), click: () => tabs.dissolveSection(groupId, sectionId) },
+  ])
 }
 
 function showTabMenu(id: string): void {
@@ -1009,53 +1053,49 @@ function showTabMenu(id: string): void {
   const groups = tabs.groupList()
   const sections = current ? (groups.find((g) => g.id === current)?.sections ?? []) : []
   const currentSection = tabs.tabSection(id)?.sectionId ?? null
-  Menu.buildFromTemplate([
-    { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-tab', id }) },
-    ...(sections.length
-      ? ([
-          {
-            label: t('app:tabMenu.moveToSubgroup'),
-            submenu: [
-              ...sections.map((sec): MenuItemConstructorOptions => ({
-                label: sec.name,
-                type: 'radio',
-                checked: sec.id === currentSection,
-                click: () => tabs.setTabSection(id, sec.id),
-              })),
-              { type: 'separator' },
-              {
-                label: t('app:tabMenu.noSubgroup'),
-                type: 'radio',
-                checked: currentSection === null,
-                click: () => tabs.setTabSection(id, null),
-              },
-            ],
-          },
-        ] as MenuItemConstructorOptions[])
-      : []),
+  void openMenu([
+    { label: t('app:groupMenu.rename'), icon: 'pencil', click: menuCmd({ type: 'rename-tab', id }) },
+    { separator: true },
     {
       label: t('app:tabMenu.moveToGroup'),
+      icon: 'folder',
       submenu: [
-        ...groups.map((g): MenuItemConstructorOptions => ({
+        ...groups.map((g) => ({
           label: g.name,
-          type: 'radio',
           checked: g.id === current,
           click: () => tabs.setTabGroup(id, g.id),
         })),
-        ...(groups.length ? [{ type: 'separator' } as const] : []),
+        { separator: true },
         {
           label: t('app:tabMenu.noGroup'),
-          type: 'radio',
           checked: current === null,
           click: () => tabs.setTabGroup(id, null),
         },
-        { type: 'separator' },
-        { label: t('app:tabMenu.newGroupFromTab'), click: () => tabs.groupFromTab(id) },
+        { separator: true },
+        { label: t('app:tabMenu.newGroupFromTab'), icon: 'plus', click: () => tabs.groupFromTab(id) },
       ],
     },
-    { type: 'separator' },
-    { label: t('app:menu.closeTab'), click: () => tabs.close(id) },
-  ]).popup({ window: win ?? undefined })
+    {
+      label: t('app:tabMenu.moveToSubgroup'),
+      submenu: sections.length
+        ? [
+            ...sections.map((sec) => ({
+              label: sec.name,
+              checked: sec.id === currentSection,
+              click: () => tabs.setTabSection(id, sec.id),
+            })),
+            { separator: true },
+            {
+              label: t('app:tabMenu.noSubgroup'),
+              checked: currentSection === null,
+              click: () => tabs.setTabSection(id, null),
+            },
+          ]
+        : [],
+    },
+    { separator: true },
+    { label: t('app:menu.closeTab'), icon: 'close', accelerator: 'CmdOrCtrl+W', click: () => tabs.close(id) },
+  ])
 }
 
 /** Lizenztexte der enthaltenen Pakete (`scripts/licenses.mjs`); im Dev-Modus der Stand des letzten Builds. */
@@ -1287,7 +1327,7 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.projectSettings'),
-          click: menuCmd({ type: 'open-project', id: null, settings: true }),
+          click: menuCmd({ type: 'open-project', id: null, tab: 'settings' }),
         },
         { type: 'separator' },
         {

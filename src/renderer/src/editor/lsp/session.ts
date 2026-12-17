@@ -1238,7 +1238,7 @@ function registerProviders(language: string, cfg: ServerConfig): void {
         fallback ?? {
           range: new monaco.Range(1, 1, 1, 1),
           text: '',
-          rejectReason: 'Hier gibt es nichts umzubenennen.',
+          rejectReason: tr('editor:lsp.nothingToRename'),
         }
       )
     },

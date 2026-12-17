@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { t } from '@shared/i18n'
 import { userShell } from '../pty/env'
 
@@ -12,21 +12,44 @@ export interface GitOut {
 
 let pathPromise: Promise<string> | null = null
 
+const MARK = '__STELLWERK_PATH__'
+
+/** PATH zwischen den Marken; die Startdateien der Shell schreiben oft selbst etwas (nvm, Begrüßung). */
+export function pathFrom(output: string): string | null {
+  const m = new RegExp(`${MARK}(.*?)${MARK}`, 's').exec(output)
+  return m?.[1].trim() || null
+}
+
+/** `detached`: ohne Terminal – eine interaktive Shell hielte sonst an, sobald sie es übernehmen will. */
+function askShell(args: string[], timeout: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const child = spawn(userShell(), [...args, `printf '${MARK}%s${MARK}' "$PATH"`], {
+      detached: true,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    let out = ''
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL')
+      resolve(null)
+    }, timeout)
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (d: string) => (out += d))
+    child.on('error', () => (clearTimeout(timer), resolve(null)))
+    child.on('close', () => (clearTimeout(timer), resolve(pathFrom(out))))
+  })
+}
+
 /**
- * PATH der Login-Shell (wie im Terminal). Aus dem Finder gestartet kennt die App nur /usr/bin usw. –
- * Hooks (husky, lint-staged) brauchen aber node/pnpm.
+ * PATH wie im Terminal. Aus dem Finder gestartet kennt die App nur /usr/bin usw. – Hooks (husky, lint-staged) und
+ * Sprachserver brauchen aber node/npm. Interaktiv, weil nvm, mise & Co. meist in der .zshrc stehen; klappt das nicht
+ * rechtzeitig, reicht die Login-Shell ohne sie.
  */
 export function loginPath(): Promise<string> {
-  pathPromise ??= new Promise((resolve) => {
+  pathPromise ??= (async () => {
     const fallback = process.env.PATH ?? '/usr/bin:/bin:/usr/sbin:/sbin'
-    if (process.platform === 'win32') return resolve(fallback)
-    execFile(
-      userShell(),
-      ['-l', '-c', 'printf "%s" "$PATH"'],
-      { timeout: 5000, encoding: 'utf8' },
-      (err, stdout) => resolve(!err && stdout.trim() ? stdout.trim() : fallback),
-    )
-  })
+    if (process.platform === 'win32') return fallback
+    return (await askShell(['-l', '-i', '-c'], 10_000)) ?? (await askShell(['-l', '-c'], 5000)) ?? fallback
+  })()
   return pathPromise
 }
 

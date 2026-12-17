@@ -29,6 +29,7 @@ import {
 } from './state'
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
+import { showMenu } from '../menu/store'
 
 const INDENT = 12
 const DRAG = 'application/x-stellwerk-tree'
@@ -174,17 +175,24 @@ export function FileTree({
   const multiMenu = async (paths: string[]): Promise<void> => {
     const files = paths.filter((p) => rows.find((r) => r.path === p)?.kind === 'file')
     const changed = changedUnder(paths)
-    const choice = await window.stellwerk.popupMenu([
+    const choice = await showMenu([
       { id: 'open', label: t('tree.menu.openMany', { count: files.length }), enabled: files.length > 0 },
       { separator: true },
       {
         id: 'discard',
         label: t('tree.menu.discardMany', { count: changed.length }),
+        icon: 'undo',
+        danger: true,
         enabled: changed.length > 0,
       },
       { separator: true },
-      { id: 'rel', label: t('tree.menu.copyRelPaths') },
-      { id: 'trash', label: t('tree.menu.trashMany', { count: paths.length }) },
+      { id: 'rel', label: t('tree.menu.copyRelPaths'), icon: 'copy' },
+      {
+        id: 'trash',
+        label: t('tree.menu.trashMany', { count: paths.length }),
+        icon: 'trash',
+        danger: true,
+      },
     ])
     switch (choice) {
       case 'open':
@@ -211,34 +219,70 @@ export function FileTree({
     const isDir = !row || row.kind === 'dir'
     const dir = !row ? '' : row.kind === 'dir' ? row.path : dirName(row.path)
     if (row) setCursor(row.path)
-    const choice = await window.stellwerk.popupMenu([
+    const changed = row ? changedUnder([row.path]).length > 0 : false
+    const choice = await showMenu([
+      {
+        id: 'new',
+        label: t('tree.menu.new'),
+        icon: 'plus',
+        submenu: [
+          { id: 'new-file', label: t('tree.menu.newFile') },
+          { id: 'new-dir', label: t('tree.menu.newDir'), icon: 'folder' },
+        ],
+      },
       ...(row?.kind === 'file' && g.active
-        ? [{ id: 'split', label: t('tabs.menu.openRight') }, { separator: true } as const]
+        ? [{ id: 'split', label: t('tabs.menu.openRight'), icon: 'split' } as const]
         : []),
-      { id: 'new-file', label: t('tree.menu.newFile') },
-      { id: 'new-dir', label: t('tree.menu.newDir') },
+      { separator: true },
+      {
+        id: 'copy-path',
+        label: t('tabs.menu.copyPathGroup'),
+        icon: 'copy',
+        submenu: [
+          { id: 'rel', label: t('tabs.menu.pathRelative'), enabled: !!row },
+          { id: 'abs', label: t('tabs.menu.pathAbsolute') },
+        ],
+      },
+      {
+        id: 'open-in',
+        label: t('tabs.menu.openIn'),
+        icon: 'external',
+        submenu: [
+          { id: 'terminal', label: t('tabs.menu.inTerminal'), icon: 'terminal' },
+          { id: 'finder', label: IS_MAC ? t('tabs.menu.inFinder') : t('tabs.menu.inFolder') },
+        ],
+      },
+      {
+        id: 'git',
+        label: 'Git',
+        icon: 'branch',
+        submenu: changed
+          ? [
+              ...(row?.kind === 'file' && g.marks[row.path] !== 'D'
+                ? [{ id: 'diff', label: t('tree.menu.showChanges') }]
+                : []),
+              { id: 'discard', label: t('tree.menu.discard'), danger: true },
+            ]
+          : [],
+      },
       { separator: true },
       ...(row
         ? [
-            { id: 'rename', label: t('tree.menu.rename'), accelerator: IS_MAC ? 'Enter' : 'F2' },
-            { id: 'trash', label: t('tree.menu.trash'), accelerator: IS_MAC ? 'Cmd+Backspace' : 'Delete' },
-            { separator: true } as const,
+            {
+              id: 'rename',
+              label: t('tree.menu.rename'),
+              icon: 'pencil',
+              accelerator: IS_MAC ? 'Enter' : 'F2',
+            } as const,
+            {
+              id: 'trash',
+              label: t('tree.menu.trash'),
+              icon: 'trash',
+              danger: true,
+              accelerator: IS_MAC ? 'Cmd+Backspace' : 'Delete',
+            } as const,
           ]
         : []),
-      ...(row && changedUnder([row.path]).length
-        ? [
-            ...(row.kind === 'file' && g.marks[row.path] !== 'D'
-              ? [{ id: 'diff', label: t('tree.menu.showChanges') }]
-              : []),
-            { id: 'discard', label: t('tree.menu.discard') },
-            { separator: true } as const,
-          ]
-        : []),
-      { id: 'rel', label: t('tabs.menu.copyRelPath'), enabled: !!row },
-      { id: 'abs', label: t('tabs.menu.copyPath') },
-      { separator: true },
-      { id: 'terminal', label: t('tree.menu.openTerminal') },
-      { id: 'finder', label: IS_MAC ? t('tabs.revealInFinder') : t('tabs.revealInFolder') },
     ])
     const abs = row ? `${g.root}/${row.path}` : g.root
     switch (choice) {

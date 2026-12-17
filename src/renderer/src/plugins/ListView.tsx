@@ -4,6 +4,7 @@ import type { ListItem, ViewModel } from '@shared/plugin-api'
 import type { PluginViewInfo } from '@shared/plugins'
 import { relativeTime } from '../format'
 import { errorText, STATUS_DOT } from './state'
+import { showMenu } from '../menu/store'
 
 interface UiState {
   expanded: string[]
@@ -101,10 +102,10 @@ export function ListView({
     const items = [
       ...(item.actions ?? []).map((a) => ({ id: `a:${a.id}`, label: a.label })),
       ...(item.url && item.actions?.length ? [{ separator: true as const }] : []),
-      ...(item.url ? [{ id: 'link', label: t('view.openLink') }] : []),
+      ...(item.url ? [{ id: 'link', label: t('view.openLink'), icon: 'external' as const }] : []),
     ]
     if (!items.length) return
-    const choice = await window.stellwerk.popupMenu(items)
+    const choice = await showMenu(items)
     if (choice === 'link') window.stellwerk.openExternal(item.url!)
     else if (choice) void run(item, choice.slice(2))
   }

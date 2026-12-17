@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TabState } from '@shared/types'
 import { IS_MAC } from '../format'
+import { showMenu } from '../menu/store'
 
 const hostOf = (url: string): string => {
   try {
@@ -60,12 +61,12 @@ export function PinBar({
   const mod = IS_MAC ? '⌘' : t('shortcut.ctrl')
 
   const menu = async (url: string): Promise<void> => {
-    const choice = await window.stellwerk.popupMenu([
-      { id: 'app', label: t('pins.openInApp') },
-      { id: 'external', label: t('pins.openExternal') },
+    const choice = await showMenu([
+      { id: 'app', label: t('pins.openInApp'), icon: 'split' },
+      { id: 'external', label: t('pins.openExternal'), icon: 'external' },
       { separator: true },
-      { id: 'copy', label: t('pins.copy') },
-      { id: 'unpin', label: t('pins.unpin') },
+      { id: 'copy', label: t('pins.copy'), icon: 'copy' },
+      { id: 'unpin', label: t('pins.unpin'), icon: 'pin' },
     ])
     if (choice === 'app') onOpen(url)
     else if (choice === 'external') window.stellwerk.openExternal(url)

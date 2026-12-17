@@ -9,6 +9,7 @@ import { attachOnly, fitTerm, pasteText, shellEscape } from '../terminal/registr
 import { RunIcon } from './RunRows'
 import { isActive, pickClaude, usePreview, useRun } from './state'
 import './run.css'
+import { showMenu } from '../menu/store'
 
 const TOOLS_KEY = 'stellwerk.run.tools'
 const TOOLS_AT_KEY = 'stellwerk.run.toolsAt'
@@ -131,12 +132,17 @@ export function RunView({
   }
 
   const send = async (): Promise<void> => {
-    const what = await window.stellwerk.popupMenu([
-      { id: 'problems', label: t('run.send.problems', { n: problems }), enabled: problems > 0 },
-      { id: 'screenshot', label: t('run.send.screenshot'), enabled: !!url },
+    const what = await showMenu([
+      {
+        id: 'problems',
+        label: t('run.send.problems', { n: problems }),
+        icon: 'warning',
+        enabled: problems > 0,
+      },
+      { id: 'screenshot', label: t('run.send.screenshot'), icon: 'image', enabled: !!url },
       { id: 'both', label: t('run.send.both'), enabled: !!url && problems > 0 },
       { separator: true },
-      { id: 'output', label: t('run.send.output'), enabled: !!run },
+      { id: 'output', label: t('run.send.output'), icon: 'terminal', enabled: !!run },
     ])
     if (!what) return
     if (!tabs.some((x) => x.claude)) return setNotice(t('run.send.noSession'))

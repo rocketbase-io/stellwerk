@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { AppState, TabGroup } from '@shared/types'
+import type { AppState, ProjectTab, TabGroup } from '@shared/types'
 import { PROJECT_COLORS, autoInitials, cleanInitials, cleanLogoPath, lastEmoji } from '@shared/project'
 import { useHeaderSlot } from '../ContentHeader'
 import { shortPath } from '../format'
@@ -11,48 +11,42 @@ import '../run/run.css'
 import { pickImage } from '../dialogs/store'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
-type Tab = TimesMode | 'settings'
 const TAB_KEY = 'stellwerk.projectTab'
 
-const TABS: Tab[] = ['calendar', 'report', 'settings']
+/** Zuletzt offene Zeiten-Ansicht (Uhr-Knopf, ⌘⇧E); die Einstellungen öffnet nur, wer sie wählt. */
+export const lastTimesTab = (): TimesMode =>
+  localStorage.getItem(TAB_KEY) === 'report' ? 'report' : 'calendar'
 
-/**
- * Hauptfenster-Sicht eines Projekts (Gruppe): Zeiten, Report, Einstellungen. Ob die Einstellungen offen sind, weiß
- * `App.tsx` (eigener Menüpunkt); gemerkt wird nur Zeiten oder Report.
- */
+const TABS: ProjectTab[] = ['calendar', 'report', 'settings']
+
+/** Hauptfenster-Sicht eines Projekts (Gruppe): Zeiten, Report, Einstellungen. Welcher Reiter offen ist, weiß `App.tsx`. */
 export function ProjectView({
   app,
   group,
   home,
   visible,
-  settings,
-  onSettings,
+  tab,
+  onTab,
 }: {
   app: AppState
   group: TabGroup
   home: string
   visible: boolean
-  settings: boolean
-  onSettings(open: boolean): void
+  tab: ProjectTab
+  onTab(tab: ProjectTab): void
 }): React.JSX.Element {
   const { t } = useTranslation('time')
-  const [mode, setMode] = useState<TimesMode>(() =>
-    localStorage.getItem(TAB_KEY) === 'report' ? 'report' : 'calendar',
-  )
-  const setTab = (t: Tab): void => {
-    onSettings(t === 'settings')
-    if (t === 'settings') return
-    setMode(t)
-    localStorage.setItem(TAB_KEY, t)
-  }
+  useEffect(() => {
+    if (tab !== 'settings') localStorage.setItem(TAB_KEY, tab)
+  }, [tab])
   return (
     <div className={`project-view ${visible ? '' : 'away'}`}>
       <SubTabs
         tabs={TABS.map((id) => ({ id, label: t(`project.tabs.${id}`) }))}
-        value={settings ? 'settings' : mode}
-        onChange={setTab}
+        value={tab}
+        onChange={onTab}
       />
-      {settings ? (
+      {tab === 'settings' ? (
         <ProjectSettings
           key={[
             group.id,
@@ -69,7 +63,7 @@ export function ProjectView({
           home={home}
         />
       ) : (
-        <TimesPanel key={group.id} app={app} groupId={group.id} mode={mode} />
+        <TimesPanel key={group.id} app={app} groupId={group.id} mode={tab} />
       )}
     </div>
   )

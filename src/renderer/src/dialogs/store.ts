@@ -1,6 +1,7 @@
 // Offene Dialoge der App – Rückfragen aus dem Renderer und aus Main an einer Stelle, gezeigt von `DialogHost.tsx`.
 import { useSyncExternalStore } from 'react'
 import type { AskOptions, FolderOptions } from '@shared/dialogs'
+import { showMenu } from '../menu/store'
 
 export type DialogItem = { key: number } & (
   | { type: 'ask'; options: AskOptions; resolve(id: string): void }
@@ -73,6 +74,7 @@ window.stellwerk.onDialog((r) => {
     fromMain.delete(r.id)
     window.stellwerk.dialogDone(r.id, v)
   }
+  if (r.type === 'menu') return void showMenu(r.items).then(resolve)
   const key =
     r.type === 'ask'
       ? push({ type: 'ask', options: r.options, resolve })
