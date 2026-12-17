@@ -17,7 +17,7 @@ for (const h of HELPERS) {
   const bin = join(out, h.bin)
   if (existsSync(bin) && statSync(bin).mtimeMs >= statSync(src).mtimeMs) continue
   try {
-    // arm64 fest: Node läuft hier teils als x64 unter Rosetta, die App ist arm64.
+    // arm64 fest: die CI baut auf einem Intel-Runner (oder Node läuft unter Rosetta), die App ist arm64.
     execFileSync('xcrun', ['swiftc', '-O', '-target', 'arm64-apple-macos12.0', src, '-o', bin], {
       stdio: 'inherit',
     })

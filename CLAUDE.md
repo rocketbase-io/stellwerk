@@ -7,7 +7,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
 - `pnpm install:app` – baut und ersetzt `/Applications/stellwerk.app` (`scripts/install-app.mjs`; läuft die App, tauscht
   ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
-- `pnpm build` – `.app` nach `dist/mac-arm64/` (Node läuft hier als x64 unter Rosetta → Ziel arm64 ist fest im Script)
+- `pnpm build` – `.app` nach `dist/mac-arm64/` (Ziel arm64 ist fest im Script: die CI baut auf einem Intel-Runner)
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
   sonst „posix_spawnp failed“)
 

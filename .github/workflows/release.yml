@@ -55,15 +55,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # Tags für die Versionsnummer
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           version: 11
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: pnpm
@@ -168,7 +168,7 @@ jobs:
           (cd upload && shasum -a 256 *.dmg > SHA256SUMS.txt)
           ls -la upload
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: stellwerk-${{ steps.v.outputs.version }}-macos-arm64
           path: upload/*.dmg
