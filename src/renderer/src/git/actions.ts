@@ -24,6 +24,23 @@ export interface ChoiceDeps {
   onMerge(source: string): void
 }
 
+/** Lokaler Name eines Remote-Branches: `origin/feat/x` → `feat/x`. */
+export const localName = (r: GitRemoteBranch): string => r.name.slice(r.remote.length + 1)
+
+/** Der Arbeitsordner, in dem der (lokale) Branch schon ausgecheckt ist. */
+function workdirOf(name: string, d: ChoiceDeps): GitWorkdir | undefined {
+  const b = d.overview.branches.find((x) => x.name === name)
+  return b?.worktree ? d.overview.workdirs.find((w) => w.path === b.worktree) : undefined
+}
+
+/** Branch auschecken – oder in den Arbeitsordner wechseln, in dem er es schon ist. */
+export function checkout(b: GitBranch | GitRemoteBranch, d: ChoiceDeps): void {
+  const at = workdirOf('remote' in b ? localName(b) : b.name, d)
+  if (at) {
+    if (at.path !== d.wd?.path) d.onSelectWd(at.path)
+  } else if (d.wd) void d.act({ type: 'switch', wd: d.wd.path, branch: b.name }, t('git:action.switch'))
+}
+
 /** Was sich mit einem lokalen Branch tun lässt – abhängig davon, wo er ausgecheckt ist und wie er zum Remote steht. */
 export function branchChoices(b: GitBranch, d: ChoiceDeps): GitChoice[] {
   const { overview, wd, act } = d
@@ -82,7 +99,7 @@ export function branchChoices(b: GitBranch, d: ChoiceDeps): GitChoice[] {
         primary: true,
         label: t('git:choice.checkout', { wd: wd.name }),
         hint: target ? t('git:choice.checkoutHint', { wd: wd.name, from: target, to: b.name }) : undefined,
-        run: () => void act({ type: 'switch', wd: wd.path, branch: b.name }, t('git:action.switch')),
+        run: () => checkout(b, d),
       })
     if (!checkedOut && up && b.behind > 0 && b.ahead === 0)
       out.push({
@@ -140,17 +157,26 @@ export function branchChoices(b: GitBranch, d: ChoiceDeps): GitChoice[] {
 }
 
 export function remoteChoices(r: GitRemoteBranch, d: ChoiceDeps): GitChoice[] {
-  const { wd, act } = d
+  const { wd } = d
   const out: GitChoice[] = []
   const target = wd?.branch ?? null
-  const local = r.name.slice(r.remote.length + 1)
-  if (wd && local !== target)
+  const local = localName(r)
+  const at = workdirOf(local, d)
+  if (at && at.path !== wd?.path)
+    out.push({
+      id: 'goto',
+      primary: true,
+      label: t('git:choice.gotoWorkdir', { name: at.name }),
+      hint: t('git:choice.gotoWorkdirHint', { branch: local }),
+      run: () => checkout(r, d),
+    })
+  else if (wd && local !== target)
     out.push({
       id: 'checkout',
       primary: true,
       label: t('git:choice.checkoutRemote', { wd: wd.name }),
       hint: t('git:choice.checkoutRemoteHint', { local, remote: r.name }),
-      run: () => void act({ type: 'switch', wd: wd.path, branch: r.name }, t('git:action.checkout')),
+      run: () => checkout(r, d),
     })
   if (wd && target)
     out.push({

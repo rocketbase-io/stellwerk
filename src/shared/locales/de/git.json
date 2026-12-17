@@ -101,7 +101,10 @@
     "amendMessage": "Nachricht ändern",
     "stashTitle": "Alle offenen Änderungen beiseitelegen (auch neue Dateien) – der Arbeitsordner ist danach sauber",
     "stashes": "Beiseitegelegt (Stash)",
-    "stashNote": "Gilt für das ganze Repo, nicht nur diesen Arbeitsordner"
+    "stashNote": "Gilt für das ganze Repo, nicht nur diesen Arbeitsordner",
+    "stashLeft": "Geblieben auf {{branch}}",
+    "stashSmart": "Sicherung vom Smart Checkout aus {{branch}}",
+    "detached": "losgelöstem Stand"
   },
   "commits": {
     "none": "Noch keine Commits",
@@ -199,7 +202,12 @@
     "divergedTitle": "{{branch}} und {{upstream}} sind auseinandergelaufen.",
     "divergedDetail": "{{ahead}} nur bei dir, {{behind}} nur auf dem Remote. Push geht erst, wenn der Remote-Stand drin ist.",
     "divergedMerge": "{{upstream}} mergen …",
-    "divergedRebase": "Rebase auf {{upstream}}"
+    "divergedRebase": "Rebase auf {{upstream}}",
+    "switchBranch": "Branch wechseln",
+    "leftTitle": "Auf {{branch}} liegen Änderungen von dir ({{time}}).",
+    "leftDetail": "Sie sind beim Wechsel hier geblieben.",
+    "leftRestore": "Zurückholen",
+    "leftLater": "Später"
   },
   "dialog": {
     "cancel": "Abbrechen",
@@ -230,7 +238,7 @@
       "commits_other": "{{count}} Commits kommen dazu",
       "more": "… und {{count}} weitere",
       "noFf": "Merge-Commit anlegen (sonst Fast-forward)",
-      "dirty": "{{name}} hat offene Änderungen – git bricht ab, falls sie vom Merge berührt werden.",
+      "dirty": "{{name}} hat offene Änderungen – stehen sie dem Merge im Weg, kannst du sie beiseitelegen lassen.",
       "mergeWithConflicts": "Mergen (Konflikte lösen)",
       "merge": "Mergen",
       "title": "{{source}} in {{target}} mergen"
@@ -243,6 +251,35 @@
       "message": "Beschreibung",
       "messagePlaceholder": "optional – macht daraus ein annotiertes Tag",
       "create": "Setzen"
+    },
+    "blocked": {
+      "title": "Offene Änderungen stehen im Weg",
+      "switch_one": "Auf {{target}} sieht diese Datei anders aus. Beim Wechsel ginge deine Änderung verloren:",
+      "switch_other": "Auf {{target}} sehen diese {{count}} Dateien anders aus. Beim Wechsel gingen deine Änderungen verloren:",
+      "integrate_one": "{{action}} geht erst, wenn die Änderung an dieser Datei beiseitegelegt ist:",
+      "integrate_other": "{{action}} geht erst, wenn die Änderungen an diesen {{count}} Dateien beiseitegelegt sind:",
+      "untracked_one": "Diese Datei ist hier noch nicht versioniert, kommt aber auch von dort:",
+      "untracked_other": "Diese {{count}} Dateien sind hier noch nicht versioniert, kommen aber auch von dort:",
+      "untrackedHelp": "Benenne sie um, committe oder lösche sie und versuche es dann noch einmal.",
+      "more": "… und {{count}} weitere",
+      "smart": "Smart Checkout",
+      "smartHint": "Änderungen beiseitelegen, wechseln und dort wieder zurückholen.",
+      "leave": "Hier lassen",
+      "leaveHint": "Alle offenen Änderungen bleiben auf {{branch}} und warten dort, bis du zurückkommst.",
+      "leaveHintDetached": "Alle offenen Änderungen werden beiseitegelegt; du findest sie unter „Beiseitegelegt“.",
+      "worktree": "Als Worktree öffnen",
+      "worktreeHint": "{{target}} kommt in einen eigenen Ordner, hier bleibt alles, wie es ist.",
+      "discard": "Verwerfen und wechseln …",
+      "discardHint": "Nur die Änderungen an den genannten Dateien gehen verloren. Fragt vorher nach.",
+      "autostash": "Stashen und fortfahren",
+      "autostashHint": "Änderungen beiseitelegen und danach wieder zurückholen."
+    },
+    "branches": {
+      "search": "Branch suchen",
+      "recent": "Zuletzt",
+      "local": "Lokal",
+      "remote": "Remote",
+      "none": "Kein Branch gefunden"
     }
   },
   "main": {
@@ -388,7 +425,14 @@
     "deleteTag": "Tag {{name}} löschen?",
     "deleteTagDetail": "Nur das lokale Tag wird gelöscht; auf dem Remote bleibt es.",
     "tagDeleted": "Tag {{name}} gelöscht",
-    "tagPushed": "Tag {{name}} nach {{remote}} gepusht"
+    "tagPushed": "Tag {{name}} nach {{remote}} gepusht",
+    "conflictsFirst": "Nicht möglich, solange Konflikte offen sind. Erst auflösen.",
+    "opFirst": "Nicht möglich, solange ein Vorgang (Merge, Rebase …) läuft. Erst abschließen oder abbrechen.",
+    "blocked": "Offene Änderungen stehen im Weg.",
+    "leftBehind": "Deine Änderungen sind auf dem alten Branch geblieben.",
+    "carriedOver": "Deine Änderungen sind mitgekommen.",
+    "discardSwitchLost": "Alle Änderungen an diesen Dateien gehen verloren, auch gestagte. Das lässt sich nicht rückgängig machen.",
+    "autostashLater": "Deine offenen Änderungen kommen zurück, sobald der Vorgang abgeschlossen oder abgebrochen ist."
   },
   "choice": {
     "pull_one": "{{count}} Commit von {{upstream}} holen (Pull)",

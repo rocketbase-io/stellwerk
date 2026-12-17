@@ -188,6 +188,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   zerlegt `git diff` der Datei (`splitPatch`), erkennt den Block an seiner `@@`-Zeile wieder und gibt Kopf + Block an
   `git apply` (`--cached`, `--cached -R`, `-R`). Stash-Einträge laufen über ihren Commit-Hash (Nummern verschieben
   sich). Amend fragt nach, wenn der Commit schon auf einem Remote liegt, und pusht danach nie von selbst.
+  Offene Änderungen im Weg: Switch, Pull, Merge und Rebase liefern `GitResult.blocked` (Dateien aus `parseBlocked()`)
+  statt eines Fehlers, `act()` in `GitView.tsx` öffnet dafür den `BlockedDialog`, der die Aktion mit `local`
+  (`smart`/`leave`/`discard`) bzw. `autostash` wiederholt. Neue Dateien im Weg → kein Smart Checkout (Zurückholen
+  scheiterte). Eigene Stash-Einträge tragen eine Marke (`stashMark`) und werden nur darüber bzw. über den Hash gefunden –
+  den Stash teilen sich alle Worktrees. `left`-Einträge zeigt ein Banner, sobald ihr Branch wieder ausgecheckt ist.
+  gits `--autostash` meldet Konflikte beim Zurückholen mit Exit-Code 0 → danach immer `conflictCount()`.
+  Branch-Popup im Kopf: `BranchPopup.tsx`, Auswahl in `branchList.ts`; Auschecken läuft überall über `checkout()`.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
