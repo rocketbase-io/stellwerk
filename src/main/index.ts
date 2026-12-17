@@ -60,7 +60,11 @@ import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
-import { readImage } from './files/image'
+import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
+import { browseCreate, browseDir, browseStart } from './files/browse'
+import { checkProject, stopCheck } from './files/check'
+import { Dialogs } from './dialogs'
+import { gitBuffer } from './git/run'
 import { formatProject } from './files/format'
 import { editorConfigFor } from './files/editorconfig'
 import { listFiles } from './files/list'
@@ -209,6 +213,51 @@ function unsavedIn(groupId: string | null): number {
   return Object.values(unsavedCounts).reduce((a, b) => a + b, 0)
 }
 
+/** Rückfragen und Ordnerauswahl im Fenster der App (Systemdialoge nur als Rückfall). */
+const dialogs = new Dialogs({
+  open: (r) => {
+    if (!win || win.isDestroyed() || win.webContents.isLoadingMainFrame()) return false
+    showMainWindow()
+    send(IPC.dialogOpen, r)
+    return true
+  },
+  close: (id) => send(IPC.dialogClose, id),
+  nativeAsk: async (o) => {
+    const opts: Electron.MessageBoxOptions = {
+      type: o.kind,
+      message: o.message,
+      detail: o.detail,
+      buttons: o.buttons.map((b) => b.label),
+      defaultId: Math.max(
+        0,
+        o.buttons.findIndex((b) => b.id === (o.focus ?? o.buttons.find((x) => x.role === 'primary')?.id)),
+      ),
+      cancelId: o.buttons.findIndex((b) => b.id === o.cancel),
+    }
+    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
+    return o.buttons[r.response]?.id ?? o.cancel
+  },
+  nativeFolder: (o) => nativeFolder(o.title, o.start ?? undefined),
+})
+
+/** Rückfrage mit „Abbrechen“ und einem Knopf; true = bestätigt. Fokus auf „Abbrechen“, außer die Aktion ist harmlos. */
+async function confirm(
+  o: { message: string; detail?: string; ok: string },
+  kind: 'warning' | 'question' = 'warning',
+): Promise<boolean> {
+  const r = await dialogs.ask({
+    kind,
+    message: o.message,
+    detail: o.detail,
+    buttons: [
+      { id: 'cancel', label: t('app:dialog.cancel') },
+      { id: 'ok', label: o.ok, role: kind === 'warning' ? 'danger' : 'primary' },
+    ],
+    cancel: 'cancel',
+  })
+  return r === 'ok'
+}
+
 /** Wobei nach ungespeicherten Dateien gefragt wird (Schlüssel unter `app:dialog.unsavedBefore`). */
 type UnsavedAction = 'deleteGroup' | 'changeFolder' | 'dissolveGroup' | 'close' | 'quit'
 
@@ -236,26 +285,37 @@ function requestSaveAll(groupId: string | null): Promise<boolean> {
 async function confirmUnsaved(groupId: string | null, what: UnsavedAction): Promise<boolean> {
   const n = unsavedIn(groupId)
   if (n === 0 || !win || win.isDestroyed()) return true
-  const r = await dialog.showMessageBox(win, {
-    type: 'warning',
-    message: t('app:dialog.unsaved', { count: n }),
-    detail: t(`app:dialog.unsavedBefore.${what}`),
-    buttons: [t('app:dialog.saveAll'), t('app:dialog.cancel'), t('app:dialog.discard')],
-    defaultId: 0,
-    cancelId: 1,
-  })
-  if (r.response === 1) return false
-  if (r.response === 2) return true
-  const ok = await requestSaveAll(groupId)
-  if (!ok) {
-    await dialog.showMessageBox(win, {
-      type: 'error',
+  // Das Fenster bleibt bedienbar: ein zweites ⌘Q während der Frage stellt sie nicht noch einmal.
+  if (askingUnsaved) return false
+  askingUnsaved = true
+  try {
+    const r = await dialogs.ask({
+      kind: 'warning',
+      message: t('app:dialog.unsaved', { count: n }),
+      detail: t(`app:dialog.unsavedBefore.${what}`),
+      buttons: [
+        { id: 'discard', label: t('app:dialog.discard'), role: 'danger' },
+        { id: 'cancel', label: t('app:dialog.cancel') },
+        { id: 'save', label: t('app:dialog.saveAll'), role: 'primary' },
+      ],
+      cancel: 'cancel',
+    })
+    if (r === 'discard') return true
+    if (r !== 'save') return false
+    if (await requestSaveAll(groupId)) return true
+    await dialogs.ask({
+      kind: 'error',
       message: t('app:dialog.saveFailed'),
       detail: t('app:dialog.saveFailedDetail'),
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
     })
+    return false
+  } finally {
+    askingUnsaved = false
   }
-  return ok
 }
+let askingUnsaved = false
 
 function groupRoot(groupId: string): string {
   const info = tabs.groupInfo(groupId)
@@ -275,18 +335,7 @@ const gitService = new GitService({
       .state()
       .tabs.filter((t) => t.claude?.status === 'busy' && isInside(dir, t.cwd))
       .map((t) => t.customName ?? t.claude?.name ?? folderName(t.cwd, homedir())),
-  confirm: async ({ message, detail, ok }) => {
-    const opts: Electron.MessageBoxOptions = {
-      type: 'warning',
-      message,
-      detail,
-      buttons: [t('app:dialog.cancel'), ok],
-      defaultId: 0,
-      cancelId: 0,
-    }
-    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
-    return r.response === 1
-  },
+  confirm: (o) => confirm(o),
   openTerminal: (g, cwd) => {
     tabs.create({ groupId: g, cwd })
   },
@@ -329,6 +378,8 @@ function initPlugins(): Plugins {
     lang: uiLang,
     getWin: () => (win && !win.isDestroyed() ? win : null),
     send,
+    ask: (o) => dialogs.ask(o),
+    pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
     api: {
       project: pluginProject,
       projects: async () =>
@@ -379,7 +430,16 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
     readTextFile(resolveInside(groupRoot(g), rel)),
   )
-  ipcMain.handle(IPC.filesImage, (_e, g: string, rel: string) => readImage(resolveInside(groupRoot(g), rel)))
+  ipcMain.handle(IPC.filesImage, async (_e, g: string, rel: string, head?: boolean) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    if (head !== true) return readImage(abs)
+    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
+    return data && toImage(rel, data)
+  })
+  ipcMain.handle(IPC.projectCheck, (_e, g: string) =>
+    checkProject(groupRoot(g), join(profile.userData, 'check')),
+  )
   ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
     const root = groupRoot(g)
     const abs = resolveInside(root, rel)
@@ -471,6 +531,8 @@ function registerFileIpc(): void {
   ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
     watcher.unwatch(g)
     lsp.stop(g)
+    const root = tabs.groupInfo(g)?.group.cwd
+    if (root) stopCheck(root)
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
     if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
@@ -613,8 +675,8 @@ function showTestNotifications(): void {
   )
 }
 
-/** Ordner wählen (für Projektgruppen). */
-async function pickFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
+/** Ordnerauswahl des Systems. */
+async function nativeFolder(title: string, defaultPath: string | undefined): Promise<string | null> {
   const opts: Electron.OpenDialogOptions = {
     title,
     defaultPath,
@@ -641,8 +703,11 @@ async function pickImage(title: string, root: string): Promise<string | null> {
 }
 
 async function createGroupInteractive(): Promise<void> {
-  const active = tabs.state().tabs.find((t) => t.id === tabs.activeTabId)
-  const cwd = await pickFolder(t('app:dialog.newGroupFolder'), active?.cwd ?? homedir())
+  const cwd = await dialogs.folder({
+    title: t('app:dialog.newGroupFolder'),
+    ok: t('app:dialog.openProject'),
+    start: null,
+  })
   if (cwd) tabs.createGroup(cwd)
 }
 
@@ -677,16 +742,12 @@ async function closeGroupInteractive(id: string): Promise<void> {
   if (!info) return
   if (!(await confirmUnsaved(id, 'deleteGroup'))) return
   if (info.tabCount > 0) {
-    const opts: Electron.MessageBoxOptions = {
-      type: 'warning',
+    const sure = await confirm({
       message: t('app:dialog.deleteGroup', { name: info.group.name }),
       detail: t('app:dialog.deleteGroupDetail', { count: info.tabCount }),
-      buttons: [t('app:dialog.delete'), t('app:dialog.cancel')],
-      defaultId: 0,
-      cancelId: 1,
-    }
-    const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
-    if (r.response !== 0) return
+      ok: t('app:dialog.delete'),
+    })
+    if (!sure) return
   }
   tabs.closeGroup(id)
 }
@@ -709,7 +770,11 @@ function showGroupMenu(id: string): void {
     {
       label: t('app:groupMenu.changeFolder'),
       click: async () => {
-        const cwd = await pickFolder(t('app:dialog.groupFolder'), info.group.cwd)
+        const cwd = await dialogs.folder({
+          title: t('app:dialog.groupFolder'),
+          ok: t('app:dialog.choose'),
+          start: info.group.cwd,
+        })
         if (cwd && cwd !== info.group.cwd && (await confirmUnsaved(id, 'changeFolder')))
           tabs.setGroupCwd(id, cwd)
       },
@@ -995,6 +1060,11 @@ function buildMenu(): void {
           click: menuCmd({ type: 'open-project', id: null, settings: true }),
         },
         { type: 'separator' },
+        {
+          label: t('app:menu.splitEditor'),
+          accelerator: isMac ? 'Cmd+Ctrl+Right' : 'Ctrl+Alt+Right',
+          click: menuCmd({ type: 'split-editor' }),
+        },
         { label: t('app:menu.togglePanel'), accelerator: key('J'), click: menuCmd({ type: 'toggle-panel' }) },
         { type: 'separator' },
         {
@@ -1184,6 +1254,31 @@ function registerIpc(): void {
     tabs.renameSection(g, sec, name),
   )
   ipcMain.on(IPC.sectionMenu, (_e, g: string, sec: string) => showSectionMenu(g, sec))
+  ipcMain.on(IPC.dialogShown, (_e, id: number) => dialogs.shown(Number(id)))
+  ipcMain.on(IPC.dialogDone, (_e, id: number, value: unknown) => dialogs.done(Number(id), value))
+  const picking = (id: unknown): void => {
+    if (!dialogs.isPicking(Number(id))) throw new Error('no folder selection')
+  }
+  ipcMain.handle(IPC.browseStart, (_e, id: number) => {
+    picking(id)
+    const recent = tabs.history().map((h) => h.cwd)
+    return browseStart(
+      tabs.groupList().map((g) => g.cwd),
+      [...tabs.state().tabs.map((x) => x.cwd), ...recent],
+    )
+  })
+  ipcMain.handle(IPC.browseDir, (_e, id: number, path: string, hidden: boolean) => {
+    picking(id)
+    return browseDir(String(path), hidden === true)
+  })
+  ipcMain.handle(IPC.browseCreate, (_e, id: number, parent: string, name: string) => {
+    picking(id)
+    return browseCreate(String(parent), String(name))
+  })
+  ipcMain.handle(IPC.browseNative, (_e, id: number, start: string | null) => {
+    picking(id)
+    return nativeFolder(t('app:dialog.newGroupFolder'), typeof start === 'string' ? start : undefined)
+  })
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
   ipcMain.on(IPC.updateGroup, (_e, id: string, patch: GroupPatch) => tabs.updateGroup(id, patch))
@@ -1318,6 +1413,12 @@ function createWindow(): void {
   win.on('enter-full-screen', sendFullScreen)
   win.on('leave-full-screen', sendFullScreen)
   win.webContents.on('did-finish-load', sendFullScreen)
+  // Offene Rückfragen nicht hängen lassen, wenn ihr Fenster verschwindet.
+  win.webContents.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) dialogs.abort()
+  })
+  win.webContents.on('render-process-gone', () => dialogs.abort())
+  win.on('closed', () => dialogs.abort())
 
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
@@ -1412,6 +1513,7 @@ app.on('before-quit', (e) => {
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()
+  stopCheck()
   debug.closeAll()
   account.stop()
   timeTracker.stop()

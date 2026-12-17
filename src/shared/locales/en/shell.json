@@ -147,5 +147,32 @@
   "projectBar": {
     "none": "No project",
     "track": "Track {{n}}"
+  },
+  "folder": {
+    "placeholder": "Search projects or type a path (~/…)",
+    "projects": "Projects",
+    "home": "Home",
+    "desktop": "Desktop",
+    "documents": "Documents",
+    "up": "Up one level",
+    "into": "Open folder",
+    "isOpen": "already open",
+    "noProjects": "No matching project. Type ~/ or / to browse your folders.",
+    "noFolders": "No subfolders",
+    "missing": "This folder doesn't exist.",
+    "denied": "macOS does not let stellwerk access this folder.",
+    "newFolder": "New folder",
+    "newName": "Name of the new folder",
+    "create": "Create",
+    "createFailed": "Can't create this folder here.",
+    "system": "Choose in Finder…",
+    "cancel": "Cancel",
+    "okNamed": "{{ok}} “{{name}}”",
+    "hint": "↑↓ select · ↩ confirm · ⇥ into the folder · ⇧⇥ up one level"
+  },
+  "image": {
+    "title": "Choose the project logo",
+    "placeholder": "Search images",
+    "none": "No images found in the project"
   }
 }

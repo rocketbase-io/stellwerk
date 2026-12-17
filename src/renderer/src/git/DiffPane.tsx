@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { GitDiff, GitDiffSpec } from '@shared/types'
 import { EDITOR_OPTIONS, monaco } from '../editor/monaco'
 import { getFontSize, onFontSize } from '../terminal/registry'
+import { ImageDiff } from '../editor/ImageView'
 import { errMsg } from './util'
 
 /** Monaco-Sprache aus Dateiname/Endung. */
@@ -118,15 +119,19 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
     if (reveal) edRef.current?.getModifiedEditor().revealLineInCenter(Math.max(1, reveal.line))
   }, [reveal])
 
+  const images = spec && !error ? (info?.images ?? null) : null
+
   const note = !spec
     ? t('diff.pickFile')
     : error
       ? error
-      : info?.binary
-        ? t('diff.binary')
-        : info?.tooLarge
-          ? t('diff.tooLarge')
-          : null
+      : images
+        ? null
+        : info?.binary
+          ? t('diff.binary')
+          : info?.tooLarge
+            ? t('diff.tooLarge')
+            : null
 
   return (
     <div className="git-diff">
@@ -143,6 +148,7 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
         )}
         <span className="side-spacer" />
         <button
+          hidden={!!images}
           className={`pill-btn ${inline ? 'on' : ''}`}
           onClick={() => setInline((v) => !v)}
           title={t('diff.inlineTitle')}
@@ -150,7 +156,16 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
           {t('diff.inline')}
         </button>
       </div>
-      <div className="git-diff-host" ref={hostRef} style={{ visibility: note ? 'hidden' : 'visible' }} />
+      <div
+        className="git-diff-host"
+        ref={hostRef}
+        style={{ visibility: note || images ? 'hidden' : 'visible' }}
+      />
+      {images && info && (
+        <div className="git-diff-images">
+          <ImageDiff {...images} labels={[info.originalLabel, info.modifiedLabel]} />
+        </div>
+      )}
       {note && <div className={`git-diff-note ${error ? 'error' : ''}`}>{note}</div>}
     </div>
   )

@@ -1,8 +1,9 @@
-import { app, dialog, ipcMain, net, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
+import { app, ipcMain, net, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
+import type { AskOptions } from '@shared/dialogs'
 import type { ActionRequest, LoadRequest } from '@shared/plugin-api'
 import { isPluginView, PLUGIN_SCHEME, type PluginViewKey, type ViewBounds } from '@shared/plugins'
 import { IPC } from '@shared/types'
@@ -22,6 +23,8 @@ export interface PluginsDeps {
   lang(): string
   getWin(): BrowserWindow | null
   send(channel: string, ...args: unknown[]): void
+  ask(o: AskOptions): Promise<string>
+  pickFolder(title: string): Promise<string | null>
   api: Omit<ApiDeps, 'confirm'>
   /** Themes, Menü oder Ansichten haben sich geändert. */
   onChange(): void
@@ -76,12 +79,31 @@ const permissionText = (p: string): string => {
 }
 
 export function setupPlugins(deps: PluginsDeps): Plugins {
-  const ask = async (opts: Electron.MessageBoxOptions): Promise<number> => {
-    const win = deps.getWin()
-    return (win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)).response
+  const tell = async (kind: 'error' | 'info', message: string): Promise<void> => {
+    await deps.ask({
+      kind,
+      message,
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
+    })
   }
-  const showError = (e: unknown, title?: string): Promise<number> =>
-    ask({ type: 'error', message: title ?? errorMessage(e), detail: title ? errorMessage(e) : undefined })
+  const showError = (e: unknown): Promise<void> => tell('error', errorMessage(e))
+  /** „Abbrechen“ und ein Knopf; `careful` = Fokus auf „Abbrechen“. */
+  const confirm = async (
+    kind: AskOptions['kind'],
+    o: { message: string; detail?: string; ok: string; careful?: boolean; danger?: boolean },
+  ): Promise<boolean> =>
+    (await deps.ask({
+      kind,
+      message: o.message,
+      detail: o.detail,
+      buttons: [
+        { id: 'cancel', label: t('plugins:dialog.cancel') },
+        { id: 'ok', label: o.ok, role: o.danger ? 'danger' : 'primary' },
+      ],
+      cancel: 'cancel',
+      focus: o.careful ? 'cancel' : 'ok',
+    })) === 'ok'
 
   /** Änderungen bündeln: ein Statuswechsel zieht oft mehrere nach sich. */
   let timer: NodeJS.Timeout | null = null
@@ -106,15 +128,7 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     lang: deps.lang,
     api: {
       ...deps.api,
-      confirm: async ({ message, detail, ok }) =>
-        (await ask({
-          type: 'question',
-          message,
-          detail,
-          buttons: [t('plugins:dialog.cancel'), ok],
-          defaultId: 1,
-          cancelId: 0,
-        })) === 1,
+      confirm: (o) => confirm('question', o),
     },
     fork,
     crypto: {
@@ -153,26 +167,17 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
       .filter(Boolean)
       .join('\n\n')
     const ok = { enable: 'ok', install: 'okInstall', update: 'okUpdate' } as const
-    const r = await ask({
-      type: m.main ? 'warning' : 'question',
+    return confirm(m.main ? 'warning' : 'question', {
       message: t(`plugins:dialog.${kind}`, { name: m.name, version: m.version }),
       detail,
-      buttons: [t('plugins:dialog.cancel'), t(`plugins:dialog.${ok[kind]}`)],
-      defaultId: 0,
-      cancelId: 0,
+      ok: t(`plugins:dialog.${ok[kind]}`),
+      careful: true,
     })
-    return r === 1
   }
 
   const addFolder = async (): Promise<void> => {
-    const opts: Electron.OpenDialogOptions = {
-      title: t('plugins:dialog.chooseFolder'),
-      message: t('plugins:dialog.chooseFolder'),
-      properties: ['openDirectory'],
-    }
-    const win = deps.getWin()
-    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-    if (!r.canceled && r.filePaths[0]) await linkFolder(r.filePaths[0])
+    const dir = await deps.pickFolder(t('plugins:dialog.chooseFolder'))
+    if (dir) await linkFolder(dir)
   }
   const linkFolder = async (picked: string): Promise<void> => {
     const dir = builtFolder(picked)
@@ -223,7 +228,7 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
         const old = service.state().plugins.find((p) => p.id === id)
         if (old?.source === 'builtin') throw new Error(t('plugins:errors.builtinId', { id }))
         if (old?.source === 'github' && old.origin === repo && old.version === version) {
-          await ask({ type: 'info', message: t('plugins:dialog.upToDate', { name, version }) })
+          await tell('info', t('plugins:dialog.upToDate', { name, version }))
           return
         }
         // Beim Aktualisieren aus derselben Quelle nur zeigen, was neu hinzukommt.
@@ -256,15 +261,14 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
   const remove = async (id: string): Promise<void> => {
     const info = service.state().plugins.find((p) => p.id === id)
     if (!info || info.source === 'builtin') return
-    const r = await ask({
-      type: 'warning',
+    const sure = await confirm('warning', {
       message: t('plugins:dialog.remove', { name: info.name }),
       detail: t(info.source === 'folder' ? 'plugins:dialog.removeFolder' : 'plugins:dialog.removeDetail'),
-      buttons: [t('plugins:dialog.cancel'), t('plugins:dialog.removeOk')],
-      defaultId: 0,
-      cancelId: 0,
+      ok: t('plugins:dialog.removeOk'),
+      careful: true,
+      danger: true,
     })
-    if (r === 1) service.remove(id)
+    if (sure) service.remove(id)
   }
 
   const runCommand = (pluginId: string, id: string, groupId: string | null): Promise<void> =>

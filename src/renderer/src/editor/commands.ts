@@ -19,6 +19,7 @@ export type EditorCommand =
   | 'format'
   | 'send-to-claude'
   | 'settings'
+  | 'split'
   | 'undo'
   | 'redo'
 

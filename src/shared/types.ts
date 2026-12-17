@@ -1,5 +1,6 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
+import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
@@ -310,6 +311,7 @@ export type MenuCommand =
   | { type: 'toggle-panel' }
   /** `settings`: direkt die Projekt-Einstellungen statt der Zeiten. */
   | { type: 'open-project'; id: string | null; settings?: boolean }
+  | { type: 'split-editor' }
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
@@ -372,6 +374,22 @@ export type FileReadResult =
   | { kind: 'too-large'; size: number }
   | { kind: 'missing' }
 
+/** Fehler aus der Prüfung des ganzen Projekts (`main/files/check.ts`). */
+export interface CheckProblem {
+  /** Relativ zum Projektordner. */
+  path: string
+  line: number
+  col: number
+  severity: 'error' | 'warning'
+  message: string
+  source: string
+}
+/** `none` = nichts zu prüfen (kein TypeScript), `failed` = mindestens ein Lauf abgebrochen. */
+export interface ProjectCheck {
+  state: 'ok' | 'none' | 'failed'
+  problems: CheckProblem[]
+}
+
 /** Bild als data-URL samt Dateigröße in Bytes. */
 export interface ImageFile {
   src: string
@@ -383,6 +401,9 @@ export interface SearchOptions {
   caseSensitive: boolean
   wholeWord: boolean
   regex: boolean
+  /** Nur in diesen Dateien bzw. nicht in diesen, kommagetrennt (`*.ts, src/`, siehe `shared/globs.ts`). */
+  include?: string
+  exclude?: string
 }
 
 export interface SearchHit {
@@ -817,6 +838,8 @@ export interface GitDiff {
   modifiedLabel: string
   binary: boolean
   tooLarge: boolean
+  /** Beide Stände, wenn die Datei ein Bild ist; eine Seite ist null, wenn es sie dort nicht gibt. */
+  images: { original: ImageFile | null; modified: ImageFile | null } | null
 }
 
 export interface GitChanges {
@@ -936,6 +959,17 @@ export interface StellwerkApi {
   toggleGroup(id: string): void
   /** Verschiebt die Gruppe vor die Gruppe an Position `toIndex` (Anzeigereihenfolge; = Anzahl → ans Ende). */
   moveGroup(id: string, toIndex: number): void
+  // Rückfragen und Ordnerauswahl von Main (`shared/dialogs.ts`). Ordner auflisten geht nur, solange die Auswahl `id` läuft.
+  onDialog(cb: (r: DialogRequest) => void): () => void
+  onDialogClose(cb: (id: number) => void): () => void
+  dialogShown(id: number): void
+  dialogDone(id: number, value: string | null): void
+  browseStart(id: number): Promise<BrowseStart>
+  browseDir(id: number, path: string, hidden: boolean): Promise<BrowseListing>
+  /** Neuer Ordner; liefert seinen Pfad, wirft bei ungültigem oder vergebenem Namen. */
+  browseCreate(id: number, parent: string, name: string): Promise<string>
+  /** Auswahl des Systems (Finder) als Ausweg. */
+  browseNative(id: number, start: string | null): Promise<string | null>
   /** Native Kontextmenüs. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
@@ -948,8 +982,10 @@ export interface StellwerkApi {
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
   filesList(groupId: string): Promise<FileListing>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
-  /** Bilddatei zum Anzeigen; null = kein Bildformat, nicht lesbar oder zu groß. */
-  filesImage(groupId: string, rel: string): Promise<ImageFile | null>
+  /** Bilddatei zum Anzeigen (`head`: Stand des letzten Commits); null = kein Bildformat, nicht lesbar oder zu groß. */
+  filesImage(groupId: string, rel: string, head?: boolean): Promise<ImageFile | null>
+  /** Ganzes Projekt prüfen (TypeScript). */
+  projectCheck(groupId: string): Promise<ProjectCheck>
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
   /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
   filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
@@ -1116,6 +1152,15 @@ export const IPC = {
   filesList: 'files:list',
   filesRead: 'files:read',
   filesImage: 'files:image',
+  projectCheck: 'files:check',
+  dialogOpen: 'dialog:open',
+  dialogClose: 'dialog:close',
+  dialogShown: 'dialog:shown',
+  dialogDone: 'dialog:done',
+  browseStart: 'dialog:browse-start',
+  browseDir: 'dialog:browse-dir',
+  browseCreate: 'dialog:browse-create',
+  browseNative: 'dialog:browse-native',
   filesWrite: 'files:write',
   filesCreate: 'files:create',
   filesRename: 'files:rename',

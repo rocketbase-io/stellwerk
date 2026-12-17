@@ -1,5 +1,6 @@
 {
   "menu": {
+    "splitEditor": "Split editor",
     "language": "Language",
     "languageSystem": "System language",
     "shell": "Shell",
@@ -85,6 +86,8 @@
     "newGroupFromTab": "New project from this tab"
   },
   "dialog": {
+    "ok": "OK",
+    "openProject": "Open",
     "projectLogo": "Choose the project logo",
     "images": "Images",
     "cancel": "Cancel",
@@ -93,7 +96,7 @@
     "choose": "Choose",
     "unsaved_one": "One file in the editor is not saved.",
     "unsaved_other": "{{count}} files in the editor are not saved.",
-    "newGroupFolder": "Project folder for the new project",
+    "newGroupFolder": "Open project",
     "groupFolder": "Project folder",
     "deleteGroup": "Delete project “{{name}}”?",
     "deleteGroupDetail_one": "The project's terminal will be closed. Running Claude sessions can be continued under “Resume”.",

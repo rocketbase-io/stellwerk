@@ -105,6 +105,11 @@ export function SettingsDialog({ onClose }: { onClose(): void }): React.JSX.Elem
             on={s.codeLens}
             set={(v) => updateSettings({ codeLens: v })}
           />
+          <Check
+            label={t('settings.projectCheck')}
+            on={s.projectCheck}
+            set={(v) => updateSettings({ projectCheck: v })}
+          />
         </div>
         <div className="confirm-actions">
           <span className="side-spacer" />

@@ -1,5 +1,6 @@
 {
   "menu": {
+    "splitEditor": "Editor teilen",
     "language": "Sprache",
     "languageSystem": "Wie System",
     "shell": "Shell",
@@ -85,6 +86,8 @@
     "newGroupFromTab": "Neue Gruppe aus diesem Tab"
   },
   "dialog": {
+    "ok": "OK",
+    "openProject": "Öffnen",
     "projectLogo": "Logo des Projekts wählen",
     "images": "Bilder",
     "cancel": "Abbrechen",
@@ -93,7 +96,7 @@
     "choose": "Auswählen",
     "unsaved_one": "Eine Datei im Editor ist nicht gespeichert.",
     "unsaved_other": "{{count}} Dateien im Editor sind nicht gespeichert.",
-    "newGroupFolder": "Projektordner für die neue Gruppe",
+    "newGroupFolder": "Projekt öffnen",
     "groupFolder": "Projektordner der Gruppe",
     "deleteGroup": "Gruppe „{{name}}“ löschen?",
     "deleteGroupDetail_one": "Das Terminal der Gruppe wird geschlossen. Laufende Claude-Sessions lassen sich unter „Wiederaufnehmen“ fortsetzen.",

@@ -43,6 +43,21 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Dialoge: Rückfragen und Ordnerauswahl zeigt die App selbst (`main/dialogs.ts` → `renderer/dialogs/`, Typen
+  `shared/dialogs.ts`), nie `dialog.show…` direkt. Main: `dialogs.ask`/`confirm()`/`dialogs.folder`, Renderer:
+  `askDialog()`, `pickImage()`. Bestätigt der Renderer nicht binnen 1,5 s, kommt der Systemdialog; verschwindet das
+  Fenster, gilt „Abbrechen“. `files/browse.ts` listet nur, solange eine Auswahl läuft (`isPicking`), und schaut von
+  selbst nie in geschützte Ordner.
+- Geteilte Ansicht: `GroupEditor.active` = links, `right` = rechts, `focus` = Hälfte, auf die sich Öffnen, Speichern und
+  Statuszeile beziehen. Die offene Datei ist daher `currentPath(g)`, nicht `g.active`. Reiter sind gemeinsam, je Hälfte
+  ein `EditorPane.tsx`. Vorschau (Markdown mit marked + DOMPurify, SVG) über `OpenFile.view`.
+- Änderungen eines Sprachservers laufen über `lsp/workspaceEdit.ts` (erst alles prüfen, dann ändern; geschlossene Dateien
+  direkt auf der Platte), Monaco wendet nur solche an, die allein offene Dateien treffen (`needsDisk`). `renamePath` fragt
+  vorher `willRenameFiles` (Importe), `moveOnDisk` benennt nur um.
+- Probleme im ganzen Projekt: `files/check.ts` (`tsc --noEmit` des Projekts, Zwischenstand in `userData/check`) und
+  Diagnosen geschlossener Dateien (`diagnosticsUnder`); aus geschlossenen nur Fehler. Läuft, wenn Claude fertig ist oder
+  „Probleme“ offen steht (`projectCheck.ts`). Suchfilter: `shared/globs.ts`, in ripgrep als Ignore-Datei statt `--glob`
+  (höbe `.gitignore` auf).
 - Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen

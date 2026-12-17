@@ -10,6 +10,8 @@ import { DictationOverlay } from './terminal/DictationOverlay'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
+import { DialogHost } from './dialogs/DialogHost'
+import { cancelDialog, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { AllTimesView, ProjectView } from './project/ProjectView'
@@ -268,7 +270,14 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       window.stellwerk.onAppState(setApp),
       window.stellwerk.onAccount(setAccount),
       window.stellwerk.onHistory(setHistory),
-      window.stellwerk.onMenu((cmd) => menuCtx.current && handleMenu(cmd, menuCtx.current)),
+      window.stellwerk.onMenu((cmd) => {
+        // Offene Rückfrage: wie beim Systemdialog wirken nur die Befehle fürs Eingabefeld, ⌘W bricht sie ab.
+        if (dialogOpen() && !IN_DIALOG.has(cmd.type)) {
+          if (cmd.type === 'close') cancelDialog()
+          return
+        }
+        if (menuCtx.current) handleMenu(cmd, menuCtx.current)
+      }),
     ]
     return () => offs.forEach((off) => off())
   }, [])
@@ -466,9 +475,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <StatusBar app={app} home={initial.home} onOpenView={setView} />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
+      <DialogHost />
     </div>
   )
 }
+
+const IN_DIALOG = new Set<MenuCommand['type']>(['cut', 'copy', 'select-all', 'undo', 'redo'])
 
 function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement {
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
@@ -587,6 +599,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       if (!groupId) return
       if (!inEditor) ctx.setView('editor')
       editorCommand(groupId, cmd.type)
+      return
+    case 'split-editor':
+      if (inEditor) editorCommand(groupId, 'split')
       return
     case 'open-project':
       ctx.openProject(cmd.id, cmd.settings)

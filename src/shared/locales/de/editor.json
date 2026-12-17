@@ -32,7 +32,15 @@
     "latin1Banner": "Keine UTF-8-Datei – als Latin-1 angezeigt und nur lesend geöffnet, damit nichts kaputtgeht.",
     "peers": "Auch geändert von {{names}} – mehrere Claude-Sessions arbeiten an dieser Datei.",
     "quoted": "„{{name}}“",
-    "viewChanges": "Änderungen ansehen"
+    "viewChanges": "Änderungen ansehen",
+    "asCode": "Text",
+    "asSplit": "Beides",
+    "asPreview": "Vorschau",
+    "closeSplit": "Teilung aufheben",
+    "svgBroken": "Das SVG lässt sich so nicht darstellen.",
+    "imageMissing": "{{label}}: gibt es nicht",
+    "imageCommitted": "Letzter Commit",
+    "imageCurrent": "Jetzt"
   },
   "confirmClose": {
     "title": "„{{name}}“ hat ungespeicherte Änderungen",
@@ -73,12 +81,14 @@
       "closeAll": "Alle schließen",
       "copyRelPath": "Relativen Pfad kopieren",
       "copyPath": "Pfad kopieren",
-      "revealInTree": "Im Dateibaum zeigen"
+      "revealInTree": "Im Dateibaum zeigen",
+      "openRight": "Rechts öffnen"
     },
     "revealInFolder": "Im Ordner zeigen",
     "lastChangedBy": "Zuletzt von Claude „{{name}}“ geändert",
     "alsoChangedBy": "⚠ Auch geändert von: {{names}}",
-    "compare": "Vergleich"
+    "compare": "Vergleich",
+    "split": "Editor teilen"
   },
   "tree": {
     "marks": {
@@ -152,7 +162,12 @@
     "matches_other": "{{count}}{{plus}} Treffer",
     "inFiles_one": "in {{count}} Datei",
     "inFiles_other": "in {{count}} Dateien",
-    "hint": "Groß/klein · ganzes Wort · Regex – rechts im Feld"
+    "hint": "Groß/klein · ganzes Wort · Regex – rechts im Feld",
+    "filter": "Filter",
+    "filterTitle": "Nur bestimmte Dateien durchsuchen",
+    "include": "Nur in, z. B. *.ts, src/",
+    "exclude": "Nicht in, z. B. test/, *.spec.ts",
+    "filterClear": "Filter leeren"
   },
   "errors": {
     "invalidPath": "Ungültiger Pfad",
@@ -238,7 +253,16 @@
     "settings": "Editor-Einstellungen …"
   },
   "problems": {
-    "empty": "Keine Probleme in den offenen Dateien. (Geprüft werden Syntax von TS/JS, JSON, CSS und HTML.)"
+    "empty": "Keine Probleme gefunden.",
+    "checking": "Prüfe das ganze Projekt …",
+    "notChecked": "Geschlossene TypeScript-Dateien sind noch nicht geprüft.",
+    "run": "Projekt prüfen",
+    "more": "… und {{count}} weitere",
+    "check": {
+      "ok": "Ganzes Projekt geprüft um {{time}}.",
+      "none": "Kein TypeScript im Projekt installiert – geprüft sind nur offene Dateien.",
+      "failed": "Prüfung um {{time}} abgebrochen, das Ergebnis ist unvollständig."
+    }
   },
   "replace": {
     "partial": "{{count}} ersetzt · nicht geändert (inzwischen bearbeitet oder ungespeichert): {{files}}",
@@ -273,7 +297,8 @@
     "done": "Fertig",
     "previewTabs": "Einfacher Klick öffnet als Vorschau-Tab (nächster Klick ersetzt ihn)",
     "inlayHints": "Parameternamen und Typen im Code einblenden (Inlay Hints)",
-    "codeLens": "Verwendungen über Deklarationen und „▶ Ausführen“ über Tests (Code Lens)"
+    "codeLens": "Verwendungen über Deklarationen und „▶ Ausführen“ über Tests (Code Lens)",
+    "projectCheck": "TypeScript im ganzen Projekt prüfen, wenn Claude fertig ist"
   },
   "sessions": {
     "justNow": "gerade eben",
@@ -306,7 +331,12 @@
     "restart": "{{name}}-Sprachserver neu starten",
     "stop": "{{name}}-Sprachserver beenden",
     "install": "{{name}}-Sprachserver installieren und starten ({{size}})",
-    "notForProject": "Nicht für dieses Projekt"
+    "notForProject": "Nicht für dieses Projekt",
+    "editOutside": "Nicht ausgeführt: Das würde Dateien außerhalb des Projekts ändern.",
+    "editFailed": "Nicht vollständig ausgeführt. Nicht änderbar: {{files}}",
+    "editDone": "{{count}} Dateien geändert",
+    "importsUpdated_one": "Importe in {{count}} Datei angepasst",
+    "importsUpdated_other": "Importe in {{count}} Dateien angepasst"
   },
   "symbols": {
     "placeholder": "Klasse, Methode oder Feld im Projekt suchen",

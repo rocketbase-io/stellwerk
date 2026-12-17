@@ -8,11 +8,13 @@ import type { PluginLanguageServer, PluginLspKey } from '@shared/plugins'
 import { onPluginsState } from '../../plugins/state'
 import { t as tr } from '@shared/i18n'
 import { monaco } from '../monaco'
-import { getGroup, groupModels, loadModel, modelOwner, notify, openFile, revealLine } from '../state'
+import { getGroup, groupModels, modelOwner, notify, revealLine, setRenameHook } from '../state'
 import { CLIENT_ID, LspClient } from './client'
 import { findTests } from '../testLens'
 import { requestPane } from '../toolPanes'
 import * as L from './protocol'
+import { editSteps, globMatches } from './textEdits'
+import { applyWorkspaceEdit, needsDisk } from './workspaceEdit'
 import {
   projectServers,
   serverById,
@@ -266,8 +268,8 @@ function wireClient(s: Session): void {
   client.onRequest('workspace/workspaceFolders', () => [
     { uri: docUri(s.root), name: s.root.split('/').pop() },
   ])
-  client.onRequest('workspace/applyEdit', (p) => ({
-    applied: applyWorkspaceEdit((p as { edit: L.WorkspaceEdit }).edit),
+  client.onRequest('workspace/applyEdit', async (p) => ({
+    applied: await applyEdit(s, (p as { edit: L.WorkspaceEdit }).edit),
   }))
   client.onRequest('workspace/diagnostic/refresh', () => {
     for (const abs of s.open.keys()) schedulePull(s, abs, 50)
@@ -497,6 +499,9 @@ function closeSession(s: Session): void {
   if (sessions.get(key(s.groupId, s.cfg.id)) === s) sessions.delete(key(s.groupId, s.cfg.id))
   for (const d of s.subs.values()) d.dispose()
   for (const d of s.open.values()) window.clearTimeout(d.timer)
+  for (const k of [...diagnostics.keys()])
+    if (k.startsWith(diagKey(s.cfg.id, `${s.root}/`))) diagnostics.delete(k)
+  for (const cb of diagListeners) cb()
   s.client.dispose()
 }
 
@@ -542,8 +547,27 @@ function quietBuiltins(): void {
 
 // ---------- Dokumente ----------
 
+const diagListeners = new Set<() => void>()
+export function onDiagnostics(cb: () => void): () => void {
+  diagListeners.add(cb)
+  return () => diagListeners.delete(cb)
+}
+
+/** Diagnosen aller Dateien unter `root`, auch geschlossener – Java, Rust, Go, Python melden das ganze Projekt. */
+export function diagnosticsUnder(root: string): { path: string; source: string; list: L.Diagnostic[] }[] {
+  const out: { path: string; source: string; list: L.Diagnostic[] }[] = []
+  for (const [k, list] of diagnostics) {
+    const [lang, abs] = k.split('\0')
+    if (list.length && abs.startsWith(`${root}/`))
+      out.push({ path: abs.slice(root.length + 1), source: lang, list })
+  }
+  return out
+}
+
 function storeDiagnostics(s: Session, path: string, list: L.Diagnostic[]): void {
-  diagnostics.set(diagKey(s.cfg.id, path), list)
+  if (list.length) diagnostics.set(diagKey(s.cfg.id, path), list)
+  else diagnostics.delete(diagKey(s.cfg.id, path))
+  for (const cb of diagListeners) cb()
   for (const { model } of groupModels(s.groupId))
     if (absPath(model) === path) applyDiagnostics(s.cfg.id, model, list)
 }
@@ -648,40 +672,90 @@ function track(model: monaco.editor.ITextModel): void {
 
 // ---------- Bearbeitungen vom Server ----------
 
-/** Wendet eine WorkspaceEdit auf offene Modelle an; nicht offene Dateien bleiben unberührt (dann false). */
-function applyWorkspaceEdit(edit: L.WorkspaceEdit): boolean {
-  let all = true
-  for (const [uri, edits] of L.editsByUri(edit)) {
-    const path = pathOf(uri)
-    const model = monaco.editor.getModels().find((m) => m.uri.path === path && m.uri.scheme !== 'jdt')
-    if (!model) {
-      all = false
-      continue
-    }
-    model.pushEditOperations(
-      [],
-      edits.map((e) => ({ range: L.toRange(e.range), text: e.newText })),
-      () => null,
-    )
-  }
-  return all
+/** Änderung des Servers anwenden und sagen, was geschah. false = nichts oder nicht alles geändert. */
+async function applyEdit(s: Session, edit: L.WorkspaceEdit, quiet = false): Promise<boolean> {
+  if (!editSteps(edit).length) return true
+  const r = await applyWorkspaceEdit(s.groupId, s.root, edit)
+  if (r.outside) notify(s.groupId, tr('editor:lsp.editOutside'), true)
+  else if (r.failed.length)
+    notify(s.groupId, tr('editor:lsp.editFailed', { files: r.failed.slice(0, 3).join(', ') }), true)
+  else if (!quiet && r.files.length > 1)
+    notify(s.groupId, tr('editor:lsp.editDone', { count: r.files.length }))
+  return !r.outside && !r.failed.length
 }
 
-/**
- * Vor einer Änderung über mehrere Dateien (Umbenennen): betroffene Dateien des Projekts als Tabs öffnen, damit
- * Monaco sie bearbeiten kann – die Änderungen sind dann sichtbar und werden wie gewohnt gespeichert.
- */
-async function openTargets(s: Session, edit: L.WorkspaceEdit): Promise<boolean> {
-  for (const uri of L.editsByUri(edit).keys()) {
-    const path = pathOf(uri)
-    if (monaco.editor.getModels().some((m) => m.uri.path === path)) continue
-    if (!path.startsWith(`${s.root}/`)) return false
-    const rel = path.slice(s.root.length + 1)
-    openFile(s.groupId, rel, true)
-    await loadModel(s.groupId, rel, true)
-  }
-  return true
+// ---------- Datei umbenennen oder verschieben: Importe anpassen ----------
+
+interface FileOperationFilter {
+  pattern: { glob: string; matches?: 'file' | 'folder' }
 }
+const fileFilters = (s: Session, op: 'willRename' | 'didRename'): FileOperationFilter[] =>
+  (s.caps.workspace as { fileOperations?: Record<string, { filters?: FileOperationFilter[] }> } | undefined)
+    ?.fileOperations?.[op]?.filters ?? []
+
+/** So lange darf ein Server über die Importe nachdenken; danach wird ohne sie umbenannt. */
+const RENAME_TIMEOUT = 15_000
+
+function renameTargets(groupId: string, from: string, op: 'willRename' | 'didRename'): Session[] {
+  const folder = !getGroup(groupId)?.files.includes(from)
+  return [...sessions.values()].filter(
+    (s) =>
+      s.groupId === groupId &&
+      fileFilters(s, op).some(
+        (f) =>
+          (!f.pattern.matches || (f.pattern.matches === 'folder') === folder) &&
+          globMatches(f.pattern.glob, `${s.root}/${from}`),
+      ),
+  )
+}
+
+/** tsserver kennt ein Projekt erst, wenn daraus eine Datei offen ist: für die Dauer von `fn` eine öffnen. */
+async function withOpenFile<T>(s: Session, under: string, fn: () => Promise<T>): Promise<T> {
+  const rel = getGroup(s.groupId)?.files.find(
+    (f) => (f === under || f.startsWith(`${under}/`)) && /\.(m|c)?[jt]sx?$/.test(f),
+  )
+  const abs = `${s.root}/${rel}`
+  if (s.cfg.id !== 'typescript' || !rel || s.open.has(abs)) return fn()
+  const file = await window.stellwerk.filesRead(s.groupId, rel).catch(() => null)
+  if (file?.kind !== 'text') return fn()
+  s.client.notify('textDocument/didOpen', {
+    textDocument: { uri: docUri(abs), languageId: s.cfg.languageId(abs), version: 1, text: file.content },
+  })
+  try {
+    return await fn()
+  } finally {
+    // Inzwischen richtig geöffnet? Dann gehört das Dokument dem Editor.
+    if (!s.open.has(abs)) s.client.notify('textDocument/didClose', { textDocument: { uri: docUri(abs) } })
+  }
+}
+
+setRenameHook({
+  async before(groupId, from, to) {
+    for (const s of renameTargets(groupId, from, 'willRename')) {
+      const files = [{ oldUri: docUri(`${s.root}/${from}`), newUri: docUri(`${s.root}/${to}`) }]
+      const edit = await withOpenFile(s, from, () =>
+        Promise.race([
+          s.client.request<L.WorkspaceEdit | null>('workspace/willRenameFiles', { files }),
+          new Promise<null>((r) => window.setTimeout(() => r(null), RENAME_TIMEOUT)),
+        ]),
+      ).catch(() => null)
+      if (!edit) continue
+      // Das Umbenennen selbst macht gleich `renamePath`.
+      const moves = (c: unknown): boolean => (c as { kind?: string }).kind === 'rename'
+      const rest = { ...edit, documentChanges: edit.documentChanges?.filter((c) => !moves(c)) }
+      const count = new Set(editSteps(rest).map((x) => ('uri' in x ? x.uri : x.newUri))).size
+      if (count && (await applyEdit(s, rest, true)))
+        notify(groupId, tr('editor:lsp.importsUpdated', { count }))
+    }
+  },
+  after(groupId, from, to) {
+    for (const s of sessions.values())
+      if (s.groupId === groupId && fileFilters(s, 'didRename').length)
+        s.client.notify('workspace/didRenameFiles', {
+          files: [{ oldUri: docUri(`${s.root}/${from}`), newUri: docUri(`${s.root}/${to}`) }],
+        })
+  },
+})
 
 // ---------- Monaco-Anbindung ----------
 
@@ -784,13 +858,17 @@ export function registerLsp(): void {
   monaco.editor.registerCommand(EXEC, (_acc, groupId: string, lang: LspLang, cmd: L.Command) => {
     const s = sessions.get(key(groupId, lang))
     if (!s) return
-    if (cmd.command === 'java.apply.workspaceEdit' && cmd.arguments?.[0]) {
-      applyWorkspaceEdit(cmd.arguments[0] as L.WorkspaceEdit)
-      return
+    const execute = (c: L.Command): void =>
+      void s.client
+        .request('workspace/executeCommand', { command: c.command, arguments: c.arguments ?? [] })
+        .catch((e: unknown) => notify(groupId, String(e), true))
+    if (cmd.command === 'java.apply.workspaceEdit' && cmd.arguments?.[0])
+      return void applyEdit(s, cmd.arguments[0] as L.WorkspaceEdit)
+    if (cmd.command === L.APPLY_EDIT) {
+      const [edit, then] = cmd.arguments as [L.WorkspaceEdit, L.Command | undefined]
+      return void applyEdit(s, edit).then((ok) => ok && then && execute(then))
     }
-    void s.client
-      .request('workspace/executeCommand', { command: cmd.command, arguments: cmd.arguments ?? [] })
-      .catch((e: unknown) => notify(groupId, String(e), true))
+    execute(cmd)
   })
 
   // IntelliJ-Gewohnheiten: ⌥↩ Quick Fix, ⌃⌥O Imports ordnen, ⇧F6 Umbenennen.
@@ -1124,9 +1202,10 @@ function registerProviders(language: string, cfg: ServerConfig): void {
         token,
       )
       if (!edit) return null
-      if (!(await openTargets(s, edit)))
-        return { edits: [], rejectReason: 'Umbenennen würde Dateien außerhalb des Projekts ändern.' }
-      return L.toMonacoEdit(edit, model)
+      // Nur offene Dateien: Monaco ändert sie (ein ⌘Z je Datei). Sonst selbst, auch auf der Platte.
+      if (!needsDisk(s.groupId, s.root, edit)) return L.toMonacoEdit(edit, model)
+      await applyEdit(s, edit)
+      return { edits: [] }
     },
     resolveRenameLocation: async (model, position, token) => {
       // Server ohne Umbenennen (ESLint, Tailwind): nicht zuständig – Monaco fragt den nächsten.
@@ -1188,7 +1267,9 @@ function registerProviders(language: string, cfg: ServerConfig): void {
             },
             token,
           )
-          return (r ?? []).map((a) => L.toCodeAction(a, [s.groupId, s.cfg.id], EXEC, model))
+          return (r ?? []).map((a) =>
+            L.toCodeAction(a, [s.groupId, s.cfg.id], EXEC, model, (e) => needsDisk(s.groupId, s.root, e)),
+          )
         })
         return { actions: res ?? [], dispose: () => {} }
       },

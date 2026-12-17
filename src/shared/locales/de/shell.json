@@ -147,5 +147,32 @@
   "projectBar": {
     "none": "Kein Projekt",
     "track": "Gleis {{n}}"
+  },
+  "folder": {
+    "placeholder": "Projekt suchen oder Pfad eingeben (~/…)",
+    "projects": "Projekte",
+    "home": "Home",
+    "desktop": "Schreibtisch",
+    "documents": "Dokumente",
+    "up": "Eine Ebene höher",
+    "into": "Ordner öffnen",
+    "isOpen": "schon offen",
+    "noProjects": "Kein passendes Projekt gefunden. Mit ~/ oder / blätterst du durch deine Ordner.",
+    "noFolders": "Keine Unterordner",
+    "missing": "Diesen Ordner gibt es nicht.",
+    "denied": "macOS erlaubt stellwerk den Zugriff auf diesen Ordner nicht.",
+    "newFolder": "Neuer Ordner",
+    "newName": "Name des neuen Ordners",
+    "create": "Anlegen",
+    "createFailed": "Diesen Ordner kann ich hier nicht anlegen.",
+    "system": "Im Finder wählen…",
+    "cancel": "Abbrechen",
+    "okNamed": "„{{name}}“ {{verb}}",
+    "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher"
+  },
+  "image": {
+    "title": "Logo des Projekts wählen",
+    "placeholder": "Bild suchen",
+    "none": "Keine Bilder im Projekt gefunden"
   }
 }

@@ -32,7 +32,15 @@
     "latin1Banner": "Not a UTF-8 file – shown as Latin-1 and opened read-only so nothing breaks.",
     "peers": "Also changed by {{names}} – several Claude sessions are working on this file.",
     "quoted": "“{{name}}”",
-    "viewChanges": "View changes"
+    "viewChanges": "View changes",
+    "asCode": "Text",
+    "asSplit": "Both",
+    "asPreview": "Preview",
+    "closeSplit": "Close split",
+    "svgBroken": "This SVG can't be displayed as it is.",
+    "imageMissing": "{{label}}: doesn't exist",
+    "imageCommitted": "Last commit",
+    "imageCurrent": "Now"
   },
   "confirmClose": {
     "title": "“{{name}}” has unsaved changes",
@@ -73,12 +81,14 @@
       "closeAll": "Close all",
       "copyRelPath": "Copy relative path",
       "copyPath": "Copy path",
-      "revealInTree": "Show in file tree"
+      "revealInTree": "Show in file tree",
+      "openRight": "Open to the right"
     },
     "revealInFolder": "Show in folder",
     "lastChangedBy": "Last changed by Claude “{{name}}”",
     "alsoChangedBy": "⚠ Also changed by: {{names}}",
-    "compare": "Compare"
+    "compare": "Compare",
+    "split": "Split editor"
   },
   "tree": {
     "marks": {
@@ -152,7 +162,12 @@
     "matches_other": "{{count}}{{plus}} matches",
     "inFiles_one": "in {{count}} file",
     "inFiles_other": "in {{count}} files",
-    "hint": "Match case · whole word · regex – toggles in the field"
+    "hint": "Match case · whole word · regex – toggles in the field",
+    "filter": "Filter",
+    "filterTitle": "Search only certain files",
+    "include": "Only in, e.g. *.ts, src/",
+    "exclude": "Not in, e.g. test/, *.spec.ts",
+    "filterClear": "Clear filter"
   },
   "errors": {
     "invalidPath": "Invalid path",
@@ -238,7 +253,16 @@
     "settings": "Editor settings …"
   },
   "problems": {
-    "empty": "No problems in the open files. (Syntax of TS/JS, JSON, CSS and HTML is checked.)"
+    "empty": "No problems found.",
+    "checking": "Checking the whole project …",
+    "notChecked": "Closed TypeScript files are not checked yet.",
+    "run": "Check project",
+    "more": "… and {{count}} more",
+    "check": {
+      "ok": "Whole project checked at {{time}}.",
+      "none": "No TypeScript installed in the project – only open files are checked.",
+      "failed": "Check stopped at {{time}}, the result is incomplete."
+    }
   },
   "replace": {
     "partial": "{{count}} replaced · not changed (edited meanwhile or unsaved): {{files}}",
@@ -273,7 +297,8 @@
     "done": "Done",
     "previewTabs": "Single click opens a preview tab (the next click replaces it)",
     "inlayHints": "Show parameter names and types in code (inlay hints)",
-    "codeLens": "Usages above declarations and “▶ Run” above tests (code lens)"
+    "codeLens": "Usages above declarations and “▶ Run” above tests (code lens)",
+    "projectCheck": "Check TypeScript in the whole project when Claude is done"
   },
   "sessions": {
     "justNow": "just now",
@@ -306,7 +331,12 @@
     "restart": "Restart {{name}} language server",
     "stop": "Stop {{name}} language server",
     "install": "Install and start {{name}} language server ({{size}})",
-    "notForProject": "Not for this project"
+    "notForProject": "Not for this project",
+    "editOutside": "Not applied: this would change files outside the project.",
+    "editFailed": "Not fully applied. Can't change: {{files}}",
+    "editDone": "{{count}} files changed",
+    "importsUpdated_one": "Updated imports in {{count}} file",
+    "importsUpdated_other": "Updated imports in {{count}} files"
   },
   "symbols": {
     "placeholder": "Search class, method or field in the project",

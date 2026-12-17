@@ -43,6 +43,10 @@ Go and Composer, also in subfolders of a monorepo, and runs them in a terminal o
 - Call and type hierarchy (⌃⌥H, ⌃H).
 - Code lens: usages above declarations, “▶ Run” above tests (JUnit, Vitest, Jest, pytest).
 - Formatting with the project's own formatter (Spotless, Biome, Prettier).
+- Renaming or moving a file updates the imports. Refactorings also change closed files and create new ones.
+- Problems of the whole project: TypeScript through `tsc --noEmit`, other languages through their server. ESLint still
+  covers open files only.
+- Split editor, search limited to certain files, preview of Markdown, SVG and images, image diff.
 
 **Git in the editor.**
 
@@ -67,6 +71,9 @@ Go and Composer, also in subfolders of a monorepo, and runs them in a terminal o
 - **Debugging Node.js and Python.** js-debug (DAP server from vscode-js-debug) and debugpy. The DAP side in
   `editor/debug/` is ready. What is missing is starting the adapter and handling child sessions (js-debug).
 - **Conditional breakpoints and logpoints, watches.**
+- **Test results as a tree**, with “run failed again” and coverage. Today the output is in the terminal.
+- **Git:** merge editor with three columns, cherry-pick, revert and reset from the history, pull requests.
+- **Own keyboard shortcuts and snippets, TODO list, automatic updates of the app.**
 - **Spring Boot live data.** Live hovers and metrics from a running app (Spring Tools can do it over JMX).
 - **TOML.** The npm build of taplo has no language server. The binary from GitHub has one.
 - **Go without gopls.** stellwerk only shows the `go install` hint. It could run it itself when Go is present.

@@ -22,12 +22,19 @@ export interface DiffSource {
   repoPath?: string | null
 }
 
+/** Markdown und SVG: Text und Vorschau nebeneinander bzw. nur die Vorschau (ohne Angabe nur Text). */
+export type FileView = 'split' | 'preview'
+
+/** Hälfte der geteilten Ansicht. */
+export type Pane = 'left' | 'right'
+
 export interface OpenFile {
   path: string
   /** Vorschau-Tab (Einfachklick): wird durch die nächste Vorschau ersetzt. */
   preview: boolean
   diff: DiffKind
   diffSource?: DiffSource
+  view?: FileView
 }
 
 export interface Reveal {
@@ -53,7 +60,12 @@ export interface GroupEditor {
   /** Zählt bei jeder Git-Änderung hoch (Diff/Ränder laden HEAD neu). */
   gitVersion: number
   open: OpenFile[]
+  /** Datei in der linken (meist einzigen) Hälfte. */
   active: string | null
+  /** Datei in der rechten Hälfte; null = nicht geteilt. Beide Hälften teilen sich die Reiter in `open`. */
+  right: string | null
+  /** Hälfte mit dem Fokus: dorthin öffnen Baum, Suche und Reiter; sie meinen auch Speichern, Statuszeile usw. */
+  focus: Pane
   /** Zuletzt geöffnet, neueste zuerst (für ⌘P). */
   recent: string[]
   expanded: string[]
@@ -88,6 +100,10 @@ export interface GroupEditor {
   modelsVersion: number
 }
 
+/** Datei in der Hälfte mit dem Fokus. */
+export const currentPath = (g: GroupEditor): string | null =>
+  g.focus === 'right' && g.right ? g.right : g.active
+
 const groups = new Map<string, GroupEditor>()
 const listeners = new Set<() => void>()
 let version = 0
@@ -113,6 +129,7 @@ function blank(groupId: string, root: string): GroupEditor {
     recent?: string[]
     open?: string[]
     active?: string | null
+    right?: string | null
     follow?: boolean
   }
   try {
@@ -130,6 +147,8 @@ function blank(groupId: string, root: string): GroupEditor {
     gitVersion: 0,
     open: (saved.open ?? []).map((path) => ({ path, preview: false, diff: false })),
     active: saved.active ?? null,
+    right: saved.right && saved.open?.includes(saved.right) ? saved.right : null,
+    focus: 'left',
     recent: saved.recent ?? [],
     expanded: saved.expanded ?? [],
     panel: (localStorage.getItem(PANEL_KEY) as SidePanel | null) ?? 'files',
@@ -158,6 +177,7 @@ function persist(g: GroupEditor): void {
       recent: g.recent.slice(0, 30),
       open: g.open.filter((f) => !f.preview).map((f) => f.path),
       active: g.active,
+      right: g.right,
       follow: g.follow,
     }),
   )
@@ -171,6 +191,9 @@ function update(groupId: string, fn: (g: GroupEditor) => Partial<GroupEditor>): 
   const g = groups.get(groupId)
   if (!g) return
   const next = { ...g, ...fn(g) }
+  // Rechts liegt immer eine offene Datei; ist sie zu, gibt es keine rechte Hälfte mehr.
+  if (next.right && !next.open.some((f) => f.path === next.right)) next.right = null
+  if (!next.right) next.focus = 'left'
   groups.set(groupId, next)
   persist(next)
   emit()
@@ -558,7 +581,7 @@ async function syncFromDisk(groupId: string, path: string, follow = false): Prom
   setDirty(groupId, path, false)
   if (follow) {
     const g = groups.get(groupId)
-    if (g && g.active !== path) openFile(groupId, path)
+    if (g && currentPath(g) !== path) openFile(groupId, path)
     const line = firstChangedLine(before, r.content) ?? 1
     setReveal(groupId, { path, line, col: 1, match: '', focus: false, nav: false })
   }
@@ -756,19 +779,21 @@ export function openFile(groupId: string, path: string, pin = false): void {
   if (existing) {
     open = g.open.map((f) => (f.path === path && pin ? { ...f, preview: false } : f))
   } else {
-    const preview = g.open.find((f) => f.preview && !g.dirty.includes(f.path))
+    const other = g.focus === 'right' ? g.active : g.right
+    const preview = g.open.find((f) => f.preview && !g.dirty.includes(f.path) && f.path !== other)
     const entry: OpenFile = { path, preview: !pin, diff: false }
     if (preview) {
       open = g.open.map((f) => (f === preview ? entry : f))
       replaced = preview.path
     } else {
-      const at = g.active ? g.open.findIndex((f) => f.path === g.active) + 1 : g.open.length
+      const cur = currentPath(g)
+      const at = cur ? g.open.findIndex((f) => f.path === cur) + 1 : g.open.length
       open = [...g.open.slice(0, at), entry, ...g.open.slice(at)]
     }
   }
   update(groupId, (x) => ({
     open,
-    active: path,
+    ...inFocus(x, path),
     recent: [path, ...x.recent.filter((p) => p !== path)].slice(0, 30),
   }))
   if (replaced) disposeModel(groupId, replaced)
@@ -780,14 +805,52 @@ export function pinFile(groupId: string, path: string): void {
 }
 
 export function setActive(groupId: string, path: string): void {
-  update(groupId, () => ({ active: path }))
+  update(groupId, (g) => inFocus(g, path))
+}
+
+const inFocus = (g: GroupEditor, path: string): Partial<GroupEditor> =>
+  g.focus === 'right' && g.right ? { right: path } : { active: path }
+
+// ---------- Geteilte Ansicht ----------
+
+/** Datei rechts daneben zeigen (dauerhaft geöffnet) und dorthin wechseln. */
+export function openRight(groupId: string, path: string): void {
+  const g = groups.get(groupId)
+  if (!g) return
+  // Ohne Datei links gibt es noch nichts zu teilen.
+  if (!g.active) return openFile(groupId, path, true)
+  const known = g.open.some((f) => f.path === path)
+  update(groupId, (x) => ({
+    open: known
+      ? x.open.map((f) => (f.path === path ? { ...f, preview: false } : f))
+      : [...x.open, { path, preview: false, diff: false }],
+    right: path,
+    focus: 'right',
+    recent: [path, ...x.recent.filter((p) => p !== path)].slice(0, 30),
+  }))
+  void loadModel(groupId, path)
+}
+
+/** Teilung aufheben; die Dateien bleiben als Reiter offen. */
+export function closeRight(groupId: string): void {
+  update(groupId, () => ({ right: null }))
+}
+
+export function focusPane(groupId: string, focus: Pane): void {
+  const g = groups.get(groupId)
+  if (g && g.focus !== focus && (focus === 'left' || g.right)) update(groupId, () => ({ focus }))
+}
+
+/** Vorschau einer Markdown- oder SVG-Datei umschalten. */
+export function setFileView(groupId: string, path: string, view: FileView | undefined): void {
+  update(groupId, (g) => ({ open: g.open.map((f) => (f.path === path ? { ...f, view } : f)) }))
 }
 
 /** Nächster/vorheriger Editor-Tab (⌃Tab, ⌘⇧[ ]). */
 export function cycleActive(groupId: string, delta: number): void {
   const g = groups.get(groupId)
   if (!g || !g.open.length) return
-  const i = g.open.findIndex((f) => f.path === g.active)
+  const i = g.open.findIndex((f) => f.path === currentPath(g))
   const next = g.open[(i + delta + g.open.length) % g.open.length]
   setActive(groupId, next.path)
 }
@@ -889,9 +952,34 @@ export async function createPath(groupId: string, rel: string, kind: 'file' | 'd
   return true
 }
 
-/** Umbenennen/Verschieben. Offene Dateien wandern mit – samt ungespeicherten Änderungen. */
+/**
+ * Fragt die Sprachserver vor dem Umbenennen nach Folgeänderungen (Importe) und meldet es ihnen danach. `lsp/session.ts`
+ * trägt sich hier ein – es baut auf diesem Modul auf, nicht umgekehrt.
+ */
+export interface RenameHook {
+  before(groupId: string, from: string, to: string): Promise<void>
+  after(groupId: string, from: string, to: string): void
+}
+let renameHook: RenameHook | null = null
+export const setRenameHook = (h: RenameHook): void => {
+  renameHook = h
+}
+
+/** Umbenennen/Verschieben durch den Nutzer: Importe in anderen Dateien ziehen mit. */
 export async function renamePath(groupId: string, from: string, to: string): Promise<boolean> {
   if (from === to) return true
+  // Gibt es das Ziel schon, scheitert das Umbenennen – dann auch keine Importe ändern.
+  const taken =
+    from.toLowerCase() !== to.toLowerCase() && groups.get(groupId)?.files.some((f) => under(f, to))
+  if (!taken) await renameHook?.before(groupId, from, to)
+  if (!(await moveOnDisk(groupId, from, to))) return false
+  renameHook?.after(groupId, from, to)
+  revealInTree(groupId, to)
+  return true
+}
+
+/** Nur umbenennen. Offene Dateien wandern mit – samt ungespeicherten Änderungen. */
+export async function moveOnDisk(groupId: string, from: string, to: string): Promise<boolean> {
   try {
     await window.stellwerk.filesRename(groupId, from, to)
   } catch (err) {
@@ -928,6 +1016,7 @@ export async function renamePath(groupId: string, from: string, to: string): Pro
   update(groupId, (x) => ({
     open: x.open.map((f) => ({ ...f, path: map(f.path) })),
     active: x.active ? map(x.active) : null,
+    right: x.right ? map(x.right) : null,
     recent: x.recent.map(map),
     dirty: x.dirty.map(map),
     expanded: x.expanded.map(map),
@@ -935,7 +1024,6 @@ export async function renamePath(groupId: string, from: string, to: string): Pro
   }))
   reportUnsaved()
   await reloadFiles(groupId)
-  revealInTree(groupId, to)
   return true
 }
 
@@ -1052,4 +1140,7 @@ if (import.meta.env.DEV)
     closeFile,
     getModel,
     revealLine,
+    openRight,
+    renamePath,
+    setFileView,
   }

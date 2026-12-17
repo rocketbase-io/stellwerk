@@ -3,6 +3,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
+  ImageFile,
   GitAction,
   GitBlocked,
   GitBranch,
@@ -23,6 +24,8 @@ import type {
   GitWorkdir,
 } from '@shared/types'
 import { t } from '@shared/i18n'
+import { isImagePath } from '@shared/images'
+import { MAX_IMAGE_BYTES, toImage } from '../files/image'
 import { isInside, resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
@@ -103,6 +106,21 @@ function real(p: string): string {
   } catch {
     return p
   }
+}
+
+/** Eine Seite eines Diffs. */
+interface Side {
+  text: string
+  binary: boolean
+  tooLarge: boolean
+  /** Bei binären Bildformaten (SVG bleibt Text). */
+  image: ImageFile | null
+}
+const NO_SIDE: Side = { text: '', binary: false, tooLarge: false, image: null }
+
+function toSide(path: string, buf: Buffer): Side {
+  if (isBinary(buf)) return { ...NO_SIDE, binary: true, image: toImage(path, buf) }
+  return buf.length > MAX_FILE ? { ...NO_SIDE, tooLarge: true } : { ...NO_SIDE, text: buf.toString('utf8') }
 }
 
 function isBinary(buf: Buffer): boolean {
@@ -577,34 +595,27 @@ export class GitService {
   }
 
   /** Inhalt `rev:path` aus git; '' wenn es ihn nicht gibt. */
-  private async blob(
-    wd: string,
-    spec: string,
-  ): Promise<{ text: string; binary: boolean; tooLarge: boolean }> {
+  private async blob(wd: string, spec: string): Promise<Side> {
     const size = await git(wd, ['cat-file', '-s', spec], { timeoutMs: 5000 })
-    if (!size.ok) return { text: '', binary: false, tooLarge: false }
-    if (Number(size.stdout.trim()) > MAX_FILE) return { text: '', binary: false, tooLarge: true }
-    const buf = await gitBuffer(wd, ['cat-file', 'blob', spec], MAX_FILE + 1024)
-    if (!buf) return { text: '', binary: false, tooLarge: false }
-    return isBinary(buf)
-      ? { text: '', binary: true, tooLarge: false }
-      : { text: buf.toString('utf8'), binary: false, tooLarge: false }
+    if (!size.ok) return NO_SIDE
+    const max = isImagePath(spec) ? MAX_IMAGE_BYTES : MAX_FILE
+    if (Number(size.stdout.trim()) > max) return { ...NO_SIDE, tooLarge: true }
+    const buf = await gitBuffer(wd, ['cat-file', 'blob', spec], max + 1024)
+    return buf ? toSide(spec, buf) : NO_SIDE
   }
 
   /** Inhalt im Arbeitsordner. Ein Symlink zählt wie bei git als sein Ziel-Pfad, nicht als die Datei dahinter. */
-  private async file(wd: string, rel: string): Promise<{ text: string; binary: boolean; tooLarge: boolean }> {
-    const none = { text: '', binary: false, tooLarge: false }
+  private async file(wd: string, rel: string): Promise<Side> {
     try {
       const dir = dirname(rel)
       const abs = join(dir === '.' ? wd : resolveInside(wd, dir), basename(rel))
       const s = await lstat(abs)
-      if (s.isSymbolicLink()) return { ...none, text: await readlink(abs) }
-      if (!s.isFile()) return none
-      if (s.size > MAX_FILE) return { ...none, tooLarge: true }
-      const buf = await readFile(abs)
-      return isBinary(buf) ? { ...none, binary: true } : { ...none, text: buf.toString('utf8') }
+      if (s.isSymbolicLink()) return { ...NO_SIDE, text: await readlink(abs) }
+      if (!s.isFile()) return NO_SIDE
+      if (s.size > (isImagePath(rel) ? MAX_IMAGE_BYTES : MAX_FILE)) return { ...NO_SIDE, tooLarge: true }
+      return toSide(rel, await readFile(abs))
     } catch {
-      return none
+      return NO_SIDE
     }
   }
 
@@ -613,9 +624,8 @@ export class GitService {
     this.rel(wd, spec.path)
     if (spec.origPath) this.rel(wd, spec.origPath)
     const from = spec.origPath ?? spec.path
-    const empty = { text: '', binary: false, tooLarge: false }
-    let a = empty
-    let b = empty
+    let a = NO_SIDE
+    let b = NO_SIDE
     let originalLabel = t('git:main.label.before')
     let modifiedLabel = t('git:main.label.after')
     if (spec.source === 'commit') {
@@ -648,6 +658,7 @@ export class GitService {
       modifiedLabel,
       binary: a.binary || b.binary,
       tooLarge: a.tooLarge || b.tooLarge,
+      images: a.image || b.image ? { original: a.image, modified: b.image } : null,
     }
   }
 

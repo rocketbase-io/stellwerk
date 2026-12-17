@@ -6,6 +6,7 @@ import { PROJECT_COLORS, autoInitials, cleanInitials, cleanLogoPath, lastEmoji }
 import { useHeaderSlot } from '../ContentHeader'
 import { shortPath } from '../format'
 import { ProjectMark, logoChecked, refreshLogo, useProjectLogo } from './mark'
+import { pickImage } from '../dialogs/store'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
 type Tab = TimesMode | 'settings'
@@ -170,7 +171,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
     setTimeout(() => setSaved(false), 1500)
   }
   const chooseLogo = async (): Promise<void> => {
-    const path = await window.stellwerk.pickProjectLogo(group.id)
+    const path = await pickImage(group.id)
     if (!path) return
     setLogo(path)
     setMark('logo')

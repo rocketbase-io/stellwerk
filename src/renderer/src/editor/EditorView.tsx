@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { t as tr } from '@shared/i18n'
-import { isImagePath } from '@shared/images'
 import type { TabGroup, TabState } from '@shared/types'
 import { monaco } from './monaco'
-import { CodeEditor } from './CodeEditor'
-import { EditorTabs } from './EditorTabs'
-import { EditorPath } from './EditorPath'
-import { ImageView } from './ImageView'
+import { DRAG, EditorTabs } from './EditorTabs'
+import { EditorPane } from './EditorPane'
 import { FileTree } from './FileTree'
 import { QuickOpen } from './QuickOpen'
 import { SymbolSearch } from './SymbolSearch'
@@ -26,33 +23,36 @@ import { SettingsDialog } from './SettingsDialog'
 import { sessionEdits } from './sessions'
 import { registerEditor, type EditorCommand } from './commands'
 import { baseName } from './tree'
+import { useAutoCheck } from './projectCheck'
+import { askDialog } from '../dialogs/store'
 import { getSettings, updateSettings } from './settings'
 import { focusTerm, pasteText } from '../terminal/registry'
 import { IS_MAC, isShell } from '../format'
 import { usePlugins } from '../plugins/state'
 import {
   closeFile,
+  closeRight,
+  currentPath,
   cycleActive,
-  dismissSaveError,
   ensureGroup,
   formatWithPrettier,
   getModel,
   goBack,
   goForward,
   isDirty,
-  keepMine,
   notify,
+  openRight,
   revealInTree,
   save,
   saveAll,
   setFollow,
   setPanel,
-  takeDiskVersion,
   toggleDiff,
   showDiffAgainst,
   useGroupEditor,
   getGroup,
   type NavLoc,
+  type Pane,
   type SidePanel,
 } from './state'
 import './editor.css'
@@ -65,6 +65,7 @@ registerLsp()
 registerSqlKeywords()
 
 const SIDE_KEY = 'stellwerk.editor.sideWidth'
+const SPLIT_KEY = 'stellwerk.editor.split'
 const BOTTOM_KEY = 'stellwerk.editor.bottomHeight'
 const BOTTOM_OPEN_KEY = 'stellwerk.editor.bottomOpen'
 
@@ -74,14 +75,6 @@ interface Props {
   activeTabId: string | null
   visible: boolean
   home: string
-}
-
-/** Rückfrage mit beliebigen Knöpfen (Promise = gewählte id, null = abgebrochen). */
-interface Ask {
-  title: string
-  sub: string
-  actions: { id: string; label: string; primary?: boolean; danger?: boolean }[]
-  resolve(id: string | null): void
 }
 
 type Palette = 'commands' | 'language' | 'indent' | 'branch' | null
@@ -104,18 +97,31 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   /** „Mit Branch vergleichen“: Datei und gefundene Branches. */
   const [branchPick, setBranchPick] = useState<{ path: string; branches: string[] } | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [ask, setAsk] = useState<Ask | null>(null)
   const [sideWidth, setSideWidth] = useState(() => Number(localStorage.getItem(SIDE_KEY)) || 250)
   const [bottomH, setBottomH] = useState(() => Number(localStorage.getItem(BOTTOM_KEY)) || 240)
   const [bottomOpen, setBottomOpen] = useState(() => localStorage.getItem(BOTTOM_OPEN_KEY) === '1')
   const [bottomTab, setBottomTab] = useState<string | null>(null)
   const searchRef = useRef<SearchPanelHandle>(null)
-  const editorRef = useRef<monaco.editor.ICodeEditor | null>(null)
-  const [editor, setEditor] = useState<monaco.editor.ICodeEditor | null>(null)
-  const onEditor = useCallback((ed: monaco.editor.ICodeEditor | null) => {
-    editorRef.current = ed
-    setEditor(ed)
+  const [editors, setEditors] = useState<Record<Pane, monaco.editor.ICodeEditor | null>>({
+    left: null,
+    right: null,
+  })
+  const onLeft = useCallback((ed: monaco.editor.ICodeEditor | null) => {
+    setEditors((x) => (x.left === ed ? x : { ...x, left: ed }))
   }, [])
+  const onRight = useCallback((ed: monaco.editor.ICodeEditor | null) => {
+    setEditors((x) => (x.right === ed ? x : { ...x, right: ed }))
+  }, [])
+  const current = g ? currentPath(g) : null
+  /** Editor der Hälfte mit dem Fokus – für Befehle und Statuszeile. */
+  const editor = g?.focus === 'right' ? editors.right : editors.left
+  const editorRef = useRef<monaco.editor.ICodeEditor | null>(null)
+  useEffect(() => {
+    editorRef.current = editor
+  }, [editor])
+  const [splitAt, setSplitAt] = useState(() => Number(localStorage.getItem(SPLIT_KEY)) || 0.5)
+  const [dropRight, setDropRight] = useState(false)
+  const panesRef = useRef<HTMLDivElement>(null)
 
   const groupTabs = useMemo(() => tabs.filter((t) => t.groupId === group.id), [tabs, group.id])
   const conflicts = useMemo(() => {
@@ -129,7 +135,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     return map
   }, [groupTabs, group.cwd])
   const sessions = useMemo(() => sessionEdits(groupTabs, group.cwd, home), [groupTabs, group.cwd, home])
-  const problems = useProblems(group.cwd, g?.modelsVersion ?? 0)
+  const problems = useProblems(group.id, group.cwd, g)
+  useAutoCheck(
+    group.id,
+    groupTabs.some((x) => x.claude?.status === 'busy'),
+    visible && bottomOpen && bottomTab === PROBLEMS_TAB,
+  )
   const hierarchy = useHierarchy(group.id)
   const history = useHistory(group.id)
   const debugState = useDebug(group.id)
@@ -165,20 +176,6 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     localStorage.setItem(BOTTOM_OPEN_KEY, open ? '1' : '0')
   }, [])
 
-  const askUser = useCallback(
-    (a: Omit<Ask, 'resolve'>) =>
-      new Promise<string | null>((resolve) =>
-        setAsk({
-          ...a,
-          resolve: (id) => {
-            setAsk(null)
-            resolve(id)
-          },
-        }),
-      ),
-    [],
-  )
-
   /** Dateien schließen; bei ungespeicherten nacheinander fragen. */
   const requestClose = useCallback(
     async (paths: string[]) => {
@@ -188,14 +185,16 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           closeFile(group.id, path)
           continue
         }
-        const r = await askUser({
-          title: t('confirmClose.title', { name: baseName(path) }),
-          sub: t('confirmClose.sub'),
-          actions: [
-            { id: 'discard', label: t('confirmClose.discard'), danger: true },
+        const r = await askDialog({
+          kind: 'warning',
+          message: t('confirmClose.title', { name: baseName(path) }),
+          detail: t('confirmClose.sub'),
+          buttons: [
+            { id: 'discard', label: t('confirmClose.discard'), role: 'danger' },
             { id: 'cancel', label: t('confirmClose.cancel') },
-            { id: 'save', label: t('confirmClose.save'), primary: true },
+            { id: 'save', label: t('confirmClose.save'), role: 'primary' },
           ],
+          cancel: 'cancel',
         })
         if (r === 'discard') closeFile(group.id, path)
         else if (r === 'save') {
@@ -204,7 +203,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         } else return
       }
     },
-    [group.id, askUser, t],
+    [group.id, t],
   )
 
   /** Vor Papierkorb/Umbenennen von außen: Ungespeichertes unter `prefix`? */
@@ -212,17 +211,19 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     async (prefix: string) => {
       const cur = g
       const affected = cur?.dirty.filter((p) => p === prefix || p.startsWith(`${prefix}/`)) ?? []
-      const r = await askUser({
-        title: t('trash.title', { name: baseName(prefix) }),
-        sub: affected.length ? t('trash.unsaved', { count: affected.length }) : t('trash.restorable'),
-        actions: [
+      const r = await askDialog({
+        kind: affected.length ? 'warning' : 'question',
+        message: t('trash.title', { name: baseName(prefix) }),
+        detail: affected.length ? t('trash.unsaved', { count: affected.length }) : t('trash.restorable'),
+        buttons: [
           { id: 'cancel', label: t('confirmClose.cancel') },
-          { id: 'ok', label: t('tree.menu.trash'), primary: !affected.length, danger: affected.length > 0 },
+          { id: 'ok', label: t('tree.menu.trash'), role: affected.length ? 'danger' : 'primary' },
         ],
+        cancel: 'cancel',
       })
       return r === 'ok'
     },
-    [g, askUser, t],
+    [g, t],
   )
 
   const openPanel = useCallback(
@@ -257,7 +258,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
 
   /** Auswahl (oder Datei) als @-Verweis in den Prompt einer Claude-Session der Gruppe einfügen. */
   const sendToClaude = useCallback(async () => {
-    const path = g?.active
+    const path = current
     if (!path) return
     const claudeTabs = groupTabs.filter((t) => t.claude)
     if (!claudeTabs.length) {
@@ -291,10 +292,10 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     setBottomTab(target.id)
     showBottom(true)
     requestAnimationFrame(() => focusTerm(target.id))
-  }, [g?.active, groupTabs, group.id, group.cwd, showBottom, t])
+  }, [current, groupTabs, group.id, group.cwd, showBottom, t])
 
   const format = useCallback(async () => {
-    const path = g?.active
+    const path = current
     if (!path) return
     const r = await formatWithPrettier(group.id, path)
     if (r === 'none') {
@@ -302,11 +303,11 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       ed?.focus()
       await ed?.getAction('editor.action.formatDocument')?.run()
     }
-  }, [g?.active, group.id])
+  }, [current, group.id])
 
   const here = (): NavLoc | null => {
     const pos = editorRef.current?.getPosition()
-    return g?.active && pos ? { path: g.active, line: pos.lineNumber, col: pos.column } : null
+    return current && pos ? { path: current, line: pos.lineNumber, col: pos.column } : null
   }
 
   const runEditorAction = (id: string): void => {
@@ -319,7 +320,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   // Befehle aus Menü/Kopfzeile.
   const commandRef = useRef<(cmd: EditorCommand) => void>(() => undefined)
   const runCommand = (cmd: EditorCommand): void => {
-    const active = g?.active ?? null
+    const active = current
     switch (cmd) {
       case 'save':
         if (active) void save(group.id, active)
@@ -328,7 +329,13 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         void saveAll(group.id)
         return
       case 'close':
-        if (active) void requestClose([active])
+        // Rechts schließt ⌘W nur die Teilung, die Datei bleibt als Reiter offen.
+        if (g?.focus === 'right') closeRight(group.id)
+        else if (active) void requestClose([active])
+        return
+      case 'split':
+        if (g?.right) closeRight(group.id)
+        else if (active) openRight(group.id, active)
         return
       case 'quick-open':
         setQuickOpen(true)
@@ -465,7 +472,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }
     if (palette !== 'commands') return []
     const s = getSettings()
-    const active = g?.active
+    const active = current
     const own: PaletteItem[] = [
       { id: 'open', label: t('cmd.open'), keys: k('P'), run: () => setQuickOpen(true) },
       {
@@ -521,6 +528,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
           showBottom(true)
         },
       },
+      {
+        id: 'split',
+        label: g?.right ? t('view.closeSplit') : t('tabs.split'),
+        keys: IS_MAC ? '⌃⌘→' : t('keys.ctrlAlt', { key: '→' }),
+        run: () => commandRef.current('split'),
+      },
       { id: 'new-term', label: t('cmd.newTerminal'), run: () => void openTerminalIn('') },
       ...(active
         ? [
@@ -569,28 +582,15 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }))
     return [...own, ...fromPlugins, ...monacoActions(editor, new Set(['editor.action.quickCommand']))]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [palette, editor, g?.active, g?.follow, group.id, bottomOpen, plugins.commands, t, branchPick])
+  }, [palette, editor, current, g?.right, g?.follow, group.id, bottomOpen, plugins.commands, t, branchPick])
 
   if (!g) return null
-  const active = g.open.find((f) => f.path === g.active) ?? null
+  const active = g.open.find((f) => f.path === current) ?? null
+  const left = g.open.find((f) => f.path === g.active) ?? null
+  const right = g.open.find((f) => f.path === g.right) ?? null
   const unreadable = active ? g.unreadable[active.path] : undefined
-  const diskChanged = !!active && g.diskChanged.includes(active.path)
-  const deleted = !!active && g.deleted.includes(active.path)
   const readOnly = !!active && g.readOnly.includes(active.path)
-  const saveError = active ? g.saveError[active.path] : undefined
-  const peers = active ? conflicts.get(active.path) : undefined
-  const session = active ? sessions.get(active.path) : undefined
   const entry = active ? getModel(group.id, active.path) : undefined
-
-  const unreadableNote = (path: string): React.JSX.Element => (
-    <div className="editor-empty">
-      <div className="empty-title">{baseName(path)}</div>
-      <div className="empty-sub">{unreadable === 'binary' ? t('view.binary') : t('view.tooLarge')}</div>
-      <button className="pill-btn" onClick={() => window.stellwerk.revealFile(group.id, path)}>
-        {IS_MAC ? t('view.revealInFinder') : t('view.revealInFolder')}
-      </button>
-    </div>
-  )
 
   const startSideResize = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -610,6 +610,31 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     document.body.classList.add('resizing')
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
+  }
+
+  const startSplitResize = (e: React.MouseEvent): void => {
+    e.preventDefault()
+    const box = panesRef.current!.getBoundingClientRect()
+    let at = splitAt
+    const move = (ev: MouseEvent): void => {
+      at = Math.min(0.8, Math.max(0.2, (ev.clientX - box.left) / box.width))
+      setSplitAt(at)
+    }
+    const up = (): void => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+      document.body.classList.remove('resizing')
+      localStorage.setItem(SPLIT_KEY, at.toFixed(3))
+    }
+    document.body.classList.add('resizing')
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }
+  /** Reiter auf die rechte Hälfte ziehen teilt die Ansicht. */
+  const overRight = (e: React.DragEvent): boolean => {
+    if (!e.dataTransfer.types.includes(DRAG)) return false
+    const box = e.currentTarget.getBoundingClientRect()
+    return e.clientX > box.left + box.width * (right ? splitAt : 0.6)
   }
 
   const runningScripts = groupTabs.filter(
@@ -690,100 +715,55 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         {g.open.length > 0 && (
           <EditorTabs g={g} onClose={(p) => void requestClose(p)} conflicts={conflicts} sessions={sessions} />
         )}
-        {g.active && <EditorPath groupId={group.id} name={group.name} path={g.active} />}
-        {active && (diskChanged || deleted) && (
-          <div className="editor-banner warn">
-            <span className="banner-icon">↻</span>
-            {deleted ? (
-              <span className="banner-text">{t('view.deletedOnDiskSave')}</span>
-            ) : (
-              <span className="banner-text">
-                {session?.recent
-                  ? t('view.changedByClaude', { name: session.name })
-                  : t('view.changedOnDisk')}
-              </span>
-            )}
-            <span className="side-spacer" />
-            {!deleted && (
-              <button
-                className={`pill-btn ${active.diff === 'disk' ? 'on' : ''}`}
-                onClick={() => toggleDiff(group.id, active.path, 'disk')}
-              >
-                {t('view.compare')}
-              </button>
-            )}
-            {!deleted && (
-              <button className="pill-btn" onClick={() => takeDiskVersion(group.id, active.path)}>
-                {t('view.takeDisk')}
-              </button>
-            )}
-            <button className="pill-btn primary" onClick={() => keepMine(group.id, active.path)}>
-              {t('view.keepMine')}
-            </button>
-          </div>
-        )}
-        {active && saveError && (
-          <div className="editor-banner error">
-            <span className="banner-icon">!</span>
-            <span className="banner-text">{t('view.saveFailed', { error: saveError })}</span>
-            <span className="side-spacer" />
-            <button className="pill-btn" onClick={() => void save(group.id, active.path)}>
-              {t('view.retry')}
-            </button>
-            <button className="pill-btn" onClick={() => dismissSaveError(group.id, active.path)}>
-              {t('view.dismiss')}
-            </button>
-          </div>
-        )}
-        {active && readOnly && (
-          <div className="editor-banner">
-            <span className="banner-icon">ⓘ</span>
-            <span className="banner-text">{t('view.latin1Banner')}</span>
-          </div>
-        )}
-        {active && peers && !diskChanged && (
-          <div className="editor-banner warn">
-            <span className="banner-icon">⚠</span>
-            <span className="banner-text">
-              {t('view.peers', { names: peers.map((p) => t('view.quoted', { name: p })).join(', ') })}
-            </span>
-            <span className="side-spacer" />
-            {g.marks[active.path] && (
-              <button
-                className={`pill-btn ${active.diff === 'head' ? 'on' : ''}`}
-                onClick={() => toggleDiff(group.id, active.path, 'head')}
-              >
-                {t('view.viewChanges')}
-              </button>
-            )}
-          </div>
-        )}
-        <div className="editor-body">
-          {active && !unreadable && (
-            <CodeEditor
-              g={g}
-              path={active.path}
-              diff={active.diff}
-              diffSource={active.diffSource}
-              visible={visible}
-              readOnly={readOnly}
-              onEditor={onEditor}
-              onSendToClaude={() => void sendToClaude()}
-            />
-          )}
-          {active &&
-            unreadable &&
-            (isImagePath(active.path) ? (
-              <ImageView
-                key={active.path}
-                groupId={group.id}
-                path={active.path}
-                fallback={unreadableNote(active.path)}
+        <div
+          ref={panesRef}
+          className={`editor-panes ${dropRight ? 'drop-right' : ''}`}
+          onDragOver={(e) => {
+            const on = overRight(e)
+            if (on) e.preventDefault()
+            if (on !== dropRight) setDropRight(on)
+          }}
+          onDragLeave={(e) => {
+            if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+              setDropRight(false)
+          }}
+          onDrop={(e) => {
+            if (overRight(e)) openRight(group.id, e.dataTransfer.getData(DRAG))
+            setDropRight(false)
+          }}
+        >
+          {left && (
+            <div className="editor-half" style={right ? { flex: `0 0 ${splitAt * 100}%` } : undefined}>
+              <EditorPane
+                g={g}
+                name={group.name}
+                file={left}
+                pane="left"
+                visible={visible}
+                conflicts={conflicts}
+                sessions={sessions}
+                onEditor={onLeft}
+                onSendToClaude={() => void sendToClaude()}
               />
-            ) : (
-              unreadableNote(active.path)
-            ))}
-          {!active && (
+              {right && <div className="col-resizer" onMouseDown={startSplitResize} />}
+            </div>
+          )}
+          {right && (
+            <div className="editor-half">
+              <EditorPane
+                g={g}
+                name={group.name}
+                file={right}
+                pane="right"
+                visible={visible}
+                conflicts={conflicts}
+                sessions={sessions}
+                onEditor={onRight}
+                onSendToClaude={() => void sendToClaude()}
+              />
+            </div>
+          )}
+          {!left && (
             <div className="editor-empty">
               <div className="empty-mark">{'{ }'}</div>
               <div className="empty-title">{group.name}</div>
@@ -898,35 +878,6 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
         />
       )}
       {settingsOpen && visible && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
-      {ask && (
-        <div
-          className="overlay"
-          onMouseDown={() => ask.resolve(null)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') ask.resolve(null)
-          }}
-        >
-          <div className="confirm" onMouseDown={(e) => e.stopPropagation()}>
-            <div className="confirm-title">{ask.title}</div>
-            <div className="confirm-sub">{ask.sub}</div>
-            <div className="confirm-actions">
-              {ask.actions.map((a, i) => (
-                <span key={a.id} style={{ display: 'contents' }}>
-                  {i === 1 && ask.actions.length > 2 && <span className="side-spacer" />}
-                  {i === 0 && ask.actions.length <= 2 && <span className="side-spacer" />}
-                  <button
-                    className={`pill-btn ${a.primary ? 'primary' : ''} ${a.danger ? 'danger' : ''}`}
-                    autoFocus={a.primary}
-                    onClick={() => ask.resolve(a.id)}
-                  >
-                    {a.label}
-                  </button>
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }
