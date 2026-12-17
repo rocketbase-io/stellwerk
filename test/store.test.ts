@@ -45,8 +45,8 @@ describe('normalizeStore', () => {
       window: { width: 800, height: 600, x: 10 },
     })
     expect(s.tabs).toEqual([
-      { id: 'a', cwd: '/p', customName: null, groupId: null, sectionId: null, sessionId: 's' },
-      { id: 'c', cwd: '/q', customName: 'X', groupId: null, sectionId: null, sessionId: null },
+      { id: 'a', cwd: '/p', customName: null, groupId: null, sectionId: null, sessionId: 's', pins: [] },
+      { id: 'c', cwd: '/q', customName: 'X', groupId: null, sectionId: null, sessionId: null, pins: [] },
     ])
     expect(s.sidebarWidth).toBe(520)
     expect(s.sessionNames).toEqual({ s: 'Name' })

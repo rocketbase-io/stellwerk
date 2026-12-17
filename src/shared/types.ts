@@ -115,6 +115,50 @@ export interface TabState {
   conflicts: FileConflict[]
   /** Zuletzt von dieser Claude-Session geänderte Dateien (absolut, neueste zuerst, begrenzt). */
   edits: FileEdit[]
+  /** Am Tab angeheftete Links (Zeile unter den Reitern), in Anheft-Reihenfolge. */
+  pins: PinnedLink[]
+}
+
+/** Am Tab angehefteter Link (z. B. ein Claude-Artefakt). */
+export interface PinnedLink {
+  url: string
+  title: string
+}
+
+/** Zustand des eingebauten Browsers eines Tabs (`main/browser/BrowserViews.ts`). */
+export interface BrowserState {
+  tabId: string
+  url: string
+  /** Zuletzt bewusst geöffnete Adresse (Link, Pin) – vor Umleitungen etwa auf eine Anmeldung. */
+  requested: string
+  title: string
+  loading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+  error: string | null
+}
+
+export type BrowserAction = 'back' | 'forward' | 'reload' | 'external'
+
+/** Anmeldeseite (Adresse oder Titel)? Deren Titel taugt nicht als Name eines angehefteten Links. */
+export function isLoginPage(url: string, title: string): boolean {
+  let path = ''
+  try {
+    path = new URL(url).pathname
+  } catch {
+    // keine gültige Adresse
+  }
+  return (
+    /\/(login|log-in|signin|sign-in|signup|auth|oauth2?|sso|authorize)(\/|$)/i.test(path) ||
+    /\b(anmeld\w*|einlogg\w*|log ?in|sign ?in|sign ?up)\b/i.test(title)
+  )
+}
+
+/** Was beim Anheften übernommen wird: bei einer Anmeldeseite die ursprüngliche Adresse und kein Titel. */
+export function pinTarget(s: { url: string; requested: string; title: string }): PinnedLink {
+  const login = isLoginPage(s.url, s.title)
+  const url = login && s.requested ? s.requested : s.url
+  return { url, title: login || !s.title.trim() ? url : s.title.trim() }
 }
 
 /** Von einer Claude-Session geänderte Datei (Edit/Write …) mit Zeitpunkt. */
@@ -909,6 +953,15 @@ export interface StellwerkApi {
   createTab(opts?: CreateTabOptions): Promise<string>
   closeTab(id: string): void
   renameTab(id: string, name: string | null): void
+  /** Link am Tab anheften (gleiche Adresse → Titel aktualisieren). */
+  pinLink(tabId: string, url: string, title: string): void
+  unpinLink(tabId: string, url: string): void
+  /** Adresse im eingebauten Browser des Tabs laden. */
+  browserOpen(tabId: string, url: string): void
+  /** Browser des Tabs an `bounds` zeigen; null = ausblenden. */
+  browserShow(tabId: string, bounds: { x: number; y: number; width: number; height: number } | null): void
+  browserNavigate(tabId: string, what: BrowserAction): void
+  onBrowserState(cb: (s: BrowserState) => void): () => void
   setActiveTab(id: string): void
   /** Verschiebt den Tab an Position `toIndex` (Anzeigereihenfolge) in die Gruppe `groupId`. */
   moveTab(id: string, toIndex: number, groupId: string | null, sectionId?: string | null): void
@@ -1083,6 +1136,12 @@ export const IPC = {
   createTab: 'tab:create',
   closeTab: 'tab:close',
   renameTab: 'tab:rename',
+  pinLink: 'tab:pin-link',
+  unpinLink: 'tab:unpin-link',
+  browserOpen: 'browser:open',
+  browserShow: 'browser:show',
+  browserNavigate: 'browser:navigate',
+  browserState: 'browser:state',
   setActiveTab: 'tab:active',
   moveTab: 'tab:move',
   toggleSection: 'section:toggle',

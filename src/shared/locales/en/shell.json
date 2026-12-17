@@ -1,7 +1,8 @@
 {
   "shortcut": {
     "ctrlShift": "Ctrl+Shift+",
-    "ctrlAlt": "Ctrl+Alt+"
+    "ctrlAlt": "Ctrl+Alt+",
+    "ctrl": "Ctrl+"
   },
   "worktree": "Worktree {{name}}",
   "sidebar": {
@@ -30,7 +31,8 @@
     "timeTracking": "Time tracking",
     "allProjects": "all projects",
     "revealFile": "Show in file tree",
-    "revealFolder": "Expand folder in file tree"
+    "revealFolder": "Expand folder in file tree",
+    "browser": "Browser"
   },
   "groupBar": {
     "status": {
@@ -147,5 +149,33 @@
   "projectBar": {
     "none": "No project",
     "track": "Track {{n}}"
+  },
+  "browser": {
+    "back": "Back",
+    "forward": "Forward",
+    "reload": "Reload",
+    "pin": "Pin to tab",
+    "pinned": "Pinned",
+    "pinTitle": "Pin this page to the tab: it stays in the row under the tabs",
+    "unpinTitle": "Unpin from the tab",
+    "openExternal": "Open in default browser",
+    "loading": "Loading …",
+    "loadFailed": "The page could not be loaded: {{error}}",
+    "dock": "Show beside the terminal",
+    "undock": "Use the whole area",
+    "close": "Close browser"
+  },
+  "pins": {
+    "label": "Pinned links",
+    "hint": "Click: in stellwerk · {{key}}click: default browser",
+    "openInApp": "Open in stellwerk",
+    "openExternal": "Open in default browser",
+    "copy": "Copy link",
+    "unpin": "Unpin",
+    "heading": "Pinned"
+  },
+  "linkHint": {
+    "web": "Click: default browser · {{key}}click: open in stellwerk",
+    "file": "{{key}}click: open in editor"
   }
 }

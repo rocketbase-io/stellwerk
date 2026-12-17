@@ -40,6 +40,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), reine Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
+- Eingebauter Browser je Tab (`main/browser/BrowserViews.ts`, Renderer `browser/`): `WebContentsView` mit einer
+  gemeinsamen Session `persist:browser` (einmal anmelden), ohne Preload, Downloads → Standardbrowser. Terminal-Links:
+  Klick = Standardbrowser, ⌘-Klick = stellwerk (Hinweis beim Darüberfahren, `showLinkHint` in `terminal/registry.ts`).
+  Als ganze Fläche (Sicht `browser`, „Zurück“) oder als Spalte neben dem Terminal (`docked` in `App.tsx`). Angeheftete
+  Links: `TabState.pins` (Store, `normalizePins`), Zeile unter den Reitern (`PinBar.tsx`, Klick = stellwerk,
+  ⌘-Klick = Standardbrowser). Titel von Anmeldeseiten nie übernehmen (`isLoginPage`/`pinTarget`), Main zieht den Titel
+  nach, wenn die Seite echt geladen ist (`retitlePin`).
 - Plugins (Autoren-Doku `docs/plugins.md`, Schnittstelle `shared/plugin-api.ts`): Main `src/main/plugins/` –
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen

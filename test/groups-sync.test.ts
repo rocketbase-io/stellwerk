@@ -110,6 +110,7 @@ const tab = (id: string, over: Partial<TabState>): TabState => ({
   unseen: null,
   conflicts: [],
   edits: [],
+  pins: [],
   ...over,
 })
 

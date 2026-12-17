@@ -8,7 +8,7 @@ import { GroupBar } from './GroupBar'
 import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
 
-export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | PluginViewKey
+export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | 'browser' | PluginViewKey
 
 // Platz in der Kopfzeile neben „Zurück“ und Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
 let slotEl: HTMLElement | null = null
@@ -100,7 +100,9 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
           ? { main: t('header.timeTracking'), sub: t('header.allProjects') }
           : view === 'project' && projectGroup
             ? { main: projectGroup.name }
-            : null
+            : view === 'browser'
+              ? { main: t('header.browser') }
+              : null
   const mod = IS_MAC ? '⌘' : t('shortcut.ctrlShift')
 
   return (

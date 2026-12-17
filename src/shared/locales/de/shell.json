@@ -1,7 +1,8 @@
 {
   "shortcut": {
     "ctrlShift": "Strg+Umschalt+",
-    "ctrlAlt": "Strg+Alt+"
+    "ctrlAlt": "Strg+Alt+",
+    "ctrl": "Strg+"
   },
   "worktree": "Worktree {{name}}",
   "sidebar": {
@@ -30,7 +31,8 @@
     "timeTracking": "Zeiterfassung",
     "allProjects": "alle Projekte",
     "revealFile": "Im Dateibaum zeigen",
-    "revealFolder": "Ordner im Dateibaum aufklappen"
+    "revealFolder": "Ordner im Dateibaum aufklappen",
+    "browser": "Browser"
   },
   "groupBar": {
     "status": {
@@ -147,5 +149,33 @@
   "projectBar": {
     "none": "Kein Projekt",
     "track": "Gleis {{n}}"
+  },
+  "browser": {
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "reload": "Neu laden",
+    "pin": "Am Tab anheften",
+    "pinned": "Angeheftet",
+    "pinTitle": "Seite am Tab anheften: Sie bleibt in der Zeile unter den Reitern",
+    "unpinTitle": "Vom Tab lösen",
+    "openExternal": "Im Standardbrowser öffnen",
+    "loading": "Wird geladen …",
+    "loadFailed": "Die Seite ließ sich nicht laden: {{error}}",
+    "dock": "Neben das Terminal stellen",
+    "undock": "Über die ganze Fläche",
+    "close": "Browser schließen"
+  },
+  "pins": {
+    "label": "Angeheftete Links",
+    "hint": "Klick: in stellwerk · {{key}}Klick: Standardbrowser",
+    "openInApp": "In stellwerk öffnen",
+    "openExternal": "Im Standardbrowser öffnen",
+    "copy": "Link kopieren",
+    "unpin": "Lösen",
+    "heading": "Angeheftet"
+  },
+  "linkHint": {
+    "web": "Klick: Standardbrowser · {{key}}Klick: in stellwerk öffnen",
+    "file": "{{key}}Klick: im Editor öffnen"
   }
 }

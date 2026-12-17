@@ -24,6 +24,7 @@ import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
+import { BrowserViews, isWebUrl } from './browser/BrowserViews'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
 import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
@@ -42,6 +43,7 @@ import {
   type GitLogOptions,
   type GroupPatch,
   type InitialState,
+  isLoginPage,
   type LookSettings,
   LSP_SERVERS,
   type ManualEntryInput,
@@ -129,9 +131,21 @@ const notifier = new Notifier(
   (tabId) => tabs.setActive(tabId),
 )
 
+/** Eingebauter Browser je Tab (⌘-Klick auf Links, angeheftete Links). */
+const browsers = new BrowserViews(
+  () => win,
+  (s) => {
+    send(IPC.browserState, s)
+    // Angehefteter Link mit echtem Titel geladen → Titel am Tab nachziehen (vorher evtl. Anmeldeseite).
+    const title = s.title.trim()
+    if (!s.loading && title && !isLoginPage(s.url, title)) tabs.retitlePin(s.tabId, s.url, title)
+  },
+)
+
 const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
+    browsers.retain(ids)
     for (const id of replay.keys()) if (!ids.has(id)) replay.delete(id)
     // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
     let waiting = 0
@@ -577,7 +591,7 @@ function menuCmd(cmd: MenuCommand): () => void {
     // Hat die Oberfläche eines Plugins den Fokus, gelten Kopieren, Rückgängig usw. dort.
     if (cmd.type in PAGE_EDITS) {
       const inFrame = win?.webContents.focusedFrame?.url.startsWith(`${PLUGIN_SCHEME}:`)
-      const page = plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
+      const page = browsers.focused() ?? plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
       if (page) return page[PAGE_EDITS[cmd.type as keyof typeof PAGE_EDITS]]()
     }
     send(IPC.menu, cmd)
@@ -1132,6 +1146,31 @@ function registerIpc(): void {
   ipcMain.handle(IPC.createTab, (_e, opts?: CreateTabOptions) => tabs.create(opts ?? {}))
   ipcMain.on(IPC.closeTab, (_e, id: string) => tabs.close(id))
   ipcMain.on(IPC.renameTab, (_e, id: string, name: string | null) => tabs.rename(id, name))
+  ipcMain.on(IPC.pinLink, (_e, id: unknown, url: unknown, title: unknown) => {
+    if (typeof id !== 'string' || typeof url !== 'string' || !isWebUrl(url)) return
+    tabs.pin(id, url, typeof title === 'string' && title.trim() ? title.trim() : url)
+  })
+  ipcMain.on(IPC.unpinLink, (_e, id: unknown, url: unknown) => {
+    if (typeof id === 'string' && typeof url === 'string') tabs.unpin(id, url)
+  })
+  ipcMain.on(IPC.browserOpen, (_e, id: unknown, url: unknown) => {
+    if (typeof id === 'string' && typeof url === 'string') browsers.open(id, url)
+  })
+  ipcMain.on(IPC.browserShow, (_e, id: unknown, b: unknown) => {
+    if (typeof id !== 'string') return
+    const ok =
+      typeof b === 'object' &&
+      b !== null &&
+      ['x', 'y', 'width', 'height'].every((k) => Number.isFinite((b as Record<string, unknown>)[k]))
+    browsers.show(id, ok ? (b as { x: number; y: number; width: number; height: number }) : null)
+  })
+  ipcMain.on(IPC.browserNavigate, (_e, id: unknown, what: unknown) => {
+    if (
+      typeof id === 'string' &&
+      (what === 'back' || what === 'forward' || what === 'reload' || what === 'external')
+    )
+      browsers.navigate(id, what)
+  })
   ipcMain.on(IPC.setActiveTab, (_e, id: string) => {
     tabs.setActive(id)
     notifier.clearTab(id)
