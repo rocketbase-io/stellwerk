@@ -140,6 +140,20 @@ export interface BrowserState {
 
 export type BrowserAction = 'back' | 'forward' | 'reload' | 'external'
 
+/**
+ * Eingabe im Adressfeld → Adresse: mit Schema übernehmen, `localhost`/IP mit Port als http, sonst Domain als https;
+ * alles andere (Leerzeichen, kein Punkt) wird eine Suche. null = leer oder kein Web-Schema.
+ */
+export function toAddress(input: string): string | null {
+  const text = input.trim()
+  if (!text) return null
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return /^https?:\/\//i.test(text) ? text : null
+  if (/^(localhost|127\.0\.0\.1|\[::1\]|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/|$)/i.test(text))
+    return `http://${text}`
+  if (!/\s/.test(text) && /^[^/]+\.[a-z]{2,}(:\d+)?(\/.*)?$/i.test(text)) return `https://${text}`
+  return `https://www.google.com/search?q=${encodeURIComponent(text)}`
+}
+
 /** Anmeldeseite (Adresse oder Titel)? Deren Titel taugt nicht als Name eines angehefteten Links. */
 export function isLoginPage(url: string, title: string): boolean {
   let path = ''

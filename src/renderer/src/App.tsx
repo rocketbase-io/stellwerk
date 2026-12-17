@@ -109,6 +109,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const [projectOpen, setProjectOpen] = useState<{ groupId: string; tab: string | null } | null>(null)
   /** Tab, dessen eingebauter Browser offen ist (gilt nur, solange dieser Tab aktiv ist). */
   const [browserOpen, setBrowserOpen] = useState<string | null>(null)
+  const browserOpenRef = useRef(browserOpen)
+  useEffect(() => {
+    browserOpenRef.current = browserOpen
+  }, [browserOpen])
   /** Tabs, deren Browser als Spalte neben dem Terminal steht (statt die ganze Fläche zu füllen). */
   const [docked, setDocked] = useState<string[]>([])
   const dockedRef = useRef(docked)
@@ -201,32 +205,47 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setProjectOpen(null)
     setBrowserOpen(null)
   }, [])
-  /** Adresse im eingebauten Browser eines Tabs öffnen (wechselt zu diesem Tab). */
-  const openBrowser = useCallback((tabId: string, url: string) => {
+  /** Browser des Tabs geteilt neben dem Terminal zeigen (Terminal-Sicht, andere Sichten des Tabs schließen). */
+  const showSplit = useCallback((tabId: string) => {
     if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
-    window.stellwerk.browserOpen(tabId, url)
     setGlobalOpen(null)
     setProjectOpen(null)
-    // Steht der Browser des Tabs neben dem Terminal, lädt er dort; sonst füllt er die Fläche.
-    if (dockedRef.current.includes(tabId)) {
-      setBrowserOpen(null)
-      setViews((cur) => {
-        const gid = appRef.current.tabs.find((t) => t.id === tabId)?.groupId
-        if (!gid || cur[gid]?.tab !== tabId) return cur
-        const next = { ...cur }
-        delete next[gid]
-        localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
-        return next
-      })
-    } else setBrowserOpen(tabId)
+    setBrowserOpen(null)
+    setDocked((cur) => (cur.includes(tabId) ? cur : [...cur, tabId]))
+    setViews((cur) => {
+      const gid = appRef.current.tabs.find((t) => t.id === tabId)?.groupId
+      if (!gid || cur[gid]?.tab !== tabId) return cur
+      const next = { ...cur }
+      delete next[gid]
+      localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
+      return next
+    })
   }, [])
-  /** Browser neben das Terminal stellen (true) oder wieder über die ganze Fläche (false). */
-  const dockBrowser = useCallback((tabId: string, side: boolean) => {
-    setDocked((cur) => (side ? [...cur.filter((x) => x !== tabId), tabId] : cur.filter((x) => x !== tabId)))
-    setBrowserOpen(side ? null : tabId)
-  }, [])
-  const closeDocked = useCallback((tabId: string) => {
+  /**
+   * Adresse im eingebauten Browser eines Tabs öffnen (⌘-Klick, Pin): geteilt neben dem Terminal – außer der Browser
+   * des Tabs füllt gerade die ganze Fläche, dann lädt sie dort.
+   */
+  const openBrowser = useCallback(
+    (tabId: string, url: string) => {
+      window.stellwerk.browserOpen(tabId, url)
+      const full = browserOpenRef.current === tabId && appRef.current.activeTabId === tabId
+      if (!full) showSplit(tabId)
+    },
+    [showSplit],
+  )
+  /** Geteilt (true) oder nur Browser (false). */
+  const dockBrowser = useCallback(
+    (tabId: string, side: boolean) => {
+      if (side) return showSplit(tabId)
+      setDocked((cur) => cur.filter((x) => x !== tabId))
+      setBrowserOpen(tabId)
+    },
+    [showSplit],
+  )
+  /** Browser schließen: nur noch das Terminal (die Seite bleibt geladen, der Globus holt sie zurück). */
+  const closeBrowser = useCallback((tabId: string) => {
     setDocked((cur) => cur.filter((x) => x !== tabId))
+    setBrowserOpen((cur) => (cur === tabId ? null : cur))
   }, [])
   const startSideResize = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -481,6 +500,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           onView={setView}
           onBack={closeOverlayView}
           projectGroup={projectGroup}
+          browserShown={view === 'browser' || sideOpen}
+          onToggleBrowser={() => {
+            const id = app.activeTabId
+            if (!id) return
+            if (view === 'browser' || sideOpen) closeBrowser(id)
+            else showSplit(id)
+          }}
         />
         {activeTab && (
           <PinBar tab={activeTab} openUrl={pinOpenUrl} onOpen={(url) => openBrowser(activeTab.id, url)} />
@@ -503,8 +529,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
                 tabId={activeTab.id}
                 pins={activeTab.pins}
                 docked
+                hasPage={activeTab.id in browserUrls}
                 onDock={(side) => dockBrowser(activeTab.id, side)}
-                onClose={() => closeDocked(activeTab.id)}
+                onClose={() => closeBrowser(activeTab.id)}
               />
             </div>
           )}
@@ -543,7 +570,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               tabId={activeTab.id}
               pins={activeTab.pins}
               docked={false}
+              hasPage={activeTab.id in browserUrls}
               onDock={(side) => dockBrowser(activeTab.id, side)}
+              onClose={() => closeBrowser(activeTab.id)}
             />
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={openProject} />}

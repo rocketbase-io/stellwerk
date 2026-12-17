@@ -32,7 +32,9 @@
     "allProjects": "alle Projekte",
     "revealFile": "Im Dateibaum zeigen",
     "revealFolder": "Ordner im Dateibaum aufklappen",
-    "browser": "Browser"
+    "browser": "Browser",
+    "browserOpen": "Browser neben dem Terminal öffnen",
+    "browserClose": "Browser schließen"
   },
   "groupBar": {
     "status": {
@@ -161,9 +163,17 @@
     "openExternal": "Im Standardbrowser öffnen",
     "loading": "Wird geladen …",
     "loadFailed": "Die Seite ließ sich nicht laden: {{error}}",
-    "dock": "Neben das Terminal stellen",
-    "undock": "Über die ganze Fläche",
-    "close": "Browser schließen"
+    "dock": "Browser neben dem Terminal zeigen",
+    "undock": "Nur den Browser zeigen, über die ganze Fläche",
+    "close": "Browser schließen – nur das Terminal zeigen",
+    "layout": "Anordnung",
+    "split": "Geteilt",
+    "full": "Nur Browser",
+    "closeShort": "Schließen",
+    "addressPlaceholder": "Adresse oder Suchbegriff",
+    "editAddress": "Adresse ändern",
+    "startTitle": "Wohin soll es gehen?",
+    "startHint": "Enter öffnet die Seite. Links im Terminal öffnest du hier mit ⌘-Klick."
   },
   "pins": {
     "label": "Angeheftete Links",
@@ -175,7 +185,7 @@
     "heading": "Angeheftet"
   },
   "linkHint": {
-    "web": "Klick: Standardbrowser · {{key}}Klick: in stellwerk öffnen",
+    "web": "Klick: Standardbrowser · {{key}}Klick: daneben in stellwerk öffnen",
     "file": "{{key}}Klick: im Editor öffnen"
   }
 }

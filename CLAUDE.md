@@ -43,7 +43,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Eingebauter Browser je Tab (`main/browser/BrowserViews.ts`, Renderer `browser/`): `WebContentsView` mit einer
   gemeinsamen Session `persist:browser` (einmal anmelden), ohne Preload, Downloads → Standardbrowser. Terminal-Links:
   Klick = Standardbrowser, ⌘-Klick = stellwerk (Hinweis beim Darüberfahren, `showLinkHint` in `terminal/registry.ts`).
-  Als ganze Fläche (Sicht `browser`, „Zurück“) oder als Spalte neben dem Terminal (`docked` in `App.tsx`). Angeheftete
+  ⌘-Klick und Pins öffnen geteilt neben dem Terminal (`docked`/`showSplit` in `App.tsx`), außer der Browser des Tabs
+  füllt gerade die Fläche (Sicht `browser`). Globus in der Kopfzeile öffnet/schließt ihn (ohne Seite: Startfläche mit
+  Adressfeld, Eingabe → `toAddress`). Angeheftete
   Links: `TabState.pins` (Store, `normalizePins`), Zeile unter den Reitern (`PinBar.tsx`, Klick = stellwerk,
   ⌘-Klick = Standardbrowser). Titel von Anmeldeseiten nie übernehmen (`isLoginPage`/`pinTarget`), Main zieht den Titel
   nach, wenn die Seite echt geladen ist (`retitlePin`).

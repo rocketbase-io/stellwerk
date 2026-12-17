@@ -32,7 +32,9 @@
     "allProjects": "all projects",
     "revealFile": "Show in file tree",
     "revealFolder": "Expand folder in file tree",
-    "browser": "Browser"
+    "browser": "Browser",
+    "browserOpen": "Open the browser beside the terminal",
+    "browserClose": "Close the browser"
   },
   "groupBar": {
     "status": {
@@ -161,9 +163,17 @@
     "openExternal": "Open in default browser",
     "loading": "Loading …",
     "loadFailed": "The page could not be loaded: {{error}}",
-    "dock": "Show beside the terminal",
-    "undock": "Use the whole area",
-    "close": "Close browser"
+    "dock": "Show the browser beside the terminal",
+    "undock": "Show only the browser, using the whole area",
+    "close": "Close the browser – show only the terminal",
+    "layout": "Layout",
+    "split": "Split",
+    "full": "Browser only",
+    "closeShort": "Close",
+    "addressPlaceholder": "Address or search",
+    "editAddress": "Change address",
+    "startTitle": "Where to?",
+    "startHint": "Enter opens the page. ⌘-click links in the terminal to open them here."
   },
   "pins": {
     "label": "Pinned links",
@@ -175,7 +185,7 @@
     "heading": "Pinned"
   },
   "linkHint": {
-    "web": "Click: default browser · {{key}}click: open in stellwerk",
+    "web": "Click: default browser · {{key}}click: open beside the terminal",
     "file": "{{key}}click: open in editor"
   }
 }

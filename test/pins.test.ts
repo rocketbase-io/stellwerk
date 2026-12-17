@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PINS, normalizePins } from '../src/main/store'
-import { isLoginPage, pinTarget } from '../src/shared/types'
+import { isLoginPage, pinTarget, toAddress } from '../src/shared/types'
 
 describe('normalizePins', () => {
   it('behält nur http(s)-Links, ohne Doppelte, mit Titel', () => {
@@ -65,5 +65,18 @@ describe('pinTarget', () => {
     expect(isLoginPage('https://example.com/blog/logging-in-rust', 'Logging in Rust')).toBe(false)
     expect(isLoginPage('https://example.com/auth/callback', '')).toBe(true)
     expect(isLoginPage('https://github.com/login', 'Sign in to GitHub')).toBe(true)
+  })
+})
+
+describe('toAddress', () => {
+  it('macht aus Eingaben Adressen oder eine Suche', () => {
+    expect(toAddress('  ')).toBeNull()
+    expect(toAddress('https://claude.ai/artifact/x')).toBe('https://claude.ai/artifact/x')
+    expect(toAddress('claude.ai/artifact/x')).toBe('https://claude.ai/artifact/x')
+    expect(toAddress('localhost:3000/sales')).toBe('http://localhost:3000/sales')
+    expect(toAddress('192.168.1.5:8080')).toBe('http://192.168.1.5:8080')
+    expect(toAddress('file:///etc/passwd')).toBeNull()
+    expect(toAddress('javascript:alert(1)')).toBe('https://www.google.com/search?q=javascript%3Aalert(1)')
+    expect(toAddress('wie spät ist es')).toBe('https://www.google.com/search?q=wie%20sp%C3%A4t%20ist%20es')
   })
 })

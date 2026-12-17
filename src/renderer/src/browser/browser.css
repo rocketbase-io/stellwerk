@@ -177,3 +177,152 @@
   align-items: center;
   gap: 5px;
 }
+
+/* ---------- Leiste: Symbole, Adressfeld, Anordnung, Schließen ---------- */
+.browser-view {
+  container-type: inline-size;
+}
+.bv-icon {
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bv-urlbox {
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--bg-hover);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: text;
+}
+.bv-urlbox:hover:not(:disabled) {
+  border-color: var(--line);
+}
+.bv-address {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 6px;
+  outline: none;
+  background: var(--bg-deep);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 12px;
+}
+.bv-sep {
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+}
+.bv-layout {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--bg-hover);
+}
+.bv-layout button,
+.bv-close {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.bv-layout button:hover {
+  color: var(--text-strong);
+}
+.bv-layout button.on {
+  background: var(--bg-active);
+  color: var(--text-strong);
+  box-shadow: 0 1px 2px rgb(0 0 0 / calc(0.25 * var(--shadow)));
+}
+.bv-close {
+  flex-shrink: 0;
+  height: 26px;
+}
+.bv-close:hover {
+  background: rgb(var(--red-rgb) / 0.12);
+  color: var(--red);
+}
+/* Schmale Spalte: nur Symbole, Beschriftung im Tooltip. */
+@container (max-width: 620px) {
+  .bv-label {
+    display: none;
+  }
+  .bv-layout button,
+  .bv-close {
+    padding: 0 6px;
+  }
+}
+
+/* ---------- Startfläche ohne Seite ---------- */
+.bv-start {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+}
+.bv-start-title {
+  color: var(--text-strong);
+  font-size: 15px;
+  font-weight: 600;
+}
+.bv-start-input {
+  width: min(520px, 100%);
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  outline: none;
+  background: var(--bg-deep);
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 13px;
+}
+.bv-start-input:focus {
+  border-color: var(--accent-dim);
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.15);
+}
+.bv-start-hint {
+  color: var(--faint);
+  font-size: 11px;
+}
+
+/* Globus in der Kopfzeile: Browser des Tabs öffnen/schließen. */
+.header-browser {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+  -webkit-app-region: no-drag;
+}
+.header-browser:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.header-browser.on {
+  background: rgb(var(--accent-rgb) / 0.14);
+  color: var(--accent-soft);
+}
