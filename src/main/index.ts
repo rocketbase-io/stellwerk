@@ -91,6 +91,9 @@ import {
 import { LocalHistory } from './files/history'
 import { PtyManager } from './pty/PtyManager'
 import { readProcTable } from './inspect/ProcessTree'
+import { createDriver } from './update/driver'
+import { UpdateService } from './update/UpdateService'
+import type { UpdateChannel } from '@shared/update'
 import { RunManager } from './run/RunManager'
 import { Previews } from './run/Previews'
 import { listeningPorts, probe } from './run/detect'
@@ -247,6 +250,14 @@ const runs = new RunManager({
   onState: (all) => send(IPC.runsChanged, all),
 })
 
+const updates = new UpdateService({
+  driver: createDriver(),
+  current: app.getVersion(),
+  channel: updateChannel,
+  automatic: () => store.data.autoUpdate,
+  onState: (u) => send(IPC.updateChanged, u),
+})
+
 const previews = new Previews(
   () => (win && !win.isDestroyed() ? win : null),
   join(profile.userData, 'preview'),
@@ -264,6 +275,8 @@ function syncRuns(): void {
 }
 
 function registerRunIpc(): void {
+  ipcMain.handle(IPC.updateState, () => updates.get())
+  ipcMain.on(IPC.installUpdate, () => void installUpdate())
   ipcMain.handle(IPC.runs, () => runs.states())
   ipcMain.on(IPC.runAction, (_e, g: string, p: string | null, action: RunAction) => {
     if (action !== 'start' && action !== 'stop' && action !== 'restart') return
@@ -1045,10 +1058,59 @@ function showTabMenu(id: string): void {
   ]).popup({ window: win ?? undefined })
 }
 
+/** Das App-Menü von macOS, ergänzt um die Updates. */
+function appMenu(): MenuItemConstructorOptions {
+  const channel = updateChannel()
+  const setUpdates = (patch: { updateChannel?: UpdateChannel; autoUpdate?: boolean }): void => {
+    store.update((d) => Object.assign(d, patch))
+    updates.changed()
+    buildMenu()
+  }
+  return {
+    label: app.name,
+    submenu: [
+      { role: 'about' },
+      { label: t('app:update.check'), click: () => void checkForUpdates() },
+      {
+        label: t('app:update.menu'),
+        submenu: [
+          {
+            label: t('app:update.stable'),
+            type: 'radio',
+            checked: channel === 'stable',
+            click: () => setUpdates({ updateChannel: 'stable' }),
+          },
+          {
+            label: t('app:update.preview'),
+            type: 'radio',
+            checked: channel === 'preview',
+            click: () => setUpdates({ updateChannel: 'preview' }),
+          },
+          { type: 'separator' },
+          {
+            label: t('app:update.automatic'),
+            type: 'checkbox',
+            checked: store.data.autoUpdate,
+            click: (item) => setUpdates({ autoUpdate: item.checked }),
+          },
+        ],
+      },
+      { type: 'separator' },
+      { role: 'services' },
+      { type: 'separator' },
+      { role: 'hide' },
+      { role: 'hideOthers' },
+      { role: 'unhide' },
+      { type: 'separator' },
+      { role: 'quit' },
+    ],
+  }
+}
+
 function buildMenu(): void {
   const isDev = !app.isPackaged
   const template: MenuItemConstructorOptions[] = [
-    ...(isMac ? ([{ role: 'appMenu' }] as MenuItemConstructorOptions[]) : []),
+    ...(isMac ? [appMenu()] : []),
     {
       label: t('app:menu.shell'),
       submenu: [
@@ -1652,6 +1714,7 @@ app.whenReady().then(async () => {
   tabs.restore()
   createWindow()
   plugins.service.startup()
+  updates.start()
   installDevHooks(() => win, tabs, {
     notify: showTestNotifications,
     toastclick: () => notifier.clickFirst(),
@@ -1694,7 +1757,13 @@ app.on('before-quit', (e) => {
     })
     return
   }
+  void shutDown().finally(() => app.quit())
+})
+
+/** Alles beenden; danach darf die App gehen. */
+async function shutDown(): Promise<void> {
   shutdown = 'running'
+  updates.stop()
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()
@@ -1706,11 +1775,60 @@ app.on('before-quit', (e) => {
   plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
-  void Promise.all([tabs.shutdown(), runs.shutdown()]).finally(() => {
-    shutdown = 'done'
-    app.quit()
+  await Promise.allSettled([tabs.shutdown(), runs.shutdown()])
+  shutdown = 'done'
+}
+
+// ---------- Updates ----------
+
+function updateChannel(): UpdateChannel {
+  return store.data.updateChannel ?? (app.getVersion().includes('-') ? 'preview' : 'stable')
+}
+
+/** Über das Menü: sagt immer, was herauskam (die Suche im Hintergrund bleibt still). */
+async function checkForUpdates(): Promise<void> {
+  const r = await updates.check()
+  if (r === 'found') return installUpdate()
+  const version = app.getVersion()
+  await dialogs.ask({
+    kind: r === 'failed' ? 'error' : 'info',
+    message: t(`app:update.${r}`, { version }),
+    detail: t(`app:update.${r}Detail`, { channel: t(`app:update.${updateChannel()}`) }),
+    buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+    cancel: 'ok',
   })
-})
+}
+
+let installing = false
+/** Neue Version jetzt einspielen. Fragt immer: Terminals und laufende Programme enden dabei. */
+async function installUpdate(): Promise<void> {
+  const { status, version } = updates.get()
+  if (status !== 'ready' || installing) return
+  installing = true
+  try {
+    const busy = tabs.state().tabs.filter((x) => x.claude?.status === 'busy').length
+    const r = await dialogs.ask({
+      kind: busy ? 'warning' : 'question',
+      message: t('app:update.install', { version }),
+      detail: [busy && t('app:update.busy', { count: busy }), t('app:update.installDetail')]
+        .filter(Boolean)
+        .join('\n\n'),
+      buttons: [
+        { id: 'later', label: t('app:update.later') },
+        { id: 'now', label: t('app:update.now'), role: 'primary' },
+      ],
+      cancel: 'later',
+      focus: busy ? 'later' : 'now',
+    })
+    if (r !== 'now' || !(await confirmUnsaved(null, 'quit'))) return
+    closeConfirmed = true
+    // Erst herunterfahren, dann austauschen: `quitAndInstall` schließt sonst das Fenster vor den Shells.
+    await shutDown()
+    updates.install()
+  } finally {
+    installing = false
+  }
+}
 
 app.on('window-all-closed', () => app.quit())
 

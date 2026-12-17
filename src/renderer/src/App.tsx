@@ -13,6 +13,7 @@ import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
 import { openInPreview } from './run/state'
 import { RunView } from './run/RunView'
+import { UpdateEntry } from './update/UpdateEntry'
 import { DialogHost } from './dialogs/DialogHost'
 import { cancelDialog, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
@@ -540,6 +541,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         />
         <PluginEntries active={view} onOpen={(key) => setView(view === key ? 'terminal' : key)} />
         <ResumeList history={history} home={initial.home} />
+        <UpdateEntry />
         <AccountPanel account={account} />
         <div className="resizer" onMouseDown={startResize} />
       </aside>

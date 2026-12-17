@@ -272,5 +272,11 @@
   "linkHint": {
     "web": "Klick: Standardbrowser · {{key}}Klick: daneben in stellwerk öffnen",
     "file": "{{key}}Klick: im Editor öffnen"
+  },
+  "update": {
+    "ready": "Version {{version}} ist bereit",
+    "notes": "Was ist neu?",
+    "restart": "Neu starten",
+    "restartTitle": "Einspielen und neu starten – sonst beim nächsten Beenden"
   }
 }

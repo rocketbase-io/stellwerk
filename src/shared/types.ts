@@ -5,6 +5,7 @@ import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
+import type { UpdateState } from './update'
 
 export type ToolKind = 'claude' | 'codex' | 'gemini' | 'aider' | 'opencode' | 'none'
 
@@ -1040,6 +1041,10 @@ export interface StellwerkApi {
   browseCreate(id: number, parent: string, name: string): Promise<string>
   /** Auswahl des Systems (Finder) als Ausweg. */
   browseNative(id: number, start: string | null): Promise<string | null>
+  updateState(): Promise<UpdateState>
+  onUpdate(cb: (s: UpdateState) => void): () => void
+  /** Geladene Version einspielen: fragt bei laufender Arbeit nach, beendet und startet neu. */
+  installUpdate(): void
   // Startprofile und Vorschau
   runs(): Promise<RunState[]>
   onRuns(cb: (all: RunState[]) => void): () => void
@@ -1240,6 +1245,9 @@ export const IPC = {
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
+  updateState: 'update:state',
+  updateChanged: 'update:changed',
+  installUpdate: 'update:install',
   runs: 'run:states',
   runsChanged: 'run:changed',
   runAction: 'run:action',
