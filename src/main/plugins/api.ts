@@ -18,6 +18,8 @@ export interface ApiDeps {
   openTerminal(opts: { groupId: string | null; command: string; name: string }): void
   confirm(opts: { message: string; detail: string; ok: string }): Promise<boolean>
   openExternal(url: string): void
+  /** Ordner wählen lassen, Datei ohne Überschreiben ablegen, im Finder zeigen; null = abgebrochen. */
+  saveFile(opts: { name: string; data: Buffer; start: string | null }): Promise<string | null>
 }
 
 export interface PluginData {
@@ -36,6 +38,14 @@ const obj = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
 
 const MAX_OUTPUT = 16 * 1024 * 1024
+const MAX_SAVE = 64 * 1024 * 1024
+
+/** Dateiname ohne Ordner, nicht versteckt, ohne Steuer- und Pfadzeichen. */
+export function safeFileName(v: unknown): string {
+  const name = text(v, 'name', 160).trim()
+  if (!name || name.startsWith('.') || /[/\\:\p{Cc}]/u.test(name)) throw new Error('invalid name')
+  return name
+}
 
 /** Programm mit festen Argumenten, ohne Shell und ohne Rückfragen (stdin endet nach `input`). */
 export async function execCommand(
@@ -144,6 +154,16 @@ export function createApi(
       const u = text(url, 'url', 2000)
       if (!/^https:\/\//.test(u)) throw new Error('only https links')
       deps.openExternal(u)
+    },
+    'ui.saveFile': (options) => {
+      const o = obj(options)
+      const name = safeFileName(o.name)
+      if (typeof o.data !== 'string') throw new Error('invalid data')
+      const bytes = o.encoding === 'base64' ? Buffer.from(o.data, 'base64') : Buffer.from(o.data, 'utf8')
+      if (bytes.length > MAX_SAVE) throw new Error('file too large')
+      const start =
+        typeof o.groupId === 'string' && granted.includes('project:read') ? deps.folder(o.groupId) : null
+      return deps.saveFile({ name, data: bytes, start })
     },
     'settings.get': () => data.settings(),
     'storage.get': (key) => data.storageGet(text(key, 'key', 200)) ?? null,

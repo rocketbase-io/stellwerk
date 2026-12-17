@@ -7,6 +7,8 @@ import { call } from './rpc'
 export interface TreeHandlers {
   openTable(connId: string, schema: string, obj: DbObject): void
   openConsole(connId: string, schema: string | null): void
+  /** ER-Diagramm des Schemas; `table` = dort zeigen. */
+  openDiagram(connId: string, schema: string, table: string | null): void
   edit(conn: ConnectionConfig): void
   remove(conn: ConnectionConfig): void
   /** Verbinden ist fehlgeschlagen (z. B. Passwort fehlt). */
@@ -225,6 +227,12 @@ export class Tree {
         onMenu: (e) =>
           contextMenu(e.clientX, e.clientY, [
             { label: t('tree.console'), run: () => this.handlers.openConsole(c.id, null) },
+            s?.state === 'ok' && (s.value.current ?? s.value.schemas[0])
+              ? {
+                  label: t('tree.diagram'),
+                  run: () => this.handlers.openDiagram(c.id, s.value.current ?? s.value.schemas[0], null),
+                }
+              : null,
             { label: t('tree.refresh'), run: () => this.refresh(c.id) },
             this.connected.has(c.id)
               ? {
@@ -258,6 +266,7 @@ export class Tree {
         onMenu: (e) =>
           contextMenu(e.clientX, e.clientY, [
             { label: t('tree.console'), run: () => this.handlers.openConsole(c.id, schema) },
+            { label: t('tree.diagram'), run: () => this.handlers.openDiagram(c.id, schema, null) },
             {
               label: t('tree.refresh'),
               run: () => {
@@ -299,6 +308,7 @@ export class Tree {
           contextMenu(e.clientX, e.clientY, [
             { label: t('tree.openData'), run: () => this.handlers.openTable(c.id, schema, obj) },
             { label: t('tree.console'), run: () => this.handlers.openConsole(c.id, schema) },
+            { label: t('tree.showInDiagram'), run: () => this.handlers.openDiagram(c.id, schema, obj.name) },
             { label: t('tree.copyName'), run: () => void navigator.clipboard.writeText(obj.name) },
           ]),
       }),

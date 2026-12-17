@@ -69,6 +69,38 @@ export interface TableStructure {
   estimatedRows: number | null
 }
 
+/** Ganzes Schema für das Diagramm: Tabellen mit Spalten und alle Fremdschlüssel, in einem Aufruf. */
+export interface GraphColumn {
+  name: string
+  type: string
+  nullable: boolean
+  primaryKey: boolean
+}
+
+export interface GraphTable {
+  name: string
+  kind: ObjectKind
+  columns: GraphColumn[]
+  comment?: string | null
+}
+
+export interface GraphForeignKey {
+  name: string
+  /** Tabelle mit dem Fremdschlüssel (im Schema des Graphen). */
+  table: string
+  columns: string[]
+  /** null = dasselbe Schema. */
+  refSchema: string | null
+  refTable: string
+  refColumns: string[]
+}
+
+export interface SchemaGraph {
+  schema: string
+  tables: GraphTable[]
+  foreignKeys: GraphForeignKey[]
+}
+
 /** Zellen kommen immer als einfache Werte an: Datumswerte als Text, Binärdaten als `\x…`. */
 export type Cell = string | number | boolean | null
 
@@ -126,6 +158,8 @@ export type Request =
   | { type: 'run'; connId: string; statements: string[]; schema: string | null }
   | { type: 'cancel'; connId: string }
   | { type: 'completion'; connId: string }
+  | { type: 'graph'; connId: string; schema: string }
+  | { type: 'saveFile'; name: string; data: string; encoding: 'utf8' | 'base64' }
   | { type: 'history'; connId: string }
   | { type: 'confirm'; message: string; detail?: string; ok: string }
   | { type: 'previewEdits'; connId: string; ref: TableRef; edits: RowEdit[] }

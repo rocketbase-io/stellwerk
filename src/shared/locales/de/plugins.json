@@ -70,6 +70,8 @@
     "removeFolder": "Einstellungen und gespeicherte Zugangsdaten des Plugins werden gelöscht. Der Ordner selbst bleibt erhalten.",
     "removeOk": "Entfernen",
     "chooseFolder": "Ordner mit stellwerk.plugin.json wählen",
+    "saveIn": "„{{name}}“ speichern in …",
+    "saveHere": "Hier speichern",
     "upToDate": "„{{name}}“ ist aktuell ({{version}})."
   },
   "view": {

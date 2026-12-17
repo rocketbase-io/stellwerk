@@ -166,6 +166,18 @@ export interface PluginContext {
     confirm(opts: { message: string; detail?: string; ok: string }): Promise<boolean>
     /** https only. */
     openExternal(url: string): Promise<void>
+    /**
+     * Saves a file the user asked for (export). The user picks the folder; an existing file is never overwritten
+     * (`name 2.ext` instead), and the file is shown in the Finder afterwards. `data` is text, or base64 with
+     * `encoding: 'base64'`; at most 64 MB. Returns the path, or null when the user cancelled.
+     */
+    saveFile(opts: {
+      name: string
+      data: string
+      encoding?: 'utf8' | 'base64'
+      /** Starts in the folder of this project. */
+      groupId?: string | null
+    }): Promise<string | null>
   }
   /** Values of `contributes.settings`. Secrets are not included. */
   readonly settings: {

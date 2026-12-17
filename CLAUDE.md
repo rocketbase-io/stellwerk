@@ -99,6 +99,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `tableTab.ts`, `shared/edit.ts` baut parametrisierte Anweisungen, Main führt sie über eine eigene Verbindung in einer
   Transaktion aus und rollt zurück, wenn eine nicht genau eine Zeile trifft. Secrets erst beim Verbinden lesen, nie beim
   Start der Ansicht (sonst wartet sie auf den Schlüsselbund-Dialog).
+  ER-Diagramm (Reiter je Schema, `diagramTab.ts`, Kern in `ui-src/diagram/`): Daten in einem Aufruf (`Session.graph`),
+  Anordnung über Cytoscape headless (`layout.ts`; Ebenen = dagre je zusammenhängender Gruppe, organisch = fcose;
+  ELK wäre besser, ist aber EPL-2.0), gezeichnet wird selbst: `scene.ts` erzeugt Formen mit Farbrollen, daraus werden
+  Ansicht (CSS-Variablen), SVG, PNG (über Canvas) und PDF (`pdf.ts`, eigener Schreiber mit Grundschriften). Export über
+  `ctx.ui.saveFile` (Ordnerwahl, nie überschreiben). Stand je Verbindung+Schema in localStorage.
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
   geht nur an api.github.com, die Weiterleitung zum Asset folgt ohne ihn (Nodes `fetch`, `net.fetch` kann kein

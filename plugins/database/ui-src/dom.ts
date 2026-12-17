@@ -44,6 +44,13 @@ const ICONS: Record<string, string> = {
   more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   edit: 'M10.5 2.75l2.75 2.75L6 12.75H3.25V10Z',
   warn: 'M8 2.5l6 10.5H2ZM8 6.5v3M8 11.25h.01',
+  diagram: 'M2 2.5h5v4H2ZM9 9.5h5v4H9ZM7 4.5h2.5v5',
+  layout: 'M2.5 2.5h4v4h-4ZM9.5 2.5h4v4h-4ZM2.5 9.5h4v4h-4ZM9.5 9.5h4v4h-4Z',
+  search: 'M3 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M10 10l3.5 3.5',
+  undo: 'M5.5 3.5L2.5 6.5l3 3M2.5 6.5h7a3.5 3.5 0 0 1 0 7H7',
+  fit: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
+  download: 'M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10',
+  sidebar: 'M2.5 3h11v10h-11ZM10 3v10',
 }
 
 export function icon(name: keyof typeof ICONS | string, size = 14): SVGSVGElement {

@@ -290,6 +290,10 @@ export function activate(ctx: PluginContext): void {
         )
       case 'completion':
         return guard(req.connId, async () => (await session(groupId, req.connId)).completion())
+      case 'graph':
+        return guard(req.connId, async () => (await session(groupId, req.connId)).graph(req.schema))
+      case 'saveFile':
+        return ctx.ui.saveFile({ name: req.name, data: req.data, encoding: req.encoding, groupId })
       case 'data': {
         const config = await find(groupId, req.connId)
         if (!isSafeFilter(req.req.where, config.dialect)) throw new Error(ctx.t('error.filter'))
