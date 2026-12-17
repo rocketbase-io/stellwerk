@@ -106,6 +106,14 @@ Architecture, translations, styles, releases and the dev hooks for automated scr
 
 Developed and tested on macOS (Apple Silicon). Linux and Windows builds are prepared but untested.
 
+## Contributing and license
+
+Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) describes how, and
+[SECURITY.md](SECURITY.md) how to report security problems privately.
+
+stellwerk is open source under the [MIT license](LICENSE). stellwerk is not affiliated with Anthropic. Claude is a
+trademark of Anthropic.
+
 <br>
 
 <div align="center">

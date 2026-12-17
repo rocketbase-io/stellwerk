@@ -139,7 +139,11 @@ describe('Baum', () => {
       'apps/backend/src/main/java/io/rb/fkc/domain/B.java',
       'apps/backend/pom.xml',
     ])
-    const open = new Set(['apps/backend', 'apps/backend/src/main/java', 'apps/backend/src/main/java/io/rb/fkc'])
+    const open = new Set([
+      'apps/backend',
+      'apps/backend/src/main/java',
+      'apps/backend/src/main/java/io/rb/fkc',
+    ])
     const rows = flattenTree(t, open, true)
     expect(rows.map((r) => `${r.depth}:${r.name}`)).toEqual([
       '0:apps/backend',
