@@ -18,19 +18,20 @@
   "scripts": {
     "build:plugins": "node scripts/build-plugins.mjs",
     "build:native": "node scripts/build-native.mjs",
+    "build:licenses": "node scripts/licenses.mjs",
     "dev": "node scripts/build-plugins.mjs && node scripts/build-native.mjs && electron-vite dev",
     "dev:sync": "node scripts/build-plugins.mjs && node scripts/build-native.mjs && STELLWERK_DEV_SYNC=1 electron-vite dev",
     "start": "electron-vite preview",
-    "build": "electron-vite build && node scripts/build-plugins.mjs && node scripts/build-native.mjs && electron-builder --mac --dir --arm64",
+    "build": "electron-vite build && node scripts/build-plugins.mjs && node scripts/build-native.mjs && node scripts/licenses.mjs && electron-builder --mac --dir --arm64",
     "install:app": "node scripts/install-app.mjs",
-    "build:dmg": "electron-vite build && node scripts/build-plugins.mjs && node scripts/build-native.mjs && electron-builder --mac dmg --arm64",
+    "build:dmg": "electron-vite build && node scripts/build-plugins.mjs && node scripts/build-native.mjs && node scripts/licenses.mjs && electron-builder --mac dmg --arm64",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
     "postinstall": "electron-rebuild -f -w node-pty && node scripts/fix-node-pty.cjs",
-    "build:linux": "electron-vite build && node scripts/build-plugins.mjs && electron-builder --linux",
-    "build:win": "electron-vite build && node scripts/build-plugins.mjs && electron-builder --win"
+    "build:linux": "electron-vite build && node scripts/build-plugins.mjs && node scripts/licenses.mjs && electron-builder --linux",
+    "build:win": "electron-vite build && node scripts/build-plugins.mjs && node scripts/licenses.mjs && electron-builder --win"
   },
   "dependencies": {
     "@fontsource/barlow-semi-condensed": "^5.3.1",

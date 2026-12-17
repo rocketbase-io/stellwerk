@@ -316,6 +316,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 ## Releases
 
+Lizenztexte der enthaltenen Pakete: `scripts/licenses.mjs` sammelt sie bei jedem Build (gebündelte Pakete merkt sich
+`collectLicenses` in den Vite-Builds, dazu die `dependencies`) → `LICENSES.txt` in der App, Menü › Lizenzen. Bricht ab,
+wenn ein Text fehlt oder die Lizenz nicht in `ALLOWED` steht. Neue Vite-Builds brauchen das Plugin auch.
+
 Updates (`main/update/`, electron-updater, `shared/update.ts`): Kanal Stabil = `releases/latest`, Vorab = `develop-latest`;
 je Release `latest-mac.yml` + ZIP. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
 Hintergrund, spielt beim Beenden ein oder auf Klick (`installUpdate`: fragt, `shutDown()`, dann `quitAndInstall`) – nie

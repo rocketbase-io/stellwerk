@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { collectLicenses } from './licenses.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const from = join(root, 'plugins')
@@ -32,6 +33,7 @@ for (const name of readdirSync(from)) {
       configFile: false,
       root: src,
       logLevel: 'warn',
+      plugins: [collectLicenses(`plugin-${name}`)],
       ssr: { noExternal: true, external: OPTIONAL_NATIVE },
       build: {
         ssr: true,
@@ -54,6 +56,7 @@ for (const name of readdirSync(from)) {
       configFile: false,
       root: src,
       logLevel: 'warn',
+      plugins: [collectLicenses(`plugin-${name}-ui`)],
       build: {
         outDir: join(out, 'ui'),
         emptyOutDir: false,

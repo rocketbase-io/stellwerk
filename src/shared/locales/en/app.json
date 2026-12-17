@@ -59,7 +59,8 @@
     "formatDocument": "Format document",
     "sendToClaude": "Send selection to Claude",
     "editorSettings": "Editor settings…",
-    "projectSettings": "Project settings"
+    "projectSettings": "Project settings",
+    "licenses": "Licenses"
   },
   "groupMenu": {
     "newTerminal": "New terminal in project",

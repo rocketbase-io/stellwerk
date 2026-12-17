@@ -126,6 +126,10 @@ a macOS runner and publishes it as a GitHub release. It only runs by hand: _Acti
 - **`develop-latest`** (usually from `develop`) → pre-release `develop-latest`, replaced on every run.
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
+**Licenses.** Every build collects the license texts of the packages inside the app into `LICENSES.txt`
+(`pnpm build:licenses`, menu _stellwerk › Licenses_). It fails if a text is missing or a license is not on the list in
+`scripts/licenses.mjs`. The PR checks run it too.
+
 **Updates.** The app updates itself from these releases (`src/main/update/`, electron-updater): the channel _Stable_
 reads the newest `vX.Y.Z`, _Preview_ reads `develop-latest`. Each release therefore also contains `latest-mac.yml` and a
 ZIP. Only CI builds update themselves, because macOS requires the same signature. The release assets must be public, so
