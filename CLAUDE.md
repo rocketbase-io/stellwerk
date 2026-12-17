@@ -272,6 +272,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 ## Releases
 
+PRs auf `develop`/`main` prüft `.github/workflows/checks.yml` (Linux, ohne Install-Skripte): Typen, Lint, Prettier,
+Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS voraussetzen.
+
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
 `stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. Die CI baut mit

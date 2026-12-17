@@ -1,0 +1,52 @@
+# Prüfungen für Pull Requests auf develop und main: Typen, Lint, Format, Tests und Build der Plugins.
+# Läuft auf Linux (günstigste Minuten); die App selbst baut nur release.yml auf macOS.
+name: Checks
+
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+
+# Neuer Push auf denselben PR bricht den alten Lauf ab (Actions-Minuten sparen).
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Typen, Lint, Format, Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      # Ohne Install-Skripte: kein Electron-Download, kein node-pty-Rebuild – beides brauchen die Prüfungen nicht.
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Typen
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format
+        run: pnpm exec prettier --check .
+
+      - name: Tests
+        run: pnpm test
+
+      - name: Plugins bauen
+        run: pnpm build:plugins
