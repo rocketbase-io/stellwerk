@@ -2195,6 +2195,13 @@ button {
 .tree-row.dir .tree-name {
   color: var(--text-soft);
 }
+.tree-row.ignored .tree-name {
+  color: var(--faint);
+}
+/* Symbolfarbe kommt inline – ignorierte nur abschwächen. */
+.tree-row.ignored .file-icon {
+  opacity: 0.55;
+}
 .tree-mark {
   flex-shrink: 0;
   width: 10px;

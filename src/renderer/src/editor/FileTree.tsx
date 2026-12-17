@@ -1,7 +1,16 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitMark } from '@shared/types'
-import { baseName, buildTree, dirMarks, dirName, flattenTree, parentRow, type TreeRow } from './tree'
+import {
+  baseName,
+  buildTree,
+  dirMarks,
+  dirName,
+  flattenTree,
+  ignoredMatcher,
+  parentRow,
+  type TreeRow,
+} from './tree'
 import { getSettings, useSettings } from './settings'
 import { fileIcon } from './icons'
 import {
@@ -54,6 +63,7 @@ export function FileTree({
     [extraDirs, g.files],
   )
   const tree = useMemo(() => buildTree(g.files, emptyDirs), [g.files, emptyDirs])
+  const isIgnored = useMemo(() => ignoredMatcher(g.ignored), [g.ignored])
   const dMarks = useMemo(() => dirMarks(g.marks), [g.marks])
   const expanded = useMemo(() => new Set(g.expanded), [g.expanded])
   const dirty = useMemo(() => new Set(g.dirty), [g.dirty])
@@ -426,6 +436,7 @@ export function FileTree({
                   row={row}
                   open={expanded.has(row.path)}
                   mark={dMarks.get(row.path)}
+                  ignored={isIgnored(row.path)}
                   cursor={cursor === row.path}
                   selected={selected.has(row.path)}
                   drop={dropDir === row.path}
@@ -447,6 +458,7 @@ export function FileTree({
                   selected={selected.has(row.path)}
                   pick={pick}
                   mark={g.marks[row.path]}
+                  ignored={isIgnored(row.path)}
                   dirty={dirty.has(row.path)}
                   conflict={conflicts.get(row.path)}
                   session={sessions.get(row.path)}
@@ -547,6 +559,7 @@ function DirRow(p: {
   row: TreeRow
   open: boolean
   mark: GitMark | undefined
+  ignored: boolean
   cursor: boolean
   selected: boolean
   drop: boolean
@@ -557,7 +570,7 @@ function DirRow(p: {
   const { t } = useTranslation('editor')
   return (
     <div
-      className={`tree-row dir ${p.mark ? `mark-${p.mark}` : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.drop ? 'drop' : ''}`}
+      className={`tree-row dir ${p.mark ? `mark-${p.mark}` : ''} ${p.ignored ? 'ignored' : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.drop ? 'drop' : ''}`}
       style={{ paddingLeft: 8 + p.row.depth * INDENT }}
       data-path={p.row.path}
       onClick={p.onClick}
@@ -594,6 +607,7 @@ interface FileRowProps {
   selected: boolean
   pick(path: string, e: React.MouseEvent): boolean
   mark: GitMark | undefined
+  ignored: boolean
   dirty: boolean
   conflict: string[] | undefined
   session: SessionEdit | undefined
@@ -609,6 +623,7 @@ const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
   const title = [
     p.path,
     p.mark && t(`tree.marks.${p.mark}`),
+    p.ignored && t('tree.ignored'),
     p.dirty && t('tree.unsaved'),
     p.conflict && t('tabs.alsoChangedBy', { names: p.conflict.join(', ') }),
   ]
@@ -616,7 +631,7 @@ const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
     .join(' · ')
   return (
     <div
-      className={`tree-row file ${p.active ? 'active' : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.mark ? `mark-${p.mark}` : ''} ${p.flash ? 'flash' : ''}`}
+      className={`tree-row file ${p.active ? 'active' : ''} ${p.cursor ? 'cursor' : ''} ${p.selected ? 'selected' : ''} ${p.mark ? `mark-${p.mark}` : ''} ${p.ignored ? 'ignored' : ''} ${p.flash ? 'flash' : ''}`}
       style={{ paddingLeft: 8 + p.depth * INDENT }}
       data-path={p.path}
       title={title}

@@ -46,6 +46,8 @@ export interface GroupEditor {
   groupId: string
   root: string
   files: string[]
+  /** Von git ignorierte Dateien und Ordner (Ordner mit `/` am Ende), ausgegraut im Baum. */
+  ignored: string[]
   filesLoaded: boolean
   marks: Record<string, GitMark>
   /** Zählt bei jeder Git-Änderung hoch (Diff/Ränder laden HEAD neu). */
@@ -122,6 +124,7 @@ function blank(groupId: string, root: string): GroupEditor {
     groupId,
     root,
     files: [],
+    ignored: [],
     filesLoaded: false,
     marks: {},
     gitVersion: 0,
@@ -238,8 +241,8 @@ export function closeGroup(groupId: string): void {
 
 async function reloadFiles(groupId: string): Promise<void> {
   try {
-    const files = await window.stellwerk.filesList(groupId)
-    update(groupId, () => ({ files, filesLoaded: true }))
+    const { files, ignored } = await window.stellwerk.filesList(groupId)
+    update(groupId, () => ({ files, ignored, filesLoaded: true }))
   } catch {
     update(groupId, () => ({ filesLoaded: true }))
   }

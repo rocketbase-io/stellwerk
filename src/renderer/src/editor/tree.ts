@@ -39,6 +39,21 @@ export function buildTree(files: string[], dirs: string[] = []): TreeDir {
   return root
 }
 
+/**
+ * Prüfung „von git ignoriert“ für Baumzeilen: `ignored` aus der Dateiliste (Ordner mit `/` am Ende).
+ * Ein Eintrag gilt auch für alles darunter.
+ */
+export function ignoredMatcher(ignored: string[]): (path: string) => boolean {
+  const set = new Set(ignored)
+  if (!set.size) return () => false
+  return (path) => {
+    if (set.has(path) || set.has(`${path}/`)) return true
+    for (let i = path.indexOf('/'); i > 0; i = path.indexOf('/', i + 1))
+      if (set.has(path.slice(0, i + 1))) return true
+    return false
+  }
+}
+
 export const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 export const dirName = (p: string): string => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '')
 

@@ -345,6 +345,14 @@ export interface CreateTabOptions {
 /** Git-Markierung einer Datei: M geändert, A hinzugefügt, D gelöscht, U neu (untracked), R umbenannt, C Konflikt. */
 export type GitMark = 'M' | 'A' | 'D' | 'U' | 'R' | 'C'
 
+/** Dateiliste eines Projekts für Baum, ⌘P und Links. */
+export interface FileListing {
+  /** Alle Dateien, auch von git ignorierte (relativ, sortiert). */
+  files: string[]
+  /** Von git ignorierte Dateien und Ordner (Ordner mit `/` am Ende) – der Baum zeigt sie ausgegraut. */
+  ignored: string[]
+}
+
 export type FileReadResult =
   | {
       kind: 'text'
@@ -893,7 +901,7 @@ export interface StellwerkApi {
   pathForFile(file: File): string
 
   // Editor-Sicht (Pfade relativ zum Projektordner der Gruppe)
-  filesList(groupId: string): Promise<string[]>
+  filesList(groupId: string): Promise<FileListing>
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
   /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */

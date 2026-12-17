@@ -92,6 +92,7 @@
     "collapseAll": "Collapse all",
     "loading": "Loading files …",
     "empty": "No files found",
+    "ignored": "Ignored by git",
     "containsChanges": "Contains changes",
     "unsaved": "Unsaved changes",
     "menu": {

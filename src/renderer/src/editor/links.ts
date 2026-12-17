@@ -19,7 +19,7 @@ export function filesOf(groupId: string): Set<string> | null {
   lists.set(groupId, { at: Date.now(), files: hit?.files ?? null })
   void window.stellwerk
     .filesList(groupId)
-    .then((files) => lists.set(groupId, { at: Date.now(), files: new Set(files) }))
+    .then(({ files }) => lists.set(groupId, { at: Date.now(), files: new Set(files) }))
     .catch(() => undefined)
   return hit?.files ?? null
 }

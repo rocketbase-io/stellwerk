@@ -92,6 +92,7 @@
     "collapseAll": "Alle zuklappen",
     "loading": "Lade Dateien …",
     "empty": "Keine Dateien gefunden",
+    "ignored": "Von git ignoriert",
     "containsChanges": "Enthält Änderungen",
     "unsaved": "Ungespeicherte Änderungen",
     "menu": {

@@ -30,7 +30,7 @@ describe('Home und geschützte Ordner', () => {
   })
 
   it('durchsucht das echte Home nicht', async () => {
-    expect(await listFiles(homedir())).toEqual([])
+    expect(await listFiles(homedir())).toEqual({ files: [], ignored: [] })
     expect(readBuilders(homedir(), (s) => s)).toEqual([])
     expect(isSpringProject(homedir())).toBe(false)
   })
