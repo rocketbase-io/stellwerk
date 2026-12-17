@@ -1,0 +1,39 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: stellwerk version
+      description: Menu stellwerk › About stellwerk
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Output or log
+      description: Please remove passwords, tokens and customer names first.
+      render: text
