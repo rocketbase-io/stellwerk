@@ -72,7 +72,10 @@
     "moveDown": "Nach unten",
     "dissolve": "Gruppe auflösen (Terminals behalten)",
     "deleteWithTabs": "Gruppe löschen und Terminals schließen…",
-    "delete": "Gruppe löschen"
+    "delete": "Gruppe löschen",
+    "startAll": "Alle starten",
+    "stopAll": "Alle stoppen",
+    "runProfiles": "Startprofile…"
   },
   "sectionMenu": {
     "newTerminal": "Neues Terminal hier",

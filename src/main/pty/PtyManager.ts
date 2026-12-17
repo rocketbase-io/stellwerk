@@ -1,5 +1,5 @@
 import * as pty from 'node-pty'
-import { shellArgs, shellEnv, userShell } from './env'
+import { commandArgs, shellArgs, shellEnv, userShell } from './env'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 
 interface Entry {
@@ -23,14 +23,20 @@ export class PtyManager {
     private dataDir: string,
   ) {}
 
-  spawn(id: string, cwd: string, initialCommand?: string): void {
-    const proc = pty.spawn(userShell(), shellArgs(), {
+  /** `run`: kein interaktives Terminal, sondern ein Befehl mit eigener Umgebung; endet mit ihm. */
+  spawn(
+    id: string,
+    cwd: string,
+    initialCommand?: string,
+    run?: { command: string; env: Record<string, string> },
+  ): void {
+    const proc = pty.spawn(userShell(), run ? commandArgs(run.command) : shellArgs(), {
       name: 'xterm-256color',
       cols: INITIAL_PTY_SIZE.cols,
       rows: INITIAL_PTY_SIZE.rows,
       cwd,
       // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
-      env: { ...shellEnv(), STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },
+      env: { ...shellEnv(), ...run?.env, STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },
     })
     const entry: Entry = { proc, buffer: '', flushTimer: null }
     this.ptys.set(id, entry)

@@ -2,6 +2,7 @@
 
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
+import type { PreviewState, RunAction, RunProfile, RunState } from './run'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 
@@ -71,6 +72,8 @@ export interface TabGroup {
   initials: string
   /** Selbst gewählte Bilddatei für `mark: 'logo'` (relativ zum Projektordner); '' = automatisch suchen. */
   logo: string
+  /** Startprofile (`shared/run.ts`). */
+  runs: RunProfile[]
 }
 
 /** Symbol eines Projekts: Logo aus dem Ordner (`main/projectLogo.ts`), eigenes Emoji oder Kürzel. */
@@ -81,7 +84,7 @@ export const isProjectMarkKind = (v: unknown): v is ProjectMarkKind =>
 
 /** Änderbare Angaben einer Gruppe (Projekt › Einstellungen). */
 export type GroupPatch = Partial<
-  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo'>
+  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'runs'>
 >
 
 /** Gefundenes Logo eines Projekts: Pfad relativ zum Projektordner und Bild als data-URL. */
@@ -970,6 +973,29 @@ export interface StellwerkApi {
   browseCreate(id: number, parent: string, name: string): Promise<string>
   /** Auswahl des Systems (Finder) als Ausweg. */
   browseNative(id: number, start: string | null): Promise<string | null>
+  // Startprofile und Vorschau
+  runs(): Promise<RunState[]>
+  onRuns(cb: (all: RunState[]) => void): () => void
+  /** `profileId` null = alle Profile des Projekts. */
+  runAction(groupId: string, profileId: string | null, action: RunAction): void
+  /** Profile, die zum Projekt passen und noch fehlen. */
+  runSuggestions(groupId: string, have: RunProfile[]): Promise<Omit<RunProfile, 'id'>[]>
+  /** Vorschau zeigen; `bounds` null = ausblenden, `tools` = Fläche der DevTools. */
+  previewShow(
+    groupId: string,
+    profileId: string,
+    url: string,
+    bounds: ViewBounds | null,
+    tools: ViewBounds | null,
+  ): void
+  previewCloseTools(groupId: string, profileId: string): void
+  /** `back`, `forward`, `reload`, `external` oder eine Adresse. */
+  previewNavigate(groupId: string, profileId: string, what: string): void
+  onPreview(cb: (s: PreviewState) => void): () => void
+  /** Bericht für Claude: Fehler der Vorschau und/oder Ausgabe des Programms. */
+  runReport(groupId: string, profileId: string, what: { problems: boolean; output: boolean }): Promise<string>
+  /** Bild der Vorschau; liefert den Pfad. */
+  previewScreenshot(groupId: string, profileId: string): Promise<string | null>
   /** Native Kontextmenüs. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
@@ -1141,6 +1167,16 @@ export const IPC = {
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
+  runs: 'run:states',
+  runsChanged: 'run:changed',
+  runAction: 'run:action',
+  runSuggestions: 'run:suggestions',
+  runReport: 'run:report',
+  previewShow: 'preview:show',
+  previewCloseTools: 'preview:close-tools',
+  previewNavigate: 'preview:navigate',
+  previewState: 'preview:state',
+  previewScreenshot: 'preview:screenshot',
   pickProjectLogo: 'group:pick-logo',
   toggleGroup: 'group:toggle',
   moveGroup: 'group:move',

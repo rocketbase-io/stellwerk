@@ -6,6 +6,8 @@ import { PROJECT_COLORS, autoInitials, cleanInitials, cleanLogoPath, lastEmoji }
 import { useHeaderSlot } from '../ContentHeader'
 import { shortPath } from '../format'
 import { ProjectMark, logoChecked, refreshLogo, useProjectLogo } from './mark'
+import { RunSettings } from '../run/RunSettings'
+import '../run/run.css'
 import { pickImage } from '../dialogs/store'
 import { TimesPanel, type TimesMode } from '../time/TimesPanel'
 
@@ -61,6 +63,7 @@ export function ProjectView({
             group.emoji,
             group.initials,
             group.logo,
+            JSON.stringify(group.runs),
           ].join('|')}
           group={group}
           home={home}
@@ -134,6 +137,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
   const [emoji, setEmoji] = useState(group.emoji)
   const [initials, setInitials] = useState(group.initials)
   const [logo, setLogo] = useState(group.logo)
+  const [runs, setRuns] = useState(group.runs)
   const [saved, setSaved] = useState(false)
   const { t } = useTranslation('time')
   // Was als Logo gefunden würde – auch wenn ein anderes Symbol gewählt ist. Ist die angegebene Datei nicht lesbar,
@@ -155,7 +159,8 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
     mark !== group.mark ||
     emoji !== group.emoji ||
     initials !== group.initials ||
-    wanted.logo !== group.logo
+    wanted.logo !== group.logo ||
+    JSON.stringify(runs) !== JSON.stringify(group.runs)
   const save = (): void => {
     if (!name.trim()) return
     window.stellwerk.updateGroup(group.id, {
@@ -166,6 +171,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
       emoji,
       initials,
       logo: wanted.logo,
+      runs,
     })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
@@ -314,6 +320,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
           </code>
           <small>{t('project.folderHint')}</small>
         </div>
+        <RunSettings groupId={group.id} value={runs} onChange={setRuns} />
         <div className="settings-actions">
           <button type="submit" className="btn primary" disabled={!dirty || !name.trim()}>
             {t('project.save')}

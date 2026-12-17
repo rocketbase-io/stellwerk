@@ -72,7 +72,10 @@
     "moveDown": "Move down",
     "dissolve": "Ungroup (keep terminals)",
     "deleteWithTabs": "Delete project and close terminals…",
-    "delete": "Delete project"
+    "delete": "Delete project",
+    "startAll": "Start all",
+    "stopAll": "Stop all",
+    "runProfiles": "Run profiles…"
   },
   "sectionMenu": {
     "newTerminal": "New terminal here",

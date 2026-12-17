@@ -48,6 +48,15 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `askDialog()`, `pickImage()`. Bestätigt der Renderer nicht binnen 1,5 s, kommt der Systemdialog; verschwindet das
   Fenster, gilt „Abbrechen“. `files/browse.ts` listet nur, solange eine Auswahl läuft (`isPicking`), und schaut von
   selbst nie in geschützte Ordner.
+- Startprofile (`TabGroup.runs`, `shared/run.ts`, nur in den App-Daten, Umgebung unverschlüsselt): `main/run/RunManager.ts`
+  führt sie in eigenen ptys aus (Kennung `run:<gruppe>:<profil>`, `isRunId`; kein Tab), immer im Projektordner. Stoppen =
+  ⌃C → SIGTERM → SIGKILL, danach übrige Kindprozesse (`reap`). Oberfläche: Adresse aus der Ausgabe, wenn der Port dem
+  Prozessbaum gehört (`lsof`), sonst der Port, der HTML liefert; fremde Ports (Gradle-Daemon, Docker) erst nach 10 s.
+  Vorschläge `suggest.ts` aus `readBuilders`. Renderer `run/` (Zeilen in der Seitenleiste, Sicht `run`, Einstellungen).
+- Vorschau (`main/run/Previews.ts`): Seite und DevTools als `WebContentsView` über dem Fenster, Flächen meldet
+  `plugins/nativeSlot.ts` (auch `UrlView`); Screenshots der Dev-Hooks zeigen sie nicht (`cmd:winstate` nennt die Lage).
+  Cookies je Projekt. Fehler aus `console-message` und `webRequest`, nicht über das DevTools-Protokoll. Was an Claude
+  geht, läuft durch `plain()` (`report.ts`): Steuerzeichen aus der Seite könnten sonst die Einfügung im Terminal beenden.
 - Geteilte Ansicht: `GroupEditor.active` = links, `right` = rechts, `focus` = Hälfte, auf die sich Öffnen, Speichern und
   Statuszeile beziehen. Die offene Datei ist daher `currentPath(g)`, nicht `g.active`. Reiter sind gemeinsam, je Hälfte
   ein `EditorPane.tsx`. Vorschau (Markdown mit marked + DOMPurify, SVG) über `OpenFile.view`.

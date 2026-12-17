@@ -219,7 +219,8 @@
     "restorable": "Lässt sich im Papierkorb wiederherstellen."
   },
   "claude": {
-    "noSession": "Keine Claude-Session in dieser Gruppe – starte claude in einem Terminal der Gruppe."
+    "noSession": "Keine Claude-Session in dieser Gruppe – starte claude in einem Terminal der Gruppe.",
+    "busy": "(arbeitet)"
   },
   "indent": {
     "spaces2": "Mit 2 Leerzeichen einrücken",

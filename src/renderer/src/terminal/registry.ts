@@ -343,7 +343,7 @@ export function disposeTerm(id: string): void {
 }
 
 // Wie iTerm: Sonderzeichen mit Backslash escapen. Claude Code erkennt eingefügte Bildpfade und hängt sie an.
-function shellEscape(path: string): string {
+export function shellEscape(path: string): string {
   return path.replace(/[\s!"#$&'()*;<>?[\\\]^`{|}~]/g, '\\$&')
 }
 

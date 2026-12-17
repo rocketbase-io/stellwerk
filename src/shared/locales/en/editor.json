@@ -219,7 +219,8 @@
     "restorable": "Can be restored from the Trash."
   },
   "claude": {
-    "noSession": "No Claude session in this project – start claude in one of its terminals."
+    "noSession": "No Claude session in this project – start claude in one of its terminals.",
+    "busy": "(working)"
   },
   "indent": {
     "spaces2": "Indent with 2 spaces",

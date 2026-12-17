@@ -174,5 +174,61 @@
     "title": "Logo des Projekts wählen",
     "placeholder": "Bild suchen",
     "none": "Keine Bilder im Projekt gefunden"
+  },
+  "run": {
+    "title": "Starten und Vorschau",
+    "start": "Starten",
+    "stop": "Stoppen",
+    "restart": "Neu starten",
+    "onBranch": "Branch: {{branch}}",
+    "status": {
+      "stopped": "Nicht gestartet",
+      "running": "Läuft",
+      "stopping": "Wird beendet …",
+      "failed": "Mit Fehler beendet (Code {{code}})"
+    },
+    "noFolder": "Diesen Ordner gibt es im Projekt nicht: {{dir}}",
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "reload": "Neu laden (ohne Cache)",
+    "address": "Adresse",
+    "width": "Breite der Vorschau",
+    "fullWidth": "Volle Breite",
+    "output": "Ausgabe",
+    "external": "Im Browser öffnen",
+    "loadFailed": "Die Seite lädt nicht: {{error}}",
+    "waiting": "Läuft. Sobald eine Oberfläche antwortet, erscheint sie hier.",
+    "noPage": "Läuft auf Port {{ports}}, liefert dort aber keine Seite. Wo die Oberfläche liegt, kannst du im Startprofil angeben.",
+    "setUrl": "Adresse angeben",
+    "send": {
+      "button": "An Claude senden",
+      "title": "Fehler, Bild oder Ausgabe in eine Claude-Session einfügen",
+      "problems": "Fehler aus Konsole und Netzwerk ({{n}})",
+      "screenshot": "Bild der Seite",
+      "both": "Fehler und Bild",
+      "output": "Letzte Ausgabe des Programms",
+      "busy": "(arbeitet)",
+      "noSession": "In diesem Projekt läuft keine Claude-Session.",
+      "noScreenshot": "Von der Seite ließ sich kein Bild machen."
+    },
+    "report": {
+      "from": "Aus der Vorschau von „{{name}}“ ({{url}}):",
+      "fromRun": "Aus dem Lauf von „{{name}}“:",
+      "console": "Konsole:",
+      "network": "Fehlgeschlagene Anfragen:",
+      "output": "Letzte Ausgabe:"
+    },
+    "profiles": "Startprofile",
+    "name": "Name",
+    "command": "Befehl",
+    "more": "Mehr",
+    "remove": "Profil entfernen",
+    "dir": "Ordner",
+    "dirPlaceholder": "Projektordner, sonst z. B. apps/web",
+    "url": "Adresse der Oberfläche",
+    "urlPlaceholder": "wird erkannt, sonst z. B. localhost:3000",
+    "env": "Umgebungsvariablen",
+    "custom": "Eigenes Profil",
+    "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Mac, unverschlüsselt."
   }
 }

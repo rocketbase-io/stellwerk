@@ -24,6 +24,7 @@ import { sessionEdits } from './sessions'
 import { registerEditor, type EditorCommand } from './commands'
 import { baseName } from './tree'
 import { useAutoCheck } from './projectCheck'
+import { pickClaude } from '../run/state'
 import { askDialog } from '../dialogs/store'
 import { getSettings, updateSettings } from './settings'
 import { focusTerm, pasteText } from '../terminal/registry'
@@ -260,23 +261,12 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const sendToClaude = useCallback(async () => {
     const path = current
     if (!path) return
-    const claudeTabs = groupTabs.filter((t) => t.claude)
-    if (!claudeTabs.length) {
+    if (!groupTabs.some((x) => x.claude)) {
       notify(group.id, t('claude.noSession'), true)
       return
     }
-    let target = claudeTabs[0]
-    if (claudeTabs.length > 1) {
-      const id = await window.stellwerk.popupMenu(
-        claudeTabs.map((t) => ({
-          id: t.id,
-          label: `${t.customName ?? t.claude?.name ?? t.claude?.title ?? baseName(t.cwd)}${t.claude?.status === 'busy' ? ' (arbeitet)' : ''}`,
-        })),
-      )
-      const hit = claudeTabs.find((t) => t.id === id)
-      if (!hit) return
-      target = hit
-    }
+    const target = await pickClaude(groupTabs, t('claude.busy'))
+    if (!target) return
     const abs = `${group.cwd}/${path}`
     const rel = abs.startsWith(`${target.cwd}/`) ? abs.slice(target.cwd.length + 1) : abs
     const sel = editorRef.current?.getSelection()

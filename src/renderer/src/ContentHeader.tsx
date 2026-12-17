@@ -9,7 +9,7 @@ import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
 import { fitTabs } from './tabFit'
 
-export type View = 'terminal' | 'editor' | 'project' | 'git' | 'times' | 'plugins' | PluginViewKey
+export type View = 'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | PluginViewKey
 
 // Platz in der Kopfzeile neben „Zurück“ und Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
 let slotEl: HTMLElement | null = null
@@ -68,7 +68,7 @@ interface Props {
   onView(v: View): void
   /** Sicht ohne eigenen Reiter schließen: zurück zu der, die davor offen war. */
   onBack(): void
-  /** Gruppe der offenen Projekt-Sicht (kann eine andere als die des aktiven Tabs sein). */
+  /** Gruppe der offenen Projekt-Sicht oder Vorschau (kann eine andere als die des aktiven Tabs sein). */
   projectGroup: TabGroup | null
 }
 
@@ -206,7 +206,9 @@ export function ContentHeader({ app, home, view, onView, onBack, projectGroup }:
           ? { main: t('header.timeTracking'), sub: t('header.allProjects') }
           : view === 'project' && projectGroup
             ? { main: projectGroup.name }
-            : null
+            : view === 'run' && projectGroup
+              ? { main: projectGroup.name, sub: t('run.title') }
+              : null
 
   return (
     <header className="content-header">

@@ -17,6 +17,7 @@ import {
   screen,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
@@ -32,6 +33,8 @@ import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { IMAGE_MIME } from '@shared/images'
 import { cleanLogoPath } from '@shared/project'
+import { cleanRuns, isRunId, runId, type RunAction } from '@shared/run'
+import type { ViewBounds } from '@shared/plugins'
 import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
@@ -80,8 +83,16 @@ import {
   readHeadFile,
   readRepoFileAt,
   readStatusMarks,
+  readGit,
 } from './inspect/git'
 import { LocalHistory } from './files/history'
+import { PtyManager } from './pty/PtyManager'
+import { readProcTable } from './inspect/ProcessTree'
+import { RunManager } from './run/RunManager'
+import { Previews } from './run/Previews'
+import { listeningPorts, probe } from './run/detect'
+import { buildReport, tailOf } from './run/report'
+import { suggestRuns } from './run/suggest'
 import { DebugManager } from './debug/DebugManager'
 import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
@@ -139,7 +150,7 @@ const notifier = new Notifier(
 const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
-    for (const id of replay.keys()) if (!ids.has(id)) replay.delete(id)
+    for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id)) replay.delete(id)
     // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
     let waiting = 0
     for (const t of s.tabs) {
@@ -152,6 +163,7 @@ const tabs = new TabManager(store, profile.userData, {
     updateGroupContext(s)
     timeTracker.observe(s)
     void plugins?.service.groupsChanged(s.groups)
+    syncRuns()
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -172,12 +184,106 @@ const tabs = new TabManager(store, profile.userData, {
     return false
   },
   onHistory: (h) => send(IPC.history, h),
-  onPtyData: (id, data) => {
-    const next = (replay.get(id) ?? '') + data
-    replay.set(id, next.length > REPLAY_MAX ? next.slice(next.length - REPLAY_MAX) : next)
-    send(IPC.ptyData, id, data)
-  },
+  onPtyData: ptyData,
 })
+
+function ptyData(id: string, data: string): void {
+  const next = (replay.get(id) ?? '') + data
+  replay.set(id, next.length > REPLAY_MAX ? next.slice(next.length - REPLAY_MAX) : next)
+  send(IPC.ptyData, id, data)
+}
+
+// ---------- Startprofile und Vorschau ----------
+
+const runs = new RunManager({
+  pty: (events) => {
+    const pty = new PtyManager(events, profile.userData)
+    return {
+      spawn: (id, cwd, run) => pty.spawn(id, cwd, undefined, run),
+      write: (id, data) => pty.write(id, data),
+      resize: (id, cols, rows) => pty.resize(id, cols, rows),
+      pid: (id) => pty.pid(id),
+      killAll: () => pty.killAll(),
+    }
+  },
+  group: (id) => tabs.groupInfo(id)?.group ?? null,
+  folder: (root, dir) => {
+    const abs = resolveInside(root, dir || '.')
+    if (!existsSync(abs)) throw new Error(t('shell:run.noFolder', { dir }))
+    return abs
+  },
+  procs: readProcTable,
+  ports: listeningPorts,
+  probe,
+  branch: async (cwd) => (await readGit(cwd))?.branch ?? null,
+  kill: (pid, signal) => {
+    try {
+      process.kill(pid, signal)
+    } catch {
+      // schon beendet
+    }
+  },
+  onData: ptyData,
+  onReset: (id) => {
+    replay.delete(id)
+    // Terminal samt Verlauf leeren: es zeigt immer nur den aktuellen Lauf.
+    ptyData(id, '\x1bc')
+  },
+  onState: (all) => send(IPC.runsChanged, all),
+})
+
+const previews = new Previews(
+  () => (win && !win.isDestroyed() ? win : null),
+  join(profile.userData, 'preview'),
+  (s) => send(IPC.previewState, s),
+)
+
+let lastRuns = ''
+/** Profil gelöscht, Gruppe weg oder Ordner gewechselt: Lauf und Vorschau beenden. */
+function syncRuns(): void {
+  const sig = JSON.stringify(tabs.groupList().map((g) => [g.id, g.cwd, g.runs.map((r) => r.id)]))
+  if (sig === lastRuns) return
+  lastRuns = sig
+  runs.sync()
+  previews.prune((g, p) => !!tabs.groupInfo(g)?.group.runs.some((r) => r.id === p))
+}
+
+function registerRunIpc(): void {
+  ipcMain.handle(IPC.runs, () => runs.states())
+  ipcMain.on(IPC.runAction, (_e, g: string, p: string | null, action: RunAction) => {
+    if (action !== 'start' && action !== 'stop' && action !== 'restart') return
+    void runs.action(String(g), p === null ? null : String(p), action)
+  })
+  ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
+    const group = tabs.groupInfo(g)?.group
+    if (!group || isBroadRoot(group.cwd)) return []
+    return suggestRuns(group.cwd, group.name, readBuilders(group.cwd, shQuote), cleanRuns(have))
+  })
+  ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
+    const found = what?.problems ? previews.problems(g, p) : null
+    return buildReport({
+      name: tabs.groupInfo(g)?.group.runs.find((r) => r.id === p)?.name ?? '',
+      url: found?.url ?? null,
+      console: found?.console ?? [],
+      network: found?.network ?? [],
+      output: what?.output ? tailOf(runs.output(runId(g, p))) : null,
+    })
+  })
+  const bounds = (b: ViewBounds | null): ViewBounds | null =>
+    b && { x: Number(b.x), y: Number(b.y), width: Number(b.width), height: Number(b.height) }
+  ipcMain.on(
+    IPC.previewShow,
+    (_e, g: string, p: string, url: string, b: ViewBounds | null, tools: ViewBounds | null) =>
+      previews.show(String(g), String(p), String(url), bounds(b), bounds(tools)),
+  )
+  ipcMain.on(IPC.previewCloseTools, (_e, g: string, p: string) => previews.closeTools(String(g), String(p)))
+  ipcMain.on(IPC.previewNavigate, (_e, g: string, p: string, what: string) =>
+    previews.navigate(String(g), String(p), String(what)),
+  )
+  ipcMain.handle(IPC.previewScreenshot, (_e, g: string, p: string) =>
+    previews.screenshot(String(g), String(p)),
+  )
+}
 
 const account = new AccountWatcher((a) => send(IPC.account, a))
 
@@ -643,7 +749,7 @@ function menuCmd(cmd: MenuCommand): () => void {
     // Hat die Oberfläche eines Plugins den Fokus, gelten Kopieren, Rückgängig usw. dort.
     if (cmd.type in PAGE_EDITS) {
       const inFrame = win?.webContents.focusedFrame?.url.startsWith(`${PLUGIN_SCHEME}:`)
-      const page = plugins?.urls.focused() ?? (inFrame ? win!.webContents : null)
+      const page = plugins?.urls.focused() ?? previews.focused() ?? (inFrame ? win!.webContents : null)
       if (page) return page[PAGE_EDITS[cmd.type as keyof typeof PAGE_EDITS]]()
     }
     send(IPC.menu, cmd)
@@ -778,6 +884,21 @@ function showGroupMenu(id: string): void {
         if (cwd && cwd !== info.group.cwd && (await confirmUnsaved(id, 'changeFolder')))
           tabs.setGroupCwd(id, cwd)
       },
+    },
+    { type: 'separator' },
+    ...(info.group.runs.length
+      ? [
+          { label: t('app:groupMenu.startAll'), click: () => void runs.action(id, null, 'start') },
+          {
+            label: t('app:groupMenu.stopAll'),
+            enabled: runs.states().some((r) => r.groupId === id && r.status === 'running'),
+            click: () => void runs.action(id, null, 'stop'),
+          },
+        ]
+      : []),
+    {
+      label: t('app:groupMenu.runProfiles'),
+      click: menuCmd({ type: 'open-project', id, settings: true }),
     },
     { type: 'separator' },
     { label: t('app:groupMenu.times'), click: menuCmd({ type: 'open-project', id }) },
@@ -1213,6 +1334,7 @@ function buildMenu(): void {
 function registerIpc(): void {
   registerFileIpc()
   registerGitIpc()
+  registerRunIpc()
   ipcMain.handle(IPC.getInitialState, (): InitialState => ({
     app: tabs.state(),
     account: account.account,
@@ -1224,8 +1346,10 @@ function registerIpc(): void {
     notifications: store.data.notifications,
     replay: Object.fromEntries(replay),
   }))
-  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => tabs.write(id, data))
-  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) => tabs.resize(id, cols, rows))
+  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => (isRunId(id) ? runs : tabs).write(id, data))
+  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
+    (isRunId(id) ? runs : tabs).resize(id, cols, rows),
+  )
   ipcMain.handle(IPC.createTab, (_e, opts?: CreateTabOptions) => tabs.create(opts ?? {}))
   ipcMain.on(IPC.closeTab, (_e, id: string) => tabs.close(id))
   ipcMain.on(IPC.renameTab, (_e, id: string, name: string | null) => tabs.rename(id, name))
@@ -1521,7 +1645,7 @@ app.on('before-quit', (e) => {
   plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
-  void tabs.shutdown().finally(() => {
+  void Promise.all([tabs.shutdown(), runs.shutdown()]).finally(() => {
     shutdown = 'done'
     app.quit()
   })

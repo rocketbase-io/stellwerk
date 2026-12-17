@@ -10,6 +10,7 @@ import { DictationOverlay } from './terminal/DictationOverlay'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
+import { RunView } from './run/RunView'
 import { DialogHost } from './dialogs/DialogHost'
 import { cancelDialog, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
@@ -108,6 +109,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     tab: string | null
     settings: boolean
   } | null>(null)
+  /** Offene Vorschau eines Startprofils, gebunden an den Tab wie die Projekt-Sicht. */
+  const [runOpen, setRunOpen] = useState<{ groupId: string; profileId: string; tab: string | null } | null>(
+    null,
+  )
   const appRef = useRef(app)
   useEffect(() => {
     appRef.current = app
@@ -125,6 +130,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     projectOpen && projectOpen.tab === app.activeTabId
       ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
       : null
+  const runGroup =
+    runOpen && runOpen.tab === app.activeTabId
+      ? (app.groups.find((g) => g.id === runOpen.groupId) ?? null)
+      : null
+  const runProfile = runGroup?.runs.find((r) => r.id === runOpen?.profileId) ?? null
   const groupPlugins = projectViews(plugins, activeGroupId)
   // Ansichten eines ausgeschalteten Plugins gibt es nicht mehr → Terminal (die Wahl bleibt gemerkt).
   const globalView =
@@ -136,11 +146,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const inGroup = groupView?.view
   const view: View =
     globalView ??
-    (projectGroup
-      ? 'project'
-      : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
-        ? inGroup!
-        : 'terminal')
+    (runProfile
+      ? 'run'
+      : projectGroup
+        ? 'project'
+        : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
+          ? inGroup!
+          : 'terminal')
   /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
   const timesOpenId = view === 'project' && !projectOpen?.settings ? (projectGroup?.id ?? null) : null
   const pluginView: PluginViewInfo | null = isPluginView(view)
@@ -156,13 +168,23 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       const gid = groupId ?? activeGroupId
       if (!gid) return
       setGlobalOpen(null)
+      setRunOpen(null)
       setProjectOpen({ groupId: gid, tab: app.activeTabId, settings })
     },
     [activeGroupId, app.activeTabId],
   )
+  const openRun = useCallback(
+    (groupId: string, profileId: string) => {
+      setGlobalOpen(null)
+      setProjectOpen(null)
+      setRunOpen({ groupId, profileId, tab: app.activeTabId })
+    },
+    [app.activeTabId],
+  )
   const openGlobal = useCallback(
     (v: GlobalView) => {
       setProjectOpen(null)
+      setRunOpen(null)
       setGlobalOpen({ view: v, tab: app.activeTabId })
     },
     [app.activeTabId],
@@ -172,6 +194,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const closeOverlayView = useCallback(() => {
     setGlobalOpen(null)
     setProjectOpen(null)
+    setRunOpen(null)
   }, [])
 
   const setView = useCallback(
@@ -188,6 +211,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       }
       setGlobalOpen(null)
       setProjectOpen(null)
+      setRunOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
@@ -313,7 +337,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – gewählt wirkt dann ihr Eintrag, nicht der Tab. */}
-      <aside className={`sidebar ${view === 'project' || globalView ? 'view-away' : ''}`}>
+      <aside className={`sidebar ${view === 'project' || view === 'run' || globalView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -382,6 +406,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             }}
             projectOpenId={timesOpenId}
             onOpenProject={(gid) => (timesOpenId === gid ? closeOverlayView() : openProject(gid))}
+            runOpen={view === 'run' ? runOpen : null}
+            onOpenRun={(gid, pid) =>
+              view === 'run' && runOpen?.groupId === gid && runOpen.profileId === pid
+                ? closeOverlayView()
+                : openRun(gid, pid)
+            }
           />
         </div>
         <TimeEntry
@@ -400,7 +430,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           view={view}
           onView={setView}
           onBack={closeOverlayView}
-          projectGroup={projectGroup}
+          projectGroup={view === 'run' ? runGroup : projectGroup}
         />
         <div className="stage">
           <div className={`terminals ${view === 'terminal' ? '' : 'away'}`}>
@@ -434,6 +464,22 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               visible
               settings={projectOpen?.settings ?? false}
               onSettings={(settings) => setProjectOpen((cur) => cur && { ...cur, settings })}
+            />
+          )}
+          {view === 'run' && runGroup && runProfile && (
+            <RunView
+              key={`${runGroup.id}:${runProfile.id}`}
+              group={runGroup}
+              profile={runProfile}
+              tabs={app.tabs.filter((x) => x.groupId === runGroup.id)}
+              onProfile={(pid) => openRun(runGroup.id, pid)}
+              onSettings={() => openProject(runGroup.id, true)}
+              onSent={(tabId) => {
+                closeOverlayView()
+                if (groupView && tabId === app.activeTabId) setView('terminal')
+                window.stellwerk.setActiveTab(tabId)
+                requestAnimationFrame(() => focusTerm(tabId))
+              }}
             />
           )}
           {view === 'git' && activeGroup && (

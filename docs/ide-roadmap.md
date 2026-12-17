@@ -46,6 +46,8 @@ Go and Composer, also in subfolders of a monorepo, and runs them in a terminal o
 - Renaming or moving a file updates the imports. Refactorings also change closed files and create new ones.
 - Problems of the whole project: TypeScript through `tsc --noEmit`, other languages through their server. ESLint still
   covers open files only.
+- Run profiles per project: start, stop, output, and a preview of the interface with Chrome's DevTools. Console and
+  network errors, a picture or the output go to a Claude session on request.
 - Split editor, search limited to certain files, preview of Markdown, SVG and images, image diff.
 
 **Git in the editor.**
