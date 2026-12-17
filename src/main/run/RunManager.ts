@@ -1,6 +1,6 @@
 import { descendants, type Proc, type ProcTable } from '../inspect/ProcessTree'
 import { cleanRuns, parseEnv, runId, type RunAction, type RunProfile, type RunState } from '@shared/run'
-import { portOf, urlsIn } from './detect'
+import { portOf, urlsIn, type Probe } from './detect'
 
 /** Der Teil des PtyManagers, den Startprofile brauchen. */
 export interface RunPty {
@@ -18,7 +18,7 @@ export interface RunDeps {
   folder(root: string, dir: string): string
   procs(): Promise<ProcTable | null>
   ports(pids: number[]): Promise<number[]>
-  probe(url: string): Promise<'page' | 'other' | null>
+  probe(url: string): Promise<Probe>
   branch(cwd: string): Promise<string | null>
   kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
   onData(id: string, data: string): void
@@ -34,6 +34,8 @@ const SLOW_MS = 6000
 const GRACE_MS = 5000
 /** Danach zählt auch ein Port fremder Prozesse: Gradle-Daemon und Docker starten die App nicht unter uns. */
 const FOREIGN_MS = 10_000
+/** So lange haben echte Seiten Vorrang vor Weiterleitungen: auch ein Backend leitet gern zum Login um. */
+const REDIRECT_MS = 15_000
 /** Danach gilt: hat keine Oberfläche (reine API, Worker). */
 const GIVE_UP_MS = 180_000
 const TAIL = 64 * 1024
@@ -105,6 +107,7 @@ export class RunManager {
         exitCode: null,
         ports: [],
         url: profile.url || null,
+        pages: [],
         branch: null,
         startedAt: Date.now(),
       },
@@ -121,7 +124,9 @@ export class RunManager {
     try {
       this.pty.spawn(id, this.deps.folder(group.cwd, profile.dir), {
         command: profile.command,
-        env: parseEnv(profile.env),
+        // turbo: fortlaufende Ausgabe statt seiner Vollbild-Ansicht – darin stehen die Adressen, und sie lässt sich an
+        // Claude geben. Das Profil kann es überschreiben.
+        env: { TURBO_UI: 'false', ...parseEnv(profile.env) },
       })
     } catch (e) {
       this.data(id, `${e instanceof Error ? e.message : String(e)}\r\n`)
@@ -185,6 +190,7 @@ export class RunManager {
       exitCode: failed ? code : null,
       ports: [],
       url: null,
+      pages: [],
       startedAt: null,
     })
     void this.reap(run).finally(() => {
@@ -227,18 +233,28 @@ export class RunManager {
     if (!pid) return
     const [family, branch] = await Promise.all([this.family(id), this.deps.branch(run.cwd)])
     const ports = await this.deps.ports([pid, ...family.map((p) => p.pid)])
-    const url = run.state.url ?? (await this.findUrl(run, ports))
-    if (this.runs.get(id) === run && run.state.status === 'running') this.set(run, { ports, branch, url })
+    const { pages, url } = await this.findPages(run, ports)
+    if (this.runs.get(id) === run && run.state.status === 'running')
+      this.set(run, { ports, branch, pages, url: run.state.url ?? url })
   }
 
-  private async findUrl(run: Run, ports: number[]): Promise<string | null> {
-    const named = urlsIn(run.output)
-    const foreign = !ports.length && Date.now() - (run.state.startedAt ?? 0) > FOREIGN_MS
+  /** Seiten in der Reihenfolge, in der die Ausgabe sie nennt; Ports ohne Nennung dahinter. */
+  private async findPages(run: Run, ports: number[]): Promise<{ pages: string[]; url: string | null }> {
+    const age = Date.now() - (run.state.startedAt ?? 0)
+    const foreign = !ports.length && age > FOREIGN_MS
     // Genannt ist oft auch das Backend hinter einem Proxy – nur Adressen nehmen, die uns gehören.
-    const own = named.filter((u) => foreign || ports.includes(portOf(u)))
-    for (const u of [...own, ...ports.map((p) => `http://localhost:${p}/`)])
-      if ((await this.deps.probe(u)) === 'page') return u
-    return null
+    const own = urlsIn(run.output).filter((u) => foreign || ports.includes(portOf(u)))
+    const named = new Set(own.map(portOf))
+    const candidates = [...own, ...ports.filter((p) => !named.has(p)).map((p) => `http://localhost:${p}/`)]
+    const pages: string[] = []
+    let redirect: string | null = null
+    for (const u of candidates.slice(0, 12)) {
+      // Schon erkannte nicht bei jeder Runde neu abrufen.
+      const r = run.state.pages.includes(u) ? 'page' : await this.deps.probe(u)
+      if (r === 'page' && !pages.some((x) => portOf(x) === portOf(u))) pages.push(u)
+      else if (r === 'redirect') redirect ??= u
+    }
+    return { pages, url: pages[0] ?? (age > REDIRECT_MS ? redirect : null) }
   }
 
   private set(run: Run, patch: Partial<RunState>): void {

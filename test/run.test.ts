@@ -56,25 +56,45 @@ describe('Startprofile', () => {
     })
   })
 
-  it('Vorschläge: Start-Aufgabe je Werkzeug, ohne vorhandene', () => {
+  function monorepo(scripts: Record<string, string>): string {
     const root = mkdtempSync(join(tmpdir(), 'sw-run-'))
     mkdirSync(join(root, 'apps/web'), { recursive: true })
-    mkdirSync(join(root, 'apps/api'), { recursive: true })
-    writeFileSync(join(root, 'package.json'), '{"scripts":{"build":"x","start":"y","dev":"turbo dev"}}')
+    mkdirSync(join(root, 'apps/backend'), { recursive: true })
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ scripts }))
+    writeFileSync(join(root, 'pnpm-lock.yaml'), '')
+    writeFileSync(join(root, 'pom.xml'), '<parent>spring-boot-starter-parent</parent>')
     writeFileSync(join(root, 'apps/web/package.json'), '{"scripts":{"dev":"vite"}}')
-    writeFileSync(join(root, 'apps/api/pom.xml'), '<artifactId>spring-boot-maven-plugin</artifactId>')
+    writeFileSync(join(root, 'apps/backend/pom.xml'), '<artifactId>spring-boot-maven-plugin</artifactId>')
     writeFileSync(join(root, 'go.mod'), 'module x')
-    writeFileSync(join(root, 'compose.yml'), '')
-    const tools = readBuilders(root, (s) => s)
-    const all = suggestRuns(root, 'nova', tools, [])
-    expect(all.map((r) => [r.name, r.command, r.dir])).toEqual([
-      ['nova', 'npm run dev', ''],
-      ['api', 'mvn spring-boot:run', 'apps/api'],
-      ['web', 'npm run dev', 'apps/web'],
-      ['Docker', 'docker compose up', ''],
+    return root
+  }
+  const suggest = (root: string, have: RunProfile[] = []) =>
+    suggestRuns(
+      root,
+      readBuilders(root, (s) => s),
+      have,
+    )
+
+  it('Monorepo: `dev` im Projektordner zuerst, auch neben Spring Boot; Teile danach', () => {
+    const root = monorepo({ build: 'x', start: 'prod', 'dev:web': 'turbo -F web dev', dev: 'turbo run dev' })
+    const all = suggest(root)
+    expect(all[0]).toMatchObject({ name: 'dev', command: 'pnpm run dev', dir: '', main: true })
+    expect(all.filter((r) => r.main)).toHaveLength(1)
+    expect(all.slice(1).map((r) => [r.command, r.dir])).toEqual([
+      ['mvn spring-boot:run', ''],
+      ['pnpm run dev:web', ''],
+      ['mvn spring-boot:run', 'apps/backend'],
+      ['pnpm run dev', 'apps/web'],
     ])
-    const have = [profile({ command: 'npm run dev', dir: 'apps/web' })]
-    expect(suggestRuns(root, 'nova', tools, have).map((r) => r.name)).not.toContain('web')
+    expect(suggest(root, [profile({ command: 'pnpm run dev' })]).some((r) => r.main)).toBe(false)
+  })
+
+  it('ohne Start im Projektordner: alle Teile gleichrangig', () => {
+    const root = monorepo({ 'dev:client': 'a', 'dev:server': 'b' })
+    writeFileSync(join(root, 'pom.xml'), '<project/>')
+    const all = suggest(root)
+    expect(all.some((r) => r.main)).toBe(false)
+    expect(all.map((r) => r.name)).toEqual(['client', 'server', 'backend', 'web'])
   })
 })
 
@@ -107,7 +127,7 @@ describe('Oberfläche erkennen', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     expect(await probe(`${base}/`)).toBe('page')
-    expect(await probe(`${base}/login`)).toBe('page')
+    expect(await probe(`${base}/login`)).toBe('redirect')
     expect(await probe(`${base}/api`)).toBe('other')
     if (process.platform === 'darwin')
       expect(await listeningPorts([process.pid])).toContain((server.address() as AddressInfo).port)
@@ -157,6 +177,7 @@ describe('Starten und Stoppen', () => {
   let group: { cwd: string; runs: RunProfile[] } | null
   let ports: number[]
   let pages: string[]
+  let redirects: string[]
   const id = 'run:g:web'
 
   const make = (over: Partial<RunDeps> = {}): RunManager =>
@@ -181,7 +202,7 @@ describe('Starten und Stoppen', () => {
       folder: (root, dir) => (dir ? `${root}/${dir}` : root),
       procs: async () => alive,
       ports: async () => ports,
-      probe: async (u) => (pages.includes(u) ? 'page' : 'other'),
+      probe: async (u) => (pages.includes(u) ? 'page' : redirects.includes(u) ? 'redirect' : 'other'),
       branch: async () => 'develop',
       kill: (pid, s) => {
         killed.push([pid, s])
@@ -202,6 +223,7 @@ describe('Starten und Stoppen', () => {
     last = []
     ports = []
     pages = []
+    redirects = []
     group = { cwd: '/p', runs: [profile({ dir: 'apps/web', env: 'PORT=5173' })] }
   })
   afterEach(() => vi.useRealTimers())
@@ -210,7 +232,9 @@ describe('Starten und Stoppen', () => {
     const m = make()
     await m.action('g', 'web', 'start')
     await m.action('g', null, 'start')
-    expect(spawned).toEqual([{ cwd: '/p/apps/web', command: 'pnpm dev', env: { PORT: '5173' } }])
+    expect(spawned).toEqual([
+      { cwd: '/p/apps/web', command: 'pnpm dev', env: { TURBO_UI: 'false', PORT: '5173' } },
+    ])
     // Genannt sind Backend hinter dem Proxy und die eigene Adresse.
     events.onData(id, 'proxy → http://localhost:8080\nLocal: http://localhost:5173/app/\n')
     ports = [5173]
@@ -219,6 +243,30 @@ describe('Starten und Stoppen', () => {
     expect(last).toMatchObject([
       { status: 'running', url: 'http://localhost:5173/app/', ports: [5173], branch: 'develop' },
     ])
+  })
+
+  it('Monorepo: mehrere Seiten, das umleitende Backend hat keinen Vorrang', async () => {
+    const m = make()
+    await m.action('g', 'web', 'start')
+    ports = [3000, 5173, 8080]
+    redirects = ['http://localhost:8080/']
+    events.onData(id, 'backend: started on port 8080\nweb: Local: http://localhost:5173/\n')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(last[0]).toMatchObject({ url: null, pages: [] })
+    pages = ['http://localhost:5173/', 'http://localhost:3000/']
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(last[0]).toMatchObject({ url: 'http://localhost:5173/', pages })
+  })
+
+  it('leitet alles um (Login), gilt nach einer Weile auch das', async () => {
+    const m = make()
+    await m.action('g', 'web', 'start')
+    ports = [3000]
+    redirects = ['http://localhost:3000/']
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(last[0].url).toBeNull()
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(last[0].url).toBe('http://localhost:3000/')
   })
 
   it('reine API: Port ohne Oberfläche; fremder Port erst nach einer Weile (Gradle-Daemon)', async () => {

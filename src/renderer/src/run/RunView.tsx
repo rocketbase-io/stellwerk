@@ -18,6 +18,10 @@ const WIDTH_KEY = 'stellwerk.run.width'
 /** Breiten der Vorschau; 0 = ganze Fläche. */
 const WIDTHS = [0, 1280, 768, 390]
 
+const pageKey = (groupId: string, profileId: string): string => `stellwerk.run.page.${groupId}.${profileId}`
+/** Lauf und Adresse, für die die Vorschau eines Profils zuletzt geladen hat. */
+const loaded = new Map<string, string>()
+
 const rectOf = (el: HTMLElement | null): { x: number; y: number; width: number; height: number } | null => {
   if (!el) return null
   const r = el.getBoundingClientRect()
@@ -63,7 +67,11 @@ export function RunView({
   const preview = usePreview(group.id, profile.id)
   const slot = useHeaderSlot()
   const active = isActive(run)
-  const url = active ? profile.url || run?.url || null : null
+  const [page, setPage] = useState(() => localStorage.getItem(pageKey(group.id, profile.id)))
+  const pages = run?.pages ?? []
+  // Gewählte Seite vor der erkannten; sie gilt auch nach dem nächsten Start, sobald sie wieder da ist.
+  const url = active ? profile.url || (page && pages.includes(page) ? page : run?.url) || null : null
+  const startedAt = run?.startedAt ?? null
   const [tools, setTools] = useState(() => localStorage.getItem(TOOLS_KEY) === '1')
   const [toolsAt, setToolsAt] = useState(() => Number(localStorage.getItem(TOOLS_AT_KEY)) || 0.55)
   const [output, setOutput] = useState(() => localStorage.getItem(OUTPUT_KEY) !== '0')
@@ -91,6 +99,16 @@ export function RunView({
     }
     // Breite, DevTools und Ausgabe verschieben die Flächen, ohne sie immer in der Größe zu ändern.
   }, [group.id, profile.id, url, tools, width, output, outputH, toolsAt])
+
+  // Andere Seite gewählt oder neu gestartet: die schon offene Vorschau neu laden.
+  useEffect(() => {
+    if (!url) return
+    const id = runId(group.id, profile.id)
+    const now = `${startedAt}|${url}`
+    const before = loaded.get(id)
+    loaded.set(id, now)
+    if (before && before !== now) window.stellwerk.previewNavigate(group.id, profile.id, url)
+  }, [group.id, profile.id, url, startedAt])
 
   useEffect(() => {
     if (!notice) return
@@ -203,6 +221,25 @@ export function RunView({
           label={t('run.address')}
           onGo={go}
         />
+        {url && !profile.url && pages.length > 1 && (
+          <select
+            className="run-width"
+            value={url}
+            title={t('run.pages')}
+            aria-label={t('run.pages')}
+            onChange={(e) => {
+              localStorage.setItem(pageKey(group.id, profile.id), e.target.value)
+              setPage(e.target.value)
+            }}
+          >
+            {!pages.includes(url) && <option value={url}>{new URL(url).host}</option>}
+            {pages.map((p) => (
+              <option key={p} value={p}>
+                {new URL(p).host}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           className="run-width"
           value={width}

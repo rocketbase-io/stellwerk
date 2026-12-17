@@ -17,6 +17,7 @@ import {
   screen,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -271,7 +272,7 @@ function registerRunIpc(): void {
   ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
     const group = tabs.groupInfo(g)?.group
     if (!group || isBroadRoot(group.cwd)) return []
-    return suggestRuns(group.cwd, group.name, readBuilders(group.cwd, shQuote), cleanRuns(have))
+    return suggestRuns(group.cwd, readBuilders(group.cwd, shQuote), cleanRuns(have))
   })
   ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
     const found = what?.problems ? previews.problems(g, p) : null
@@ -881,6 +882,12 @@ function showGroupMenu(id: string): void {
   if (!info) return
   const groups = tabs.groupList()
   const idx = groups.findIndex((g) => g.id === id)
+  // Noch kein Startprofil: den Start aus dem Projektordner (`pnpm run dev`) gleich anbieten.
+  const { cwd } = info.group
+  const start =
+    info.group.runs.length || isBroadRoot(cwd)
+      ? null
+      : (suggestRuns(cwd, readBuilders(cwd, shQuote, 0), []).find((r) => r.main) ?? null)
   Menu.buildFromTemplate([
     { label: t('app:groupMenu.newTerminal'), click: () => tabs.create({ groupId: id }) },
     {
@@ -913,7 +920,18 @@ function showGroupMenu(id: string): void {
             click: () => void runs.action(id, null, 'stop'),
           },
         ]
-      : []),
+      : start
+        ? [
+            {
+              label: t('app:groupMenu.startWith', { command: start.command }),
+              click: () => {
+                const profile = { ...start, id: randomUUID().slice(0, 8) }
+                tabs.updateGroup(id, { runs: [profile] })
+                void runs.action(id, profile.id, 'start')
+              },
+            },
+          ]
+        : []),
     {
       label: t('app:groupMenu.runProfiles'),
       click: menuCmd({ type: 'open-project', id, settings: true }),

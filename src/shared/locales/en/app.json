@@ -75,7 +75,8 @@
     "delete": "Delete project",
     "startAll": "Start all",
     "stopAll": "Stop all",
-    "runProfiles": "Run profiles…"
+    "runProfiles": "Run profiles…",
+    "startWith": "Start: {{command}}"
   },
   "sectionMenu": {
     "newTerminal": "New terminal here",

@@ -2,7 +2,7 @@
 
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
-import type { PreviewState, RunAction, RunProfile, RunState } from './run'
+import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 
@@ -1046,7 +1046,7 @@ export interface StellwerkApi {
   /** `profileId` null = alle Profile des Projekts. */
   runAction(groupId: string, profileId: string | null, action: RunAction): void
   /** Profile, die zum Projekt passen und noch fehlen. */
-  runSuggestions(groupId: string, have: RunProfile[]): Promise<Omit<RunProfile, 'id'>[]>
+  runSuggestions(groupId: string, have: RunProfile[]): Promise<RunSuggestion[]>
   /** Vorschau zeigen; `bounds` null = ausblenden, `tools` = Fläche der DevTools. */
   previewShow(
     groupId: string,

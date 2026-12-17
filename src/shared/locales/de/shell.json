@@ -233,7 +233,9 @@
     "urlPlaceholder": "wird erkannt, sonst z. B. localhost:3000",
     "env": "Umgebungsvariablen",
     "custom": "Eigenes Profil",
-    "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Mac, unverschlüsselt."
+    "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Mac, unverschlüsselt.",
+    "parts": "Teile einzeln ({{n}})",
+    "pages": "Erkannte Seiten"
   },
   "browser": {
     "back": "Zurück",

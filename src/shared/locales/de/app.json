@@ -75,7 +75,8 @@
     "delete": "Gruppe löschen",
     "startAll": "Alle starten",
     "stopAll": "Alle stoppen",
-    "runProfiles": "Startprofile…"
+    "runProfiles": "Startprofile…",
+    "startWith": "Starten: {{command}}"
   },
   "sectionMenu": {
     "newTerminal": "Neues Terminal hier",

@@ -13,6 +13,9 @@ export interface RunProfile {
   url: string
 }
 
+/** Vorschlag für ein Startprofil; `main` = startet das ganze Projekt. */
+export type RunSuggestion = Omit<RunProfile, 'id'> & { main: boolean }
+
 export type RunStatus = 'stopped' | 'running' | 'stopping' | 'failed'
 
 export interface RunState {
@@ -25,6 +28,8 @@ export interface RunState {
   ports: number[]
   /** Erkannte Oberfläche. */
   url: string | null
+  /** Alle erkannten Seiten – ein Monorepo startet oft mehrere (Web, Admin, Doku). */
+  pages: string[]
   /** Branch im Projektordner, aus dem es läuft. */
   branch: string | null
   startedAt: number | null

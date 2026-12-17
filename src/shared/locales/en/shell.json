@@ -233,7 +233,9 @@
     "urlPlaceholder": "detected, or e.g. localhost:3000",
     "env": "Environment variables",
     "custom": "Custom profile",
-    "profilesHint": "Shown below the project in the sidebar and always run in the project folder, never in a worktree. Stored only on this Mac, unencrypted."
+    "profilesHint": "Shown below the project in the sidebar and always run in the project folder, never in a worktree. Stored only on this Mac, unencrypted.",
+    "parts": "Parts on their own ({{n}})",
+    "pages": "Detected pages"
   },
   "browser": {
     "back": "Back",

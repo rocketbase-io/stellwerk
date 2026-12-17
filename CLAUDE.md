@@ -52,7 +52,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   führt sie in eigenen ptys aus (Kennung `run:<gruppe>:<profil>`, `isRunId`; kein Tab), immer im Projektordner. Stoppen =
   ⌃C → SIGTERM → SIGKILL, danach übrige Kindprozesse (`reap`). Oberfläche: Adresse aus der Ausgabe, wenn der Port dem
   Prozessbaum gehört (`lsof`), sonst der Port, der HTML liefert; fremde Ports (Gradle-Daemon, Docker) erst nach 10 s.
-  Vorschläge `suggest.ts` aus `readBuilders`. Renderer `run/` (Zeilen in der Seitenleiste, Sicht `run`, Einstellungen).
+  Vorschläge `suggest.ts` aus `readBuilders`: Start im Projektordner (`dev`) ist der Hauptvorschlag, Teile (`dev:web`,
+  einzelne Ordner) kommen danach. Mehrere Oberflächen eines Monorepos → `RunState.pages`, wählbar; `TURBO_UI=false`. Renderer `run/` (Zeilen in der Seitenleiste, Sicht `run`, Einstellungen).
 - Vorschau (`main/run/Previews.ts`): Seite und DevTools als `WebContentsView` über dem Fenster, Flächen meldet
   `plugins/nativeSlot.ts` (auch `UrlView`); Screenshots der Dev-Hooks zeigen sie nicht (`cmd:winstate` nennt die Lage).
   Cookies je Projekt. Fehler aus `console-message` und `webRequest`, nicht über das DevTools-Protokoll. Was an Claude

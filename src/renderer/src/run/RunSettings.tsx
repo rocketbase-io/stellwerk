@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { MAX_RUNS, type RunProfile } from '@shared/run'
+import { MAX_RUNS, type RunProfile, type RunSuggestion } from '@shared/run'
 
 /** Startprofile in den Projekt-Einstellungen: Vorschläge aus dem Projekt übernehmen und anpassen. */
 export function RunSettings({
@@ -13,7 +13,8 @@ export function RunSettings({
   onChange(v: RunProfile[]): void
 }): React.JSX.Element {
   const { t } = useTranslation('shell')
-  const [found, setFound] = useState<Omit<RunProfile, 'id'>[]>([])
+  const [found, setFound] = useState<RunSuggestion[]>([])
+  const [parts, setParts] = useState(false)
   /** Profile mit ausgeklappten Angaben (Ordner, Umgebung, Adresse). */
   const [open, setOpen] = useState<string[]>([])
   // Nur was Vorschläge ausschließt – nicht bei jedem Tastendruck im Namen neu suchen.
@@ -33,10 +34,15 @@ export function RunSettings({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, sig])
 
-  const add = (p: Omit<RunProfile, 'id'>): void =>
-    onChange([...value, { ...p, id: crypto.randomUUID().slice(0, 8) }])
+  const add = ({ name, command, dir, env, url }: Omit<RunProfile, 'id'>): void =>
+    onChange([...value, { id: crypto.randomUUID().slice(0, 8), name, command, dir, env, url }])
   const patch = (id: string, change: Partial<RunProfile>): void =>
     onChange(value.map((r) => (r.id === id ? { ...r, ...change } : r)))
+
+  // Gibt es einen Start fürs ganze Projekt (oder ist er schon übernommen), stehen die Einzelteile erst auf Klick da.
+  const whole = found.some((s) => s.main) || value.some((r) => !r.dir)
+  const rest = found.filter((s) => !s.main)
+  const shown = whole && !parts ? found.filter((s) => s.main) : found
 
   return (
     <div className="field">
@@ -116,17 +122,22 @@ export function RunSettings({
       })}
       {value.length < MAX_RUNS && (
         <div className="run-suggest">
-          {found.map((s) => (
+          {shown.map((s) => (
             <button
               key={`${s.dir}|${s.command}`}
               type="button"
-              className="pill-btn"
+              className={`pill-btn ${s.main ? 'primary' : ''}`}
               title={[s.command, s.dir].filter(Boolean).join('\n')}
               onClick={() => add(s)}
             >
               + {s.name} <code>{s.command}</code>
             </button>
           ))}
+          {whole && rest.length > 0 && !parts && (
+            <button type="button" className="pill-btn" onClick={() => setParts(true)}>
+              {t('run.parts', { n: rest.length })}
+            </button>
+          )}
           <button
             type="button"
             className="pill-btn"

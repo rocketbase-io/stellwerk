@@ -53,8 +53,10 @@ export function listeningPorts(pids: number[]): Promise<number[]> {
   })
 }
 
-/** Was unter der Adresse antwortet: eine Seite, etwas anderes (API) oder nichts. */
-export async function probe(url: string): Promise<'page' | 'other' | null> {
+export type Probe = 'page' | 'redirect' | 'other' | null
+
+/** Was unter der Adresse antwortet: eine Seite, eine Weiterleitung (Login), etwas anderes (API) oder nichts. */
+export async function probe(url: string): Promise<Probe> {
   try {
     const r = await fetch(url, {
       headers: { accept: 'text/html' },
@@ -62,8 +64,7 @@ export async function probe(url: string): Promise<'page' | 'other' | null> {
       signal: AbortSignal.timeout(2000),
     })
     void r.body?.cancel().catch(() => undefined)
-    // Weiterleitung (z. B. zum Login): auch eine Oberfläche.
-    if (r.status >= 300 && r.status < 400) return 'page'
+    if (r.status >= 300 && r.status < 400) return 'redirect'
     return r.ok && /text\/html/.test(r.headers.get('content-type') ?? '') ? 'page' : 'other'
   } catch {
     return null
