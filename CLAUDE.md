@@ -50,6 +50,13 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   SQLite (`node:sqlite`); Verbindungen je Projektordner in `ctx.storage`, Passwörter in `ctx.secrets`, Vorschläge aus
   Spring/.env/docker-compose/SQLite-Dateien (`detect.ts`). Oberfläche ohne Framework: Baum, virtualisiertes Grid,
   Konsole mit CodeMirror. Nur-Lesen wird zusätzlich in der Datenbank-Sitzung gesetzt; SSH-Tunnel fehlen noch.
+  Postgres-Abfragen je Verbindung nacheinander (`serial`, pg 9 reiht nicht mehr ein). SQLite läuft in einem eigenen
+  Kindprozess (`sqlite.worker.ts`, Electron mit `ELECTRON_RUN_AS_NODE`): `node:sqlite` ist synchron und kennt kein
+  Unterbrechen, Abbrechen beendet den Prozess (wartende Aufrufe gehen an den neuen). `*.worker.ts` baut
+  `build-plugins.mjs` als eigenen Einstieg. Bearbeiten im Grid nur mit Primärschlüssel: Änderungen sammelt
+  `tableTab.ts`, `shared/edit.ts` baut parametrisierte Anweisungen, Main führt sie über eine eigene Verbindung in einer
+  Transaktion aus und rollt zurück, wenn eine nicht genau eine Zeile trifft. Secrets erst beim Verbinden lesen, nie beim
+  Start der Ansicht (sonst wartet sie auf den Schlüsselbund-Dialog).
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
   geht nur an api.github.com, die Weiterleitung zum Asset folgt ohne ihn (Nodes `fetch`, `net.fetch` kann kein

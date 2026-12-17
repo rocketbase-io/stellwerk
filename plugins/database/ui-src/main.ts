@@ -21,10 +21,6 @@ async function start(): Promise<void> {
   setTexts(init.texts, ctx.lang)
   const scope = ctx.groupId ?? 'app'
   let conns = init.connections
-  let withPassword = new Set(init.withPassword)
-  const refreshPasswords = async (): Promise<void> => {
-    withPassword = new Set((await call<InitResponse>({ type: 'init' })).withPassword)
-  }
   let detected: DetectedConnection[] = []
   const tabs: Tab[] = []
   let active: string | null = null
@@ -87,7 +83,7 @@ async function start(): Promise<void> {
   const persist = (): void => {
     const saved: SavedTab[] = tabs.map((tab) =>
       tab.pane instanceof TableTab
-        ? { kind: 'table', connId: tab.connId, ...tab.pane.ref }
+        ? { kind: 'table', connId: tab.connId, ...tab.pane.saved }
         : { kind: 'console', connId: tab.connId, id: tab.pane.id },
     )
     localStorage.setItem(`tabs:${scope}`, JSON.stringify({ saved, active }))
@@ -105,7 +101,7 @@ async function start(): Promise<void> {
             title: t('tab.close'),
             onclick: (e) => {
               e.stopPropagation()
-              closeTab(tab.key)
+              void requestClose(tab.key)
             },
           },
           icon('close', 11),
@@ -117,7 +113,7 @@ async function start(): Promise<void> {
             role: 'tab',
             title: `${c?.name ?? ''} · ${tab.pane.title}`,
             onclick: () => activate(tab.key),
-            onauxclick: (e) => (e as MouseEvent).button === 1 && closeTab(tab.key),
+            onauxclick: (e) => (e as MouseEvent).button === 1 && void requestClose(tab.key),
           },
           icon(isTable ? 'table' : 'console', 13),
           h(
@@ -161,6 +157,20 @@ async function start(): Promise<void> {
     renderTabs()
     persist()
     if (active) tabs.find((x) => x.key === active)?.pane.focus()
+  }
+
+  /** Schließen durch den Nutzer: bei offenen Änderungen erst fragen. */
+  const requestClose = async (key: string): Promise<void> => {
+    const tab = tabs.find((x) => x.key === key)
+    if (tab?.pane instanceof TableTab && tab.pane.hasPending) {
+      const ok = await call<boolean>({
+        type: 'confirm',
+        message: t('edit.closeQuestion', { name: tab.pane.title }),
+        ok: t('edit.discard'),
+      })
+      if (!ok) return
+    }
+    closeTab(key)
   }
 
   function openTable(connId: string, schema: string, obj: DbObject, focus = true): void {
@@ -221,22 +231,19 @@ async function start(): Promise<void> {
     ).finally(() => (dialogOpen = false))
     if (!list) return
     setConnections(list)
-    void refreshPasswords()
   }
 
   async function edit(c: ConnectionConfig): Promise<void> {
     if (dialogOpen) return
     dialogOpen = true
-    const list = await connectionDialog({ config: c, hasPassword: withPassword.has(c.id) }).finally(
-      () => (dialogOpen = false),
-    )
+    const hasPassword = await call<boolean>({ type: 'hasPassword', connId: c.id }).catch(() => false)
+    const list = await connectionDialog({ config: c, hasPassword }).finally(() => (dialogOpen = false))
     if (!list) return
     tree.forget(c.id)
     forgetCompletion(c.id)
     // Offene Reiter tragen die alte Konfiguration: schließen, damit nichts gegen die alte Datenbank läuft.
     for (const tab of tabs.filter((x) => x.connId === c.id)) closeTab(tab.key)
     setConnections(list)
-    void refreshPasswords()
   }
 
   async function remove(c: ConnectionConfig): Promise<void> {

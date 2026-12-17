@@ -1,5 +1,6 @@
 // Nachrichten zwischen Oberfläche (`ui-src/`) und Plugin-Prozess (`src/main.ts`). Nur Typen – beide Seiten
 // importieren sie. Jede Anfrage trägt eine `id`, die Antwort kommt mit derselben `id` zurück.
+import type { RowEdit } from './edit'
 
 export type Dialect = 'postgres' | 'mysql' | 'sqlite'
 
@@ -112,6 +113,7 @@ export type CompletionSchema = Record<string, Record<string, string[]>>
 export type Request =
   | { type: 'init' }
   | { type: 'detect' }
+  | { type: 'hasPassword'; connId: string }
   | { type: 'save'; config: ConnectionConfig; password: string | null }
   | { type: 'remove'; connId: string }
   | { type: 'test'; config: ConnectionConfig; password: string | null }
@@ -126,11 +128,11 @@ export type Request =
   | { type: 'completion'; connId: string }
   | { type: 'history'; connId: string }
   | { type: 'confirm'; message: string; detail?: string; ok: string }
+  | { type: 'previewEdits'; connId: string; ref: TableRef; edits: RowEdit[] }
+  | { type: 'applyEdits'; connId: string; ref: TableRef; edits: RowEdit[] }
 
 export interface InitResponse {
   connections: ConnectionConfig[]
-  /** Verbindungen mit gespeichertem Passwort. */
-  withPassword: string[]
   texts: Record<string, string>
   project: { name: string; folder: string } | null
   pageSize: number

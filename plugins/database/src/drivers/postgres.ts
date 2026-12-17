@@ -62,15 +62,25 @@ export async function openPostgres(opts: ConnectOptions): Promise<Session> {
   const types = new Map<number, string>(Object.entries(KNOWN).map(([k, v]) => [Number(k), v]))
   const startPath = (await client.query<{ search_path: string }>('SHOW search_path')).rows[0].search_path
 
-  const rows = async <T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> => {
+  // Eine Abfrage zur Zeit: Baum, Daten und Konsole fragen gleichzeitig, `pg` reiht ab Version 9 nicht mehr selbst ein.
+  let chain: Promise<unknown> = Promise.resolve()
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = chain.then(work, work)
+    chain = run.catch(() => undefined)
+    return run
+  }
+  /** Nur innerhalb von `serial` aufrufen. */
+  const rawRows = async <T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> => {
     if (broken) throw broken
     return (await client.query<T>(text, values)).rows
   }
+  const rows = <T extends pg.QueryResultRow>(text: string, values: unknown[] = []): Promise<T[]> =>
+    serial(() => rawRows<T>(text, values))
 
   const typeNames = async (oids: number[]): Promise<void> => {
     const missing = [...new Set(oids)].filter((o) => !types.has(o))
     if (!missing.length) return
-    for (const r of await rows<{ oid: number; typname: string }>(
+    for (const r of await rawRows<{ oid: number; typname: string }>(
       'SELECT oid::int, typname FROM pg_type WHERE oid = ANY($1::oid[])',
       [missing],
     ))
@@ -194,44 +204,57 @@ export async function openPostgres(opts: ConnectOptions): Promise<Session> {
       return out
     },
 
-    async query(sql, maxRows) {
-      if (broken) throw broken
-      const start = performance.now()
-      const cursor = client.query(new Cursor(sql, [], { rowMode: 'array', types: RAW }))
-      try {
-        const { rows: got, result } = await new Promise<{ rows: unknown[][]; result: pg.QueryResult }>(
-          (resolve, reject) =>
-            cursor.read(maxRows + 1, (err, r, res) =>
-              err ? reject(err) : resolve({ rows: r as unknown[][], result: res }),
-            ),
-        )
-        const fields = (result.fields ?? []) as pg.FieldDef[]
-        await typeNames(fields.map((f) => f.dataTypeID))
-        const more = got.length > maxRows
-        const columns = fields.map((f) => {
-          const type = types.get(f.dataTypeID) ?? String(f.dataTypeID)
-          return { name: f.name, type, numeric: NUMERIC.has(type) }
-        })
-        return {
-          columns,
-          rows: got
-            .slice(0, maxRows)
-            .map((r) =>
-              r.map((v, i): Cell => (v == null ? null : columns[i]?.type === 'bool' ? v === 't' : String(v))),
-            ),
-          rowCount: fields.length ? (more ? null : got.length) : (result.rowCount ?? null),
-          more,
-          command: result.command || firstKeyword(sql),
-          durationMs: performance.now() - start,
-        } satisfies QueryResult
-      } finally {
-        await cursor.close().catch(() => undefined)
-      }
+    query(sql, maxRows) {
+      return serial(async () => {
+        if (broken) throw broken
+        const start = performance.now()
+        const cursor = client.query(new Cursor(sql, [], { rowMode: 'array', types: RAW }))
+        try {
+          const { rows: got, result } = await new Promise<{ rows: unknown[][]; result: pg.QueryResult }>(
+            (resolve, reject) =>
+              cursor.read(maxRows + 1, (err, r, res) =>
+                err ? reject(err) : resolve({ rows: r as unknown[][], result: res }),
+              ),
+          )
+          const fields = (result.fields ?? []) as pg.FieldDef[]
+          await typeNames(fields.map((f) => f.dataTypeID))
+          const more = got.length > maxRows
+          const columns = fields.map((f) => {
+            const type = types.get(f.dataTypeID) ?? String(f.dataTypeID)
+            return { name: f.name, type, numeric: NUMERIC.has(type) }
+          })
+          return {
+            columns,
+            rows: got
+              .slice(0, maxRows)
+              .map((r) =>
+                r.map((v, i): Cell =>
+                  v == null ? null : columns[i]?.type === 'bool' ? v === 't' : String(v),
+                ),
+              ),
+            rowCount: fields.length ? (more ? null : got.length) : (result.rowCount ?? null),
+            more,
+            command: result.command || firstKeyword(sql),
+            durationMs: performance.now() - start,
+          } satisfies QueryResult
+        } finally {
+          await cursor.close().catch(() => undefined)
+        }
+      })
+    },
+
+    exec(sql, params) {
+      return serial(async () => {
+        if (broken) throw broken
+        return (await client.query(sql, params)).rowCount ?? 0
+      })
     },
 
     async useSchema(schema) {
-      await client.query(
-        schema ? `SET search_path TO ${quoteIdent('postgres', schema)}` : `SET search_path TO ${startPath}`,
+      await serial(() =>
+        client.query(
+          schema ? `SET search_path TO ${quoteIdent('postgres', schema)}` : `SET search_path TO ${startPath}`,
+        ),
       )
     },
 

@@ -2,10 +2,12 @@ import { isAbsolute, resolve } from 'node:path'
 import type { ConnectionConfig } from '../../shared/protocol'
 import { openMysql } from './mysql'
 import { openPostgres } from './postgres'
-import { openSqlite } from './sqlite'
+import { openSqliteWorker } from './sqliteWorker'
 import type { Session } from './types'
 
 export type { Session } from './types'
+
+const SQLITE_WORKER = 'sqlite.worker.mjs'
 
 export function sqlitePath(file: string, folder: string | null): string {
   const f = file.replace(/^~(?=\/)/, process.env.HOME ?? '~')
@@ -33,6 +35,8 @@ export async function openSession(
     case 'mysql':
       return openMysql({ ...opts, port: opts.port || 3306 })
     case 'sqlite':
-      return openSqlite(opts)
+      // Gebündelt liegt der Worker neben main.mjs (scripts/build-plugins.mjs). Name als Variable, sonst hält Vite
+      // `new URL('…', import.meta.url)` für ein Asset.
+      return openSqliteWorker(opts, new URL(SQLITE_WORKER, import.meta.url))
   }
 }

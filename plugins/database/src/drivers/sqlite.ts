@@ -21,7 +21,8 @@ export function cell(v: SQLOutputValue): Cell {
 }
 
 export function openSqlite(opts: Pick<ConnectOptions, 'file' | 'readOnly'>): Session {
-  const db = new DatabaseSync(opts.file, { readOnly: opts.readOnly })
+  // Wartet bis 5 s auf Sperren anderer Verbindungen (Konsole und Bearbeiten laufen getrennt).
+  const db = new DatabaseSync(opts.file, { readOnly: opts.readOnly, timeout: 5000 })
   const rows = <T>(sql: string, ...params: (string | number)[]): T[] =>
     db.prepare(sql).all(...params) as unknown as T[]
   const q = (s: string): string => quoteIdent('sqlite', s)
@@ -147,6 +148,11 @@ export function openSqlite(opts: Pick<ConnectOptions, 'file' | 'readOnly'>): Ses
         command: firstKeyword(sql),
         durationMs: performance.now() - start,
       }
+    },
+
+    async exec(sql, params) {
+      const r = db.prepare(sql).run(...params.map((v) => (typeof v === 'boolean' ? Number(v) : v)))
+      return Number(r.changes)
     },
 
     async useSchema() {

@@ -1,6 +1,7 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { afterAll, describe, expect, it } from 'vitest'
 import {
@@ -11,6 +12,7 @@ import {
   splitStatements,
   statementAt,
 } from '../plugins/database/shared/sql'
+import { buildEdits, preview } from '../plugins/database/shared/edit'
 import {
   detectConnections,
   fromCompose,
@@ -21,6 +23,7 @@ import {
   parseEnvFile,
 } from '../plugins/database/src/detect'
 import { openSqlite } from '../plugins/database/src/drivers/sqlite'
+import { openSqliteWorker } from '../plugins/database/src/drivers/sqliteWorker'
 
 describe('splitStatements', () => {
   it('trennt an ; außerhalb von Strings und Kommentaren', () => {
@@ -309,5 +312,111 @@ describe('Projekt durchsuchen und SQLite', () => {
     const r = await s.query("UPDATE author SET name = name || '!' WHERE id > 0", 10)
     expect(r).toMatchObject({ columns: [], rowCount: 2, command: 'UPDATE' })
     await s.close()
+  })
+})
+
+describe('SQLite im Worker-Thread', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'stellwerk-dbw-'))
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+  /** Worker wie in scripts/build-plugins.mjs bündeln. */
+  const bundle = async (): Promise<URL> => {
+    const { build } = await import('vite')
+    await build({
+      configFile: false,
+      logLevel: 'silent',
+      ssr: { noExternal: true },
+      build: {
+        ssr: true,
+        outDir: join(dir, 'out'),
+        minify: false,
+        rollupOptions: {
+          input: { 'sqlite.worker': join(__dirname, '../plugins/database/src/drivers/sqlite.worker.ts') },
+          output: { format: 'es', entryFileNames: '[name].mjs' },
+        },
+      },
+    })
+    return pathToFileURL(join(dir, 'out/sqlite.worker.mjs'))
+  }
+
+  it('fragt ab, schreibt mit Parametern und bricht lange Abfragen ab', async () => {
+    const file = join(dir, 'w.sqlite')
+    const db = new DatabaseSync(file)
+    db.exec('CREATE TABLE t (id INTEGER PRIMARY KEY, name TEXT, flag INTEGER)')
+    db.close()
+    const s = await openSqliteWorker({ file, readOnly: false }, await bundle())
+    expect(await s.exec('INSERT INTO t (name, flag) VALUES (?, ?)', ["it's", true])).toBe(1)
+    expect((await s.query('SELECT name, flag FROM t', 10)).rows).toEqual([["it's", 1]])
+    // Endlose rekursive Abfrage: ohne Worker hinge hier der ganze Prozess.
+    const slow = s.query(
+      'WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT count(*) FROM c',
+      1,
+    )
+    const outcome = slow.catch((e: unknown) => e)
+    // Wartet hinter der langen Abfrage – läuft nach dem Abbrechen im neuen Prozess.
+    const waiting = s.query('SELECT name FROM t', 10)
+    await new Promise((r) => setTimeout(r, 200))
+    await s.cancel()
+    expect(await outcome).toMatchObject({ code: 'CANCELLED' })
+    expect((await waiting).rows).toEqual([["it's"]])
+    // Danach startet der Thread neu.
+    expect((await s.query('SELECT count(*) AS n FROM t', 1)).rows).toEqual([[1]])
+    await expect(s.query('SELECT * FROM nope', 1)).rejects.toThrow(/no such table/)
+    await s.close()
+    await expect(
+      openSqliteWorker({ file: join(dir, 'missing/x.db'), readOnly: true }, await bundle()),
+    ).rejects.toThrow()
+  }, 30000)
+})
+
+describe('buildEdits', () => {
+  const cols = ['id', 'tenant', 'name', 'note']
+  it('baut UPDATE, INSERT und DELETE mit Parametern je Dialekt', () => {
+    const edits = [
+      { kind: 'update' as const, key: ['7', 'a'], set: { name: "O'Neil", note: null } },
+      { kind: 'insert' as const, values: { name: 'neu' } },
+      { kind: 'delete' as const, key: ['8', null] },
+    ]
+    const pg = buildEdits('postgres', 'app', 'person', ['id', 'tenant'], cols, edits)
+    expect(pg).toEqual([
+      {
+        sql: 'UPDATE "app"."person" SET "name" = $1, "note" = $2 WHERE "id" = $3 AND "tenant" = $4',
+        params: ["O'Neil", null, '7', 'a'],
+        expect: 1,
+      },
+      { sql: 'INSERT INTO "app"."person" ("name") VALUES ($1)', params: ['neu'], expect: 1 },
+      { sql: 'DELETE FROM "app"."person" WHERE "id" = $1 AND "tenant" IS NULL', params: ['8'], expect: 1 },
+    ])
+    expect(preview('postgres', pg[0])).toBe(
+      `UPDATE "app"."person" SET "name" = 'O''Neil', "note" = NULL WHERE "id" = '7' AND "tenant" = 'a';`,
+    )
+    const my = buildEdits('mysql', 'shop', 'person', ['id', 'tenant'], cols, edits)
+    expect(my[0].sql).toBe(
+      'UPDATE `shop`.`person` SET `name` = ?, `note` = ? WHERE `id` = ? AND `tenant` = ?',
+    )
+    expect(preview('mysql', my[2])).toBe("DELETE FROM `shop`.`person` WHERE `id` = '8' AND `tenant` IS NULL;")
+    expect(buildEdits('sqlite', 'main', 't', ['id'], cols, [{ kind: 'insert', values: {} }])[0].sql).toBe(
+      'INSERT INTO "t" DEFAULT VALUES',
+    )
+    expect(buildEdits('mysql', 's', 't', ['id'], cols, [{ kind: 'insert', values: {} }])[0].sql).toBe(
+      'INSERT INTO `s`.`t` () VALUES ()',
+    )
+  })
+
+  it('lehnt unbekannte Spalten und fehlende Schlüssel ab', () => {
+    expect(() =>
+      buildEdits('postgres', 's', 't', ['id'], cols, [
+        { kind: 'update', key: ['1'], set: { 'x"; DROP': 1 } },
+      ]),
+    ).toThrow(/Unknown column/)
+    expect(() => buildEdits('postgres', 's', 't', [], cols, [{ kind: 'delete', key: [] }])).toThrow(
+      /primary key/,
+    )
+    expect(() =>
+      buildEdits('postgres', 's', 't', ['id'], cols, [{ kind: 'delete', key: ['1', '2'] }]),
+    ).toThrow()
+    expect(buildEdits('postgres', 's', 't', ['id'], cols, [{ kind: 'update', key: ['1'], set: {} }])).toEqual(
+      [],
+    )
   })
 })

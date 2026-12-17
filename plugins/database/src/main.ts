@@ -11,7 +11,9 @@ import type {
   Request,
   RunResponse,
   StatementResult,
+  TableRef,
 } from '../shared/protocol'
+import { buildEdits, preview, type RowEdit, type Statement } from '../shared/edit'
 import { dataQuery, isSafeFilter, isUnboundedWrite, isWrite } from '../shared/sql'
 
 const VIEW = 'db'
@@ -152,28 +154,86 @@ export function activate(ctx: PluginContext): void {
       try {
         results.push({ sql, result: await guard(connId, () => s.query(sql, maxRows)) })
       } catch (e) {
-        results.push({ sql, error: describe(e) })
+        results.push({ sql, error: describe(e, (k) => ctx.t(k)) })
         break
       }
     }
     return { results }
   }
 
+  /** Anweisungen für Änderungen aus dem Grid; der Primärschlüssel kommt frisch aus der Datenbank. */
+  const prepareEdits = async (
+    groupId: string | null,
+    connId: string,
+    ref: TableRef,
+    edits: RowEdit[],
+  ): Promise<{ config: ConnectionConfig; statements: Statement[] }> => {
+    const config = await find(groupId, connId)
+    const s = await session(groupId, connId)
+    const st = await guard(connId, () => s.structure(ref, 'table'))
+    const pk = st.columns.filter((c) => c.primaryKey).map((c) => c.name)
+    if (!pk.length) throw new Error(ctx.t('error.noPrimaryKey'))
+    const columns = st.columns.map((c) => c.name)
+    return { config, statements: buildEdits(config.dialect, ref.schema, ref.table, pk, columns, edits) }
+  }
+
+  /**
+   * Änderungen in einer Transaktion über eine eigene Verbindung (stört keine offene Transaktion der Konsole). Trifft
+   * eine Anweisung nicht genau eine Zeile, wird alles zurückgerollt.
+   */
+  const applyEdits = async (
+    groupId: string | null,
+    connId: string,
+    ref: TableRef,
+    edits: RowEdit[],
+  ): Promise<{ applied: number }> => {
+    const { config, statements } = await prepareEdits(groupId, connId, ref, edits)
+    if (config.readOnly) throw new Error(ctx.t('error.readOnly'))
+    if (!statements.length) return { applied: 0 }
+    if (
+      config.production &&
+      !(await ctx.ui.confirm({
+        message: ctx.t('confirm.production', { name: config.name }),
+        detail: statements.map((x) => preview(config.dialect, x)).join('\n'),
+        ok: ctx.t('confirm.apply'),
+      }))
+    )
+      return { applied: 0 }
+    const s = await open(config, null, await folderOf(groupId))
+    const d = config.dialect
+    try {
+      if (d === 'mysql') await s.exec('SET SESSION innodb_lock_wait_timeout = 5', [])
+      await s.exec(d === 'mysql' ? 'START TRANSACTION' : 'BEGIN', [])
+      if (d === 'postgres') await s.exec("SET LOCAL lock_timeout = '5s'", [])
+      for (const x of statements) {
+        const n = await s.exec(x.sql, x.params)
+        if (n !== x.expect) throw new Error(ctx.t('error.rowCount', { n, sql: preview(d, x) }))
+      }
+      await s.exec('COMMIT', [])
+      return { applied: statements.length }
+    } catch (e) {
+      await s.exec('ROLLBACK', []).catch(() => undefined)
+      throw e
+    } finally {
+      await s.close()
+    }
+  }
+
   const handle = async (groupId: string | null, req: Request): Promise<unknown> => {
     switch (req.type) {
       case 'init': {
         const conns = await connectionsOf(groupId)
-        const withPassword: string[] = []
-        for (const c of conns) if (await ctx.secrets.get(`pw:${c.id}`)) withPassword.push(c.id)
         const p = groupId ? await ctx.projects.get(groupId) : null
         return {
           connections: conns,
-          withPassword,
           texts,
           project: p ? { name: p.name, folder: p.folder } : null,
           ...(await settings()),
         } satisfies InitResponse
       }
+      case 'hasPassword':
+        // Erst hier, nicht beim Start: der Schlüsselbund fragt sonst, bevor die Ansicht steht.
+        return !!(await ctx.secrets.get(`pw:${req.connId}`))
       case 'detect': {
         const folder = await folderOf(groupId)
         return folder ? detectConnections(folder) : []
@@ -255,6 +315,12 @@ export function activate(ctx: PluginContext): void {
         )
       case 'confirm':
         return ctx.ui.confirm({ message: req.message, detail: req.detail, ok: req.ok })
+      case 'previewEdits': {
+        const { config, statements } = await prepareEdits(groupId, req.connId, req.ref, req.edits)
+        return statements.map((x) => preview(config.dialect, x))
+      }
+      case 'applyEdits':
+        return applyEdits(groupId, req.connId, req.ref, req.edits)
     }
   }
 
@@ -267,7 +333,7 @@ export function activate(ctx: PluginContext): void {
       (e) => {
         ctx.webview.post(
           VIEW,
-          { type: 'reply', id, ok: false, error: describe(e) } satisfies Outgoing,
+          { type: 'reply', id, ok: false, error: describe(e, (k) => ctx.t(k)) } satisfies Outgoing,
           groupId,
         )
       },
@@ -276,8 +342,9 @@ export function activate(ctx: PluginContext): void {
 }
 
 /** Fehlermeldung samt Detail/Hinweis von Postgres bzw. Code von MySQL. */
-function describe(e: unknown): string {
+function describe(e: unknown, t?: (key: string) => string): string {
   if (!(e instanceof Error)) return String(e)
+  if ((e as { code?: string }).code === 'CANCELLED' && t) return t('error.cancelled')
   if (e instanceof AggregateError && e.errors.length) return describe(e.errors[0])
   const x = e as Error & { detail?: string; hint?: string; code?: string }
   const parts = [x.message || x.code || 'Error']

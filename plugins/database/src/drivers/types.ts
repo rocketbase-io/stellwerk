@@ -1,4 +1,5 @@
 import type {
+  Cell,
   CompletionSchema,
   DbObject,
   ObjectKind,
@@ -16,6 +17,8 @@ export interface Session {
   completion(): Promise<CompletionSchema>
   /** Höchstens `maxRows` Zeilen; `more` sagt, ob es weitere gäbe. */
   query(sql: string, maxRows: number): Promise<QueryResult>
+  /** Parametrisierte Anweisung (Bearbeiten im Grid); Ergebnis = betroffene Zeilen. */
+  exec(sql: string, params: Cell[]): Promise<number>
   /** Schema für folgende Abfragen (Konsole); null = Vorgabe der Verbindung. */
   useSchema(schema: string | null): Promise<void>
   /** Bricht die laufende Abfrage ab, falls die Datenbank das kann. */

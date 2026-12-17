@@ -28,6 +28,7 @@ const ICONS: Record<string, string> = {
   column: 'M4 2.5h8v11H4ZM4 6h8',
   key: 'M5.5 10.5a3 3 0 1 1 2.6-1.5l5.4 5.4M11 12l1.5-1.5M5.5 7.5h.01',
   plus: 'M8 3v10M3 8h10',
+  minus: 'M3 8h10',
   refresh: 'M13 8a5 5 0 1 1-1.5-3.55M13 2.5V5h-2.5',
   play: 'M5 3.25v9.5L12.5 8Z',
   playAll: 'M3 3.25v9.5L8.5 8ZM8.5 3.25v9.5L14 8Z',

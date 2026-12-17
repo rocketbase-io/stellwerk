@@ -226,6 +226,12 @@ export async function openMysql(opts: ConnectOptions): Promise<Session> {
       })
     },
 
+    async exec(sql, params) {
+      if (broken) throw broken
+      const [r] = await p.query(sql, params)
+      return (r as ResultSetHeader).affectedRows
+    },
+
     async useSchema(schema) {
       const target = schema ?? opts.database
       if (target) await p.query(`USE ${quoteIdent('mysql', target)}`)

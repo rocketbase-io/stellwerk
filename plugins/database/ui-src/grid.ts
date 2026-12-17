@@ -1,4 +1,5 @@
-// Ergebnis-Tabelle: virtualisiert (nur sichtbare Zeilen im DOM), Spaltenbreite ziehbar, Kopieren, Wertansicht.
+// Ergebnis-Tabelle: virtualisiert (nur sichtbare Zeilen im DOM), Spaltenbreite ziehbar, Kopieren, Wertansicht und –
+// mit `editing` – Bearbeiten direkt in der Zelle. Was eine Änderung bedeutet, entscheidet der Aufrufer.
 import type { Cell, Dialect, ResultColumn } from '../shared/protocol'
 import { quoteIdent } from '../shared/sql'
 import { contextMenu, h } from './dom'
@@ -18,6 +19,29 @@ export interface GridOptions {
   onFilter?: (column: string, value: Cell) => void
   /** Für „Als INSERT kopieren“. */
   target?: () => { dialect: Dialect; table: string } | null
+  editing?: CellEditing
+}
+
+export interface MenuItem {
+  label: string
+  run: () => void
+  danger?: boolean
+}
+
+/** Bearbeiten im Grid. Zeilen-/Spaltennummern beziehen sich auf die geladenen Zeilen. */
+export interface CellEditing {
+  canEdit(row: number, col: number): boolean
+  /** Der Nutzer hat einen Wert eingegeben (nur wenn er sich geändert hat). */
+  commit(row: number, col: number, value: Cell): void
+  /** `added`, `deleted` oder ''. */
+  rowClass(row: number): string
+  changed(row: number, col: number): boolean
+  /** Text statt des Werts, z. B. „default“ in neuen Zeilen. */
+  placeholder(row: number, col: number): string | null
+  /** Markierte Zeilen löschen (⌫ bei markierten Zeilen, ⌘⌫ in einer Zelle). */
+  deleteRows(rows: number[]): void
+  /** Zusätzliche Einträge im Kontextmenü. */
+  menu(rows: number[], row: number, col: number): (MenuItem | null)[]
 }
 
 export function display(v: Cell): string {
@@ -46,6 +70,9 @@ export class Grid {
   private readonly scroller: HTMLElement
   private readonly head: HTMLElement
   private readonly body: HTMLElement
+  /** Zeilen; das Eingabefeld liegt daneben im `body`, damit Neuzeichnen es nicht entfernt. */
+  private readonly rowsEl: HTMLElement
+  private editor: { row: number; col: number; input: HTMLInputElement } | null = null
   private columns: ResultColumn[] = []
   private rows: Cell[][] = []
   private widths: number[] = []
@@ -58,7 +85,8 @@ export class Grid {
 
   constructor(private readonly opts: GridOptions = {}) {
     this.head = h('div', { class: 'g-head' })
-    this.body = h('div', { class: 'g-body' })
+    this.rowsEl = h('div', { class: 'g-rows' })
+    this.body = h('div', { class: 'g-body' }, this.rowsEl)
     this.scroller = h('div', { class: 'g-scroll', tabindex: 0 }, this.head, this.body)
     this.el = h('div', { class: 'grid' }, this.scroller)
     this.scroller.addEventListener('scroll', () => this.paint())
@@ -73,6 +101,7 @@ export class Grid {
   }
 
   set(columns: ResultColumn[], rows: Cell[][], sort: { column: string; desc: boolean } | null = null): void {
+    this.closeEditor(false)
     const same =
       columns.length === this.columns.length && columns.every((c, i) => c.name === this.columns[i].name)
     this.columns = columns
@@ -97,6 +126,51 @@ export class Grid {
 
   get rowCount(): number {
     return this.rows.length
+  }
+
+  get data(): Cell[][] {
+    return this.rows
+  }
+
+  get columnInfo(): ResultColumn[] {
+    return this.columns
+  }
+
+  /** Wert setzen und neu zeichnen (Bearbeiten, Verwerfen). */
+  setCell(row: number, col: number, value: Cell): void {
+    this.rows[row][col] = value
+    this.refresh()
+  }
+
+  /** Neue Zeile ans Ende und gleich bearbeiten: in `startCol`, sonst der ersten bearbeitbaren Spalte. */
+  addRow(values: Cell[], startCol = -1): number {
+    this.rows.push(values)
+    const r = this.rows.length - 1
+    this.refresh()
+    const c = startCol >= 0 ? startCol : this.columns.findIndex((_, i) => this.opts.editing?.canEdit(r, i))
+    this.sel = { row: r, col: Math.max(0, c) }
+    this.reveal(r, Math.max(0, c))
+    this.paint()
+    if (c >= 0) this.edit(r, c)
+    return r
+  }
+
+  /** Zeilen entfernen (nur neue, noch nicht gespeicherte); Indizes dahinter rücken auf. */
+  removeRows(rows: number[]): void {
+    for (const r of [...rows].sort((a, b) => b - a)) this.rows.splice(r, 1)
+    this.sel = null
+    this.rowSel = null
+    this.refresh()
+  }
+
+  refresh(): void {
+    this.rendered = ''
+    this.paint()
+  }
+
+  /** Markierte Zeilen, sonst die Zeile der markierten Zelle. */
+  get selection(): number[] {
+    return this.selectedRows()
   }
 
   focus(): void {
@@ -171,12 +245,12 @@ export class Grid {
     const first = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN)
     const last = Math.min(this.rows.length, Math.ceil((top + height) / ROW_H) + OVERSCAN)
     this.body.style.height = `${this.rows.length * ROW_H}px`
-    const key = `${first}:${last}:${this.rows.length}:${this.sel?.row}:${this.sel?.col}:${this.rowSel?.from}:${this.rowSel?.to}`
+    const key = `${first}:${last}:${this.rows.length}:${this.sel?.row}:${this.sel?.col}:${this.rowSel?.from}:${this.rowSel?.to}:${this.editor?.row}:${this.editor?.col}`
     if (key !== this.rendered) {
       this.rendered = key
       const frag = document.createDocumentFragment()
       for (let r = first; r < last; r++) frag.append(this.row(r))
-      this.body.replaceChildren(frag)
+      this.rowsEl.replaceChildren(frag)
     }
     if (this.opts.onNearEnd && this.nearEndArmed && last >= this.rows.length - 20 && this.rows.length > 0) {
       this.nearEndArmed = false
@@ -193,8 +267,10 @@ export class Grid {
 
   private row(r: number): HTMLElement {
     const data = this.rows[r]
+    const ed = this.opts.editing
+    const state = ed?.rowClass(r) ?? ''
     const el = h('div', {
-      class: `g-row${r % 2 ? ' odd' : ''}${this.inRowSel(r) ? ' selected' : ''}${this.sel?.row === r ? ' current' : ''}`,
+      class: `g-row${r % 2 ? ' odd' : ''}${this.inRowSel(r) ? ' selected' : ''}${this.sel?.row === r ? ' current' : ''}${state ? ` ${state}` : ''}`,
     })
     el.style.top = `${r * ROW_H}px`
     const num = h('div', { class: 'g-td g-num' }, String(r + 1))
@@ -208,18 +284,19 @@ export class Grid {
     el.append(num)
     data.forEach((v, c) => {
       const col = this.columns[c]
+      const ph = ed?.placeholder(r, c) ?? null
       const td = h(
         'div',
         {
-          class: `g-td${v === null ? ' null' : ''}${col?.numeric ? ' num' : ''}${this.sel?.row === r && this.sel.col === c ? ' active' : ''}`,
+          class: `g-td${v === null || ph !== null ? ' null' : ''}${col?.numeric ? ' num' : ''}${this.sel?.row === r && this.sel.col === c ? ' active' : ''}${ed?.changed(r, c) ? ' changed' : ''}`,
         },
-        display(v).slice(0, 500),
+        ph ?? display(v).slice(0, 500),
       )
       td.addEventListener('mousedown', (e) => {
         if (e.button !== 0) return
         this.select(r, c)
       })
-      td.addEventListener('dblclick', () => this.showValue(r, c))
+      td.addEventListener('dblclick', () => (ed?.canEdit(r, c) ? this.edit(r, c) : this.showValue(r, c)))
       td.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         if (!this.inRowSel(r)) this.select(r, c)
@@ -239,8 +316,33 @@ export class Grid {
   }
 
   private key(e: KeyboardEvent): void {
+    if (this.editor) return
+    const ed = this.opts.editing
+    if (ed && this.rowSel && (e.key === 'Backspace' || e.key === 'Delete')) {
+      e.preventDefault()
+      ed.deleteRows(this.selectedRows())
+      return
+    }
     if (!this.sel) return
     const { row, col } = this.sel
+    if (ed && e.metaKey && e.key === 'Backspace') {
+      e.preventDefault()
+      ed.deleteRows([row])
+      return
+    }
+    const editable = ed?.canEdit(row, col) ?? false
+    if ((e.key === 'Enter' && !e.shiftKey && !e.metaKey) || e.key === 'F2') {
+      e.preventDefault()
+      if (editable) this.edit(row, col)
+      else this.showValue(row, col)
+      return
+    }
+    // Lostippen ersetzt den Wert (wie in einer Tabellenkalkulation).
+    if (editable && e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault()
+      this.edit(row, col, e.key)
+      return
+    }
     const moves: Record<string, [number, number]> = {
       ArrowUp: [-1, 0],
       ArrowDown: [1, 0],
@@ -249,7 +351,7 @@ export class Grid {
       PageDown: [Math.floor(this.scroller.clientHeight / ROW_H), 0],
       PageUp: [-Math.floor(this.scroller.clientHeight / ROW_H), 0],
     }
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && e.shiftKey) {
       e.preventDefault()
       this.showValue(row, col)
       return
@@ -263,6 +365,69 @@ export class Grid {
     this.rendered = ''
     this.reveal(r, c)
     this.paint()
+  }
+
+  /** Eingabefeld über der Zelle; `initial` ersetzt den Wert (Lostippen). */
+  edit(row: number, col: number, initial?: string): void {
+    const ed = this.opts.editing
+    if (!ed?.canEdit(row, col)) return
+    this.closeEditor(true)
+    this.sel = { row, col }
+    this.rowSel = null
+    this.reveal(row, col)
+    const v = this.rows[row][col]
+    const input = h('input', {
+      class: `g-editor${this.columns[col]?.numeric ? ' num' : ''}`,
+      spellcheck: 'false',
+      placeholder: 'null',
+      value: initial ?? (v === null ? '' : display(v)),
+    })
+    input.style.top = `${row * ROW_H}px`
+    input.style.left = `${NUM_W + this.widths.slice(0, col).reduce((a, b) => a + b, 0)}px`
+    input.style.width = `${this.widths[col]}px`
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        this.closeEditor(false)
+        this.focus()
+      } else if (e.key === 'Enter' && !e.metaKey) {
+        e.preventDefault()
+        this.closeEditor(true)
+        this.focus()
+      } else if (e.key === 'Tab') {
+        e.preventDefault()
+        this.closeEditor(true)
+        const step = e.shiftKey ? -1 : 1
+        for (let c = col + step; c >= 0 && c < this.columns.length; c += step)
+          if (ed.canEdit(row, c)) return this.edit(row, c)
+        this.focus()
+      }
+    })
+    input.addEventListener('blur', () => {
+      if (this.editor?.input === input) this.closeEditor(true)
+    })
+    this.editor = { row, col, input }
+    this.body.append(input)
+    this.refresh()
+    input.focus()
+    if (initial === undefined) input.select()
+  }
+
+  /** Eingabe beenden; `commit` übernimmt den Wert, wenn er sich geändert hat. */
+  private closeEditor(commit: boolean): void {
+    const e = this.editor
+    if (!e) return
+    this.editor = null
+    e.input.remove()
+    if (commit) {
+      const before = this.rows[e.row]?.[e.col]
+      const text = e.input.value
+      // Leeres Feld bei null bleibt null; „auf NULL setzen“ gibt es im Kontextmenü.
+      const unchanged = before === null ? text === '' : display(before) === text
+      if (!unchanged && before !== undefined) this.opts.editing?.commit(e.row, e.col, text)
+    }
+    this.refresh()
   }
 
   private reveal(r: number, c: number): void {
@@ -333,10 +498,14 @@ export class Grid {
   private menu(x: number, y: number, r: number, c: number): void {
     const col = this.columns[c]
     const v = this.rows[r][c]
+    const extra = this.opts.editing?.menu(this.selectedRows(), r, c) ?? []
     contextMenu(
       x,
       y,
       [
+        ...(this.opts.editing?.canEdit(r, c) ? [{ label: t('grid.edit'), run: () => this.edit(r, c) }] : []),
+        ...extra,
+        ...(extra.length ? [null] : []),
         { label: t('grid.copyValue'), run: () => this.copy('cell') },
         { label: t('grid.showValue'), run: () => this.showValue(r, c) },
         this.opts.onFilter
@@ -351,8 +520,8 @@ export class Grid {
     )
   }
 
-  /** Wertansicht: JSON eingerückt, sonst der volle Text. */
-  private showValue(r: number, c: number): void {
+  /** Wertansicht: JSON eingerückt, sonst der volle Text; bearbeitbar, wenn die Zelle es ist (⌘↩ übernimmt). */
+  showValue(r: number, c: number): void {
     const v = this.rows[r]?.[c]
     if (v === undefined) return
     let text = display(v)
@@ -363,8 +532,21 @@ export class Grid {
         // kein JSON
       }
     const col = this.columns[c]
-    const close = (): void => overlay.remove()
-    const pre = h('pre', { class: `value${v === null ? ' null' : ''}` }, text)
+    const editable = this.opts.editing?.canEdit(r, c) ?? false
+    const close = (): void => {
+      overlay.remove()
+      this.focus()
+    }
+    const area = h('textarea', { class: 'value', spellcheck: 'false', placeholder: 'null' })
+    area.value = v === null ? '' : text
+    const shown = area.value
+    const save = (value: Cell): void => {
+      // Unverändert, auch wenn JSON hier eingerückt angezeigt wurde.
+      const unchanged = value === null ? v === null : value === shown || (v !== null && display(v) === value)
+      if (!unchanged) this.opts.editing?.commit(r, c, value)
+      close()
+    }
+    const pre = editable ? area : h('pre', { class: `value${v === null ? ' null' : ''}` }, text)
     const overlay: HTMLElement = h(
       'div',
       { class: 'overlay', onmousedown: (e) => e.target === overlay && close() },
@@ -379,12 +561,20 @@ export class Grid {
           h('span', { class: 'muted' }, t('grid.chars', { n: display(v).length })),
           h('span', { class: 'spacer' }),
           h('button', { onclick: () => void navigator.clipboard.writeText(text) }, t('grid.copyValue')),
-          h('button', { class: 'primary', onclick: close }, t('close')),
+          editable ? h('button', { onclick: () => save(null) }, t('grid.setNull')) : null,
+          editable ? h('button', { onclick: close }, t('cancel')) : null,
+          editable
+            ? h('button', { class: 'primary', onclick: () => save(area.value) }, t('grid.apply'))
+            : h('button', { class: 'primary', onclick: close }, t('close')),
         ),
       ),
     )
-    overlay.addEventListener('keydown', (e: KeyboardEvent) => e.key === 'Escape' && close())
+    overlay.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+      else if (editable && e.key === 'Enter' && e.metaKey) save(area.value)
+    })
     document.body.append(overlay)
-    ;(overlay.querySelector('button.primary') as HTMLButtonElement).focus()
+    if (editable) area.focus()
+    else (overlay.querySelector('button.primary') as HTMLButtonElement).focus()
   }
 }

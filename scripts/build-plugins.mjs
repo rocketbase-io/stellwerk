@@ -1,8 +1,9 @@
 // Baut die mitgelieferten Plugins aus `plugins/` nach `out/plugins/` (Teil von `pnpm dev` und `pnpm build`).
 // Je Plugin: `src/main.ts` → `main.mjs` samt Abhängigkeiten (im Plugin wird nichts installiert), dazu Manifest,
-// Texte und Oberfläche. Hat ein Plugin `ui-src/main.ts`, wird daraus `ui/app.js` + `ui/app.css` gebündelt.
+// Texte und Oberfläche. `src/**/*.worker.ts` → `<name>.worker.mjs` daneben (für `worker_threads`). Hat ein Plugin
+// `ui-src/main.ts`, wird daraus `ui/app.js` + `ui/app.css` gebündelt.
 import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
 
@@ -21,6 +22,11 @@ for (const name of readdirSync(from)) {
   mkdirSync(out, { recursive: true })
   for (const part of ['stellwerk.plugin.json', 'locales', 'ui'])
     if (existsSync(join(src, part))) cpSync(join(src, part), join(out, part), { recursive: true })
+  const workers = existsSync(join(src, 'src'))
+    ? readdirSync(join(src, 'src'), { recursive: true })
+        .map(String)
+        .filter((f) => f.endsWith('.worker.ts'))
+    : []
   if (existsSync(join(src, 'src/main.ts')))
     await build({
       configFile: false,
@@ -28,12 +34,19 @@ for (const name of readdirSync(from)) {
       logLevel: 'warn',
       ssr: { noExternal: true, external: OPTIONAL_NATIVE },
       build: {
-        ssr: 'src/main.ts',
+        ssr: true,
         outDir: out,
         emptyOutDir: false,
         copyPublicDir: false,
         minify: false,
-        rollupOptions: { external: OPTIONAL_NATIVE, output: { format: 'es', entryFileNames: 'main.mjs' } },
+        rollupOptions: {
+          input: {
+            main: join(src, 'src/main.ts'),
+            ...Object.fromEntries(workers.map((f) => [basename(f, '.ts'), join(src, 'src', f)])),
+          },
+          external: OPTIONAL_NATIVE,
+          output: { format: 'es', entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs' },
+        },
       },
     })
   if (existsSync(join(src, 'ui-src/main.ts')))

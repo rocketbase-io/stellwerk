@@ -425,11 +425,15 @@ select {
 .toolbar .hint {
   font-size: 12px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .filter {
   display: flex;
   align-items: center;
   flex: 1;
+  min-width: 200px;
   max-width: 640px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -953,4 +957,87 @@ pre.value {
 pre.value.null {
   color: var(--faint, var(--muted));
   font-style: italic;
+}
+
+/* ---------- Bearbeiten ---------- */
+.g-rows {
+  display: contents;
+}
+.g-editor {
+  position: absolute;
+  z-index: 2;
+  height: var(--row-h);
+  margin: 0;
+  padding: 0 7px;
+  border: 1.5px solid var(--accent);
+  border-radius: 0;
+  background: var(--bg-pop, var(--bg));
+  font: 12px var(--mono);
+  outline: none;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+}
+.g-editor.num {
+  text-align: right;
+}
+.g-editor:focus-visible {
+  outline: none;
+}
+/* Geändert = Koralle, neu = grün, gelöscht = rot (Signalfarben wie in der übrigen App). */
+.g-td.changed {
+  background: rgb(var(--amber-rgb) / 0.18);
+  box-shadow: inset 2px 0 var(--amber);
+}
+.g-row.added,
+.g-row.added .g-num {
+  background: rgb(var(--green-rgb) / 0.1);
+}
+.g-row.added .g-num {
+  box-shadow: inset 3px 0 var(--green);
+}
+.g-row.deleted,
+.g-row.deleted .g-num {
+  background: rgb(var(--red-rgb) / 0.1);
+}
+.g-row.deleted .g-td:not(.g-num) {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.g-row.deleted .g-num {
+  box-shadow: inset 3px 0 var(--red);
+}
+.edit-tools {
+  display: inline-flex;
+}
+.lock-hint {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.edit-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 6px;
+  margin-right: 4px;
+  border-right: 1px solid var(--line);
+}
+.edit-bar .count {
+  color: var(--amber);
+  font-size: 12px;
+  white-space: nowrap;
+}
+textarea.value {
+  margin: 0;
+  min-height: 240px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 0;
+  resize: vertical;
+  flex: 1;
+  background: transparent;
+  color: var(--text);
+  font: 12.5px/1.5 var(--mono);
+  outline: none;
+}
+pre.value.sql {
+  white-space: pre;
 }
