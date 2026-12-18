@@ -11,6 +11,14 @@ import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
 import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
+import { isRemoteId } from '@shared/remote'
+import { Devices } from './remote/Devices'
+import { PairingPrompt } from './remote/PairingPrompt'
+import { RemoteEntry } from './remote/RemoteEntry'
+import { RemoteOthers } from './remote/RemoteRows'
+import { RemoteView } from './remote/RemoteView'
+import { WatchBanner } from './remote/WatchBanner'
+import { hideRemote, setPresenter, useRemote, useShownRemote } from './remote/state'
 import { openInPreview } from './run/state'
 import { RunView } from './run/RunView'
 import { UpdateEntry } from './update/UpdateEntry'
@@ -53,7 +61,7 @@ const SIDE_WIDTH_KEY = 'stellwerk.browser.sideWidth'
 const MIN_SIDE = 280
 
 /** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
-type GlobalView = 'times' | 'plugins' | PluginViewKey
+type GlobalView = 'times' | 'plugins' | 'devices' | PluginViewKey
 
 /** Gruppe → Tab, bei dem Editor, Git oder die Ansicht eines Plugins geöffnet wurde. */
 interface EditorOpen {
@@ -83,6 +91,8 @@ interface MenuCtx {
   app: AppState
   view: View
   groupId: string | null
+  /** Entferntes Terminal, das gerade zu sehen ist. */
+  remote: string | null
   setView(v: View): void
   openProject(groupId: string | null, tab?: ProjectTab): void
   openTimes(): void
@@ -111,6 +121,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   /** Offene Ansicht ohne Projektbezug und der Tab, bei dem sie geöffnet wurde (Tab-Wechsel verlässt sie). */
   const [globalOpen, setGlobalOpen] = useState<{ view: GlobalView; tab: string | null } | null>(null)
   const plugins = usePlugins()
+  /** Offener Tab eines anderen Geräts und der eigene Tab, bei dem er geöffnet wurde (Tab-Wechsel verlässt ihn). */
+  const remoteShown = useShownRemote()
+  const [remoteAt, setRemoteAt] = useState<string | null>(null)
+  const remote = useRemote()
   /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
   const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
   /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
@@ -185,11 +199,13 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       ? 'run'
       : projectGroup
         ? 'project'
-        : browserOpen && browserOpen === app.activeTabId
-          ? 'browser'
-          : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
-            ? inGroup!
-            : 'terminal')
+        : remoteShown && remoteAt === app.activeTabId
+          ? 'remote'
+          : browserOpen && browserOpen === app.activeTabId
+            ? 'browser'
+            : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
+              ? inGroup!
+              : 'terminal')
   /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
   const timesOpenId =
     view === 'project' && projectOpen?.show !== 'settings' ? (projectGroup?.id ?? null) : null
@@ -210,6 +226,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     (groupId: string | null, show: ProjectTab = lastTimesTab()) => {
       const gid = groupId ?? activeGroupId
       if (!gid) return
+      hideRemote()
       setGlobalOpen(null)
       setRunOpen(null)
       setBrowserOpen(null)
@@ -219,6 +236,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   )
   const openRun = useCallback(
     (groupId: string, profileId: string) => {
+      hideRemote()
       setGlobalOpen(null)
       setProjectOpen(null)
       setBrowserOpen(null)
@@ -228,6 +246,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   )
   const openGlobal = useCallback(
     (v: GlobalView) => {
+      hideRemote()
       setProjectOpen(null)
       setRunOpen(null)
       setBrowserOpen(null)
@@ -238,6 +257,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const openTimes = useCallback(() => openGlobal('times'), [openGlobal])
   /** Sicht ohne Reiter schließen – die Gruppe zeigt wieder, was davor offen war (Terminal, Editor, Git …). */
   const closeOverlayView = useCallback(() => {
+    hideRemote()
     setGlobalOpen(null)
     setProjectOpen(null)
     setRunOpen(null)
@@ -246,6 +266,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   /** Browser des Tabs geteilt neben dem Terminal zeigen (Terminal-Sicht, andere Sichten des Tabs schließen). */
   const showSplit = useCallback((tabId: string) => {
     if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
+    hideRemote()
     setGlobalOpen(null)
     setProjectOpen(null)
     setRunOpen(null)
@@ -308,7 +329,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   useEffect(() => {
     setWebLinkTarget((id, url) => {
       // Ausgabe eines Startprofils gehört zu keinem Tab: der Link lädt in dessen Vorschau.
-      if (!isRunId(id)) openBrowser(id, url)
+      if (isRemoteId(id)) window.stellwerk.openExternal(url)
+      else if (!isRunId(id)) openBrowser(id, url)
       else if (!openInPreview(id, url)) window.stellwerk.openExternal(url)
     })
     // Dev: Browser ohne ⌘-Klick öffnen (für `js:`-Dev-Hooks).
@@ -324,7 +346,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     (v: View) => {
       const tab = app.activeTabId
       const global = isPluginView(v) && appViews(plugins).some((x) => x.key === v)
-      if (v === 'times' || v === 'plugins' || (global && isPluginView(v))) {
+      if (v === 'times' || v === 'plugins' || v === 'devices' || (global && isPluginView(v))) {
         openGlobal(v)
         return
       }
@@ -332,6 +354,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         openProject(null)
         return
       }
+      hideRemote()
       setGlobalOpen(null)
       setProjectOpen(null)
       setRunOpen(null)
@@ -363,6 +386,22 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     [app.groups, activeGroupId, setView],
   )
 
+  // Entfernten Tab zeigen: andere Sichten schließen und an den aktiven Tab binden.
+  useEffect(() => {
+    setPresenter(() => {
+      setGlobalOpen(null)
+      setProjectOpen(null)
+      setRunOpen(null)
+      setBrowserOpen(null)
+      setRemoteAt(appRef.current.activeTabId)
+    })
+    return () => setPresenter(null)
+  }, [])
+  // Zugeschaut wird nur, solange der entfernte Tab zu sehen ist (Tab-Wechsel beendet es).
+  useEffect(() => {
+    if (remoteShown && remoteAt !== app.activeTabId) hideRemote()
+  }, [remoteShown, remoteAt, app.activeTabId])
+
   const groupIds = app.groups.map((g) => g.id).join(',')
   // Gelöschte Gruppen: Editor-Zustand freigeben.
   useEffect(() => {
@@ -376,6 +415,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       app,
       view,
       groupId: activeGroupId,
+      remote: view === 'remote' ? remoteShown : null,
       setView,
       openProject,
       openTimes,
@@ -383,7 +423,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       setRenamingGroupId,
       setRenamingSectionId,
     }
-  }, [app, view, activeGroupId, setView, openProject, openTimes])
+  }, [app, view, activeGroupId, remoteShown, setView, openProject, openTimes])
 
   // Datei:Zeile im Terminal (⌘-Klick) → Editor der Gruppe.
   const linkState = useRef({ app, setView })
@@ -462,7 +502,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – gewählt wirkt dann ihr Eintrag, nicht der Tab. */}
-      <aside className={`sidebar ${view === 'project' || view === 'run' || globalView ? 'view-away' : ''}`}>
+      <aside
+        className={`sidebar ${view === 'project' || view === 'run' || view === 'remote' || globalView ? 'view-away' : ''}`}
+      >
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -538,10 +580,15 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
                 : openRun(gid, pid)
             }
           />
+          <RemoteOthers />
         </div>
         <TimeEntry
           active={view === 'times'}
           onOpen={() => setView(view === 'times' ? 'terminal' : 'times')}
+        />
+        <RemoteEntry
+          active={view === 'devices'}
+          onOpen={() => setView(view === 'devices' ? 'terminal' : 'devices')}
         />
         <PluginEntries active={view} onOpen={(key) => setView(view === key ? 'terminal' : key)} />
         <ResumeList history={history} home={initial.home} />
@@ -564,6 +611,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             if (view === 'browser' || sideOpen) closeBrowser(id)
             else showSplit(id)
           }}
+          remoteTitle={remote.tabs.find((x) => x.remoteId === remoteShown)?.deviceName ?? null}
         />
         {activeTab && (
           <PinBar tab={activeTab} openUrl={pinOpenUrl} onOpen={(url) => openBrowser(activeTab.id, url)} />
@@ -576,6 +624,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             {app.tabs.map((t) => (
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
+            <WatchBanner tabId={app.activeTabId} />
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
           {sideOpen && activeTab && (
@@ -658,6 +707,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={(gid) => openProject(gid)} />}
           {view === 'plugins' && <PluginManager />}
+          {view === 'devices' && <Devices />}
+          {view === 'remote' && remoteShown && <RemoteView key={remoteShown} remoteId={remoteShown} />}
           {pluginView?.type === 'list' && (
             <ListView key={`${pluginView.key}@${pluginGroup}`} view={pluginView} groupId={pluginGroup} />
           )}
@@ -685,6 +736,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <StatusBar app={app} home={initial.home} onOpenView={setView} />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
+      <PairingPrompt />
       <MenuHost />
       <DialogHost />
     </div>
@@ -733,6 +785,8 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const { app, view, groupId } = ctx
   const inEditor = view === 'editor' && groupId !== null
   const active = app.activeTabId
+  /** Terminal, das zu sehen ist: beim Blick auf ein anderes Gerät dessen Tab, nicht der verdeckte eigene. */
+  const shownTerm = ctx.remote ?? active
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
@@ -815,20 +869,21 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
         void navigator.clipboard.writeText(dom.toString())
         return
       }
-      const text = active ? selection(active) : ''
+      const text = shownTerm ? selection(shownTerm) : ''
       if (text) void navigator.clipboard.writeText(text)
       return
     }
     case 'select-all':
       if (inMonaco() && groupId) editorCommand(groupId, 'select-all')
       else if (isTextInput(document.activeElement)) document.activeElement.select()
-      else if (active) selectAll(active)
+      else if (shownTerm) selectAll(shownTerm)
       return
     case 'clear':
-      if (!inEditor && active) clearTerm(active)
+      if (!inEditor && shownTerm) clearTerm(shownTerm)
       return
     case 'dictate':
-      toggleDictation(active)
+      // Nie blind in den verdeckten eigenen Tab diktieren.
+      if (!ctx.remote) toggleDictation(active)
       return
     case 'font-size':
       changeFontSize(cmd.delta)
@@ -866,6 +921,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'open-plugins':
       ctx.setView(view === 'plugins' ? 'terminal' : 'plugins')
+      return
+    case 'open-devices':
+      ctx.setView(view === 'devices' ? 'terminal' : 'devices')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

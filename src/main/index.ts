@@ -107,6 +107,8 @@ import { setupPlugins, type Plugins } from './plugins/setup'
 import { registerPluginScheme } from './plugins/webview'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
+import { setupRemote } from './remote/setup'
+import { isRemoteId } from '@shared/remote'
 
 app.setName('stellwerk')
 // Dev-Modus (und Tests per STELLWERK_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
@@ -169,7 +171,7 @@ const tabs = new TabManager(store, profile.userData, {
   onState: (s) => {
     const ids = new Set(s.tabs.map((t) => t.id))
     browsers.retain(ids)
-    for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id)) replay.delete(id)
+    for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id) && !isRemoteId(id)) replay.delete(id)
     // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
     let waiting = 0
     for (const t of s.tabs) {
@@ -183,6 +185,7 @@ const tabs = new TabManager(store, profile.userData, {
     timeTracker.observe(s)
     void plugins?.service.groupsChanged(s.groups)
     syncRuns()
+    remote.tabsChanged(s)
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -210,7 +213,30 @@ function ptyData(id: string, data: string): void {
   const next = (replay.get(id) ?? '') + data
   replay.set(id, next.length > REPLAY_MAX ? next.slice(next.length - REPLAY_MAX) : next)
   send(IPC.ptyData, id, data)
+  // Gekoppelte Geräte, die auf diesen Tab schauen (nur Tabs, keine Läufe).
+  if (!isRunId(id) && !isRemoteId(id)) remote.output(id, data)
 }
+
+// ---------- Geräte im lokalen Netz ----------
+
+const remote = setupRemote({
+  settings: () => store.data.remote,
+  save: (change) => store.update((d) => change(d.remote)),
+  state: () => tabs.state(),
+  home: homedir(),
+  dev: !app.isPackaged,
+  replay: (id) => replay.get(id) ?? '',
+  output: (id, data) => {
+    // Ein neuer Stand vom Ursprungsgerät ersetzt, was hier gemerkt war.
+    if (data.startsWith('\x1bc')) replay.delete(id)
+    ptyData(id, data)
+  },
+  write: (tabId, data) => tabs.write(tabId, data),
+  resize: (tabId, cols, rows) => tabs.resize(tabId, cols, rows),
+  forget: (id) => void replay.delete(id),
+  createTab: (groupId, sessionId) => tabs.create({ groupId, resumeSessionId: sessionId, forkSession: true }),
+  send,
+})
 
 // ---------- Startprofile und Vorschau ----------
 
@@ -1237,6 +1263,8 @@ function buildMenu(): void {
             timeTracker.setSummaries(item.checked)
           },
         },
+        { type: 'separator' },
+        { label: t('remote:menu.devices'), click: menuCmd({ type: 'open-devices' }) },
         {
           label: t('app:menu.testNotification'),
           click: showTestNotifications,
@@ -1507,9 +1535,23 @@ function registerIpc(): void {
     notifications: store.data.notifications,
     replay: Object.fromEntries(replay),
   }))
-  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => (isRunId(id) ? runs : tabs).write(id, data))
-  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) =>
-    (isRunId(id) ? runs : tabs).resize(id, cols, rows),
+  ipcMain.on(IPC.ptyWrite, (_e, id: string, data: string) => {
+    if (typeof id !== 'string' || typeof data !== 'string') return
+    if (isRemoteId(id)) remote.service.write(id, data)
+    else (isRunId(id) ? runs : tabs).write(id, data)
+  })
+  ipcMain.on(IPC.ptyResize, (_e, id: string, cols: number, rows: number) => {
+    if (typeof id !== 'string') return
+    if (isRemoteId(id)) remote.service.resize(id, cols, rows)
+    else if (isRunId(id)) runs.resize(id, cols, rows)
+    // Eigene Tabs: gilt nicht, solange ein anderes Gerät steuert.
+    else remote.localResize(id, cols, rows)
+  })
+  remote.registerIpc()
+  // Geschlossener entfernter Tab: gemerkte Ausgabe verwerfen.
+  ipcMain.on(
+    IPC.remoteClose,
+    (_e, id: unknown) => void (typeof id === 'string' && isRemoteId(id) && replay.delete(id)),
   )
   ipcMain.handle(IPC.createTab, (_e, opts?: CreateTabOptions) => tabs.create(opts ?? {}))
   ipcMain.on(IPC.closeTab, (_e, id: string) => tabs.close(id))
@@ -1776,6 +1818,7 @@ app.whenReady().then(async () => {
   void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
+  void remote.service.start()
   plugins.service.startup()
   updates.start()
   installDevHooks(() => win, tabs, {
@@ -1838,7 +1881,7 @@ async function shutDown(): Promise<void> {
   plugins?.service.stopAll()
   // Erst beenden, wenn alle Shells weg sind: ein später Exit von node-pty während des Node-Abbaus
   // bringt die App mit SIGABRT zum Absturz.
-  await Promise.allSettled([tabs.shutdown(), runs.shutdown()])
+  await Promise.allSettled([tabs.shutdown(), runs.shutdown(), remote.service.stop()])
   shutdown = 'done'
 }
 

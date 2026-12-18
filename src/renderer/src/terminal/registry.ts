@@ -3,6 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { t } from '@shared/i18n'
+import { isRemoteId } from '@shared/remote'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 import { ideScheme, isDark, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
 import { findFileLinks } from './fileLinks'
@@ -140,6 +141,8 @@ interface Entry {
   opened: boolean
   cols: number
   rows: number
+  /** Feste Größe statt Einpassen: ein anderes Gerät bestimmt sie (`renderer/remote/`). */
+  fixed: { cols: number; rows: number } | null
 }
 
 const entries = new Map<string, Entry>()
@@ -193,6 +196,29 @@ export function setWebLinkTarget(fn: ((tabId: string, url: string) => void) | nu
 }
 
 /** Klick = Standardbrowser, ⌘-Klick (sonst Strg) = Browser in stellwerk. */
+/**
+ * Terminal eines anderen Geräts: Abfragen aus der Ausgabe (Cursor-Position, Geräteart, Farben) beantwortet dort schon
+ * das eigene Terminal. Antwortete dieses hier auch, landete die Antwort beim Fernsteuern als Eingabe im Prompt.
+ */
+function muteQueries(term: Terminal): void {
+  const p = term.parser
+  const drop = (): boolean => true
+  p.registerCsiHandler({ final: 'c' }, drop) // Geräteart
+  p.registerCsiHandler({ prefix: '>', final: 'c' }, drop)
+  p.registerCsiHandler({ prefix: '=', final: 'c' }, drop)
+  p.registerCsiHandler({ final: 'n' }, drop) // Status, Cursor-Position
+  p.registerCsiHandler({ prefix: '?', final: 'n' }, drop)
+  p.registerCsiHandler({ intermediates: '$', final: 'p' }, drop) // Modus-Abfragen
+  p.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, drop)
+  p.registerCsiHandler({ prefix: '?', final: 'u' }, drop) // Tastatur-Protokoll
+  p.registerCsiHandler({ prefix: '>', final: 'q' }, drop) // Terminal-Version
+  p.registerCsiHandler({ final: 't' }, drop) // Fenstergröße
+  p.registerDcsHandler({ intermediates: '$', final: 'q' }, drop)
+  p.registerDcsHandler({ intermediates: '+', final: 'q' }, drop)
+  // Farben: setzen bleibt, nur Abfragen („?“) fallen weg.
+  for (const osc of [4, 10, 11, 12]) p.registerOscHandler(osc, (data) => data.includes('?'))
+}
+
 function openWebLink(id: string, e: MouseEvent, uri: string): void {
   hideLinkHint()
   const inApp = IS_MAC_TERM ? e.metaKey : e.ctrlKey
@@ -317,6 +343,7 @@ function create(id: string): Entry {
       leave: hideLinkHint,
     }),
   )
+  if (isRemoteId(id)) muteQueries(term)
   term.onData((data) => {
     window.stellwerk.ptyWrite(id, data)
     trackInput(id, data)
@@ -340,7 +367,7 @@ function create(id: string): Entry {
   })
   const host = document.createElement('div')
   host.className = 'term-host'
-  const entry: Entry = { term, fit, host, opened: false, cols: 0, rows: 0 }
+  const entry: Entry = { term, fit, host, opened: false, cols: 0, rows: 0, fixed: null }
   entries.set(id, entry)
   return entry
 }
@@ -380,6 +407,7 @@ export function attachOnly(id: string, container: HTMLElement): void {
 export function fitTerm(id: string): void {
   const e = entries.get(id)
   if (!e || !e.opened || e.host.clientWidth === 0 || e.host.clientHeight === 0) return
+  if (e.fixed) return applyFixed(e)
   try {
     e.fit.fit()
   } catch {
@@ -390,6 +418,50 @@ export function fitTerm(id: string): void {
     e.rows = e.term.rows
     window.stellwerk.ptyResize(id, e.cols, e.rows)
   }
+}
+
+/**
+ * Terminal mit vorgegebener Größe zeigen: passt sie nicht in die Fläche, wird die Schrift kleiner (nie das Raster –
+ * sonst stimmte die Ausgabe nicht mehr mit der des Programms überein).
+ */
+function applyFixed(e: Entry): void {
+  const want = e.fixed
+  if (!want) return
+  try {
+    if (e.term.options.fontSize !== fontSize) e.term.options.fontSize = fontSize
+    const room = e.fit.proposeDimensions()
+    if (room && (room.cols < want.cols || room.rows < want.rows)) {
+      const scale = Math.min(room.cols / want.cols, room.rows / want.rows)
+      e.term.options.fontSize = Math.max(6, Math.floor(fontSize * scale))
+    }
+    if (e.term.cols !== want.cols || e.term.rows !== want.rows) e.term.resize(want.cols, want.rows)
+  } catch {
+    // Terminal noch nicht bereit
+  }
+}
+
+/** Größe vorgeben (null = wieder selbst einpassen und dem Programm melden). */
+export function setFixedSize(id: string, size: { cols: number; rows: number } | null): void {
+  const e = entries.get(id)
+  if (!e) return
+  if (size) {
+    e.fixed = size
+    if (e.opened) applyFixed(e)
+    return
+  }
+  if (!e.fixed) return
+  e.fixed = null
+  e.term.options.fontSize = fontSize
+  // Größe sicher neu melden, auch wenn sie zufällig gleich geblieben ist.
+  e.cols = 0
+  e.rows = 0
+  fitTerm(id)
+}
+
+/** Eingabe sperren (Lesen eines entfernten Terminals). */
+export function setReadOnly(id: string, on: boolean): void {
+  const e = entries.get(id)
+  if (e) e.term.options.disableStdin = on
 }
 
 export function focusTerm(id: string): void {

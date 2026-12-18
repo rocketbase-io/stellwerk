@@ -12,7 +12,17 @@ import { fitTabs } from './tabFit'
 import { showMenu } from './menu/store'
 
 export type View =
-  'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | 'browser' | PluginViewKey
+  | 'terminal'
+  | 'editor'
+  | 'project'
+  | 'git'
+  | 'run'
+  | 'times'
+  | 'plugins'
+  | 'browser'
+  | 'remote'
+  | 'devices'
+  | PluginViewKey
 
 // Platz in der Kopfzeile neben „Zurück“ und Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
 let slotEl: HTMLElement | null = null
@@ -77,6 +87,8 @@ interface Props {
   browserShown: boolean
   /** Browser des aktiven Tabs öffnen (geteilt) bzw. schließen. */
   onToggleBrowser(): void
+  /** Gerät des offenen entfernten Tabs (Sicht `remote`). */
+  remoteTitle?: string | null
 }
 
 const DOT_RANK: Partial<Record<DotState, number>> = { question: 4, busy: 3, done: 2, idle: 1 }
@@ -111,6 +123,7 @@ export function ContentHeader({
   projectGroup,
   browserShown,
   onToggleBrowser,
+  remoteTitle,
 }: Props): React.JSX.Element {
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? (app.groups.find((g) => g.id === active.groupId) ?? null) : null
@@ -119,6 +132,7 @@ export function ContentHeader({
   const dot = view !== 'terminal' ? groupDot(members) : null
   const { t } = useTranslation('shell')
   const { t: tp } = useTranslation('plugins')
+  const { t: tr } = useTranslation('remote')
   const plugins = usePlugins()
   const extra = projectViews(plugins, group?.id ?? null)
   const currentExtra = extra.findIndex((v) => v.key === view)
@@ -226,7 +240,11 @@ export function ContentHeader({
               ? { main: projectGroup.name, sub: t('run.title') }
               : view === 'browser'
                 ? { main: t('header.browser') }
-                : null
+                : view === 'devices'
+                  ? { main: tr('header.devices') }
+                  : view === 'remote'
+                    ? { main: remoteTitle ?? tr('header.remote'), sub: tr('header.remote') }
+                    : null
 
   return (
     <header className="content-header">

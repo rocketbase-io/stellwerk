@@ -188,6 +188,37 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Formatieren (`files/format.ts`, `detectFormatter`): immer der Formatierer des Projekts – Spotless für JVM-Dateien
   (Maven/Gradle, IDE-Hook über stdin/stdout, die Datei auf der Platte bleibt unberührt), sonst Biome, sonst Prettier.
   Language Server formatieren nie; Monacos eigener Formatierer nur auf ausdrücklichen Befehl, wenn das Projekt keinen hat.
+- Geräte im lokalen Netz (Beta, standardmäßig aus: ohne Einschalten kein Port, keine Suche, kein Schlüssel, kein
+  Eintrag in der Seitenleiste – nur Menü Shell › „Geräte im WLAN (Beta)…“; eingeschaltet Eintrag „Geräte“ unten
+  in der Seitenleiste; Protokoll
+  `docs/remote-protocol.md`, gemeinsame Grundlage für späteren Vermittlungsserver und iOS-App in eigenen Repos): Main
+  `src/main/remote/` – `RemoteService.ts` ist der Kern und kennt nur `RemoteDeps` (kein Electron, keine Dateien; so
+  könnte es ein Plugin werden, Plugins bekommen das bis dahin nicht), `setup.ts` verdrahtet (Schlüsselbund, IPC),
+  `link.ts` = eine Verbindung (Hallo → Kopplung oder Noise-Handshake → verschlüsselte JSON-Nachrichten in Stücken),
+  `noise.ts` = Noise_KK_25519_AESGCM_SHA256 auf `node:crypto` (ChaCha20 fehlt in Electrons Node; geprüft gegen den
+  Testvektor in `test/fixtures/`), `pairing.ts` = Kopplung mit Festlegung und sechsstelligem Code, den man auf beiden
+  Geräten vergleicht, `transport.ts` WebSocket (nur lokale Adressen, kein `Origin`), `discovery.ts` Bonjour
+  `_stellwerk._tcp` (dazu Adresse von Hand). Gerätekennung = Fingerabdruck des Schlüssels. Entfernte Terminals heißen
+  `remote:<gerät>:<tab>` (`isRemoteId`) und laufen über `ptyWrite`/`ptyResize`/`ptyData` und die xterm-Registry
+  (`setFixedSize`, `setReadOnly`). Lesen zeigt die Größe des Ursprungs; beim Fernsteuern gilt die des steuernden
+  Geräts, Main ignoriert solange `ptyResize` des eigenen Fensters (`localResize`). Eingaben nimmt der Ursprung nur vom
+  steuernden Gerät an, je Tab eines. Kopplungen von außen nur, solange die Geräte-Ansicht offen ist (`setPairable`);
+  der Bestätigen-Knopf hat nie den Fokus. Wer antwortet, gilt erst als verbunden, wenn die erste verschlüsselte
+  Nachricht ankam (die erste Handshake-Nachricht ist wiederholbar), und `onOpen` prüft die Kopplung erneut. xterm für
+  entfernte Tabs beantwortet keine Abfragen (`muteQueries`), sonst landeten die Antworten als Eingabe am Ursprung. Zugeschaut wird nur, solange die Sicht offen ist. Fehlgeschlagene Verbindungen
+  löschen nie eine Kopplung (nur die verschlüsselte Nachricht `unpaired`). Unbekannte Nachrichtentypen übergehen –
+  darüber wächst das Protokoll. Übernehmen (`remote/handoff.ts`): Session-Dateien über `claude/sessionFiles.ts` in den
+  Ordner-Schlüssel des Zielprojekts (Projekt = Gruppe mit demselben `origin`, `repoKey`), Start mit
+  `claude --resume <id> --fork-session` (`CreateTabOptions.forkSession`), der Tab am Ursprung bleibt offen. Code-Stand
+  nur auf Wunsch und nur gefahrlos (`git/handoff.ts`: Ziel ohne offene Änderungen und ohne angefangenen Vorgang, HEAD
+  des Ziels = Basis des Bundles, nur Vorspulen, Patch erst `--check`, neue Dateien überschreiben nichts und bleiben
+  im Repo; ignorierte Dateien, Submodule, LFS und Links kommen nie mit). Alles daran gilt als feindlich: keine Hooks
+  (`QUIET`), Links in Commits/Patch → `special`, Pfade ohne `.git` auf jeder Ebene (`safeRepoPath`), Prüfung der
+  neuen Dateien unmittelbar vor dem Schreiben (`freeSlot`, `O_NOFOLLOW`), Session-Kennung nur als UUID. Erst die
+  Session, dann der Code; `partial` = Commits da, offene Änderungen nicht. Alles vom anderen Gerät wird beim Empfang
+  geprüft (`shared/remote.ts`); der Text des Gruppen-Hooks wird nie übertragen. Testen: zwei Instanzen mit
+  `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR`; Bonjour braucht dafür das echte Netz. macOS fragt nach dem lokalen Netz
+  (`NSLocalNetworkUsageDescription`, `NSBonjourServices` in `electron-builder.yml`).
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
   `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem

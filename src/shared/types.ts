@@ -3,6 +3,7 @@
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
+import type { RemoteMode, RemoteState, TakeOverPlan, TakeOverResult, TermSize } from './remote'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 import type { UpdateState } from './update'
@@ -380,6 +381,7 @@ export type MenuCommand =
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
+  | { type: 'open-devices' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }
@@ -408,6 +410,8 @@ export interface CreateTabOptions {
   name?: string
   /** false = aktiver Tab bleibt aktiv (Standard true). */
   activate?: boolean
+  /** Mit `resumeSessionId`: als eigene Session fortsetzen (`--fork-session`), die Vorlage bleibt unverändert. */
+  forkSession?: boolean
 }
 
 // ---------- Editor-Sicht ----------
@@ -1060,6 +1064,33 @@ export interface StellwerkApi {
   runReport(groupId: string, profileId: string, what: { problems: boolean; output: boolean }): Promise<string>
   /** Bild der Vorschau; liefert den Pfad. */
   previewScreenshot(groupId: string, profileId: string): Promise<string | null>
+
+  // Geräte im lokalen Netz (`main/remote/`)
+  remoteState(): Promise<RemoteState>
+  onRemote(cb: (state: RemoteState) => void): () => void
+  /** Funktion ein-/ausschalten bzw. den Gerätenamen ändern. */
+  remoteSet(change: { enabled?: boolean; name?: string }): void
+  /** Kopplung mit einem gefundenen Gerät beginnen. */
+  remotePair(deviceId: string): void
+  /** Antwort auf den Code: stimmt überein (oder nicht). */
+  remotePairAnswer(ok: boolean): void
+  /** Von Hand verbinden (`host:port`). */
+  remoteConnect(address: string): void
+  remoteUnpair(deviceId: string): void
+  /** Tab eines anderen Geräts öffnen oder die Art des Zugriffs wechseln. */
+  remoteOpen(remoteId: string, mode: RemoteMode, cols: number, rows: number): void
+  remoteClose(remoteId: string): void
+  /** Zuschauer eines eigenen Tabs trennen. */
+  remoteKick(tabId: string): void
+  remoteClearError(): void
+  /** Geräte-Ansicht offen: nur dann nimmt dieses Gerät Kopplungen von anderen an. */
+  remotePairable(on: boolean): void
+  /** Vor dem Übernehmen: Stand beider Seiten für die Rückfrage. */
+  remoteTakeOverPlan(remoteId: string): Promise<TakeOverPlan>
+  /** Session (und auf Wunsch den Code-Stand) holen und als Tab fortsetzen. */
+  remoteTakeOver(remoteId: string, withCode: boolean): Promise<TakeOverResult>
+  /** Ein anderes Gerät steuert einen eigenen Tab: dessen Größe gilt (null = wieder die eigene). */
+  onRemoteSize(cb: (tabId: string, size: TermSize | null) => void): () => void
   /** Kontextmenüs, deren Einträge Main kennt. */
   showTabMenu(id: string): void
   showGroupMenu(id: string): void
@@ -1248,6 +1279,21 @@ export const IPC = {
   previewNavigate: 'preview:navigate',
   previewState: 'preview:state',
   previewScreenshot: 'preview:screenshot',
+  remoteState: 'remote:state',
+  remoteChanged: 'remote:changed',
+  remoteSet: 'remote:set',
+  remotePair: 'remote:pair',
+  remotePairAnswer: 'remote:pair-answer',
+  remoteConnect: 'remote:connect',
+  remoteUnpair: 'remote:unpair',
+  remoteOpen: 'remote:open',
+  remoteClose: 'remote:close',
+  remoteKick: 'remote:kick',
+  remoteClearError: 'remote:clear-error',
+  remotePairable: 'remote:pairable',
+  remoteTakeOverPlan: 'remote:take-plan',
+  remoteTakeOver: 'remote:take',
+  remoteSize: 'remote:size',
   pickProjectLogo: 'group:pick-logo',
   toggleGroup: 'group:toggle',
   moveGroup: 'group:move',

@@ -146,6 +146,16 @@ export async function gitBuffer(cwd: string, args: string[], maxBytes: number): 
   return r.code === 0 && !r.overflow ? r.stdout : null
 }
 
+/** Wie `gitBuffer`, sagt aber, ob es an der Größe lag oder git scheiterte. */
+export async function gitBytes(
+  cwd: string,
+  args: string[],
+  opts: { maxBytes: number; timeoutMs?: number },
+): Promise<{ ok: boolean; overflow: boolean; data: Buffer }> {
+  const r = await spawnGit(cwd, args, opts)
+  return { ok: r.code === 0 && !r.overflow, overflow: r.overflow, data: r.stdout }
+}
+
 /** Lesbare Fehlermeldung aus der Ausgabe von git (ohne Hinweis-Zeilen). */
 export function errorText(r: GitOut, fallback: string): string {
   const text = `${r.stderr}\n${r.stdout}`
