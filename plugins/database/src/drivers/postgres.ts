@@ -274,37 +274,38 @@ export async function openPostgres(opts: ConnectOptions): Promise<Session> {
         if (broken) throw broken
         const start = performance.now()
         const cursor = client.query(new Cursor(sql, [], { rowMode: 'array', types: RAW }))
+        let read: { rows: unknown[][]; result: pg.QueryResult }
         try {
-          const { rows: got, result } = await new Promise<{ rows: unknown[][]; result: pg.QueryResult }>(
-            (resolve, reject) =>
-              cursor.read(maxRows + 1, (err, r, res) =>
-                err ? reject(err) : resolve({ rows: r as unknown[][], result: res }),
-              ),
+          read = await new Promise((resolve, reject) =>
+            cursor.read(maxRows + 1, (err, r, res) =>
+              err ? reject(err) : resolve({ rows: r as unknown[][], result: res }),
+            ),
           )
-          const fields = (result.fields ?? []) as pg.FieldDef[]
-          await typeNames(fields.map((f) => f.dataTypeID))
-          const more = got.length > maxRows
-          const columns = fields.map((f) => {
-            const type = types.get(f.dataTypeID) ?? String(f.dataTypeID)
-            return { name: f.name, type, numeric: NUMERIC.has(type) }
-          })
-          return {
-            columns,
-            rows: got
-              .slice(0, maxRows)
-              .map((r) =>
-                r.map((v, i): Cell =>
-                  v == null ? null : columns[i]?.type === 'bool' ? v === 't' : String(v),
-                ),
-              ),
-            rowCount: fields.length ? (more ? null : got.length) : (result.rowCount ?? null),
-            more,
-            command: result.command || firstKeyword(sql),
-            durationMs: performance.now() - start,
-          } satisfies QueryResult
         } finally {
+          // Erst schließen, dann weiter abfragen: Ist der Cursor nicht ausgelesen (mehr Zeilen als gelesen), stellt
+          // `pg` jede weitere Abfrage hinter ihn – `typeNames` und alles danach warteten dann für immer.
           await cursor.close().catch(() => undefined)
         }
+        const { rows: got, result } = read
+        const fields = (result.fields ?? []) as pg.FieldDef[]
+        await typeNames(fields.map((f) => f.dataTypeID))
+        const more = got.length > maxRows
+        const columns = fields.map((f) => {
+          const type = types.get(f.dataTypeID) ?? String(f.dataTypeID)
+          return { name: f.name, type, numeric: NUMERIC.has(type) }
+        })
+        return {
+          columns,
+          rows: got
+            .slice(0, maxRows)
+            .map((r) =>
+              r.map((v, i): Cell => (v == null ? null : columns[i]?.type === 'bool' ? v === 't' : String(v))),
+            ),
+          rowCount: fields.length ? (more ? null : got.length) : (result.rowCount ?? null),
+          more,
+          command: result.command || firstKeyword(sql),
+          durationMs: performance.now() - start,
+        } satisfies QueryResult
       })
     },
 
