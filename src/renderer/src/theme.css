@@ -217,6 +217,17 @@
   --viz-6: #707d9b;
   /* Kante zwischen Werkzeugfenster und Editor */
   --ide-edge: #1e1f22;
+  /* Trennlinie innerhalb einer Fläche (Projekte, Abschnitte) – --line ist auf Grau kaum zu sehen */
+  --ide-sep: #43454a;
+  /* Aktiver Reiter der Hauptleiste */
+  --ide-tab-on: #43454a;
+  /* Werkzeugflächen (Dateibaum, Git-Spalten): Stufe zwischen Rahmen (--bg) und Editor (--surface) */
+  --ide-panel: #252629;
+  /* Zweite Spalte (Änderungen der Git-Sicht): Stufe zwischen Werkzeugfläche und Editor */
+  --ide-panel-2: #212225;
+  /* Inaktive Reiter der Hauptleiste: leicht abgedunkelt (wie der aktive dunkler als die Leiste, nur schwächer) */
+  --ide-tab-idle: rgb(0 0 0 / 0.14);
+  --ide-tab-hover: rgb(0 0 0 / 0.24);
   --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -242,6 +253,12 @@
     --blue-rgb: 107 155 234;
     --viz-6: #64718f;
     --ide-edge: #2c3753;
+    --ide-sep: #34405c;
+    --ide-tab-on: #2c3753;
+    --ide-panel: #161e35;
+    --ide-panel-2: #171f37;
+    --ide-tab-idle: rgb(0 0 0 / 0.16);
+    --ide-tab-hover: rgb(0 0 0 / 0.26);
   }
 }
 @media (prefers-color-scheme: light) {
@@ -268,6 +285,12 @@
     --blue-rgb: 49 95 189;
     --viz-6: #46567a;
     --ide-edge: #dcdfe4;
+    --ide-sep: #d3d6dc;
+    --ide-tab-on: #ffffff;
+    --ide-panel: #f8f9fa;
+    --ide-panel-2: #fbfbfc;
+    --ide-tab-idle: rgb(0 0 0 / 0.035);
+    --ide-tab-hover: rgb(0 0 0 / 0.07);
   }
 }
 /* Mit einem Plugin-Theme über dem Stil folgt die Kante dessen Linienfarbe. */
@@ -303,9 +326,10 @@
 [data-variant='app-ide'] :is(.tab-list, .resume ul) {
   padding: 0 8px;
 }
+/* Tabs eines Projekts: etwas Luft dazwischen, damit die zweizeiligen Einträge sich voneinander abheben */
 [data-variant='app-ide'] .tab {
-  margin-bottom: 0;
-  padding: 2px 8px;
+  margin-bottom: 2px;
+  padding: 4px 8px;
   border-radius: 4px;
 }
 [data-variant='app-ide'] .tab-row {
@@ -349,8 +373,15 @@
 }
 /* Trennlinie zwischen den Projekten (vor dem ersten keine, siehe `.ungrouped.empty + .group`) */
 [data-variant='app-ide'] .group {
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top-color: var(--ide-sep);
+}
+[data-variant='app-ide'] .group:not(.collapsed) {
+  padding-bottom: 4px;
+}
+[data-variant='app-ide'] .group-body {
+  margin-top: 2px;
 }
 /* `.sidebar` davor: die Rubriken-Regel von `data-look='app'` wiegt sonst schwerer */
 [data-variant='app-ide'] .sidebar .group-header {
@@ -431,36 +462,84 @@
   background: var(--bg);
   border-bottom-color: var(--ide-edge);
 }
+/* Ansichten als Reiter über die volle Höhe der Leiste, ohne eigene Fläche, getrennt durch eine kurze Linie. Der
+   aktive trägt den blauen Unterstrich an der Unterkante, unter der Maus schwach auch die übrigen. */
 [data-variant='app-ide'] .view-switch {
   align-self: stretch;
+  align-items: stretch;
+  grid-template-columns: repeat(var(--vs-count), auto);
+  gap: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
 }
 [data-variant='app-ide'] .view-switch button {
-  height: 100%;
-  padding: 0 14px;
+  height: auto;
+  padding: 0 16px;
   border-radius: 0;
+  background: transparent;
+  color: var(--text-soft);
   font-size: 13px;
+  /* für alle gleich: fetter nur beim aktiven ließe die Nachbarn springen */
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    background 150ms ease-out;
 }
-[data-variant='app-ide'] .view-switch button.on {
+[data-variant='app-ide'] .view-switch button .vs-icon {
+  opacity: 0.6;
+}
+[data-variant='app-ide'] .view-switch button:hover:not(:disabled):not(.on) {
+  background: transparent;
   color: var(--text-strong);
 }
-[data-variant='app-ide'] .view-pill {
-  top: auto;
-  bottom: 0;
-  left: 0;
-  width: calc(100% / var(--vs-count));
-  height: 3px;
-  border-radius: 0;
-  background: var(--accent);
-  box-shadow: none;
+[data-variant='app-ide'] .view-switch button.on {
+  background: transparent;
+  color: var(--text-strong);
 }
-/* Editor-Reiter: auf dem Grund des Editors, aktiver Reiter nur mit Unterstrich */
+[data-variant='app-ide'] .view-switch button.on .vs-icon {
+  color: var(--accent-soft);
+  opacity: 1;
+}
+[data-variant='app-ide'] .view-switch > button::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  right: 8px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  pointer-events: none;
+}
+[data-variant='app-ide'] .view-switch > button:hover:not(:disabled):not(.on)::before {
+  opacity: 0.35;
+}
+[data-variant='app-ide'] .view-switch > button.on::before {
+  opacity: 1;
+}
+[data-variant='app-ide'] .view-switch > button + button::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 1px;
+  background: var(--ide-sep);
+  pointer-events: none;
+}
+[data-variant='app-ide'] .view-pill {
+  display: none;
+}
+/* Editor-Reiter: Leiste in der Werkzeugfläche, der aktive trägt den Grund des Editors und den blauen Unterstrich –
+   so gehört er sichtbar zur Datei darunter. */
 [data-variant='app-ide'] .editor-tabs-row {
   height: 36px;
-  background: var(--surface);
+  background: var(--ide-panel);
 }
 [data-variant='app-ide'] .editor-tab {
   padding: 0 8px 0 14px;
@@ -468,7 +547,7 @@
   font-size: 13px;
 }
 [data-variant='app-ide'] .editor-tab:hover {
-  background: transparent;
+  background: rgb(var(--accent-rgb) / 0.06);
 }
 [data-variant='app-ide'] .editor-tab.active {
   background: var(--surface);
@@ -485,6 +564,7 @@
    statt einer helleren Linie (Editor- und Git-Sicht, unteres Panel, Statuszeile des Editors). */
 [data-variant='app-ide'] :is(.activity-bar, .editor-side, .git-list-col, .dbg-col) {
   border-right-color: var(--ide-edge);
+  background: var(--ide-panel);
 }
 [data-variant='app-ide'] :is(.editor-tabs-row, .bottom-head) {
   border-bottom-color: var(--ide-edge);
@@ -494,6 +574,33 @@
 }
 [data-variant='app-ide'] :is(.editor-view, .project-view) {
   background: var(--surface);
+}
+/* Git-Sicht: Listen auf der Fläche der Werkzeugfenster, Diff auf dem Grund des Editors, Abschnitte mit sichtbarer
+   Linie – sonst verschwimmen Arbeitsordner, Änderungen und Diff zu einer Fläche. */
+[data-variant='app-ide'] :is(.git-main, .git-diff-col) {
+  background: var(--surface);
+}
+[data-variant='app-ide'] .git-list-col {
+  background: var(--ide-panel-2);
+  /* die dunkle Kante verschwände vor dem Diff */
+  border-right-color: var(--line);
+}
+[data-variant='app-ide'] :is(.git-head, .git-history-bar) {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-edge);
+  box-shadow: none;
+}
+[data-variant='app-ide'] .git-side-scroll > .side-head:not(:first-child),
+[data-variant='app-ide'] .git-section + .git-section {
+  border-top: 1px solid var(--ide-sep);
+}
+[data-variant='app-ide'] :is(.git-diff-head, .git-hunks) {
+  background: var(--ide-panel);
+  border-bottom-color: var(--ide-edge);
+}
+[data-variant='app-ide'] .git-tabs button.on {
+  background: var(--ide-tab-on);
+  color: var(--text-strong);
 }
 [data-variant='app-ide'] .terminals {
   background: var(--surface);

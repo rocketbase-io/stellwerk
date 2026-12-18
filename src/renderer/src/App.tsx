@@ -697,6 +697,38 @@ function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaE
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
 }
 
+/**
+ * Kopieren/Ausschneiden in Monaco über das Modell: mit EditContext (Standard in Monaco 0.58) hat ein div den Fokus,
+ * kein textarea – `execCommand` liefe ins Leere. Ohne Auswahl gilt wie in Monaco die ganze Zeile.
+ */
+function editorClipboard(ed: monaco.editor.ICodeEditor, cut: boolean): void {
+  const model = ed.getModel()
+  const sels = ed.getSelections()
+  if (!model || !sels?.length) return
+  let text: string
+  let ranges: monaco.IRange[]
+  if (sels.every((s) => s.isEmpty())) {
+    const lines = [...new Set(sels.map((s) => s.startLineNumber))].sort((a, b) => a - b)
+    text = lines.map((l) => model.getLineContent(l) + model.getEOL()).join('')
+    ranges = lines.map((l) =>
+      l < model.getLineCount()
+        ? new monaco.Range(l, 1, l + 1, 1)
+        : new monaco.Range(l, 1, l, model.getLineMaxColumn(l)),
+    )
+  } else {
+    ranges = sels.filter((s) => !s.isEmpty())
+    text = ranges.map((r) => model.getValueInRange(r)).join(model.getEOL())
+  }
+  void navigator.clipboard.writeText(text)
+  if (!cut || ed.getOption(monaco.editor.EditorOption.readOnly)) return
+  ed.pushUndoStop()
+  ed.executeEdits(
+    'cut',
+    ranges.map((range) => ({ range, text: '' })),
+  )
+  ed.pushUndoStop()
+}
+
 function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const { app, view, groupId } = ctx
   const inEditor = view === 'editor' && groupId !== null
@@ -720,9 +752,12 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       else if (isTextInput(document.activeElement)) document.execCommand(cmd.type)
       return
     }
-    case 'cut':
-      if (isTextInput(document.activeElement)) document.execCommand('cut')
+    case 'cut': {
+      const ed = focusedEditor()
+      if (ed) editorClipboard(ed, true)
+      else if (isTextInput(document.activeElement)) document.execCommand('cut')
       return
+    }
     case 'save-all':
     case 'command-palette':
     case 'goto-symbol':
@@ -763,6 +798,11 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       ctx.setRenamingSectionId(cmd.id)
       return
     case 'copy': {
+      const ed = focusedEditor()
+      if (ed) {
+        editorClipboard(ed, false)
+        return
+      }
       if (isTextInput(document.activeElement)) {
         document.execCommand('copy')
         return
