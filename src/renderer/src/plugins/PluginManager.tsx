@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PluginInfo, PluginState } from '@shared/plugins'
-import { usePlugins } from './state'
+import { appViews, setEntryHidden, useHiddenEntries, usePlugins } from './state'
 
 const DOT: Record<PluginState, string> = {
   off: 'dot-off',
@@ -73,6 +73,8 @@ function PluginCard({ p }: { p: PluginInfo }): React.JSX.Element {
   const { t } = useTranslation('plugins')
   const [log, setLog] = useState<string[] | null>(null)
   const api = window.stellwerk
+  const entries = appViews(usePlugins()).filter((v) => v.key.startsWith(`plugin:${p.id}/`))
+  const hidden = useHiddenEntries()
   const logOpen = log !== null
   // Offenes Protokoll mitlaufen lassen.
   useEffect(() => {
@@ -119,6 +121,20 @@ function PluginCard({ p }: { p: PluginInfo }): React.JSX.Element {
         <p className="pm-perms" title={t('manage.themesHint')}>
           {t('manage.themes', { names: p.themes.join(', ') })}
         </p>
+      )}
+      {entries.length > 0 && (
+        <div className="pm-settings">
+          {entries.map((v) => (
+            <label key={v.key} className="pm-setting">
+              <span>{t('manage.showEntry', { title: v.title })}</span>
+              <input
+                type="checkbox"
+                checked={!hidden.includes(v.key)}
+                onChange={(e) => setEntryHidden(v.key, !e.target.checked)}
+              />
+            </label>
+          ))}
+        </div>
       )}
       {p.settings.length > 0 && p.state !== 'off' && (
         <div className="pm-settings">

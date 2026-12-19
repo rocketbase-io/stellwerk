@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { contrast, hexRgb } from '../src/shared/contrast'
+import { colorDistance, contrast, hexRgb } from '../src/shared/contrast'
 import {
   PROJECT_COLORS,
   autoInitials,
@@ -63,6 +63,14 @@ describe('Projektfarben', () => {
     }
   })
 
+  it('alle untereinander klar verschieden, hell wie dunkel', () => {
+    for (const mode of ['dark', 'light'] as const)
+      PROJECT_COLORS.forEach((a, i) => {
+        for (const b of PROJECT_COLORS.slice(i + 1))
+          expect(colorDistance(a[mode], b[mode]), `${a.id}/${b.id} ${mode}`).toBeGreaterThanOrEqual(0.075)
+      })
+  })
+
   it('CSS enthält jede Farbe für [data-pc]', () => {
     const css = projectColorCss()
     for (const c of PROJECT_COLORS) {
@@ -85,13 +93,22 @@ describe('Projektfarben', () => {
       groups: [
         { id: 'a', name: 'A', cwd: '/a' },
         { id: 'b', name: 'B', cwd: '/b' },
-        { id: 'c', name: 'C', cwd: '/c', color: 'pink', mark: 'emoji', emoji: '🚂x', initials: ' ab c d' },
+        {
+          id: 'c',
+          name: 'C',
+          cwd: '/c',
+          color: 'pink',
+          mark: 'emoji',
+          emoji: '🚂x',
+          initials: ' ab c d',
+          watermark: true,
+        },
       ],
     })
     const [a, b, c] = s.groups
     expect(a.color).not.toBe(b.color)
-    expect(c).toMatchObject({ color: 'pink', mark: 'emoji', emoji: '🚂', initials: 'ABC' })
-    expect(a).toMatchObject({ mark: 'logo', emoji: '', initials: '' })
+    expect(c).toMatchObject({ color: 'pink', mark: 'emoji', emoji: '🚂', initials: 'ABC', watermark: true })
+    expect(a).toMatchObject({ mark: 'logo', emoji: '', initials: '', watermark: false })
     expect(normalizeStore({ groups: [{ id: 'a', name: 'A', cwd: '/a' }] }).groups[0].color).toBe(a.color)
   })
 })

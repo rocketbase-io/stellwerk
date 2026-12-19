@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { ItemStatus } from '@shared/plugin-api'
-import type { PluginsState, PluginViewInfo } from '@shared/plugins'
+import { isPluginView, type PluginsState, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
 
 // Stand aller Plugins aus dem Main, außerhalb von React (Seitenleiste, Umschalter, Statusleiste, Befehlspalette).
 
@@ -31,7 +31,7 @@ export const usePlugins = (): PluginsState =>
     () => current,
   )
 
-/** Ansichten für den Umschalter einer Gruppe. */
+/** Ansichten eines Projekts (Zeile darunter in der Seitenleiste). */
 export const projectViews = (s: PluginsState, groupId: string | null): PluginViewInfo[] =>
   groupId ? s.views.filter((v) => v.scope === 'project' && (!v.groups || v.groups.includes(groupId))) : []
 
@@ -60,4 +60,30 @@ export function onPluginsState(fn: (s: PluginsState) => void): () => void {
   listeners.add(l)
   fn(current)
   return () => listeners.delete(l)
+}
+
+// Einträge der Seitenleiste, die der Nutzer ausgeblendet hat (die Ansicht selbst bleibt, z. B. über die Statusleiste).
+const HIDDEN_KEY = 'stellwerk.hiddenEntries'
+let hidden: readonly string[] = ((): string[] => {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
+    return Array.isArray(raw) ? raw.filter(isPluginView) : []
+  } catch {
+    return []
+  }
+})()
+
+export const useHiddenEntries = (): readonly string[] =>
+  useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb)
+      return () => listeners.delete(cb)
+    },
+    () => hidden,
+  )
+
+export function setEntryHidden(key: PluginViewKey, hide: boolean): void {
+  hidden = [...hidden.filter((k) => k !== key), ...(hide ? [key] : [])]
+  localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden))
+  for (const fn of listeners) fn()
 }

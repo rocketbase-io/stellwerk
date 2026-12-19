@@ -73,6 +73,8 @@ export interface TabGroup {
   initials: string
   /** Selbst gewählte Bilddatei für `mark: 'logo'` (relativ zum Projektordner); '' = automatisch suchen. */
   logo: string
+  /** Symbol als Wasserzeichen im Terminal zeigen. */
+  watermark: boolean
   /** Startprofile (`shared/run.ts`). */
   runs: RunProfile[]
 }
@@ -88,7 +90,10 @@ export const isProjectMarkKind = (v: unknown): v is ProjectMarkKind =>
 
 /** Änderbare Angaben einer Gruppe (Projekt › Einstellungen). */
 export type GroupPatch = Partial<
-  Pick<TabGroup, 'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'runs'>
+  Pick<
+    TabGroup,
+    'name' | 'description' | 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'watermark' | 'runs'
+  >
 >
 
 /** Gefundenes Logo eines Projekts: Pfad relativ zum Projektordner und Bild als data-URL. */
@@ -337,6 +342,8 @@ export interface LookSettings {
   palette: DarkPalette
   /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
   theme: ThemeDef | null
+  /** Zeile mit Zeiten, Plugins … unter jedem Projekt; false = als Menü im Projektkopf. */
+  projectBar: boolean
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }
@@ -380,6 +387,8 @@ export type MenuCommand =
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
+  /** Klick auf eine Benachrichtigung: das Terminal zeigen, auch wenn der Tab schon aktiv und verdeckt ist. */
+  | { type: 'show-terminal'; id: string }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }

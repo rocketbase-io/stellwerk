@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
-import type { AccountInfo, AppState, InitialState, MenuCommand, ResumeEntry, ProjectTab } from '@shared/types'
+import type { AccountInfo, AppState, InitialState, MenuCommand, ProjectTab, ResumeEntry } from '@shared/types'
 import { TabList } from './sidebar/TabList'
 import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
@@ -9,6 +9,8 @@ import { TerminalView } from './terminal/TerminalView'
 import { DictationOverlay } from './terminal/DictationOverlay'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
+import { ProjectMark } from './project/mark'
+import type { ProjectPlace } from './project/ProjectBar'
 import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
 import { openInPreview } from './run/state'
@@ -55,10 +57,20 @@ const MIN_SIDE = 280
 /** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
 type GlobalView = 'times' | 'plugins' | PluginViewKey
 
-/** Gruppe → Tab, bei dem Editor, Git oder die Ansicht eines Plugins geöffnet wurde. */
+/**
+ * Sicht, die nicht zum aktiven Tab gehört, sondern zu einem Projekt (auch einem anderen, auch ohne Terminal) oder zur
+ * App. Höchstens eine ist offen; sie liegt über dem, was der Tab zeigt, und verschwindet beim Wechsel des Tabs.
+ */
+type Overlay =
+  | { kind: 'global'; view: GlobalView }
+  | { kind: 'project'; groupId: string; show: ProjectTab }
+  | { kind: 'plugin'; groupId: string; view: PluginViewKey }
+  | { kind: 'run'; groupId: string; profileId: string }
+
+/** Gruppe → Tab, bei dem Editor oder Git geöffnet wurde. */
 interface EditorOpen {
   tab: string
-  view: 'editor' | 'project' | 'git' | PluginViewKey
+  view: 'editor' | 'git'
 }
 
 function loadViews(): Record<string, EditorOpen> {
@@ -66,12 +78,10 @@ function loadViews(): Record<string, EditorOpen> {
     const raw = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '{}') as Record<string, unknown>
     const out: Record<string, EditorOpen> = {}
     for (const [k, v] of Object.entries(raw)) {
-      const o = v as Partial<EditorOpen> | null
-      if (typeof o?.tab === 'string')
-        out[k] = {
-          tab: o.tab,
-          view: o.view === 'project' || o.view === 'git' || isPluginView(o.view) ? o.view : 'editor',
-        }
+      const o = v as { tab?: unknown; view?: unknown } | null
+      // Frühere Stände kennen hier auch Projekt- und Plugin-Ansichten: die sind jetzt `Overlay`.
+      if (typeof o?.tab === 'string' && (o.view === 'editor' || o.view === 'git'))
+        out[k] = { tab: o.tab, view: o.view }
     }
     return out
   } catch {
@@ -86,6 +96,11 @@ interface MenuCtx {
   setView(v: View): void
   openProject(groupId: string | null, tab?: ProjectTab): void
   openTimes(): void
+  /** Offene Sicht, die nicht zum aktiven Tab gehört (null = keine), und ihr Schließen. */
+  overlay: Overlay | null
+  closeOverlay(): void
+  selectTab(id: string): void
+  showTerminal(id: string): void
   setRenamingId(id: string | null): void
   setRenamingGroupId(id: string | null): void
   setRenamingSectionId(id: string | null): void
@@ -108,21 +123,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       .filter(([, v]) => v.view === 'editor')
       .map(([k]) => k),
   )
-  /** Offene Ansicht ohne Projektbezug und der Tab, bei dem sie geöffnet wurde (Tab-Wechsel verlässt sie). */
-  const [globalOpen, setGlobalOpen] = useState<{ view: GlobalView; tab: string | null } | null>(null)
+  const [overlay, setOverlay] = useState<{ target: Overlay; tab: string | null } | null>(null)
   const plugins = usePlugins()
   /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
   const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
-  /** Offene Projekt-Sicht: Gruppe + Tab, bei dem sie geöffnet wurde (geht auch für Gruppen ohne Terminal). */
-  const [projectOpen, setProjectOpen] = useState<{
-    groupId: string
-    tab: string | null
-    show: ProjectTab
-  } | null>(null)
-  /** Offene Vorschau eines Startprofils, gebunden an den Tab wie die Projekt-Sicht. */
-  const [runOpen, setRunOpen] = useState<{ groupId: string; profileId: string; tab: string | null } | null>(
-    null,
-  )
   /** Tab, dessen eingebauter Browser offen ist (gilt nur, solange dieser Tab aktiv ist). */
   const [browserOpen, setBrowserOpen] = useState<string | null>(null)
   const browserOpenRef = useRef(browserOpen)
@@ -161,38 +165,35 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   // heißt, dieses Terminal sehen zu wollen.
   const groupView =
     activeGroupId && views[activeGroupId]?.tab === app.activeTabId ? views[activeGroupId] : null
-  const projectGroup =
-    projectOpen && projectOpen.tab === app.activeTabId
-      ? (app.groups.find((g) => g.id === projectOpen.groupId) ?? null)
-      : null
-  const runGroup =
-    runOpen && runOpen.tab === app.activeTabId
-      ? (app.groups.find((g) => g.id === runOpen.groupId) ?? null)
-      : null
-  const runProfile = runGroup?.runs.find((r) => r.id === runOpen?.profileId) ?? null
-  const groupPlugins = projectViews(plugins, activeGroupId)
-  // Ansichten eines ausgeschalteten Plugins gibt es nicht mehr → Terminal (die Wahl bleibt gemerkt).
-  const globalView =
-    globalOpen &&
-    globalOpen.tab === app.activeTabId &&
-    (!isPluginView(globalOpen.view) || appViews(plugins).some((v) => v.key === globalOpen.view))
-      ? globalOpen.view
-      : null
-  const inGroup = groupView?.view
+  // Ein Tab-Wechsel verlässt die Sicht endgültig, sonst stünde sie bei der Rückkehr zum Tab wieder da.
+  if (overlay && overlay.tab !== app.activeTabId) setOverlay(null)
+  const target = overlay && overlay.tab === app.activeTabId ? overlay.target : null
+  const overlayGroup =
+    target && target.kind !== 'global' ? (app.groups.find((g) => g.id === target.groupId) ?? null) : null
+  const runProfile =
+    (target?.kind === 'run' && overlayGroup?.runs.find((r) => r.id === target.profileId)) || null
+  // Ansichten eines ausgeschalteten Plugins und gelöschte Gruppen oder Profile gibt es nicht mehr → der Tab.
+  const overlayView = ((): View | null => {
+    if (!target) return null
+    if (target.kind === 'global') {
+      const { view: v } = target
+      return !isPluginView(v) || appViews(plugins).some((x) => x.key === v) ? v : null
+    }
+    if (!overlayGroup) return null
+    if (target.kind === 'project') return 'project'
+    if (target.kind === 'run') return runProfile ? 'run' : null
+    return projectViews(plugins, overlayGroup.id).some((v) => v.key === target.view) ? target.view : null
+  })()
   const view: View =
-    globalView ??
-    (runProfile
-      ? 'run'
-      : projectGroup
-        ? 'project'
-        : browserOpen && browserOpen === app.activeTabId
-          ? 'browser'
-          : inGroup === 'editor' || inGroup === 'git' || groupPlugins.some((v) => v.key === inGroup)
-            ? inGroup!
-            : 'terminal')
-  /** Gruppe, deren Zeiten offen sind – ihr Uhr-Knopf schließt sie wieder (aus den Einstellungen wechselt er hin). */
-  const timesOpenId =
-    view === 'project' && projectOpen?.show !== 'settings' ? (projectGroup?.id ?? null) : null
+    overlayView ??
+    (browserOpen && browserOpen === app.activeTabId ? 'browser' : (groupView?.view ?? 'terminal'))
+  /** Offener Eintrag der Projektzeile in der Seitenleiste. */
+  const place: { groupId: string; place: ProjectPlace } | null =
+    overlayView && target?.kind === 'project'
+      ? { groupId: target.groupId, place: target.show }
+      : overlayView && target?.kind === 'plugin'
+        ? { groupId: target.groupId, place: target.view }
+        : null
   /** Browser als Spalte neben dem Terminal des aktiven Tabs. */
   const sideOpen = view === 'terminal' && app.activeTabId !== null && docked.includes(app.activeTabId)
   /** Im Browser von stellwerk sichtbare Adresse des aktiven Tabs (markiert den angehefteten Link). */
@@ -201,56 +202,35 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
     : null
-  const pluginGroup = pluginView?.scope === 'project' ? activeGroupId : null
+  const pluginGroup = pluginView?.scope === 'project' ? (overlayGroup?.id ?? null) : null
   const frameKey = pluginView?.type === 'webview' ? pluginView.key : null
   if (frameKey && !frames.some((f) => f.key === frameKey && f.groupId === pluginGroup))
     setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
+  const openOverlay = useCallback(
+    (next: Overlay) => setOverlay({ target: next, tab: app.activeTabId }),
+    [app.activeTabId],
+  )
   const openProject = useCallback(
     (groupId: string | null, show: ProjectTab = lastTimesTab()) => {
       const gid = groupId ?? activeGroupId
-      if (!gid) return
-      setGlobalOpen(null)
-      setRunOpen(null)
-      setBrowserOpen(null)
-      setProjectOpen({ groupId: gid, tab: app.activeTabId, show })
+      if (gid) openOverlay({ kind: 'project', groupId: gid, show })
     },
-    [activeGroupId, app.activeTabId],
+    [activeGroupId, openOverlay],
   )
-  const openRun = useCallback(
-    (groupId: string, profileId: string) => {
-      setGlobalOpen(null)
-      setProjectOpen(null)
-      setBrowserOpen(null)
-      setRunOpen({ groupId, profileId, tab: app.activeTabId })
-    },
-    [app.activeTabId],
-  )
-  const openGlobal = useCallback(
-    (v: GlobalView) => {
-      setProjectOpen(null)
-      setRunOpen(null)
-      setBrowserOpen(null)
-      setGlobalOpen({ view: v, tab: app.activeTabId })
-    },
-    [app.activeTabId],
-  )
-  const openTimes = useCallback(() => openGlobal('times'), [openGlobal])
-  /** Sicht ohne Reiter schließen – die Gruppe zeigt wieder, was davor offen war (Terminal, Editor, Git …). */
-  const closeOverlayView = useCallback(() => {
-    setGlobalOpen(null)
-    setProjectOpen(null)
-    setRunOpen(null)
-    setBrowserOpen(null)
+  const openTimes = useCallback(() => openOverlay({ kind: 'global', view: 'times' }), [openOverlay])
+  /** Sicht schließen – der Tab zeigt wieder, was davor offen war (Terminal, Editor, Git, Browser). */
+  const closeOverlay = useCallback(() => setOverlay(null), [])
+  /** Tab wählen; ist er schon aktiv, führt der Klick aus einer Sicht ohne Bezug zum Tab zu ihm zurück. */
+  const selectTab = useCallback((id: string) => {
+    setOverlay(null)
+    window.stellwerk.setActiveTab(id)
   }, [])
-  /** Browser des Tabs geteilt neben dem Terminal zeigen (Terminal-Sicht, andere Sichten des Tabs schließen). */
-  const showSplit = useCallback((tabId: string) => {
+  /** Terminal dieses Tabs zeigen, egal was davor offen war (Benachrichtigung, Browser daneben). */
+  const showTerminal = useCallback((tabId: string) => {
     if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
-    setGlobalOpen(null)
-    setProjectOpen(null)
-    setRunOpen(null)
+    setOverlay(null)
     setBrowserOpen(null)
-    setDocked((cur) => (cur.includes(tabId) ? cur : [...cur, tabId]))
     setViews((cur) => {
       const gid = appRef.current.tabs.find((t) => t.id === tabId)?.groupId
       if (!gid || cur[gid]?.tab !== tabId) return cur
@@ -260,6 +240,14 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       return next
     })
   }, [])
+  /** Browser des Tabs geteilt neben dem Terminal zeigen. */
+  const showSplit = useCallback(
+    (tabId: string) => {
+      showTerminal(tabId)
+      setDocked((cur) => (cur.includes(tabId) ? cur : [...cur, tabId]))
+    },
+    [showTerminal],
+  )
   /**
    * Adresse im eingebauten Browser eines Tabs öffnen (⌘-Klick, Pin): geteilt neben dem Terminal – außer der Browser
    * des Tabs füllt gerade die ganze Fläche, dann lädt sie dort.
@@ -323,30 +311,26 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const setView = useCallback(
     (v: View) => {
       const tab = app.activeTabId
-      const global = isPluginView(v) && appViews(plugins).some((x) => x.key === v)
-      if (v === 'times' || v === 'plugins' || (global && isPluginView(v))) {
-        openGlobal(v)
+      if (v === 'times' || v === 'plugins') return openOverlay({ kind: 'global', view: v })
+      if (v === 'project') return openProject(null)
+      if (isPluginView(v)) {
+        if (appViews(plugins).some((x) => x.key === v)) openOverlay({ kind: 'global', view: v })
+        else if (activeGroupId) openOverlay({ kind: 'plugin', groupId: activeGroupId, view: v })
         return
       }
-      if (v === 'project') {
-        openProject(null)
-        return
-      }
-      setGlobalOpen(null)
-      setProjectOpen(null)
-      setRunOpen(null)
+      setOverlay(null)
       setBrowserOpen(null)
       if (!activeGroupId) return
       setViews((cur) => {
         const next = { ...cur }
-        if ((v === 'editor' || v === 'git' || isPluginView(v)) && tab) next[activeGroupId] = { tab, view: v }
+        if ((v === 'editor' || v === 'git') && tab) next[activeGroupId] = { tab, view: v }
         else delete next[activeGroupId]
         localStorage.setItem(VIEWS_KEY, JSON.stringify(next))
         return next
       })
       if (v === 'editor') setMounted((m) => (m.includes(activeGroupId) ? m : [...m, activeGroupId]))
     },
-    [activeGroupId, app.activeTabId, openProject, openGlobal, plugins],
+    [activeGroupId, app.activeTabId, openProject, openOverlay, plugins],
   )
 
   /** Datei aus der Git-Sicht im Editor öffnen (nur Dateien im Projektordner der Gruppe). */
@@ -379,11 +363,27 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       setView,
       openProject,
       openTimes,
+      overlay: overlayView ? target : null,
+      closeOverlay,
+      selectTab,
+      showTerminal,
       setRenamingId,
       setRenamingGroupId,
       setRenamingSectionId,
     }
-  }, [app, view, activeGroupId, setView, openProject, openTimes])
+  }, [
+    app,
+    view,
+    activeGroupId,
+    setView,
+    openProject,
+    openTimes,
+    overlayView,
+    target,
+    closeOverlay,
+    selectTab,
+    showTerminal,
+  ])
 
   // Datei:Zeile im Terminal (⌘-Klick) → Editor der Gruppe.
   const linkState = useRef({ app, setView })
@@ -461,8 +461,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
 
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
-      {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – gewählt wirkt dann ihr Eintrag, nicht der Tab. */}
-      <aside className={`sidebar ${view === 'project' || view === 'run' || globalView ? 'view-away' : ''}`}>
+      {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – markiert ist dann ihr Eintrag, nicht der Tab. */}
+      <aside className={`sidebar ${overlayView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -529,21 +529,29 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               setRenamingSectionId(id)
               if (id === null && appRef.current.activeTabId) focusTerm(appRef.current.activeTabId)
             }}
-            projectOpenId={timesOpenId}
-            onOpenProject={(gid) => (timesOpenId === gid ? closeOverlayView() : openProject(gid))}
-            runOpen={view === 'run' ? runOpen : null}
-            onOpenRun={(gid, pid) =>
-              view === 'run' && runOpen?.groupId === gid && runOpen.profileId === pid
-                ? closeOverlayView()
-                : openRun(gid, pid)
+            onSelect={selectTab}
+            place={place}
+            onPlace={(groupId, next) => {
+              if (place?.groupId === groupId && place.place === next) closeOverlay()
+              else if (isPluginView(next)) openOverlay({ kind: 'plugin', groupId, view: next })
+              else openProject(groupId, next)
+            }}
+            runOpen={view === 'run' && target?.kind === 'run' ? target : null}
+            onOpenRun={(groupId, profileId) =>
+              view === 'run' &&
+              target?.kind === 'run' &&
+              target.groupId === groupId &&
+              target.profileId === profileId
+                ? closeOverlay()
+                : openOverlay({ kind: 'run', groupId, profileId })
             }
           />
         </div>
         <TimeEntry
           active={view === 'times'}
-          onOpen={() => setView(view === 'times' ? 'terminal' : 'times')}
+          onOpen={() => (view === 'times' ? closeOverlay() : openTimes())}
         />
-        <PluginEntries active={view} onOpen={(key) => setView(view === key ? 'terminal' : key)} />
+        <PluginEntries active={view} onOpen={(key) => (view === key ? closeOverlay() : setView(key))} />
         <ResumeList history={history} home={initial.home} />
         <UpdateEntry />
         <AccountPanel account={account} />
@@ -555,8 +563,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           home={initial.home}
           view={view}
           onView={setView}
-          onBack={closeOverlayView}
-          projectGroup={view === 'run' ? runGroup : projectGroup}
+          away={overlayView !== null}
+          onClose={closeOverlay}
+          overlayGroup={overlayGroup}
+          projectTab={target?.kind === 'project' ? target.show : null}
           browserShown={view === 'browser' || sideOpen}
           onToggleBrowser={() => {
             const id = app.activeTabId
@@ -565,7 +575,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             else showSplit(id)
           }}
         />
-        {activeTab && (
+        {activeTab && !overlayView && (
           <PinBar tab={activeTab} openUrl={pinOpenUrl} onOpen={(url) => openBrowser(activeTab.id, url)} />
         )}
         <div className="stage">
@@ -576,6 +586,11 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             {app.tabs.map((t) => (
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
+            {activeGroup?.watermark && (
+              <div className="term-watermark" aria-hidden="true">
+                <ProjectMark group={activeGroup} size="lg" />
+              </div>
+            )}
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
           {sideOpen && activeTab && (
@@ -608,29 +623,26 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               />
             )
           })}
-          {view === 'project' && projectGroup && (
+          {view === 'project' && overlayGroup && target?.kind === 'project' && (
             <ProjectView
-              key={projectGroup.id}
+              key={overlayGroup.id}
               app={app}
-              group={projectGroup}
+              group={overlayGroup}
               home={initial.home}
               visible
-              tab={projectOpen?.show ?? 'calendar'}
-              onTab={(show) => openProject(projectGroup.id, show)}
+              tab={target.show}
             />
           )}
-          {view === 'run' && runGroup && runProfile && (
+          {view === 'run' && overlayGroup && runProfile && (
             <RunView
-              key={`${runGroup.id}:${runProfile.id}`}
-              group={runGroup}
+              key={`${overlayGroup.id}:${runProfile.id}`}
+              group={overlayGroup}
               profile={runProfile}
-              tabs={app.tabs.filter((x) => x.groupId === runGroup.id)}
-              onProfile={(pid) => openRun(runGroup.id, pid)}
-              onSettings={() => openProject(runGroup.id, 'settings')}
+              tabs={app.tabs.filter((x) => x.groupId === overlayGroup.id)}
+              onProfile={(profileId) => openOverlay({ kind: 'run', groupId: overlayGroup.id, profileId })}
+              onSettings={() => openProject(overlayGroup.id, 'settings')}
               onSent={(tabId) => {
-                closeOverlayView()
-                if (groupView && tabId === app.activeTabId) setView('terminal')
-                window.stellwerk.setActiveTab(tabId)
+                showTerminal(tabId)
                 requestAnimationFrame(() => focusTerm(tabId))
               }}
             />
@@ -682,7 +694,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             )
           })}
         </div>
-        <StatusBar app={app} home={initial.home} onOpenView={setView} />
+        <StatusBar
+          app={app}
+          home={initial.home}
+          away={overlayView ? { group: overlayGroup } : null}
+          onOpenView={setView}
+        />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
       <MenuHost />
@@ -704,7 +721,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
-    if (t) window.stellwerk.setActiveTab(t.id)
+    if (t) ctx.selectTab(t.id)
   }
   const inMonaco = (): boolean => !!document.activeElement?.closest('.monaco-editor')
   /** Monaco-Editor mit Fokus (auch im Diff, in der Projekt-Sicht …). */
@@ -785,7 +802,7 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       else if (active) selectAll(active)
       return
     case 'clear':
-      if (!inEditor && active) clearTerm(active)
+      if (view === 'terminal' && active) clearTerm(active)
       return
     case 'dictate':
       toggleDictation(active)
@@ -794,7 +811,8 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (view !== 'terminal' && view !== 'editor') ctx.setView('terminal')
+      if (ctx.overlay) ctx.closeOverlay()
+      else if (view !== 'terminal' && view !== 'editor') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
       else if (active) window.stellwerk.closeTab(active)
       return
@@ -815,17 +833,28 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       if (inEditor) editorCommand(groupId, 'split')
       return
     case 'open-project':
-      ctx.openProject(cmd.id, cmd.tab)
+      // Aus der Menüleiste bzw. per Kürzel (ohne Gruppe) schließt derselbe Befehl die Sicht wieder.
+      if (
+        cmd.id === null &&
+        ctx.overlay?.kind === 'project' &&
+        (ctx.overlay.show === 'settings') === (cmd.tab === 'settings')
+      )
+        ctx.closeOverlay()
+      else ctx.openProject(cmd.id, cmd.tab)
+      return
+    case 'show-terminal':
+      ctx.showTerminal(cmd.id)
       return
     case 'open-times':
-      if (view === 'times') ctx.setView('terminal')
+      if (view === 'times') ctx.closeOverlay()
       else ctx.openTimes()
       return
     case 'toggle-git':
       if (groupId) ctx.setView(view === 'git' ? 'terminal' : 'git')
       return
     case 'open-plugins':
-      ctx.setView(view === 'plugins' ? 'terminal' : 'plugins')
+      if (view === 'plugins') ctx.closeOverlay()
+      else ctx.setView('plugins')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

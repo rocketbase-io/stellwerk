@@ -67,8 +67,9 @@ The whole API with comments is in [`src/shared/plugin-api.ts`](../src/shared/plu
 
 ## Views
 
-`scope: "project"` puts a view next to Terminal, Editor and Git. `scope: "app"` puts it into the sidebar, for things that
-do not belong to one project. `"when": { "remoteHosts": ["gitlab.com"] }` shows a project view only where a Git remote
+`scope: "project"` puts a view as an icon into the row below each project in the sidebar, next to times and settings;
+your `title` is its tooltip and stands in the header while the view is open. `scope: "app"` adds an entry at the bottom
+of the sidebar, for things that do not belong to one project. Users can hide such an entry. `"when": { "remoteHosts": ["gitlab.com"] }` shows a project view only where a Git remote
 matches.
 
 | `type`    | Use it for                  | You provide                       |

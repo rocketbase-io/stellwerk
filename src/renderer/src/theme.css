@@ -311,30 +311,43 @@
 [data-variant='app-ide'] .tab-row {
   height: 20px;
 }
-/* Ebenen: Projekt → Tabs → Untergruppe → Tabs, je 18 px eingerückt (Pfeil + Abstand) */
+/* Ebenen: Projekt → Tabs → Untergruppe → Tabs, je 18 px eingerückt (Pfeil + Abstand). Alles unter dem Projekt steht auf
+   den Spalten seiner Überschrift: Punkte, Pfeile und das erste Symbol mittig unter dem Projektsymbol, dann Werkzeug und
+   Startprofil auf der Kante des Projektnamens, darunter Tab-Name und Branch; rechts enden alle mit dem „+“. */
 [data-variant='app-ide'] :is(.group-tabs, .subgroup-tabs) {
   margin-left: 0;
   border-left: 0;
 }
 [data-variant='app-ide'] .group-tabs .tab {
-  padding-left: 26px;
+  padding-right: 12px;
+  padding-left: 22.5px;
+}
+[data-variant='app-ide'] :is(.group-tabs, .subgroup-tabs) .tab-row > .dot,
+[data-variant='app-ide'] .run-dot {
+  margin-right: 3.5px;
+}
+[data-variant='app-ide'] :is(.group-tabs, .subgroup-tabs) .tab-meta {
+  margin-left: 36.5px;
+}
+[data-variant='app-ide'] .run-row {
+  padding-left: 22.5px;
+}
+[data-variant='app-ide'] .project-bar {
+  padding-left: 13px;
 }
 [data-variant='app-ide'] .subgroup-tabs .tab {
-  padding-left: 44px;
+  padding-right: 12px;
+  padding-left: 40.5px;
 }
 [data-variant='app-ide'] .tab.active,
 [data-variant='app-ide'] .tree-row.active {
   background: var(--bg-active);
 }
-/* Auswahl ohne Fokus (offen ist eine Sicht ohne Bezug zum Tab): grau statt blau */
-[data-variant='app-ide'] .sidebar.view-away .tab.active {
-  background: var(--bg-hover);
-  box-shadow: none;
-}
 [data-variant='app-ide'] .tab-key {
   font-size: 11px;
 }
 [data-variant='app-ide'] .tab-meta {
+  margin-left: 33px;
   font-size: 12px;
   line-height: 16px;
   color: var(--faint);
@@ -374,7 +387,7 @@
   font-weight: 400;
 }
 [data-variant='app-ide'] .group-empty {
-  margin-left: 34px;
+  margin-left: 48px;
   font-size: 12px;
 }
 [data-variant='app-ide'] .subgroup {
@@ -383,10 +396,13 @@
 [data-variant='app-ide'] .subgroup-header {
   height: 24px;
   margin: 0 8px;
-  padding-left: 26px;
+  padding-left: 20px;
   border-radius: 4px;
   font-size: 13px;
   color: var(--text);
+}
+[data-variant='app-ide'] .subgroup-header .group-caret {
+  margin-right: 2px;
 }
 [data-variant='app-ide'] .subgroup-header .rename {
   font-size: 13px;
@@ -1334,6 +1350,65 @@ button {
   color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
+/* Feste Zeile unter dem Projekt: Zeiten, Ansichten der Plugins, Einstellungen (`project/ProjectBar.tsx`) */
+.project-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 2px 8px 5px;
+  padding: 2px 4px 2px 22px;
+  border-radius: 5px;
+  /* Getönt in der Projektfarbe: gehört sichtbar zur Überschrift, nicht zu den Tabs darunter. */
+  background: rgb(var(--project-rgb) / 0.1);
+}
+.bar-tip {
+  position: fixed;
+  z-index: 60;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-pop);
+  color: var(--text);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgb(0 0 0 / calc(0.3 * var(--shadow)));
+  animation: bar-tip 80ms ease-out 200ms backwards;
+}
+@keyframes bar-tip {
+  from {
+    opacity: 0;
+  }
+}
+:root[data-no-project-bar] .project-bar,
+:root:not([data-no-project-bar]) .group-more {
+  display: none;
+}
+.project-bar-fill {
+  flex: 1;
+}
+.project-bar-item {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 4px;
+  color: var(--muted);
+  line-height: 0;
+}
+.project-bar-item .menu-icon {
+  width: 14px;
+  height: 14px;
+}
+.project-bar-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-strong);
+}
+.project-bar-item.on {
+  background: rgb(var(--accent-rgb) / 0.16);
+  color: var(--accent-soft);
+}
 .group-tabs {
   margin-left: 10px;
   border-left: 1px solid var(--line);
@@ -1826,20 +1901,6 @@ button {
 .view-switch.disabled button.on {
   color: var(--text);
 }
-.view-switch .vs-measure {
-  position: absolute;
-  left: 0;
-  display: flex;
-  width: max-content;
-  height: 0;
-  overflow: hidden;
-  visibility: hidden;
-  pointer-events: none;
-}
-.vs-measure button {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
 .vs-dirty {
   color: var(--amber);
   font-size: 10px;
@@ -1850,34 +1911,27 @@ button {
   flex: 1 1 0;
   min-width: 0;
 }
-/* Sichten ohne eigenen Reiter (Projekt, Zeiterfassung, Plugins): „Zurück“ und Titel statt des Umschalters. */
-.header-back {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* Sichten, die nicht zum Tab gehören (Projekt, Zeiterfassung, Plugins): Titel statt des Umschalters, rechts Schließen. */
+.header-close {
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
-  height: 24px;
-  margin-left: 10px;
-  padding: 0 10px 0 6px;
-  border-radius: 5px;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
   color: var(--muted);
-  font-size: 12px;
   -webkit-app-region: no-drag;
 }
-.header-back:hover {
+.header-close:hover {
   background: var(--bg-hover);
-  color: var(--text);
-}
-.header-back .chev-back {
-  font-size: 15px;
-  line-height: 1;
+  color: var(--text-strong);
 }
 .header-title {
   display: flex;
   align-items: baseline;
   gap: 8px;
   flex: 0 1 auto;
-  margin-right: 8px;
+  margin: 0 8px 0 12px;
   min-width: 0;
   overflow: hidden;
   font-size: 12px;
@@ -4516,6 +4570,33 @@ body.resizing-row * {
   margin-left: 8px;
 }
 
+/* Wasserzeichen im Terminal (Projekt-Einstellungen, `TabGroup.watermark`): liegt über xterm, fängt aber keine Maus ab. */
+.term-watermark {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  z-index: 3;
+  opacity: 0.16;
+  pointer-events: none;
+}
+.term-watermark .pmark {
+  width: 128px;
+  height: 128px;
+  border-radius: 28px;
+  font-size: 56px;
+}
+.term-watermark .pmark-initials.long {
+  font-size: 44px;
+}
+.term-watermark .pmark-emoji {
+  font-size: 76px;
+}
+.term-watermark .pmark-logo {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
 /* Terminal: nur die Leiste unten, direkt unter der Eingabezeile – kein Rahmen ringsum (zu unruhig). */
 .term-footer {
   position: absolute;
@@ -4668,9 +4749,9 @@ body.resizing-row * {
 
 /* Projekt-Einstellungen: Farbwahl und Symbol. */
 .pc-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(8, 22px);
+  gap: 12px;
 }
 .pc-swatch {
   width: 22px;
@@ -4689,6 +4770,18 @@ body.resizing-row * {
 .pc-swatch:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 5px;
+}
+.settings-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: var(--text);
+}
+.settings-check input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--accent);
 }
 .pmark-edit {
   display: flex;

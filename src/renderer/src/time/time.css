@@ -13,7 +13,7 @@
 }
 
 /* Unter-Tabs */
-/* Unterreiter (Zeiten, Report, Einstellungen): stehen in der Kopfzeile neben „Zurück“ und Titel. */
+/* Unterreiter (Zeiten, Report, Einstellungen): stehen in der Kopfzeile neben dem Titel. */
 .header-slot {
   display: flex;
   align-self: stretch;
@@ -1287,44 +1287,19 @@ button.link:hover {
   font-size: 10px;
 }
 
-/* Knopf am Gruppenkopf in der Seitenleiste: Projekt-Sicht öffnen */
-.group-times {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 18px;
-  height: 18px;
-  border-radius: 3px;
-  color: var(--faint);
-  line-height: 0;
-}
-.group-header:hover .group-times {
-  color: var(--muted);
-}
-/* Projekt-Sicht dieser Gruppe ist offen: die Gruppenzeile ist gewählt, nicht mehr der Tab darunter
+/* Eine Sicht dieses Projekts ist offen: die Gruppenzeile ist gewählt, nicht mehr der Tab darunter
    (bei der Gesamt-Zeiterfassung entsprechend der Eintrag unten, `.time-entry.active`). */
 .group-header.project-open,
 .group-header.project-open:hover {
   background: var(--bg-active);
   color: var(--text-strong);
 }
-.sidebar.view-away .tab.active {
+.sidebar.view-away .tab.active:not(:hover) {
   background: transparent;
+}
+.sidebar.view-away .tab.active {
   border-left-color: transparent;
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.sidebar.view-away .tab.active:hover {
-  background: var(--bg-hover);
-}
-.group-times.on,
-.group-header:hover .group-times.on {
-  color: var(--accent-soft);
-  background: rgb(var(--accent-rgb) / 0.16);
-}
-.group-times:hover,
-.group-header:hover .group-times:hover {
-  color: var(--accent-soft);
-  background: rgb(var(--accent-rgb) / 0.08);
+  box-shadow: none;
 }
 
 /* Stoppuhr-Icon */

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { PluginViewKey } from '@shared/plugins'
-import type { AppState } from '@shared/types'
+import type { AppState, TabGroup } from '@shared/types'
 import { STATUS_DOT, usePlugins } from './plugins/state'
 import { dotState, formatTokens, shortPath, type DotState } from './format'
 
@@ -18,30 +18,40 @@ const hasText = (d: DotState | null): d is TitledDot =>
 export function StatusBar({
   app,
   home,
+  away,
   onOpenView,
 }: {
   app: AppState
   home: string
+  /** Offen ist eine Sicht ohne Bezug zum aktiven Tab: dann gelten ihr Projekt (null = keins) statt der Angaben des Tabs. */
+  away: { group: TabGroup | null } | null
   onOpenView(key: PluginViewKey): void
 }): React.JSX.Element {
   const { t } = useTranslation('shell')
   const { status } = usePlugins()
-  const tab = app.tabs.find((t) => t.id === app.activeTabId) ?? null
-  const group = tab?.groupId ? (app.groups.find((g) => g.id === tab.groupId) ?? null) : null
+  const tab = away ? null : (app.tabs.find((t) => t.id === app.activeTabId) ?? null)
+  const group = away
+    ? away.group
+    : tab?.groupId
+      ? (app.groups.find((g) => g.id === tab.groupId) ?? null)
+      : null
+  const cwd = tab?.cwd ?? away?.group?.cwd
   const dot = tab ? dotState(tab) : null
   const busy = app.tabs.filter((t) => t.claude?.status === 'busy').length
   const context = tab?.claude?.tokens?.context
   return (
     <footer
       className={`status-strip ${status.length ? 'has-plugins' : ''}`}
-      aria-hidden={!tab && !status.length}
+      aria-hidden={!tab && !group && !status.length}
     >
-      <span className="ss-item ss-project">{group ? group.name : t('statusBar.noProject')}</span>
+      {(group || !away) && (
+        <span className="ss-item ss-project">{group ? group.name : t('statusBar.noProject')}</span>
+      )}
       {tab?.git?.branch && <span className="ss-item ss-branch">⎇ {tab.git.branch}</span>}
       {tab?.git?.worktree && <span className="ss-item">{t('worktree', { name: tab.git.worktree })}</span>}
-      {tab && (
-        <span className="ss-item ss-path" title={tab.cwd}>
-          {shortPath(tab.cwd, home)}
+      {cwd && (
+        <span className="ss-item ss-path" title={cwd}>
+          {shortPath(cwd, home)}
         </span>
       )}
       <span className="ss-fill" />

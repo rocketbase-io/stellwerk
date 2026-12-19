@@ -12,15 +12,27 @@ export interface ProjectColor {
   light: string
 }
 
+/**
+ * Zwei Reihen zu acht (Anordnung der Farbwahl). Unterschieden wird über Ton *und* Helligkeit, damit auch Nachbarn als
+ * schmale Schiene auseinanderzuhalten sind (Mindestabstand in `test/project.test.ts`). Kennungen sind gespeichert.
+ */
 export const PROJECT_COLORS: readonly ProjectColor[] = [
-  { id: 'violet', dark: '#a78bfa', light: '#7c3aed' },
+  { id: 'violet', dark: '#9a6bff', light: '#6d28d9' },
   { id: 'cyan', dark: '#22d3ee', light: '#0e7490' },
-  { id: 'magenta', dark: '#e879f9', light: '#a21caf' },
-  { id: 'teal', dark: '#2dd4bf', light: '#0f766e' },
-  { id: 'pink', dark: '#f472b6', light: '#be185d' },
-  { id: 'indigo', dark: '#8b9cff', light: '#4338ca' },
+  { id: 'magenta', dark: '#e66bfa', light: '#a21caf' },
+  { id: 'teal', dark: '#2dbfa8', light: '#0b6b60' },
+  { id: 'pink', dark: '#ff8ac4', light: '#db2777' },
+  { id: 'indigo', dark: '#98a2ff', light: '#3730a3' },
   { id: 'sand', dark: '#d9b68c', light: '#8a6a3b' },
-  { id: 'silver', dark: '#aab4c8', light: '#5b677d' },
+  { id: 'silver', dark: '#aab4c8', light: '#76839a' },
+  { id: 'lime', dark: '#b9e04a', light: '#5f7a0a' },
+  { id: 'azure', dark: '#2f9bf5', light: '#0284c7' },
+  { id: 'fuchsia', dark: '#d6309f', light: '#86115f' },
+  { id: 'petrol', dark: '#2f8ca3', light: '#164e63' },
+  { id: 'bronze', dark: '#a3705a', light: '#7a3e1d' },
+  { id: 'olive', dark: '#8a9440', light: '#4d5420' },
+  { id: 'plum', dark: '#a5708f', light: '#5b2a4c' },
+  { id: 'cream', dark: '#f3ead2', light: '#2b303b' },
 ]
 
 export const isProjectColor = (v: unknown): v is string =>

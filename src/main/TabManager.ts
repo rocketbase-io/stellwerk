@@ -398,12 +398,13 @@ export class TabManager {
     if (patch.emoji !== undefined) g.emoji = cleanEmoji(patch.emoji)
     if (patch.initials !== undefined) g.initials = cleanInitials(patch.initials)
     if (patch.logo !== undefined) g.logo = cleanLogoPath(patch.logo)
+    if (typeof patch.watermark === 'boolean') g.watermark = patch.watermark
     if (patch.runs !== undefined) g.runs = cleanRuns(patch.runs)
     this.changed()
   }
 
   /** Startwerte einer neuen Gruppe: noch wenig benutzte Farbe, Logo (sonst Kürzel aus dem Namen), keine Startprofile. */
-  private newMark(): Pick<TabGroup, 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'runs'> {
+  private newMark(): Pick<TabGroup, 'color' | 'mark' | 'emoji' | 'initials' | 'logo' | 'watermark' | 'runs'> {
     return {
       color: pickProjectColor(
         this.groups.map((g) => g.color),
@@ -413,6 +414,7 @@ export class TabManager {
       emoji: '',
       initials: '',
       logo: '',
+      watermark: false,
       runs: [],
     }
   }

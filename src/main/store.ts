@@ -132,6 +132,8 @@ export interface StoreData {
   theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
+  /** Zeile unter jedem Projekt in der Seitenleiste (Menü Darstellung). */
+  projectBar: boolean
   /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
   language: LanguageChoice
   /** Installierte Plugins und abweichend geschaltete mitgelieferte. */
@@ -163,6 +165,7 @@ export const DEFAULT_STORE: StoreData = {
   darkPalette: {},
   theme: null,
   lookChosen: false,
+  projectBar: true,
   language: 'system',
   plugins: {},
   pluginSettings: {},
@@ -209,6 +212,7 @@ export function normalizeStore(raw: unknown): StoreData {
           mark: isProjectMarkKind(g.mark) ? g.mark : 'logo',
           emoji: cleanEmoji(g.emoji),
           initials: cleanInitials(g.initials),
+          watermark: g.watermark === true,
           logo: cleanLogoPath(g.logo),
           runs: cleanRuns(g.runs),
         })
@@ -296,6 +300,7 @@ export function normalizeStore(raw: unknown): StoreData {
     theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
+    projectBar: raw.projectBar !== false,
     language: isLanguageChoice(raw.language) ? raw.language : 'system',
     plugins: normalizePlugins(raw.plugins),
     pluginSettings: normalizePluginSettings(raw.pluginSettings),

@@ -151,7 +151,10 @@ const replay = new Map<string, string>()
 
 const notifier = new Notifier(
   () => win,
-  (tabId) => tabs.setActive(tabId),
+  (tabId) => {
+    tabs.setActive(tabId)
+    send(IPC.menu, { type: 'show-terminal', id: tabId } satisfies MenuCommand)
+  },
 )
 
 /** Eingebauter Browser je Tab (⌘-Klick auf Links, angeheftete Links). */
@@ -990,7 +993,7 @@ function showGroupMenu(id: string): void {
     { separator: true },
     {
       label: t('app:groupMenu.projectSettings'),
-      icon: 'gear',
+      icon: 'sliders',
       click: menuCmd({ type: 'open-project', id, tab: 'settings' }),
     },
     { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-group', id }) },
@@ -1419,6 +1422,17 @@ function buildMenu(): void {
             })),
           ],
         },
+        {
+          label: t('app:menu.projectBar'),
+          type: 'checkbox',
+          checked: store.data.projectBar,
+          click: (item) => {
+            store.update((d) => {
+              d.projectBar = item.checked
+            })
+            broadcastLook()
+          },
+        },
         { type: 'separator' },
         {
           label: t('app:menu.fontBigger'),
@@ -1650,6 +1664,7 @@ const windowBackground = (): string =>
 const uiLang = (): string => resolveLang(store.data.language, app.getPreferredSystemLanguages())
 
 const lookSettings = (): LookSettings => ({
+  projectBar: store.data.projectBar,
   style: LOOK_STYLE,
   palette: LOOK_PALETTE,
   theme: null,

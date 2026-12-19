@@ -17,35 +17,25 @@ const TAB_KEY = 'stellwerk.projectTab'
 export const lastTimesTab = (): TimesMode =>
   localStorage.getItem(TAB_KEY) === 'report' ? 'report' : 'calendar'
 
-const TABS: ProjectTab[] = ['calendar', 'report', 'settings']
-
-/** Hauptfenster-Sicht eines Projekts (Gruppe): Zeiten, Report, Einstellungen. Welcher Reiter offen ist, weiß `App.tsx`. */
+/** Hauptfenster-Sicht eines Projekts (Gruppe): Zeiten, Report, Einstellungen. Gewählt wird in der Seitenleiste (`ProjectBar.tsx`). */
 export function ProjectView({
   app,
   group,
   home,
   visible,
   tab,
-  onTab,
 }: {
   app: AppState
   group: TabGroup
   home: string
   visible: boolean
   tab: ProjectTab
-  onTab(tab: ProjectTab): void
 }): React.JSX.Element {
-  const { t } = useTranslation('time')
   useEffect(() => {
     if (tab !== 'settings') localStorage.setItem(TAB_KEY, tab)
   }, [tab])
   return (
     <div className={`project-view ${visible ? '' : 'away'}`}>
-      <SubTabs
-        tabs={TABS.map((id) => ({ id, label: t(`project.tabs.${id}`) }))}
-        value={tab}
-        onChange={onTab}
-      />
       {tab === 'settings' ? (
         <ProjectSettings
           key={[
@@ -57,6 +47,7 @@ export function ProjectView({
             group.emoji,
             group.initials,
             group.logo,
+            group.watermark,
             JSON.stringify(group.runs),
           ].join('|')}
           group={group}
@@ -97,7 +88,7 @@ export function AllTimesView({
 }
 
 /**
- * Unterreiter einer Sicht ohne eigenen Reiter. Sie stehen in der Kopfzeile neben „Zurück“ und dem Titel
+ * Unterreiter einer Sicht ohne eigenen Reiter. Sie stehen in der Kopfzeile neben dem Titel
  * (`useHeaderSlot` in ContentHeader) – eine eigene Zeile darunter würde den Titel nur wiederholen.
  */
 function SubTabs<T extends string>({
@@ -131,6 +122,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
   const [emoji, setEmoji] = useState(group.emoji)
   const [initials, setInitials] = useState(group.initials)
   const [logo, setLogo] = useState(group.logo)
+  const [watermark, setWatermark] = useState(group.watermark)
   const [runs, setRuns] = useState(group.runs)
   const [saved, setSaved] = useState(false)
   const { t } = useTranslation('time')
@@ -154,6 +146,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
     emoji !== group.emoji ||
     initials !== group.initials ||
     wanted.logo !== group.logo ||
+    watermark !== group.watermark ||
     JSON.stringify(runs) !== JSON.stringify(group.runs)
   const save = (): void => {
     if (!name.trim()) return
@@ -165,6 +158,7 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
       emoji,
       initials,
       logo: wanted.logo,
+      watermark,
       runs,
     })
     setSaved(true)
@@ -284,6 +278,10 @@ function ProjectSettings({ group, home }: { group: TabGroup; home: string }): Re
             </div>
           </div>
           <small>{t('project.markHint')}</small>
+          <label className="settings-check">
+            <input type="checkbox" checked={watermark} onChange={(e) => setWatermark(e.target.checked)} />
+            <span>{t('project.watermark')}</span>
+          </label>
         </div>
         <div className="field">
           <span>{t('project.logoFile')}</span>

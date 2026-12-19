@@ -121,6 +121,7 @@ export function applyLook(look: LookSettings): void {
   root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'app'
   root.dataset.variant = look.style
   root.dataset.palette = look.palette
+  root.toggleAttribute('data-no-project-bar', !look.projectBar)
   applyTheme(look)
   if (styleChanged) for (const cb of styleListeners) cb()
 }

@@ -22,19 +22,22 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - Untergruppen (`TabGroup.sections`, `TabState.sectionId`): nur vom Nutzer angelegt (Gruppen-Kontextmenü), Tabs per
   Ziehen/Kontextmenü hinein. `TabManager.order()` sortiert Gruppe → Tabs ohne Untergruppe → Untergruppen und löst
   verwaiste `sectionId` – Indizes (Kürzel, `moveTab`) gelten über alle Ebenen.
-- Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (eigene Palette ohne Signal-
-  und Akzentfarben, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
+- Projekt-Erkennung (gegen Tippen im Terminal eines anderen Projekts): `TabGroup.color` (16 Farben ohne Signal-
+  und Akzentfarben, Mindestabstand im Test, `shared/project.ts` ist einzige Quelle, CSS daraus per `projectColorCss()` → `[data-pc]` mit
   `--project`/`--project-rgb`; beim Anlegen die am wenigsten benutzte Farbe) und Symbol: Logo aus dem Projekt
   (`main/projectLogo.ts`: selbst gewählte Datei `TabGroup.logo`, sonst feste Kandidaten, nie rekursiv, data-URL) →
   `emoji` → `initials`/aus dem Namen (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
-  auch der Diktat-Knopf), Toasts und als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`).
-- Projekt-Sicht je Gruppe (Uhr-Knopf in der Gruppenzeile, Kontextmenü der Gruppe, ⌘⇧E – kein Reiter): Zeiten
-  (Wochenkalender), Report, Einstellungen (Name, Beschreibung, Farbe, Symbol → `updateGroup`; eigener Menüpunkt
-  „Projekt-Einstellungen“, der Uhr-Knopf öffnet immer die Zeiten). Gesamt-Zeiterfassung über den Eintrag
-  unten in der Seitenleiste. Feste Reiter sind nur Terminal, Editor, Git (`core` in `ContentHeader.tsx`), dahinter
-  Plugins, so viele der Platz hergibt (gemessen, `tabFit.ts`; Rest unter „Mehr“);
-  Sichten ohne Reiter (Projekt, Zeiterfassung, Plugin-Verwaltung, App-Ansichten von Plugins) zeigen in der
-  Kopfzeile „Zurück“ + Titel statt des Umschalters (`onBack` → zuvor offene Sicht).
+  auch der Diktat-Knopf), Toasts, als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`) und
+  auf Wunsch als Wasserzeichen im Terminal (Projekt-Einstellungen, `TabGroup.watermark`).
+- Projektzeile je Gruppe in der Seitenleiste (`project/ProjectBar.tsx`, über den Startprofilen): Zeiten, Report (⌘⇧E = zuletzt offene),
+  Projekt-Ansichten der Plugins, Einstellungen (Name, Beschreibung, Farbe, Symbol → `updateGroup`). Reiter in der
+  Kopfzeile sind nur, was zum Tab gehört: Terminal, Editor, Git. Alles andere (Projekt, Plugin, Startprofil,
+  Zeiterfassung, Plugin-Verwaltung) ist ein `Overlay` in `App.tsx`: höchstens eins, gilt auch für andere Projekte als das
+  des aktiven Tabs, markiert ist dann sein Eintrag statt des Tabs, und Kopf-, Pin- und Statusleiste zeigen nichts vom Tab.
+  Ohne die Zeile (Menü Darstellung, Store `projectBar`, CSS `data-no-project-bar`) stehen die Einträge als „⋯“-Menü im
+  Projektkopf. Schließen: Klick auf den Tab (auch den aktiven), auf das Symbol, × oder ⌘W → was der Tab davor zeigte; ein Tab-Wechsel
+  schließt es endgültig. Klick auf eine Benachrichtigung zeigt immer das Terminal (`show-terminal`). Einträge unten in
+  der Seitenleiste sind per Rechtsklick ausblendbar (`hiddenEntries`), zurück über die Plugin-Verwaltung.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**
   Dateizugriff dafür – jeder Pfad läuft durch `resolveInside()` (bleibt im Gruppenordner, auch über Symlinks);
   Watcher, Suche (`rg`, sonst `git grep`), Builder (`files/builders.ts`: npm & Co., Maven, Gradle, Make, just, Cargo, Go,

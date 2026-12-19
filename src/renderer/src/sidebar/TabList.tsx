@@ -5,7 +5,7 @@ import { TabItem, RenameInput } from './TabItem'
 import { RunRows } from '../run/RunRows'
 import { ProjectMark } from '../project/mark'
 import { dotState } from '../format'
-import { TimeIcon } from '../time/TimeIcon'
+import { ProjectBar, ProjectMenuButton, type ProjectPlace } from '../project/ProjectBar'
 
 const DRAG_TYPE = 'application/x-stellwerk-tab'
 const GROUP_DRAG_TYPE = 'application/x-stellwerk-group'
@@ -15,15 +15,16 @@ interface Props {
   groups: TabGroup[]
   activeId: string | null
   home: string
+  onSelect(id: string): void
   renamingId: string | null
   onRename(id: string | null): void
   renamingGroupId: string | null
   onRenameGroup(id: string | null): void
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
-  /** Gruppe, deren Zeiten gerade offen sind (ihr Uhr-Knopf ist markiert und schließt sie wieder). */
-  projectOpenId: string | null
-  onOpenProject(groupId: string): void
+  /** Offene Sicht eines Projekts (Zeiten, Einstellungen, Plugin); ihr Symbol schließt sie wieder. */
+  place: { groupId: string; place: ProjectPlace } | null
+  onPlace(groupId: string, place: ProjectPlace): void
   /** Offene Vorschau eines Startprofils. */
   runOpen: { groupId: string; profileId: string } | null
   onOpenRun(groupId: string, profileId: string): void
@@ -50,7 +51,7 @@ export function TabList(p: Props): React.JSX.Element {
       active={tab.id === activeId}
       home={p.home}
       renaming={p.renamingId === tab.id}
-      onSelect={() => window.stellwerk.setActiveTab(tab.id)}
+      onSelect={() => p.onSelect(tab.id)}
       onClose={() => window.stellwerk.closeTab(tab.id)}
       onRenameStart={() => p.onRename(tab.id)}
       onRenameEnd={(name) => {
@@ -102,8 +103,8 @@ export function TabList(p: Props): React.JSX.Element {
           onDropTab={(id, sectionId) => window.stellwerk.moveTab(id, tabs.length, g.id, sectionId)}
           renamingSectionId={p.renamingSectionId}
           onRenameSection={p.onRenameSection}
-          projectOpen={p.projectOpenId === g.id}
-          onOpenProject={() => p.onOpenProject(g.id)}
+          place={p.place?.groupId === g.id ? p.place.place : null}
+          onPlace={(place) => p.onPlace(g.id, place)}
           runOpenId={p.runOpen?.groupId === g.id ? p.runOpen.profileId : null}
           onOpenRun={(profileId) => p.onOpenRun(g.id, profileId)}
           renderTab={renderTab}
@@ -126,8 +127,8 @@ interface GroupProps {
   onDropTab(id: string, sectionId: string | null): void
   renamingSectionId: string | null
   onRenameSection(id: string | null): void
-  projectOpen: boolean
-  onOpenProject(): void
+  place: ProjectPlace | null
+  onPlace(place: ProjectPlace): void
   runOpenId: string | null
   onOpenRun(profileId: string): void
   renderTab(x: { tab: TabState; index: number }): React.JSX.Element
@@ -174,7 +175,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
       }}
     >
       <div
-        className={`group-header ${dragOver ? 'drop-target' : ''} ${p.projectOpen ? 'project-open' : ''}`}
+        className={`group-header ${dragOver ? 'drop-target' : ''} ${p.place ? 'project-open' : ''}`}
         title={t('tabList.groupTitle', { cwd: group.cwd })}
         draggable={!p.renaming}
         onDragStart={(e) => {
@@ -229,18 +230,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
           {p.tabs.length}
         </span>
-        <button
-          className={`group-times ${p.projectOpen ? 'on' : ''}`}
-          aria-pressed={p.projectOpen}
-          title={t('tabList.projectTimes')}
-          onClick={(e) => {
-            e.stopPropagation()
-            p.onOpenProject()
-          }}
-          onDoubleClick={(e) => e.stopPropagation()}
-        >
-          <TimeIcon size={12} live={busy > 0} />
-        </button>
+        <ProjectMenuButton group={group} open={p.place} onOpen={p.onPlace} />
         <button
           className="group-add"
           title={t('tabList.newTerminalGroup')}
@@ -257,6 +247,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         shown.length > 0 && <ul className="tab-list group-tabs">{shown.map(p.renderTab)}</ul>
       ) : (
         <div className="group-body">
+          <ProjectBar group={group} live={busy > 0} open={p.place} onOpen={p.onPlace} />
           <RunRows group={group} openId={p.runOpenId} onOpen={p.onOpenRun} />
           {rootTabs.length > 0 && <ul className="tab-list group-tabs">{rootTabs.map(p.renderTab)}</ul>}
           {group.sections.map((sec) => (

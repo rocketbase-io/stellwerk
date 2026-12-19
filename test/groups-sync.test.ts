@@ -136,6 +136,7 @@ const state = (): AppState => ({
       emoji: '',
       initials: '',
       logo: '',
+      watermark: false,
       runs: [],
     },
   ],
