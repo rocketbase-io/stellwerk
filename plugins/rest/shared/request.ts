@@ -267,11 +267,19 @@ export function fill(text: string, vars: Vars, missing: Set<string>, depth = 0):
 
 // ---------- Senden ----------
 
+/** Formularfeld; bei `file` ist `value` der Pfad in der Sammlung. */
+export interface Field {
+  name: string
+  value: string
+  file: boolean
+  type: string | null
+}
+
 export interface Prepared {
   method: string
   url: string
   headers: [string, string][]
-  body: string | [string, string][] | null
+  body: string | Field[] | null
   /** `multipart`: `body` sind Felder eines Formulars. */
   multipart: boolean
 }
@@ -284,7 +292,7 @@ export interface Defaults {
 
 export class PrepareError extends Error {
   constructor(
-    readonly code: 'missing' | 'url' | 'file',
+    readonly code: 'missing' | 'url' | 'file' | 'fileSize',
     readonly detail: string,
   ) {
     super(code)
@@ -344,9 +352,17 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
       body = new URLSearchParams(active(r.form)).toString()
       type('application/x-www-form-urlencoded')
     } else if (r.body === 'multipartForm') {
-      body = active(r.multipart)
-      const file = body.find(([, v]) => v.startsWith('@file('))
-      if (file) throw new PrepareError('file', file[0])
+      body = active(r.multipart).flatMap(([name, text]): Field[] => {
+        // Bruno hängt die Art des Inhalts an: `@file(bild.png) @contentType(image/png)`; mehrere Dateien trennt `|`.
+        const m = /^(.*?)(?:\s*@contentType\(([^)]*)\))?$/s.exec(text)!
+        const type = m[2]?.trim() || null
+        const files = /^@file\((.*)\)$/s.exec(m[1].trim())?.[1]
+        if (files === undefined) return [{ name, value: m[1], file: false, type }]
+        return files
+          .split('|')
+          .filter((x) => x.trim())
+          .map((x) => ({ name, value: x.trim(), file: true, type }))
+      })
       // Die Grenze zwischen den Teilen setzt erst `fetch`.
       headers.delete('content-type')
     }

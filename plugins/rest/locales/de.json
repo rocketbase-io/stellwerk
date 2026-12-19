@@ -83,7 +83,6 @@
   "body.multipartForm": "Formular (multipart)",
   "body.graphqlVars": "GraphQL-Variablen",
   "body.format": "Formatieren",
-  "body.noFiles": "Dateien lassen sich noch nicht mitsenden.",
   "body.ignored": "Bei GET und HEAD wird kein Body gesendet.",
   "vars.before": "Vor der Anfrage",
   "vars.after": "Aus der Antwort merken",
@@ -106,12 +105,14 @@
   "error.broad": "Dieses Projekt ist dein Home-Ordner. Öffne dafür einen eigenen Projektordner.",
   "error.missing": "Nicht gesetzt: {what}. Lege die Werte in der Umgebung an.",
   "error.url": "Keine gültige Adresse: {what}",
-  "error.file": "Das Feld „{what}“ enthält eine Datei. Dateien lassen sich noch nicht mitsenden.",
+  "error.file": "Die Datei „{what}“ gibt es in der Sammlung nicht.",
   "error.syntax": "Die Datei ist kein gültiges Bruno-Format (Zeile {line}).",
   "error.timeout": "Keine Antwort innerhalb des Zeitlimits.",
   "error.cancelled": "Abgebrochen.",
   "error.path": "Dieser Pfad liegt außerhalb der Sammlung.",
   "error.spec": "Das ist keine lesbare OpenAPI- oder Swagger-Beschreibung.",
   "error.notHttp": "Diese Datei enthält keine HTTP-Anfrage.",
-  "error.changed": "Die Datei wurde inzwischen geändert. Lade neu, bevor du speicherst."
+  "error.changed": "Die Datei wurde inzwischen geändert. Lade neu, bevor du speicherst.",
+  "body.files": "Datei senden: als Wert @file(ordner/bild.png) eintragen, der Pfad gilt ab dem Ordner der Sammlung.",
+  "error.fileSize": "Die Dateien sind zusammen größer als 100 MB ({what})."
 }

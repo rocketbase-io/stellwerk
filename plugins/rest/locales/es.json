@@ -83,7 +83,6 @@
   "body.multipartForm": "Formulario (multipart)",
   "body.graphqlVars": "Variables de GraphQL",
   "body.format": "Formatear",
-  "body.noFiles": "Todavía no se pueden enviar archivos.",
   "body.ignored": "GET y HEAD se envían sin cuerpo.",
   "vars.before": "Antes de la solicitud",
   "vars.after": "Recordar de la respuesta",
@@ -106,12 +105,14 @@
   "error.broad": "Este proyecto es tu carpeta personal. Abre para esto una carpeta de proyecto propia.",
   "error.missing": "Sin definir: {what}. Añade los valores al entorno.",
   "error.url": "Dirección no válida: {what}",
-  "error.file": "El campo «{what}» contiene un archivo. Todavía no se pueden enviar archivos.",
+  "error.file": "El archivo «{what}» no existe en la colección.",
   "error.syntax": "El archivo no tiene un formato Bruno válido (línea {line}).",
   "error.timeout": "No hubo respuesta dentro del tiempo límite.",
   "error.cancelled": "Cancelado.",
   "error.path": "Esta ruta está fuera de la colección.",
   "error.spec": "No es una descripción OpenAPI o Swagger legible.",
   "error.notHttp": "Este archivo no contiene ninguna solicitud HTTP.",
-  "error.changed": "El archivo ha cambiado entretanto. Recarga antes de guardar."
+  "error.changed": "El archivo ha cambiado entretanto. Recarga antes de guardar.",
+  "body.files": "Para enviar un archivo, escribe @file(carpeta/imagen.png) como valor. La ruta parte de la carpeta de la colección.",
+  "error.fileSize": "Los archivos superan en total los 100 MB ({what})."
 }

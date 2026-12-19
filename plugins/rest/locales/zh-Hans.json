@@ -83,7 +83,6 @@
   "body.multipartForm": "表单（multipart）",
   "body.graphqlVars": "GraphQL 变量",
   "body.format": "格式化",
-  "body.noFiles": "暂不支持发送文件。",
   "body.ignored": "GET 和 HEAD 不发送正文。",
   "vars.before": "请求之前",
   "vars.after": "从响应中记住",
@@ -106,12 +105,14 @@
   "error.broad": "此项目是你的个人文件夹。请为此打开单独的项目文件夹。",
   "error.missing": "未设置：{what}。请在环境中添加这些值。",
   "error.url": "地址无效：{what}",
-  "error.file": "字段“{what}”包含文件。暂不支持发送文件。",
+  "error.file": "集合中没有文件“{what}”。",
   "error.syntax": "文件不是有效的 Bruno 格式（第 {line} 行）。",
   "error.timeout": "在时限内没有响应。",
   "error.cancelled": "已中止。",
   "error.path": "此路径位于集合之外。",
   "error.spec": "这不是可读取的 OpenAPI 或 Swagger 描述。",
   "error.notHttp": "此文件不包含 HTTP 请求。",
-  "error.changed": "文件在此期间已被更改。请重新加载后再保存。"
+  "error.changed": "文件在此期间已被更改。请重新加载后再保存。",
+  "body.files": "要发送文件，请将值填写为 @file(文件夹/图片.png)，路径从集合文件夹开始。",
+  "error.fileSize": "文件总大小超过 100 MB（{what}）。"
 }

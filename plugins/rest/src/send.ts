@@ -1,4 +1,6 @@
-import type { Prepared } from '../shared/request'
+import { readFile, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
+import { PrepareError, type Prepared } from '../shared/request'
 import type { ResponseData } from '../shared/assert'
 
 export type Fetch = (url: string, init: RequestInit) => Promise<Response>
@@ -15,6 +17,7 @@ export async function chromiumFetch(): Promise<Fetch> {
 }
 
 const MAX_BYTES = 10 * 1024 * 1024
+const MAX_UPLOAD = 100 * 1024 * 1024
 
 export interface Received {
   status: number
@@ -27,12 +30,30 @@ export interface Received {
   truncated: boolean
 }
 
-export async function send(fetch: Fetch, p: Prepared, signal: AbortSignal): Promise<Received> {
+/** `fileOf` macht aus dem Pfad einer Datei in der Sammlung den auf der Platte; wirft, wenn er hinausführt. */
+export async function send(
+  fetch: Fetch,
+  p: Prepared,
+  signal: AbortSignal,
+  fileOf: (path: string) => Promise<string>,
+): Promise<Received> {
   let body: string | FormData | null = null
   if (typeof p.body === 'string') body = p.body
   else if (p.body) {
     const form = new FormData()
-    for (const [k, v] of p.body) form.append(k, v)
+    let total = 0
+    for (const f of p.body) {
+      if (!f.file) {
+        if (f.type) form.append(f.name, new Blob([f.value], { type: f.type }))
+        else form.append(f.name, f.value)
+        continue
+      }
+      const path = await fileOf(f.value)
+      const st = await stat(path).catch(() => null)
+      if (!st?.isFile()) throw new PrepareError('file', f.value)
+      if ((total += st.size) > MAX_UPLOAD) throw new PrepareError('fileSize', f.value)
+      form.append(f.name, new Blob([await readFile(path)], { type: f.type ?? '' }), basename(path))
+    }
     body = form
   }
   const start = performance.now()

@@ -83,7 +83,6 @@
   "body.multipartForm": "Form (multipart)",
   "body.graphqlVars": "GraphQL variables",
   "body.format": "Format",
-  "body.noFiles": "Files cannot be sent yet.",
   "body.ignored": "GET and HEAD are sent without a body.",
   "vars.before": "Before the request",
   "vars.after": "Remember from the response",
@@ -106,12 +105,14 @@
   "error.broad": "This project is your home folder. Open a separate project folder for this.",
   "error.missing": "Not set: {what}. Add the values to the environment.",
   "error.url": "Not a valid address: {what}",
-  "error.file": "The field “{what}” contains a file. Files cannot be sent yet.",
+  "error.file": "The file “{what}” does not exist in the collection.",
   "error.syntax": "The file is not valid Bruno format (line {line}).",
   "error.timeout": "No response within the time limit.",
   "error.cancelled": "Cancelled.",
   "error.path": "This path is outside the collection.",
   "error.spec": "This is not a readable OpenAPI or Swagger description.",
   "error.notHttp": "This file contains no HTTP request.",
-  "error.changed": "The file has changed in the meantime. Reload before you save."
+  "error.changed": "The file has changed in the meantime. Reload before you save.",
+  "body.files": "To send a file, enter @file(folder/image.png) as the value. The path starts at the folder of the collection.",
+  "error.fileSize": "The files are larger than 100 MB together ({what})."
 }

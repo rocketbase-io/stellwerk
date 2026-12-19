@@ -129,7 +129,7 @@ export function activate(ctx: PluginContext): void {
       const seconds = Number((await ctx.settings.get()).timeout) || 30
       const signal = AbortSignal.any([cancel, AbortSignal.timeout(seconds * 1000)])
       fetcher ??= chromiumFetch()
-      const r = await send(await fetcher, prepared, signal)
+      const r = await send(await fetcher, prepared, signal, (file) => inside(root, file.replace(/^\.\//, '')))
       const data = toData(r)
       const found = readVars(request.varsAfter, data)
       if (Object.keys(found).length) remembered.set(root, { ...remembered.get(root), ...found })
@@ -184,7 +184,9 @@ export function activate(ctx: PluginContext): void {
     if (/^https?:\/\//i.test(source)) {
       fetcher ??= chromiumFetch()
       const p: Prepared = { method: 'GET', url: source, headers: [], body: null, multipart: false }
-      const r = await send(await fetcher, p, AbortSignal.timeout(30_000))
+      const r = await send(await fetcher, p, AbortSignal.timeout(30_000), () =>
+        Promise.reject(new Error('path')),
+      )
       if (r.status !== 200 || r.text === null) throw new Error(ctx.t('error.spec'))
       text = r.text
     } else text = await readFile(await inside(project, source), 'utf8')

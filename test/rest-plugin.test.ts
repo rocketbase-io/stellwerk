@@ -172,8 +172,14 @@ describe('Anfrage', () => {
     expect(JSON.parse(gql.body as string)).toEqual({ query: '{a}', variables: { x: 1 } })
     const key = { key: 'k', value: 'ü', placement: 'queryparams' }
     expect(prepare({ ...base, auth: 'apikey', authFields: key }, {}, none).url).toBe('https://x.de/?k=%C3%BC')
-    const file = { ...base, body: 'multipartForm' as const, multipart: [on('f', '@file(a.png)')] }
-    expect(() => prepare(file, {}, none)).toThrow('file')
+    const multipart = [on('f', '@file(a.png|b/c.png) @contentType(image/png)'), on('t', 'x')]
+    const file = prepare({ ...base, body: 'multipartForm', multipart }, {}, none)
+    expect(file.body).toEqual([
+      { name: 'f', value: 'a.png', file: true, type: 'image/png' },
+      { name: 'f', value: 'b/c.png', file: true, type: 'image/png' },
+      { name: 't', value: 'x', file: false, type: null },
+    ])
+    expect(toCurl(file)).toContain("-F 'f=@a.png;type=image/png'")
   })
 })
 
@@ -463,6 +469,32 @@ describe('Plugin am Stück', () => {
     expect(await pending).toEqual({ ok: false, error: 'error.cancelled' })
     const dead = { ...send, request: { ...request, url: 'http://127.0.0.1:9/' } }
     expect(await call(dead)).toMatchObject({ ok: false })
+  })
+
+  it('schickt Dateien der Sammlung mit, andere nie', async () => {
+    writeFileSync(join(dir, 'bruno/bild.txt'), 'Inhalt der Datei')
+    const upload = (value: string): Promise<Outcome> =>
+      call({
+        type: 'send',
+        coll: 'bruno',
+        path: 'x.bru',
+        env: null,
+        request: {
+          ...emptyRequest('x'),
+          method: 'post',
+          auth: 'none',
+          url: base,
+          body: 'multipartForm',
+          multipart: [on('a', '1'), on('datei', value)],
+        },
+      })
+    expect(await upload('@file(./bild.txt)')).toMatchObject({ ok: true, sent: { status: 201 } })
+    expect(seen.at(-1)!.body).toMatch(/name="datei"; filename="bild.txt"[\s\S]*Inhalt der Datei/)
+    const before = seen.length
+    expect(await upload('@file(fehlt.txt)')).toEqual({ ok: false, error: 'error.file fehlt.txt' })
+    for (const bad of ['@file(../docs/openapi.json)', '@file(/etc/hosts)'])
+      expect((await upload(bad)).ok, bad).toBe(false)
+    expect(seen).toHaveLength(before)
   })
 
   it('verlässt die Sammlung nie, auch nicht über Links', async () => {

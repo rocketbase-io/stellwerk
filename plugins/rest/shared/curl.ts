@@ -146,6 +146,8 @@ export function toCurl(p: Prepared): string {
   const parts = [`curl -X ${p.method} ${quote(p.url)}`]
   for (const [k, v] of p.headers) parts.push(`-H ${quote(`${k}: ${v}`)}`)
   if (typeof p.body === 'string') parts.push(`--data-raw ${quote(p.body)}`)
-  else if (p.body) for (const [k, v] of p.body) parts.push(`-F ${quote(`${k}=${v}`)}`)
+  else if (p.body)
+    for (const f of p.body)
+      parts.push(`-F ${quote(`${f.name}=${f.file ? '@' : ''}${f.value}${f.type ? `;type=${f.type}` : ''}`)}`)
   return parts.join(' \\\n  ')
 }

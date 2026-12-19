@@ -83,7 +83,6 @@
   "body.multipartForm": "フォーム（multipart）",
   "body.graphqlVars": "GraphQL 変数",
   "body.format": "整形",
-  "body.noFiles": "ファイルの送信にはまだ対応していません。",
   "body.ignored": "GET と HEAD ではボディは送信されません。",
   "vars.before": "リクエスト前",
   "vars.after": "レスポンスから記憶",
@@ -106,12 +105,14 @@
   "error.broad": "このプロジェクトはホームフォルダです。別のプロジェクトフォルダを開いてください。",
   "error.missing": "未設定：{what}。環境に値を追加してください。",
   "error.url": "有効なアドレスではありません：{what}",
-  "error.file": "フィールド「{what}」にファイルが含まれています。ファイルの送信にはまだ対応していません。",
+  "error.file": "ファイル「{what}」はコレクション内にありません。",
   "error.syntax": "ファイルが正しい Bruno 形式ではありません（{line} 行目）。",
   "error.timeout": "制限時間内にレスポンスがありませんでした。",
   "error.cancelled": "中止しました。",
   "error.path": "このパスはコレクションの外にあります。",
   "error.spec": "読み取れる OpenAPI または Swagger の定義ではありません。",
   "error.notHttp": "このファイルには HTTP リクエストがありません。",
-  "error.changed": "その間にファイルが変更されました。保存する前に再読み込みしてください。"
+  "error.changed": "その間にファイルが変更されました。保存する前に再読み込みしてください。",
+  "body.files": "ファイルを送信するには、値に @file(フォルダ/画像.png) と入力します。パスはコレクションのフォルダが起点です。",
+  "error.fileSize": "ファイルの合計が 100 MB を超えています（{what}）。"
 }

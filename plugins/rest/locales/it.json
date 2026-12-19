@@ -83,7 +83,6 @@
   "body.multipartForm": "Modulo (multipart)",
   "body.graphqlVars": "Variabili GraphQL",
   "body.format": "Formatta",
-  "body.noFiles": "Non è ancora possibile inviare file.",
   "body.ignored": "GET e HEAD vengono inviati senza corpo.",
   "vars.before": "Prima della richiesta",
   "vars.after": "Ricorda dalla risposta",
@@ -106,12 +105,14 @@
   "error.broad": "Questo progetto è la tua cartella Inizio. Apri una cartella di progetto separata.",
   "error.missing": "Non impostato: {what}. Aggiungi i valori all’ambiente.",
   "error.url": "Indirizzo non valido: {what}",
-  "error.file": "Il campo «{what}» contiene un file. Non è ancora possibile inviare file.",
+  "error.file": "Il file «{what}» non esiste nella raccolta.",
   "error.syntax": "Il file non è in un formato Bruno valido (riga {line}).",
   "error.timeout": "Nessuna risposta entro il tempo limite.",
   "error.cancelled": "Annullato.",
   "error.path": "Questo percorso è fuori dalla raccolta.",
   "error.spec": "Non è una descrizione OpenAPI o Swagger leggibile.",
   "error.notHttp": "Questo file non contiene richieste HTTP.",
-  "error.changed": "Nel frattempo il file è cambiato. Ricarica prima di salvare."
+  "error.changed": "Nel frattempo il file è cambiato. Ricarica prima di salvare.",
+  "body.files": "Per inviare un file, inserisci @file(cartella/immagine.png) come valore. Il percorso parte dalla cartella della raccolta.",
+  "error.fileSize": "I file superano in totale i 100 MB ({what})."
 }

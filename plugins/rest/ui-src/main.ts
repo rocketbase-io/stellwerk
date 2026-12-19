@@ -715,7 +715,7 @@ async function start(): Promise<void> {
           area(r.texts.graphqlVars ?? '', (v) => (r.texts.graphqlVars = v), t('body.graphqlVars')),
         )
       if (m === 'formUrlEncoded') parts.push(table('form'))
-      if (m === 'multipartForm') parts.push(table('multipart'), note('body.noFiles'))
+      if (m === 'multipartForm') parts.push(table('multipart'), note('body.files'))
       if (m !== 'none' && (r.method === 'get' || r.method === 'head')) parts.push(note('body.ignored'))
     } else if (tab === 'vars')
       parts.push(
