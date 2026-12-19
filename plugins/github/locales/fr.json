@@ -1,0 +1,22 @@
+{
+  "description": "Affiche les GitHub Actions de vos projets. Utilise la connexion du programme gh.",
+  "view.actions": "Actions",
+  "command.refresh": "Recharger les Actions",
+  "setting.limit": "Nombre d’exécutions",
+  "filter.branch": "Branche",
+  "filter.all": "Toutes les branches",
+  "none": "Aucune exécution trouvée.",
+  "noRemote": "Ce projet n’a pas de dépôt distant sur github.com.",
+  "noGh": "Le programme gh est introuvable.",
+  "noGhHint": "Installez-le avec « brew install gh » et connectez-vous avec « gh auth login ».",
+  "noAuth": "gh n’est pas connecté à GitHub.",
+  "noAuthHint": "Exécutez « gh auth login » dans le terminal.",
+  "failed": "GitHub n’a pas répondu.",
+  "rerun": "Relancer tous les jobs",
+  "rerunFailed": "Relancer les jobs en échec",
+  "cancel": "Annuler l’exécution",
+  "cancelAsk": "Annuler l’exécution « {title} » ?",
+  "cancelOk": "Annuler l’exécution",
+  "log": "Journal dans le terminal",
+  "watch": "Suivre dans le terminal"
+}

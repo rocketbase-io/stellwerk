@@ -355,9 +355,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`UrlView.tsx`). Beim Anhalten beendet `killFrames` die iframe-Prozesse, sonst läuft eine Endlosschleife weiter.
 - Schlüsselbund (`safeStorage`, nur für Zugangsdaten der Plugins) immer über die Async-Aufrufe: ad-hoc signiert fragt macOS
   nach jedem Update erneut, synchron blockiert das die ganze App. Dev und installierte App teilen sich den Schlüssel.
-- Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): JSON je Sprache und Bereich in
-  `src/shared/locales/<sprache>/<namespace>.json` (common, shell, editor, git, time, app, claude, plugins), Englisch ist
-  Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in `de` und `en`, Deutsch mit
+- Texte in der UI kommen aus i18next (`src/shared/i18n.ts`, eine Instanz je Prozess): eine JSON-Datei je Sprache,
+  `src/shared/locales/<sprache>.json` (de, en, es, fr, it, pt-BR, ja, zh-Hans), oberste Ebene = Namespace (common, shell,
+  editor, git, time, app, claude, plugins, remote). Neue Sprache = nur diese Datei (per Glob gefunden, Menü und Monaco
+  ziehen nach), dazu `plugins/*/locales/<sprache>.json`; `test/locales.test.ts` prüft Schlüssel, Mehrzahl und Platzhalter. Englisch ist
+  Rückfallsprache und Referenz für die Typen (`i18next.d.ts`). Neue Texte immer in allen Sprachen, Deutsch mit
   Du-Ansprache. React: `useTranslation('<ns>')`, sonst `t('<ns>:key')`; nie `t()` auf Modulebene (Sprache wird erst
   nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
   `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Plugins bringen

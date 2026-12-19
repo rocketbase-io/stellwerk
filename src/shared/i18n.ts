@@ -1,12 +1,12 @@
 import i18next, { type i18n as I18n } from 'i18next'
 import { resources, NAMESPACES } from './locales'
 
-// Übersetzungen mit i18next. Texte liegen als JSON in `locales/<sprache>/<namespace>.json`, ein Namespace je Bereich
+// Übersetzungen mit i18next. Texte liegen als JSON in `locales/<sprache>.json`, darin ein Namespace je Bereich
 // (siehe `locales/index.ts`). Englisch ist Rückfallsprache und Referenz für die Typen. Main und Renderer laden dieses
 // Modul jeweils selbst und setzen ihre Sprache mit `setLanguage`; ein Sprachwechsel lädt die Fenster neu.
 // Texte von Plugins gehören nicht hierher, die löst der Main auf (`main/plugins/manifest.ts`).
 
-/** Sprachcode wie `de` oder `en`. */
+/** Sprachcode wie `de`, `pt-BR` oder `zh-Hans`. */
 export type Lang = string
 /** Gespeicherte Wahl: der Systemsprache folgen oder eine feste Sprache. */
 export type LanguageChoice = 'system' | Lang
@@ -29,13 +29,24 @@ export const languageName = (lang: Lang): string => {
 export const isLanguageChoice = (v: unknown): v is LanguageChoice =>
   typeof v === 'string' && /^(system|[a-z]{2,3}(-[A-Za-z0-9]+)?)$/.test(v)
 
+/** Sprache und Schrift: trennt vereinfachtes von traditionellem Chinesisch, auch bei `zh-TW` ohne Schriftangabe. */
+const script = (tag: string): string | null => {
+  try {
+    const l = new Intl.Locale(tag.replaceAll('_', '-')).maximize()
+    return `${l.language}-${l.script}`
+  } catch {
+    return null
+  }
+}
+
 /** Feste Wahl, sonst die erste Systemsprache, für die es Texte gibt, sonst Englisch. */
 export function resolveLang(choice: LanguageChoice, systemLanguages: readonly string[]): Lang {
   const have = availableLanguages()
   if (choice !== 'system' && have.includes(choice)) return choice
   for (const l of systemLanguages) {
-    const base = l.toLowerCase().split(/[-_]/)[0]
-    if (have.includes(base)) return base
+    const want = script(l)
+    const found = have.find((h) => h === l) ?? (want ? have.find((h) => script(h) === want) : undefined)
+    if (found) return found
   }
   return FALLBACK_LANG
 }

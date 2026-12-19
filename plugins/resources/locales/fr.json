@@ -1,0 +1,15 @@
+{
+  "name": "Ressources",
+  "description": "Affiche la mémoire et le CPU par onglet, avec tout ce qui s’y exécute.",
+  "setting.seconds": "Intervalle de mesure en secondes",
+  "tooltip": "Tous les onglets réunis, processus compris",
+  "memory": "Mémoire",
+  "cpu": "CPU",
+  "cpuHint": "100 % = un cœur",
+  "tabs": "Onglets par mémoire",
+  "tab": "Onglet",
+  "top": "Plus gros processus",
+  "processes": "Processus",
+  "empty": "Aucun onglet actif.",
+  "waiting": "Première mesure en cours…"
+}

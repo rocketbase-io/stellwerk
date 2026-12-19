@@ -1,0 +1,22 @@
+{
+  "description": "Mostra le GitHub Actions dei tuoi progetti. Usa l'accesso del programma gh.",
+  "view.actions": "Actions",
+  "command.refresh": "Ricarica Actions",
+  "setting.limit": "Numero di esecuzioni",
+  "filter.branch": "Branch",
+  "filter.all": "Tutti i branch",
+  "none": "Nessuna esecuzione trovata.",
+  "noRemote": "Questo progetto non ha un remote su github.com.",
+  "noGh": "Manca il programma gh.",
+  "noGhHint": "Installalo con “brew install gh” e accedi con “gh auth login”.",
+  "noAuth": "gh non ha eseguito l'accesso a GitHub.",
+  "noAuthHint": "Esegui “gh auth login” nel terminale.",
+  "failed": "GitHub non ha risposto.",
+  "rerun": "Riesegui tutti i job",
+  "rerunFailed": "Riesegui i job non riusciti",
+  "cancel": "Interrompi esecuzione",
+  "cancelAsk": "Interrompere l'esecuzione “{title}”?",
+  "cancelOk": "Interrompi esecuzione",
+  "log": "Log nel terminale",
+  "watch": "Segui nel terminale"
+}

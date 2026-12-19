@@ -45,7 +45,8 @@ Claude sessions.
 - `main` is an ES module (`.mjs`) or CommonJS (`.cjs`) that exports `activate(ctx)`. Leave it out for themes and
   embedded websites. Bundle dependencies: nothing is installed.
 - `activation`: without it, the process starts when a view opens or a command runs. `"startup"` starts it with the app.
-- Texts like `%refresh%` come from `locales/<lang>.json`, a flat JSON file. English is the fallback.
+- Texts like `%refresh%` come from `locales/<lang>.json`, a flat JSON file (`pt-BR` falls back to `pt`).
+  English is the fallback.
 - `icon`: `plug`, `ci`, `server`, `chart`, `ticket`, `list`, `globe` or `database`.
 - Setting types: `string`, `number`, `boolean`, `select` (with `options`) and `secret`.
 

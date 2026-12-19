@@ -1,0 +1,22 @@
+{
+  "description": "Muestra las GitHub Actions de tus proyectos. Usa el inicio de sesión del programa gh.",
+  "view.actions": "Actions",
+  "command.refresh": "Recargar Actions",
+  "setting.limit": "Número de ejecuciones",
+  "filter.branch": "Rama",
+  "filter.all": "Todas las ramas",
+  "none": "No se encontraron ejecuciones.",
+  "noRemote": "Este proyecto no tiene ningún remoto en github.com.",
+  "noGh": "Falta el programa gh.",
+  "noGhHint": "Instálalo con “brew install gh” e inicia sesión con “gh auth login”.",
+  "noAuth": "gh no ha iniciado sesión en GitHub.",
+  "noAuthHint": "Ejecuta “gh auth login” en el terminal.",
+  "failed": "GitHub no respondió.",
+  "rerun": "Volver a ejecutar todos los jobs",
+  "rerunFailed": "Volver a ejecutar los jobs fallidos",
+  "cancel": "Cancelar ejecución",
+  "cancelAsk": "¿Cancelar la ejecución “{title}”?",
+  "cancelOk": "Cancelar ejecución",
+  "log": "Registro en el terminal",
+  "watch": "Seguir en el terminal"
+}

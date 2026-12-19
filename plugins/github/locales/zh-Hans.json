@@ -1,0 +1,22 @@
+{
+  "description": "显示项目的 GitHub Actions。使用 gh 程序的登录信息。",
+  "view.actions": "Actions",
+  "command.refresh": "重新载入 Actions",
+  "setting.limit": "运行记录数量",
+  "filter.branch": "分支",
+  "filter.all": "所有分支",
+  "none": "未找到运行记录。",
+  "noRemote": "此项目没有位于 github.com 的远程仓库。",
+  "noGh": "缺少程序 gh。",
+  "noGhHint": "使用“brew install gh”安装，然后使用“gh auth login”登录。",
+  "noAuth": "gh 未登录 GitHub。",
+  "noAuthHint": "请在终端中运行“gh auth login”。",
+  "failed": "GitHub 没有响应。",
+  "rerun": "重新运行所有作业",
+  "rerunFailed": "重新运行失败的作业",
+  "cancel": "取消运行",
+  "cancelAsk": "取消运行“{title}”？",
+  "cancelOk": "取消运行",
+  "log": "在终端中查看日志",
+  "watch": "在终端中跟踪"
+}

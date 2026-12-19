@@ -79,10 +79,10 @@ const readJson = (file: string): unknown => {
   }
 }
 
-/** Texte eines Plugins: flache JSON-Datei je Sprache, Englisch als Rückfall. */
+/** Texte eines Plugins: flache JSON-Datei je Sprache; Rückfall `pt-BR` → `pt` → Englisch. */
 function readTexts(dir: string, lang: string): Record<string, string> {
   const out: Record<string, string> = {}
-  for (const l of ['en', lang]) {
+  for (const l of new Set(['en', lang.split('-')[0], lang])) {
     const raw = readJson(join(dir, 'locales', `${l}.json`))
     if (typeof raw === 'object' && raw !== null)
       for (const [k, v] of Object.entries(raw)) if (typeof v === 'string') out[k] = v

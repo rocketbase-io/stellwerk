@@ -1,0 +1,15 @@
+{
+  "name": "Risorse",
+  "description": "Mostra memoria e CPU per scheda, compreso tutto ciò che vi è in esecuzione.",
+  "setting.seconds": "Misura ogni … secondi",
+  "tooltip": "Tutte le schede insieme, compresi i loro processi",
+  "memory": "Memoria",
+  "cpu": "CPU",
+  "cpuHint": "100 % = un core",
+  "tabs": "Schede per memoria",
+  "tab": "Scheda",
+  "top": "Processo più grande",
+  "processes": "Processi",
+  "empty": "Nessuna scheda in esecuzione.",
+  "waiting": "Prima misurazione in corso…"
+}

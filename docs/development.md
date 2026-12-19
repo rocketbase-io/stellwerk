@@ -40,8 +40,8 @@ editor and Git actions from dev mode act on the real project. The status line an
 
 ## Translations
 
-All UI text comes from [i18next](https://www.i18next.com/). Texts live as JSON per language and area in
-`src/shared/locales/<lang>/<namespace>.json`:
+All UI text comes from [i18next](https://www.i18next.com/). Texts live in one JSON file per
+language, `src/shared/locales/<lang>.json`, with the areas as top-level keys:
 
 | Namespace | Area                                                     |
 | --------- | -------------------------------------------------------- |
@@ -53,14 +53,17 @@ All UI text comes from [i18next](https://www.i18next.com/). Texts live as JSON p
 | `app`     | application menu, dialogs, notifications                 |
 | `claude`  | texts Claude reads: group context, prompts for summaries |
 | `plugins` | plugin management and plugin views                       |
+| `remote`  | devices on the local network                             |
 
 English is the fallback and the reference for the types (`src/shared/i18next.d.ts`), so an unknown key is a type
 error. Every new text goes into all languages. In React use `useTranslation('<namespace>')`, elsewhere
 `t('<namespace>:key')` from `@shared/i18n`. Never call `t()` at module level: the language is set after modules
 load. Use `locale()` for dates and numbers.
 
-A new language is a new folder with the same files, registered in `src/shared/locales/index.ts`; the **View ›
-Language** menu lists it automatically. Plugins bring their own texts, see [plugins.md](plugins.md).
+A new language is one new file, for example `nl.json` (`pt-BR.json` or `zh-Hans.json` where region or script matter).
+The build finds it, the **View › Language** menu lists it, and the editor's built-in texts follow if Monaco ships that
+language. Missing texts appear in English; `test/locales.test.ts` reports missing keys and wrong placeholders. The
+bundled plugins have their own texts in `plugins/<name>/locales/<lang>.json`, see [plugins.md](plugins.md).
 
 ## Styles
 

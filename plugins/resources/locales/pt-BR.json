@@ -1,0 +1,15 @@
+{
+  "name": "Recursos",
+  "description": "Mostra memória e CPU por aba, incluindo tudo o que está em execução nela.",
+  "setting.seconds": "Medir a cada … segundos",
+  "tooltip": "Todas as abas juntas, incluindo os seus processos",
+  "memory": "Memória",
+  "cpu": "CPU",
+  "cpuHint": "100% = um núcleo",
+  "tabs": "Abas por memória",
+  "tab": "Aba",
+  "top": "Maior processo",
+  "processes": "Processos",
+  "empty": "Nenhuma aba em execução.",
+  "waiting": "Primeira medição em andamento…"
+}

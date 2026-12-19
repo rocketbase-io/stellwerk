@@ -1,0 +1,22 @@
+{
+  "description": "プロジェクトのGitHub Actionsを表示します。ghプログラムのログイン情報を使用します。",
+  "view.actions": "Actions",
+  "command.refresh": "Actionsを再読み込み",
+  "setting.limit": "実行の表示件数",
+  "filter.branch": "ブランチ",
+  "filter.all": "すべてのブランチ",
+  "none": "実行が見つかりません。",
+  "noRemote": "このプロジェクトにはgithub.comのリモートがありません。",
+  "noGh": "ghプログラムがありません。",
+  "noGhHint": "「brew install gh」でインストールし、「gh auth login」でログインしてください。",
+  "noAuth": "ghがGitHubにログインしていません。",
+  "noAuthHint": "ターミナルで「gh auth login」を実行してください。",
+  "failed": "GitHubが応答しませんでした。",
+  "rerun": "すべてのジョブを再実行",
+  "rerunFailed": "失敗したジョブを再実行",
+  "cancel": "実行をキャンセル",
+  "cancelAsk": "実行「{title}」をキャンセルしますか？",
+  "cancelOk": "実行をキャンセル",
+  "log": "ターミナルでログを表示",
+  "watch": "ターミナルで追跡"
+}

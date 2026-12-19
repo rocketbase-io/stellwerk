@@ -1,0 +1,15 @@
+{
+  "name": "Recursos",
+  "description": "Muestra la memoria y la CPU por pestaña, incluido todo lo que se ejecuta en ella.",
+  "setting.seconds": "Medir cada … segundos",
+  "tooltip": "Todas las pestañas juntas, incluidos sus procesos",
+  "memory": "Memoria",
+  "cpu": "CPU",
+  "cpuHint": "100 % = un núcleo",
+  "tabs": "Pestañas por memoria",
+  "tab": "Pestaña",
+  "top": "Proceso más grande",
+  "processes": "Procesos",
+  "empty": "No hay pestañas en ejecución.",
+  "waiting": "Primera medición en curso…"
+}

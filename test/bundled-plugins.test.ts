@@ -5,6 +5,7 @@ import { duration, failure, runItem, statusOf, type Job, type Run } from '../plu
 import { formatBytes, parsePs, usageByTab } from '../plugins/resources/src/usage'
 import { parseManifest } from '../src/main/plugins/manifest'
 import { parseViewModel } from '../src/main/plugins/viewModel'
+import { resources } from '../src/shared/locales'
 
 const root = join(__dirname, '../plugins')
 const json = (p: string): Record<string, string> => JSON.parse(readFileSync(join(root, p), 'utf8'))
@@ -16,9 +17,15 @@ describe('Mitgelieferte Plugins', () => {
       const raw = readFileSync(join(root, name, 'stellwerk.plugin.json'), 'utf8')
       const r = parseManifest(JSON.parse(raw))
       expect(r, name).toMatchObject({ error: null, warnings: [] })
-      const [de, en] = ['de', 'en'].map((l) => Object.keys(json(`${name}/locales/${l}.json`)).sort())
-      expect(de, name).toEqual(en)
-      for (const [, key] of raw.matchAll(/"%([\w.-]+)%"/g)) expect(en, name).toContain(key)
+      const en = json(`${name}/locales/en.json`)
+      const fields = (s: string): string[] => (s.match(/\{\w+\}/g) ?? []).sort()
+      for (const lang of Object.keys(resources)) {
+        const texts = json(`${name}/locales/${lang}.json`)
+        expect(Object.keys(texts).sort(), `${name} ${lang}`).toEqual(Object.keys(en).sort())
+        for (const k of Object.keys(en))
+          expect(fields(texts[k]), `${name} ${lang} ${k}`).toEqual(fields(en[k]))
+      }
+      for (const [, key] of raw.matchAll(/"%([\w.-]+)%"/g)) expect(Object.keys(en), name).toContain(key)
     }
   })
 })
