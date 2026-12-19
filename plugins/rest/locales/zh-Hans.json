@@ -114,5 +114,13 @@
   "error.notHttp": "此文件不包含 HTTP 请求。",
   "error.changed": "文件在此期间已被更改。请重新加载后再保存。",
   "body.files": "要发送文件，请将值填写为 @file(文件夹/图片.png)，路径从集合文件夹开始。",
-  "error.fileSize": "文件总大小超过 100 MB（{what}）。"
+  "error.fileSize": "文件总大小超过 100 MB（{what}）。",
+  "error.exists": "已存在环境“{name}”。",
+  "error.value": "有一个值无法以 Bruno 格式保存（行首或行尾有三个单引号）。",
+  "error.unsupported": "文件中写的是“{what}”，stellwerk 暂时无法发送。",
+  "conflict.title": "文件在此期间已被更改",
+  "conflict.text": "例如由 Git、Claude 或 Bruno 更改。要保留哪个版本？",
+  "conflict.reload": "重新加载文件",
+  "conflict.overwrite": "覆盖",
+  "res.redirected": "已重定向到 {url}。不会向其他主机发送凭据。"
 }

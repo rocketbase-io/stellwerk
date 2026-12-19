@@ -22,6 +22,8 @@ export interface CollectionInfo extends Collection {
 }
 export interface Env {
   name: string
+  /** Stand der Datei; null = neu, dann darf es den Namen noch nicht geben. */
+  hash: string | null
   vars: Pair[]
   /** Geheime Werte liegen im Schlüsselbund, in der Datei steht nur der Name. `value` null = unverändert lassen. */
   secrets: { name: string; isSet: boolean; value: string | null }[]
@@ -35,6 +37,7 @@ export interface Sent {
   status: number
   statusText: string
   url: string
+  redirects: string[]
   ms: number
   size: number
   headers: [string, string][]
@@ -45,6 +48,8 @@ export interface Sent {
   /** Aus der Antwort gemerkte Variablen. */
   vars: Record<string, string>
 }
+/** `conflict`: die Datei ist inzwischen anders; `hash` = ihr jetziger Stand. */
+export type Saved = { ok: true; hash: string } | { ok: false; hash: string }
 export type Outcome = { ok: true; sent: Sent } | { ok: false; error: string }
 
 export type Request =

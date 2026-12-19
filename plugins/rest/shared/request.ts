@@ -32,6 +32,9 @@ export interface RestRequest {
   multipart: Pair[]
   auth: AuthMode
   authFields: Record<string, string>
+  /** Art von Anmeldung bzw. Body, die stellwerk nicht kennt (`oauth2`, `file`); '' = keine. */
+  otherAuth: string
+  otherBody: string
   varsBefore: Pair[]
   varsAfter: Pair[]
   asserts: Pair[]
@@ -64,6 +67,8 @@ export const emptyRequest = (name: string, seq = 1): RestRequest => ({
   multipart: [],
   auth: 'inherit',
   authFields: {},
+  otherAuth: '',
+  otherBody: '',
   varsBefore: [],
   varsAfter: [],
   asserts: [],
@@ -74,17 +79,33 @@ export const emptyRequest = (name: string, seq = 1): RestRequest => ({
 const oneOf = <T extends string>(list: readonly T[], v: string, fallback: T): T =>
   (list as readonly string[]).includes(v) ? (v as T) : fallback
 
+export const unknownMode = (value: string, known: readonly string[]): string =>
+  value && !known.includes(value) ? value : ''
+
+/** Block mit Adresse und Methode: `get { … }` oder neuer `http { method: GET … }`. */
+const httpOf = (blocks: readonly Block[]): (Block & { kind: 'pairs' }) | null => {
+  const b = blocks.find((x) => x.name === 'http' || (METHODS as readonly string[]).includes(x.name))
+  return b?.kind === 'pairs' ? b : null
+}
+/** null = keine HTTP-Anfrage oder eine Methode, die stellwerk nicht anbietet. */
+export function methodOf(blocks: readonly Block[]): Method | null {
+  const b = httpOf(blocks)
+  const m = b?.name === 'http' ? valueOf(b.pairs, 'method').toLowerCase() : b?.name
+  return METHODS.find((x) => x === m) ?? null
+}
+
 /** null = keine HTTP-Anfrage (WebSocket, gRPC, Ordner). */
 export function toRequest(blocks: readonly Block[]): RestRequest | null {
-  const http = blocks.find((b) => (METHODS as readonly string[]).includes(b.name))
-  if (!http || http.kind !== 'pairs') return null
+  const http = httpOf(blocks)
+  const method = methodOf(blocks)
+  if (!http || !method) return null
   const meta = pairsOf(blocks, 'meta')
   const auth = oneOf(AUTH_MODES, valueOf(http.pairs, 'auth'), 'none')
   const body = valueOf(http.pairs, 'body')
   return {
     name: valueOf(meta, 'name'),
     seq: Number(valueOf(meta, 'seq')) || 1,
-    method: http.name as Method,
+    method,
     url: valueOf(http.pairs, 'url'),
     // `query` hieß der Block in alten Fassungen.
     query: pairsOf(blocks, 'params:query').length
@@ -106,6 +127,8 @@ export function toRequest(blocks: readonly Block[]): RestRequest | null {
     authFields: Object.fromEntries(
       authFieldsOf(auth).map((f) => [f, valueOf(pairsOf(blocks, `auth:${auth}`), f)]),
     ),
+    otherAuth: unknownMode(valueOf(http.pairs, 'auth'), AUTH_MODES),
+    otherBody: unknownMode(body, BODY_MODES),
     varsBefore: pairsOf(blocks, 'vars:pre-request'),
     varsAfter: pairsOf(blocks, 'vars:post-response'),
     asserts: pairsOf(blocks, 'assert'),
@@ -118,27 +141,33 @@ export function toRequest(blocks: readonly Block[]): RestRequest | null {
 export function fromRequest(r: RestRequest, blocks: readonly Block[] = []): Block[] {
   const on = (name: string, value: string): Pair => ({ name, value, enabled: true })
   const keep = (from: readonly Pair[], own: string[]): Pair[] => from.filter((p) => !own.includes(p.name))
-  const old = blocks.find((b) => (METHODS as readonly string[]).includes(b.name))
+  const old = httpOf(blocks)
+  const named = old?.name === 'http'
+  /** Angaben, die fehlen dürfen, nur schreiben, wenn sie dastanden oder etwas sagen. */
+  const mode = (key: string, value: string): Pair[] =>
+    !old || value !== 'none' || old.pairs.some((p) => p.name === key) ? [on(key, value)] : []
   const http: Block = {
-    name: r.method,
+    name: named ? 'http' : r.method,
     kind: 'pairs',
     pairs: [
+      ...(named ? [on('method', r.method.toUpperCase())] : []),
       on('url', r.url),
       // Arten, die stellwerk nicht kennt (z. B. `sparql`), nicht auf `none` setzen.
-      on('body', keepUnknown(old, 'body', BODY_MODES, r.body)),
-      on('auth', keepUnknown(old, 'auth', AUTH_MODES, r.auth)),
-      ...(old?.kind === 'pairs' ? keep(old.pairs, ['url', 'body', 'auth']) : []),
+      ...mode('body', r.body === 'none' && r.otherBody ? r.otherBody : r.body),
+      ...mode('auth', r.auth === 'none' && r.otherAuth ? r.otherAuth : r.auth),
+      ...(old ? keep(old.pairs, ['method', 'url', 'body', 'auth']) : []),
     ],
   }
-  let out: Block[] = blocks.filter((b) => b.name !== 'query')
+  let out: Block[] = [...blocks]
+  const meta0 = pairsOf(blocks, 'meta')
   const meta: Block = {
     name: 'meta',
     kind: 'pairs',
     pairs: [
       on('name', r.name),
-      on('type', valueOf(pairsOf(blocks, 'meta'), 'type') || (r.body === 'graphql' ? 'graphql' : 'http')),
-      on('seq', String(r.seq)),
-      ...keep(pairsOf(blocks, 'meta'), ['name', 'type', 'seq']),
+      on('type', valueOf(meta0, 'type') || (r.body === 'graphql' ? 'graphql' : 'http')),
+      ...(blocks.length && !valueOf(meta0, 'seq') ? [] : [on('seq', String(r.seq))]),
+      ...keep(meta0, ['name', 'type', 'seq']),
     ],
   }
   out = withBlock(out, meta)
@@ -149,15 +178,20 @@ export function fromRequest(r: RestRequest, blocks: readonly Block[] = []): Bloc
   const text = (name: string, value: string | undefined): void => {
     out = withBlock(out, { name, kind: 'text', text: value ?? '' })
   }
-  pairs('params:query', r.query)
+  // `query` hieß der Block in alten Fassungen; er behält seinen Namen.
+  pairs(blocks.some((b) => b.name === 'query') ? 'query' : 'params:query', r.query)
   pairs('params:path', r.path)
   pairs('headers', r.headers)
-  for (const mode of ['bearer', 'basic', 'apikey'] as const)
-    if (mode === r.auth)
-      pairs(
-        `auth:${mode}`,
-        authFieldsOf(mode).map((f) => on(f, r.authFields[f] ?? '')),
-      )
+  const fields = authFieldsOf(r.auth)
+  const authBlock = `auth:${r.auth}`
+  // Ein fehlender Block bleibt weg, solange nichts darin stünde.
+  if (fields.length && (blocks.some((b) => b.name === authBlock) || fields.some((f) => r.authFields[f]))) {
+    const before = pairsOf(blocks, authBlock)
+    pairs(authBlock, [
+      ...fields.map((f) => ({ ...before.find((p) => p.name === f), ...on(f, r.authFields[f] ?? '') })),
+      ...keep(before, fields),
+    ])
+  }
   if (out.some((b) => b.name === 'body') && r.texts.json) out = out.filter((b) => b.name !== 'body')
   for (const [k, name] of Object.entries(BODY_BLOCK)) text(name, r.texts[k as keyof typeof BODY_BLOCK])
   text('body:graphql:vars', r.texts.graphqlVars)
@@ -168,11 +202,6 @@ export function fromRequest(r: RestRequest, blocks: readonly Block[] = []): Bloc
   pairs('assert', r.asserts)
   text('docs', r.docs)
   return out
-}
-
-function keepUnknown(old: Block | undefined, key: string, known: readonly string[], value: string): string {
-  const before = old?.kind === 'pairs' ? valueOf(old.pairs, key) : ''
-  return value === 'none' && before && !known.includes(before) ? before : value
 }
 
 // ---------- Adresse und Parameter ----------
@@ -213,7 +242,14 @@ export function paramsFromUrl(
     : []
   const names = pathNames(base)
   return {
-    query: [...fromUrl, ...query.filter((p) => !p.enabled)],
+    // Anmerkungen hängen am Namen, die Adresse kennt sie nicht.
+    query: [
+      ...fromUrl.map((p) => {
+        const notes = query.find((q) => q.name === p.name && q.notes)?.notes
+        return notes ? { ...p, notes } : p
+      }),
+      ...query.filter((p) => !p.enabled),
+    ],
     path: names.map((n) => path.find((p) => p.name === n) ?? { name: n, value: '', enabled: true }),
   }
 }
@@ -288,11 +324,21 @@ export interface Defaults {
   headers: Pair[]
   auth: AuthMode
   authFields: Record<string, string>
+  otherAuth: string
+}
+
+const isJson = (text: string): boolean => {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export class PrepareError extends Error {
   constructor(
-    readonly code: 'missing' | 'url' | 'file' | 'fileSize',
+    readonly code: 'missing' | 'url' | 'file' | 'fileSize' | 'unsupported',
     readonly detail: string,
   ) {
     super(code)
@@ -314,11 +360,22 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
   let url = f(path + (search ? `?${search}` : '') + hash)
   const headers = new Map<string, [string, string]>()
   const set = (k: string, v: string): void => void headers.set(k.toLowerCase(), [k, v])
-  for (const [k, v] of [...active(defaults.headers), ...active(r.headers)]) set(k, v)
+  for (const [k, v] of active(defaults.headers)) set(k, v)
+  // Eigene überschreiben geerbte; derselbe Name mehrmals wird wie in HTTP üblich zusammengefasst.
+  const own = new Set<string>()
+  for (const [k, v] of active(r.headers)) {
+    const key = k.toLowerCase()
+    set(k, own.has(key) ? `${headers.get(key)![1]}${key === 'cookie' ? '; ' : ', '}${v}` : v)
+    own.add(key)
+  }
 
-  const own = r.auth === 'inherit'
-  const auth = own ? defaults.auth : r.auth
-  const fields = own ? defaults.authFields : r.authFields
+  const inherits = r.auth === 'inherit'
+  const auth = inherits ? defaults.auth : r.auth
+  const fields = inherits ? defaults.authFields : r.authFields
+  // Nie still ohne Anmeldung oder Body senden, wenn in der Datei etwas anderes steht.
+  const other = inherits ? defaults.otherAuth : r.otherAuth
+  if (auth === 'none' && other) throw new PrepareError('unsupported', other)
+  if (r.body === 'none' && r.otherBody) throw new PrepareError('unsupported', r.otherBody)
   const field = (n: string): string => f(fields[n] ?? '')
   if (auth === 'bearer') set('Authorization', `Bearer ${field('token')}`)
   if (auth === 'basic') {
@@ -340,13 +397,9 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
       body = f(r.texts[r.body] ?? '')
       type({ json: 'application/json', text: 'text/plain', xml: 'application/xml' }[r.body])
     } else if (r.body === 'graphql') {
-      let variables: unknown = {}
-      try {
-        variables = JSON.parse(f(r.texts.graphqlVars?.trim() || '{}'))
-      } catch {
-        // Unfertige Variablen: ohne senden, der Server meldet, was fehlt.
-      }
-      body = JSON.stringify({ query: f(r.texts.graphql ?? ''), variables })
+      // Als Text einsetzen: Zerlegen und neu Schreiben veränderte große Zahlen.
+      const variables = f(r.texts.graphqlVars?.trim() || '{}')
+      body = `{"query":${JSON.stringify(f(r.texts.graphql ?? ''))},"variables":${isJson(variables) ? variables : '{}'}}`
       type('application/json')
     } else if (r.body === 'formUrlEncoded') {
       body = new URLSearchParams(active(r.form)).toString()

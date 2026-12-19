@@ -43,6 +43,36 @@ export function dialog(
   ;(el.querySelector('input:not([type=checkbox])') as HTMLElement | null)?.focus()
 }
 
+/** Rückfrage mit mehreren Antworten; Esc und „Abbrechen“ lassen alles, wie es ist. */
+export function choose(title: string, text: string, answers: { label: string; run(): void }[]): void {
+  const el = h(
+    'dialog',
+    { class: 'dlg' },
+    h('h2', {}, title),
+    h('p', { class: 'muted' }, text),
+    h(
+      'div',
+      { class: 'dlg-buttons' },
+      h('button', { onclick: () => el.close() }, t('cancel')),
+      answers.map((a) =>
+        h(
+          'button',
+          {
+            onclick: () => {
+              el.close()
+              a.run()
+            },
+          },
+          a.label,
+        ),
+      ),
+    ),
+  )
+  el.addEventListener('close', () => el.remove())
+  document.body.append(el)
+  el.showModal()
+}
+
 export function askName(
   title: string,
   ok: string,
@@ -54,7 +84,12 @@ export function askName(
 }
 
 export function envDialog(env: Env, isNew: boolean, save: (env: Env) => Promise<void>): void {
-  const draft: Env = { name: env.name, vars: env.vars, secrets: env.secrets.map((s) => ({ ...s })) }
+  const draft: Env = {
+    name: env.name,
+    hash: env.hash,
+    vars: env.vars,
+    secrets: env.secrets.map((s) => ({ ...s })),
+  }
   const name = h('input', {
     value: env.name,
     required: true,

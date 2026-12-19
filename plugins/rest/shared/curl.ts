@@ -1,3 +1,4 @@
+import { formatJson } from './json'
 import type { Prepared } from './request'
 import { emptyRequest, METHODS, paramsFromUrl, type Method, type RestRequest } from './request'
 
@@ -114,7 +115,7 @@ export function parseCurl(text: string): RestRequest | null {
     const type = r.headers.find((h) => /^content-type$/i.test(h.name))?.value ?? ''
     if (/json/i.test(type) || /^\s*[{[]/.test(body)) {
       r.body = 'json'
-      r.texts.json = pretty(body)
+      r.texts.json = formatJson(body)
     } else if (/xml/i.test(type)) {
       r.body = 'xml'
       r.texts.xml = body
@@ -130,14 +131,6 @@ export function parseCurl(text: string): RestRequest | null {
   r.method = (METHODS as readonly string[]).includes(method ?? '') ? (method as Method) : guess
   Object.assign(r, paramsFromUrl(r.url, [], []))
   return r
-}
-
-export function pretty(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2)
-  } catch {
-    return text
-  }
 }
 
 const quote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`

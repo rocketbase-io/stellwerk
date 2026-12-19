@@ -114,5 +114,13 @@
   "error.notHttp": "Este archivo no contiene ninguna solicitud HTTP.",
   "error.changed": "El archivo ha cambiado entretanto. Recarga antes de guardar.",
   "body.files": "Para enviar un archivo, escribe @file(carpeta/imagen.png) como valor. La ruta parte de la carpeta de la colección.",
-  "error.fileSize": "Los archivos superan en total los 100 MB ({what})."
+  "error.fileSize": "Los archivos superan en total los 100 MB ({what}).",
+  "error.exists": "Ya existe un entorno «{name}».",
+  "error.value": "Uno de los valores no se puede guardar en el formato de Bruno (tres comillas simples al principio o al final de una línea).",
+  "error.unsupported": "En el archivo pone «{what}». stellwerk todavía no puede enviarlo.",
+  "conflict.title": "El archivo ha cambiado entretanto",
+  "conflict.text": "Por ejemplo, por Git, Claude o Bruno. ¿Qué versión debe quedar?",
+  "conflict.reload": "Recargar archivo",
+  "conflict.overwrite": "Sobrescribir",
+  "res.redirected": "Redirigido a {url}. A otro host no se envían credenciales."
 }

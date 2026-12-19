@@ -86,9 +86,9 @@
   "body.ignored": "GET と HEAD ではボディは送信されません。",
   "vars.before": "リクエスト前",
   "vars.after": "レスポンスから記憶",
-  "vars.afterHint": "レスポンス内のパス（例：res.body.token）。値は stellwerk を終了するまで、コレクション内のすべてのリクエストで {{name}} として使えます。",
+  "vars.afterHint": "レスポンス内のパス（例：res.body.token）。値は stellwerkを終了するまで、コレクション内のすべてのリクエストで {{name}} として使えます。",
   "assert.hint": "左にパス、右に比較と値を入力します（例：res.status と eq 200）。比較：{operators}",
-  "assert.scripts": "このファイルにはスクリプト（{names}）が含まれています。stellwerk は実行せず、そのまま残します。",
+  "assert.scripts": "このファイルにはスクリプト（{names}）が含まれています。stellwerkは実行せず、そのまま残します。",
   "assert.none": "チェックはまだありません。",
   "assert.failed": "{count} 件のチェックが失敗",
   "assert.actual": "実際の値：{value}",
@@ -114,5 +114,13 @@
   "error.notHttp": "このファイルには HTTP リクエストがありません。",
   "error.changed": "その間にファイルが変更されました。保存する前に再読み込みしてください。",
   "body.files": "ファイルを送信するには、値に @file(フォルダ/画像.png) と入力します。パスはコレクションのフォルダが起点です。",
-  "error.fileSize": "ファイルの合計が 100 MB を超えています（{what}）。"
+  "error.fileSize": "ファイルの合計が 100 MB を超えています（{what}）。",
+  "error.exists": "環境「{name}」はすでにあります。",
+  "error.value": "Bruno 形式で保存できない値があります（行の先頭または末尾に ''' がある場合）。",
+  "error.unsupported": "ファイルに「{what}」と書かれています。stellwerkはまだ送信に対応していません。",
+  "conflict.title": "その間にファイルが変更されました",
+  "conflict.text": "Git、Claude、Bruno などによる変更です。どちらを残しますか？",
+  "conflict.reload": "ファイルを再読み込み",
+  "conflict.overwrite": "上書き",
+  "res.redirected": "{url} にリダイレクトされました。別のホストには認証情報を送信しません。"
 }

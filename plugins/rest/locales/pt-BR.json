@@ -29,7 +29,7 @@
   "env.edit": "Editar ambiente",
   "env.vars": "Variáveis",
   "env.secrets": "Valores secretos",
-  "env.secretsHint": "Ficam nas chaves deste computador. O arquivo contém apenas o nome.",
+  "env.secretsHint": "Ficam no Acesso às Chaves deste computador. O arquivo contém apenas o nome.",
   "env.kept": "salvo – deixe vazio para manter",
   "env.addSecret": "Adicionar valor secreto",
   "import.button": "Importar OpenAPI…",
@@ -114,5 +114,13 @@
   "error.notHttp": "Este arquivo não contém nenhuma requisição HTTP.",
   "error.changed": "O arquivo mudou nesse meio-tempo. Recarregue antes de salvar.",
   "body.files": "Para enviar um arquivo, informe @file(pasta/imagem.png) como valor. O caminho começa na pasta da coleção.",
-  "error.fileSize": "Os arquivos somam mais de 100 MB ({what})."
+  "error.fileSize": "Os arquivos somam mais de 100 MB ({what}).",
+  "error.exists": "Já existe um ambiente “{name}”.",
+  "error.value": "Um dos valores não pode ser salvo no formato do Bruno (três aspas simples no início ou no fim de uma linha).",
+  "error.unsupported": "O arquivo contém “{what}”. O stellwerk ainda não consegue enviar isso.",
+  "conflict.title": "O arquivo mudou nesse meio-tempo",
+  "conflict.text": "Por exemplo, pelo Git, Claude ou Bruno. Qual versão deve ficar?",
+  "conflict.reload": "Recarregar arquivo",
+  "conflict.overwrite": "Sobrescrever",
+  "res.redirected": "Redirecionado para {url}. Nenhuma credencial é enviada a outro host."
 }

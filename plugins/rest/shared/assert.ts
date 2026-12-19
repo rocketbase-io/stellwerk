@@ -1,4 +1,5 @@
 import type { Pair } from './bru'
+import { parseJson } from './json'
 
 // Prüfungen und Werte aus der Antwort, wie in Brunos `assert` und `vars:post-response`. Ausdrücke sind nur Pfade
 // (`res.body.items[0].id`) – hier läuft nie Code aus dem Projekt.
@@ -47,7 +48,7 @@ const literal = (s: string): unknown => {
   const q = /^(["'])(.*)\1$/s.exec(x)
   if (q) return q[2]
   try {
-    return JSON.parse(x) as unknown
+    return parseJson(x)
   } catch {
     return x
   }

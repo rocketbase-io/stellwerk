@@ -18,7 +18,8 @@ import { activate } from '../plugins/rest/src/main'
 import type { PluginContext } from '../src/shared/plugin-api'
 import { parse } from 'yaml'
 import { read, readVars, runAsserts, type ResponseData } from '../plugins/rest/shared/assert'
-import { BruError, parseBru, printBru } from '../plugins/rest/shared/bru'
+import { BruError, parseBru, printBru, type Pair } from '../plugins/rest/shared/bru'
+import { formatJson, parseJson } from '../plugins/rest/shared/json'
 import { parseCurl, toCurl, words } from '../plugins/rest/shared/curl'
 import { importOpenApi, isOpenApi } from '../plugins/rest/shared/openapi'
 import {
@@ -30,10 +31,11 @@ import {
   toRequest,
   urlWithParams,
   type Defaults,
+  type RestRequest,
 } from '../plugins/rest/shared/request'
 
 const on = (name: string, value: string, enabled = true) => ({ name, value, enabled })
-const none: Defaults = { headers: [], auth: 'none', authFields: {} }
+const none: Defaults = { headers: [], auth: 'none', authFields: {}, otherAuth: '' }
 
 const BRU = `meta {
   name: Nutzer anlegen
@@ -121,6 +123,75 @@ describe('.bru', () => {
   })
 })
 
+describe('.bru aus der Praxis', () => {
+  const same = (src: string): void => {
+    expect(printBru(parseBru(src))).toBe(src)
+    const r = toRequest(parseBru(src))
+    if (r) expect(printBru(fromRequest(r, parseBru(src)))).toBe(src)
+  }
+  it('Anmerkungen, Listen, Beispiele, http-Block und fehlende Angaben bleiben, wie sie sind', () => {
+    same(`meta {
+  name: x
+  type: http
+  tags: [
+    smoke
+    api
+  ]
+}
+
+http {
+  method: POST
+  url: {{host}}
+}
+
+headers {
+  @description('''
+    Zeile eins
+    Zeile zwei
+  ''')
+  ~a: 1
+  @description("hat ''' im Text")
+  @number
+  b: 2
+}
+
+body:multipart-form {
+  text: '''
+    eins
+    zwei
+  ''' @contentType(text/plain)
+}
+
+example {
+  name: Beispiel
+
+  response: {
+    body: {
+      {"a": 1}
+    }
+  }
+}
+`)
+    same(`extends: Basis
+
+vars {
+  @number
+  port: 1
+}
+
+vars:secret [
+  @description('''
+    Geheim
+  ''')
+  token,
+  ~alt
+]
+`)
+    expect(toRequest(parseBru('http {\n  method: POST\n  url: x\n}\n'))?.method).toBe('post')
+    expect(toRequest(parseBru('http {\n  method: FOO\n  url: x\n}\n'))).toBeNull()
+  })
+})
+
 describe('Anfrage', () => {
   it('Adresse und Parameter bleiben gleich', () => {
     expect(
@@ -144,6 +215,7 @@ describe('Anfrage', () => {
       headers: [on('Accept', 'json'), on('X-A', '{{a}}')],
       auth: 'basic',
       authFields: { username: 'ä', password: 'p' },
+      otherAuth: '',
     }
     const p = prepare(r, { host: 'localhost:8080', a: '{{b}}', b: 'tief' }, defaults)
     expect(p.url).toBe('http://localhost:8080/users/a%2Fb?x=1')
@@ -170,6 +242,17 @@ describe('Anfrage', () => {
       none,
     )
     expect(JSON.parse(gql.body as string)).toEqual({ query: '{a}', variables: { x: 1 } })
+    const twice = { ...base, headers: [on('X-A', '1'), on('x-a', '2'), on('Accept', 'a')] }
+    const inherited = prepare(twice, {}, { ...none, headers: [on('accept', 'geerbt')] })
+    expect(inherited.headers).toEqual([
+      ['Accept', 'a'],
+      ['x-a', '1, 2'],
+    ])
+    expect(() => prepare({ ...base, otherAuth: 'oauth2' }, {}, none)).toThrow('unsupported')
+    expect(() => prepare({ ...base, otherBody: 'file' }, {}, none)).toThrow('unsupported')
+    expect(() => prepare({ ...base, auth: 'inherit' }, {}, { ...none, otherAuth: 'digest' })).toThrow(
+      'unsupported',
+    )
     const key = { key: 'k', value: 'ü', placement: 'queryparams' }
     expect(prepare({ ...base, auth: 'apikey', authFields: key }, {}, none).url).toBe('https://x.de/?k=%C3%BC')
     const multipart = [on('f', '@file(a.png|b/c.png) @contentType(image/png)'), on('t', 'x')]
@@ -223,6 +306,29 @@ describe('Prüfungen', () => {
       id: 'a1',
       o: '[{"n":1},{"n":2}]',
     })
+  })
+})
+
+describe('Große Zahlen', () => {
+  const id = '1234567890123456789'
+  it('bleiben beim Formatieren, Einfügen, Merken und Vergleichen genau', () => {
+    expect(formatJson(`{"id":${id},"x":[1.0,{}],"t":"a{\\"b, c"}`)).toBe(
+      `{\n  "id": ${id},\n  "x": [\n    1.0,\n    {}\n  ],\n  "t": "a{\\"b, c"\n}`,
+    )
+    expect(formatJson('{"a":')).toBe('{"a":')
+    expect(parseCurl(`curl x.de -d '{"id":${id}}'`)?.texts.json).toContain(id)
+    const res: ResponseData = {
+      status: 200,
+      headers: {},
+      responseTime: 1,
+      body: parseJson(`{"id":${id},"n":1.5}`),
+    }
+    expect(readVars([on('id', 'res.body.id')], res)).toEqual({ id })
+    expect(
+      runAsserts([on('res.body.id', `eq ${id}`), on('res.body.n', 'eq 1.5')], res, (x) => x).every(
+        (a) => a.ok,
+      ),
+    ).toBe(true)
   })
 })
 
@@ -445,7 +551,7 @@ describe('Plugin am Stück', () => {
     expect(JSON.parse(seen.at(-1)!.body)).toEqual({ a: 1 })
 
     await call({ type: 'save', coll: 'bruno', path, request, hash })
-    await expect(call({ type: 'save', coll: 'bruno', path, request, hash })).rejects.toThrow('error.changed')
+    expect(await call({ type: 'save', coll: 'bruno', path, request, hash })).toMatchObject({ ok: false })
     answer = false
     const before = seen.length
     expect(await call({ type: 'run', coll: 'bruno', folder: '', env: 'Default' })).toBeNull()
@@ -459,6 +565,18 @@ describe('Plugin am Stück', () => {
     expect(seen.at(-2)?.auth).toBe('Bearer aus-der-antwort')
   })
 
+  it('Umgebungen erben voneinander, auch im Kreis', async () => {
+    const env = (name: string, text: string): void =>
+      writeFileSync(join(dir, `bruno/environments/${name}.bru`), text)
+    env('Basis', `extends: Dev\n\nvars {\n  host: ${base}\n  pfad: basis\n}\n`)
+    env('Dev', 'extends: Basis\n\nvars {\n  pfad: dev\n}\n')
+    const request = { ...emptyRequest('x'), auth: 'none' as const, url: '{{host}}/{{pfad}}' }
+    expect(await call({ type: 'send', coll: 'bruno', path: 'x.bru', request, env: 'Dev' })).toMatchObject({
+      ok: true,
+    })
+    expect(seen.at(-1)?.url).toBe('/dev')
+  })
+
   it('Zeitlimit, Abbrechen, nicht erreichbar', async () => {
     const request = { ...emptyRequest('x'), auth: 'none' as const, url: `${base}/langsam` }
     const send = { type: 'send', coll: 'bruno', path: 'x.bru', request, env: null } as const
@@ -469,6 +587,93 @@ describe('Plugin am Stück', () => {
     expect(await pending).toEqual({ ok: false, error: 'error.cancelled' })
     const dead = { ...send, request: { ...request, url: 'http://127.0.0.1:9/' } }
     expect(await call(dead)).toMatchObject({ ok: false })
+  })
+
+  it('hält Umgebungen auseinander und überschreibt keine aus Versehen', async () => {
+    const path = 'x.bru'
+    const request = {
+      ...emptyRequest('x'),
+      auth: 'none' as const,
+      url: `${base}/login`,
+      varsAfter: [on('token', 'res.body.token')],
+    }
+    await call({ type: 'send', coll: 'bruno', path, request, env: 'Dev' })
+    const use = { ...request, varsAfter: [], url: `${base}/{{token}}` }
+    await call({ type: 'send', coll: 'bruno', path, request: use, env: 'Dev' })
+    expect(seen.at(-1)?.url).toBe('/aus-der-antwort')
+    expect(await call({ type: 'send', coll: 'bruno', path, request: use, env: 'Basis' })).toMatchObject({
+      ok: false,
+    })
+
+    const before = readFileSync(join(dir, 'bruno/environments/Dev.bru'), 'utf8')
+    const env: Env = { name: 'Dev', hash: null, vars: [], secrets: [] }
+    await expect(call({ type: 'saveEnv', coll: 'bruno', env })).rejects.toThrow('error.exists')
+    await expect(call({ type: 'saveEnv', coll: 'bruno', env: { ...env, hash: 'alt' } })).rejects.toThrow(
+      'error.changed',
+    )
+    expect(readFileSync(join(dir, 'bruno/environments/Dev.bru'), 'utf8')).toBe(before)
+    const odd: Env = { ...env, name: 'a/b', secrets: [{ name: 'k', isSet: false, value: 'v' }] }
+    expect(await call({ type: 'saveEnv', coll: 'bruno', env: odd })).toBe('a-b')
+    expect((await call<Env>({ type: 'env', coll: 'bruno', name: 'a-b' })).secrets[0].isSet).toBe(true)
+  })
+
+  it('speichert nichts, was sich nicht wieder öffnen ließe, und meidet belegte Namen', async () => {
+    const make = (name: string, value = 'x', header = 'h'): Promise<string> =>
+      call({
+        type: 'create',
+        coll: 'bruno',
+        folder: '',
+        request: { ...emptyRequest(name), headers: [on(header, value)] },
+      })
+    const back = async (path: string): Promise<Pair[]> =>
+      (await call<Opened>({ type: 'open', coll: 'bruno', path })).request.headers
+    for (const [value, header] of [
+      ['[', 'h'],
+      ['a\n\n  b', 'h'],
+      ['1', '@a(b)'],
+      ['1', '~x y"'],
+    ])
+      expect(await back(await make('wert', value, header)), value).toEqual([on(header, value)])
+    for (const value of ["'''a", "a\nb'''"])
+      await expect(make('kaputt', value), value).rejects.toThrow('error.value')
+    expect([await make('Collection'), await make('folder')]).toEqual(['Collection_.bru', 'folder_.bru'])
+  })
+
+  it('gibt bei Weiterleitungen keine Zugangsdaten an fremde Hosts', async () => {
+    const got: Record<string, unknown>[] = []
+    const other = createServer((req, res) => {
+      got.push({ method: req.method, ...req.headers })
+      res.end('da')
+    })
+    await new Promise<void>((r) => other.listen(0, '127.0.0.1', r))
+    const target = `http://127.0.0.1:${(other.address() as AddressInfo).port}/ziel`
+    const first = createServer((req, res) => {
+      const same = req.url === '/selbst'
+      res.writeHead(same ? 307 : 302, { Location: same ? '/weiter' : target }).end()
+    })
+    await new Promise<void>((r) => first.listen(0, '127.0.0.1', r))
+    try {
+      const request: RestRequest = {
+        ...emptyRequest('x'),
+        method: 'post',
+        url: `http://127.0.0.1:${(first.address() as AddressInfo).port}/selbst`,
+        headers: [on('X-Api-Key', 'GEHEIM'), on('Accept', 'text/x')],
+        auth: 'bearer',
+        authFields: { token: 'GEHEIM' },
+        body: 'text',
+        texts: { text: 'inhalt' },
+      }
+      const out = await call<Outcome>({ type: 'send', coll: 'bruno', path: 'x.bru', request, env: null })
+      expect(out).toMatchObject({ ok: true, sent: { status: 200, url: target, text: 'da' } })
+      expect(out.ok && out.sent.redirects).toHaveLength(2)
+      expect(got[0]).toMatchObject({ method: 'GET', accept: 'text/x' })
+      expect(JSON.stringify(got)).not.toContain('GEHEIM')
+    } finally {
+      for (const x of [first, other]) {
+        x.closeAllConnections()
+        x.close()
+      }
+    }
   })
 
   it('schickt Dateien der Sammlung mit, andere nie', async () => {

@@ -1,10 +1,17 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { pairsOf, parseBru, valueOf, type Block, type Pair } from '../shared/bru'
 import type { Collection, CollectionInfo, TreeItem } from '../shared/protocol'
-import { AUTH_MODES, authFieldsOf, METHODS, type AuthMode, type Defaults } from '../shared/request'
+import {
+  AUTH_MODES,
+  authFieldsOf,
+  methodOf,
+  unknownMode,
+  type AuthMode,
+  type Defaults,
+} from '../shared/request'
 
 // Sammlungen auf der Platte: ein Ordner mit `bruno.json`, darin `.bru`-Dateien in Unterordnern und `environments/`.
 // Jeder Pfad aus der Oberfläche läuft durch `inside()`.
@@ -97,7 +104,7 @@ export async function loadCollection(root: string, c: Collection): Promise<Colle
         await visit(join(dir, e.name), path, depth + 1)
       } else if (e.isFile() && e.name.endsWith('.bru')) {
         if (prefix === 'environments') envs.push(e.name.slice(0, -4))
-        else if (!NOT_REQUESTS.has(e.name)) items.push(await treeItem(join(dir, e.name), path))
+        else if (!NOT_REQUESTS.has(e.name.toLowerCase())) items.push(await treeItem(join(dir, e.name), path))
       }
     }
   }
@@ -110,11 +117,10 @@ async function treeItem(file: string, path: string): Promise<TreeItem> {
   try {
     const blocks = parseBru(await readFile(file, 'utf8'))
     const meta = pairsOf(blocks, 'meta')
-    const method = blocks.find((b) => (METHODS as readonly string[]).includes(b.name))?.name ?? null
     return {
       path,
       name: valueOf(meta, 'name') || fallback.name,
-      method,
+      method: methodOf(blocks),
       seq: Number(valueOf(meta, 'seq')) || 0,
     }
   } catch {
@@ -125,7 +131,7 @@ async function treeItem(file: string, path: string): Promise<TreeItem> {
 /** Schreibt über eine Datei daneben, damit nie eine halbe zurückbleibt. */
 export async function writeText(file: string, text: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true })
-  const tmp = `${file}.${process.pid}.tmp`
+  const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`
   try {
     await writeFile(tmp, text, { flag: 'wx' })
     await rename(tmp, file)
@@ -142,10 +148,14 @@ export const fileName = (name: string): string =>
     .replace(/^[.\s-]+|[.\s]+$/g, '')
     .slice(0, 100) || 'request'
 
+/** Für Anfragen und Ordner: Namen, die in einer Sammlung etwas anderes bedeuten, bekommen einen Strich dahinter. */
+export const requestName = (name: string): string =>
+  fileName(name).replace(/^(collection|folder|environments)$/i, '$1_')
+
 /** Erster freier Name im Ordner (`Name.bru`, `Name 2.bru` …). */
 export async function freePath(root: string, folder: string, name: string): Promise<string> {
   for (let i = 1; ; i += 1) {
-    const path = `${folder ? `${folder}/` : ''}${fileName(name)}${i > 1 ? ` ${i}` : ''}.bru`
+    const path = `${folder ? `${folder}/` : ''}${requestName(name)}${i > 1 ? ` ${i}` : ''}.bru`
     if (!(await lstat(await inside(root, path)).catch(() => null))) return path
   }
 }
@@ -161,7 +171,13 @@ export const readBlocks = async (file: string): Promise<Block[]> => {
 
 /** Was für eine Anfrage aus `collection.bru` und den `folder.bru` darüber gilt; der nähere Ordner gewinnt. */
 export async function defaultsFor(root: string, path: string): Promise<Defaults & { vars: Pair[] }> {
-  const out: Defaults & { vars: Pair[] } = { headers: [], auth: 'none', authFields: {}, vars: [] }
+  const out: Defaults & { vars: Pair[] } = {
+    headers: [],
+    auth: 'none',
+    authFields: {},
+    otherAuth: '',
+    vars: [],
+  }
   const parts = path.split('/').slice(0, -1)
   const files = ['collection.bru', ...parts.map((_, i) => `${parts.slice(0, i + 1).join('/')}/folder.bru`)]
   for (const f of files) {
@@ -169,8 +185,9 @@ export async function defaultsFor(root: string, path: string): Promise<Defaults 
     out.headers.push(...pairsOf(blocks, 'headers'))
     out.vars.push(...pairsOf(blocks, 'vars:pre-request'))
     const mode = valueOf(pairsOf(blocks, 'auth'), 'mode') as AuthMode
-    if (!AUTH_MODES.includes(mode) || mode === 'inherit') continue
-    out.auth = mode
+    if (!mode || mode === 'inherit') continue
+    out.otherAuth = unknownMode(mode, AUTH_MODES)
+    out.auth = out.otherAuth ? 'none' : mode
     const fields = pairsOf(blocks, `auth:${mode}`)
     out.authFields = Object.fromEntries(authFieldsOf(mode).map((n) => [n, valueOf(fields, n)]))
   }

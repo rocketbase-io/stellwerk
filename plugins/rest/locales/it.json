@@ -114,5 +114,13 @@
   "error.notHttp": "Questo file non contiene richieste HTTP.",
   "error.changed": "Nel frattempo il file è cambiato. Ricarica prima di salvare.",
   "body.files": "Per inviare un file, inserisci @file(cartella/immagine.png) come valore. Il percorso parte dalla cartella della raccolta.",
-  "error.fileSize": "I file superano in totale i 100 MB ({what})."
+  "error.fileSize": "I file superano in totale i 100 MB ({what}).",
+  "error.exists": "Esiste già un ambiente «{name}».",
+  "error.value": "Uno dei valori non può essere salvato nel formato di Bruno (tre apostrofi all’inizio o alla fine di una riga).",
+  "error.unsupported": "Nel file c’è «{what}». stellwerk non può ancora inviarlo.",
+  "conflict.title": "Nel frattempo il file è cambiato",
+  "conflict.text": "Per esempio da Git, Claude o Bruno. Quale versione deve restare?",
+  "conflict.reload": "Ricarica file",
+  "conflict.overwrite": "Sovrascrivi",
+  "res.redirected": "Reindirizzato a {url}. A un altro host non vengono inviate credenziali."
 }

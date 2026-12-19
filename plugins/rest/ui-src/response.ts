@@ -1,7 +1,7 @@
 import { h } from '../../database/ui-src/dom'
 import { duration, num, t } from '../../database/ui-src/i18n'
 import type { AssertResult } from '../shared/assert'
-import { pretty } from '../shared/curl'
+import { formatJson } from '../shared/json'
 import type { Outcome, RunStep } from '../shared/protocol'
 
 export const statusClass = (s: number): string => (s < 300 ? 'ok' : s < 400 ? 'wait' : 'bad')
@@ -54,6 +54,7 @@ export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: bool
   if (!outcome) return el.append(h('p', { class: 'muted pad' }, t('res.empty')))
   if (!outcome.ok) return el.append(h('p', { class: 'error pad', role: 'alert' }, outcome.error))
   const r = outcome.sent
+  const redirected = r.redirects.length ? t('res.redirected', { url: r.url }) : null
   const failed = r.asserts.filter((a) => !a.ok).length
   const body = h('div', { class: 'res-body' })
   const tab = (id: typeof shownTab, label: string): HTMLButtonElement =>
@@ -90,6 +91,7 @@ export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: bool
     ),
     body,
   )
+  if (redirected) body.append(h('p', { class: 'muted pad' }, redirected))
   if (failed && shownTab !== 'tests')
     body.append(h('p', { class: 'error pad' }, t('assert.failed', { count: failed })))
   if (shownTab === 'headers')
@@ -108,7 +110,9 @@ export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: bool
   else {
     if (r.truncated) body.append(h('p', { class: 'muted pad' }, t('res.truncated')))
     body.append(
-      r.text ? code(r.truncated ? r.text : pretty(r.text)) : h('p', { class: 'muted pad' }, t('res.noBody')),
+      r.text
+        ? code(r.truncated ? r.text : formatJson(r.text))
+        : h('p', { class: 'muted pad' }, t('res.noBody')),
     )
   }
 }

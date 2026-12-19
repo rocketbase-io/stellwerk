@@ -114,5 +114,13 @@
   "error.notHttp": "Diese Datei enthält keine HTTP-Anfrage.",
   "error.changed": "Die Datei wurde inzwischen geändert. Lade neu, bevor du speicherst.",
   "body.files": "Datei senden: als Wert @file(ordner/bild.png) eintragen, der Pfad gilt ab dem Ordner der Sammlung.",
-  "error.fileSize": "Die Dateien sind zusammen größer als 100 MB ({what})."
+  "error.fileSize": "Die Dateien sind zusammen größer als 100 MB ({what}).",
+  "error.exists": "Eine Umgebung „{name}“ gibt es schon.",
+  "error.value": "Einer der Werte lässt sich im Bruno-Format nicht speichern (drei Hochkommas am Anfang oder Ende einer Zeile).",
+  "error.unsupported": "In der Datei steht „{what}“. Das kann stellwerk noch nicht senden.",
+  "conflict.title": "Die Datei wurde inzwischen geändert",
+  "conflict.text": "Zum Beispiel von Git, Claude oder Bruno. Was soll gelten?",
+  "conflict.reload": "Datei neu laden",
+  "conflict.overwrite": "Überschreiben",
+  "res.redirected": "Weitergeleitet nach {url}. An einen anderen Host gehen dabei keine Zugangsdaten."
 }

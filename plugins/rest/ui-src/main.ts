@@ -2,7 +2,8 @@ import { contextMenu, h, icon, splitter } from '../../database/ui-src/dom'
 import { setTexts, t } from '../../database/ui-src/i18n'
 import { OPERATOR_NAMES } from '../shared/assert'
 import type { Pair } from '../shared/bru'
-import { isCurl, parseCurl, pretty } from '../shared/curl'
+import { isCurl, parseCurl } from '../shared/curl'
+import { formatJson } from '../shared/json'
 import type {
   Collection,
   CollectionInfo,
@@ -12,6 +13,7 @@ import type {
   Opened,
   Outcome,
   RunStep,
+  Saved,
 } from '../shared/protocol'
 import {
   AUTH_MODES,
@@ -26,7 +28,7 @@ import {
   type Method,
   type RestRequest,
 } from '../shared/request'
-import { askName, dialog, envDialog } from './dialog'
+import { askName, choose, dialog, envDialog } from './dialog'
 import { pairTable } from './pairs'
 import { showOutcome, showRun } from './response'
 import { bridge, call, setStepListener } from './rpc'
@@ -134,6 +136,39 @@ async function start(): Promise<void> {
   const isDirty = (d: Doc): boolean => JSON.stringify(d.request) !== d.saved
   const nameOf = (path: string): string => info?.items.find((x) => x.path === path)?.name ?? path
 
+  // ---------- Entwürfe ----------
+
+  // Ungespeichertes übersteht ein Neuladen des Fensters (Sprachwechsel, Neustart).
+  const draftKey = (): string => store(`drafts:${coll}`)
+  function loadDrafts(): Doc[] {
+    try {
+      const raw = JSON.parse(localStorage.getItem(draftKey()) ?? '[]') as Pick<
+        Doc,
+        'path' | 'request' | 'saved' | 'hash'
+      >[]
+      return raw.map((d) => ({
+        ...d,
+        request: { ...emptyRequest(''), ...d.request },
+        outcome: null,
+        busy: false,
+      }))
+    } catch {
+      return []
+    }
+  }
+  function keepDrafts(): void {
+    if (coll === null) return
+    const list = [...docs.values()]
+      .filter(isDirty)
+      .map(({ path, request, saved, hash }) => ({ path, request, saved, hash }))
+    try {
+      if (list.length) localStorage.setItem(draftKey(), JSON.stringify(list))
+      else localStorage.removeItem(draftKey())
+    } catch {
+      // Speicher voll: dann eben ohne Netz.
+    }
+  }
+
   // ---------- Sammlung ----------
 
   async function select(id: string | null): Promise<void> {
@@ -141,15 +176,22 @@ async function start(): Promise<void> {
     docs.clear()
     current = null
     steps = null
-    env = id === null ? null : localStorage.getItem(store(`env:${id}`))
-    if (id !== null) localStorage.setItem(store('coll'), id)
+    env = (id !== null && localStorage.getItem(store(`env:${id}`))) || null
+    if (id !== null) {
+      localStorage.setItem(store('coll'), id)
+      for (const d of loadDrafts()) docs.set(d.path, d)
+    }
     await reload()
     renderEditor()
     renderResult()
   }
   async function reload(): Promise<void> {
     info = coll === null ? null : ((await guard(call<CollectionInfo>({ type: 'load', coll }))) ?? null)
-    if (info && (!env || !info.envs.includes(env))) env = info.envs[0] ?? null
+    if (info) {
+      // Nur ohne frühere Wahl die erste nehmen; „Keine“ bleibt eine Wahl, eine verschwundene wird nicht ersetzt.
+      if (env === null && localStorage.getItem(store(`env:${coll}`)) === null) env = info.envs[0] ?? null
+      else if (env !== null && !info.envs.includes(env)) env = null
+    }
     renderSide()
   }
   async function refreshAll(): Promise<void> {
@@ -307,6 +349,7 @@ async function start(): Promise<void> {
 
   function newCollection(): void {
     askName(t('coll.new'), t('create'), 'API', async (name) => {
+      if ([...docs.values()].some(isDirty)) throw new Error(t('unsavedFirst'))
       const id = await call<string>({ type: 'newCollection', name })
       await refreshAll()
       await select(id)
@@ -349,12 +392,11 @@ async function start(): Promise<void> {
   // ---------- Umgebungen ----------
 
   const saveEnv = async (next: Env): Promise<void> => {
-    await call({ type: 'saveEnv', coll: coll!, env: next })
-    env = next.name
+    env = await call<string>({ type: 'saveEnv', coll: coll!, env: next })
     localStorage.setItem(store(`env:${coll}`), env)
     await reload()
   }
-  const newEnv = (): void => envDialog({ name: '', vars: [], secrets: [] }, true, saveEnv)
+  const newEnv = (): void => envDialog({ name: '', hash: null, vars: [], secrets: [] }, true, saveEnv)
   async function editEnv(): Promise<void> {
     const e = await guard(call<Env>({ type: 'env', coll: coll!, name: env! }))
     if (e) envDialog(e, false, saveEnv)
@@ -404,20 +446,41 @@ async function start(): Promise<void> {
   async function remove(path: string): Promise<void> {
     if (!(await guard(call<boolean>({ type: 'remove', coll: coll!, path })))) return
     docs.delete(path)
+    keepDrafts()
     if (current?.path === path) current = null
     await reload()
     renderEditor()
     renderResult()
   }
-  async function save(): Promise<void> {
+  const saving = new Set<Doc>()
+  async function save(force: string | null = null): Promise<void> {
     const d = current
-    if (!d || !isDirty(d)) return
+    if (!d || !isDirty(d) || saving.has(d)) return
+    saving.add(d)
     const request = structuredClone(d.request)
-    const hash = await guard(call<string>({ type: 'save', coll: coll!, path: d.path, request, hash: d.hash }))
-    if (!hash) return
-    Object.assign(d, { hash, saved: JSON.stringify(request) })
+    const hash = force ?? d.hash
+    const r = await guard(call<Saved>({ type: 'save', coll: coll!, path: d.path, request, hash }))
+    saving.delete(d)
+    if (!r) return
+    if (!r.ok) return conflict(d, r.hash)
+    Object.assign(d, { hash: r.hash, saved: JSON.stringify(request) })
+    keepDrafts()
     await reload()
     renderHead()
+  }
+  /** Die Datei hat sich geändert, während hier bearbeitet wurde. */
+  function conflict(d: Doc, hash: string): void {
+    choose(t('conflict.title'), t('conflict.text'), [
+      {
+        label: t('conflict.reload'),
+        run: () => {
+          docs.delete(d.path)
+          keepDrafts()
+          void open(d.path)
+        },
+      },
+      { label: t('conflict.overwrite'), run: () => void save(hash) },
+    ])
   }
   async function sendNow(): Promise<void> {
     const d = current
@@ -470,7 +533,10 @@ async function start(): Promise<void> {
   const sendButton = h('button', { class: 'primary', onclick: () => void sendNow() })
   const saveButton = h('button', { onclick: () => void save() }, t('save'))
 
+  let draftTimer = 0
   const changed = (): void => {
+    clearTimeout(draftTimer)
+    draftTimer = window.setTimeout(keepDrafts, 400)
     renderHead()
     renderTabs()
     const dot = side.querySelector('.row.on .dirty')
@@ -506,6 +572,7 @@ async function start(): Promise<void> {
             varsAfter: r.varsAfter,
           })
           renderEditor()
+          changed()
           renderSide()
           say(t('curl.read'))
           return
@@ -656,9 +723,13 @@ async function start(): Promise<void> {
           AUTH_MODES,
           r.auth,
           (v) => t(`auth.${v}`),
-          (v) => (r.auth = v),
+          (v) => {
+            r.auth = v
+            r.otherAuth = ''
+          },
         ),
       )
+      if (r.auth === 'none' && r.otherAuth) parts.push(note('error.unsupported', { what: r.otherAuth }))
       if (r.auth === 'inherit') parts.push(note('auth.inheritHint'))
       for (const f of authFieldsOf(r.auth)) {
         const set = (v: string): void => {
@@ -682,7 +753,10 @@ async function start(): Promise<void> {
         BODY_MODES,
         r.body,
         (v) => t(`body.${v}`),
-        (v) => (r.body = v),
+        (v) => {
+          r.body = v
+          r.otherBody = ''
+        },
       )
       const isJson = r.body === 'json'
       parts.push(
@@ -696,7 +770,7 @@ async function start(): Promise<void> {
                 {
                   class: 'small',
                   onclick: () => {
-                    r.texts.json = pretty(r.texts.json ?? '')
+                    r.texts.json = formatJson(r.texts.json ?? '')
                     changed()
                     renderPane()
                   },
@@ -707,6 +781,7 @@ async function start(): Promise<void> {
         ),
       )
       const m = r.body
+      if (m === 'none' && r.otherBody) parts.push(note('error.unsupported', { what: r.otherBody }))
       if (m === 'json' || m === 'text' || m === 'xml' || m === 'graphql')
         parts.push(area(r.texts[m] ?? '', (v) => (r.texts[m] = v), t('tab.body')))
       if (m === 'graphql')

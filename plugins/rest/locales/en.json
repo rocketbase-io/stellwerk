@@ -114,5 +114,13 @@
   "error.notHttp": "This file contains no HTTP request.",
   "error.changed": "The file has changed in the meantime. Reload before you save.",
   "body.files": "To send a file, enter @file(folder/image.png) as the value. The path starts at the folder of the collection.",
-  "error.fileSize": "The files are larger than 100 MB together ({what})."
+  "error.fileSize": "The files are larger than 100 MB together ({what}).",
+  "error.exists": "An environment “{name}” already exists.",
+  "error.value": "One of the values cannot be saved in Bruno's format (three single quotes at the start or end of a line).",
+  "error.unsupported": "The file says “{what}”. stellwerk cannot send that yet.",
+  "conflict.title": "The file has changed in the meantime",
+  "conflict.text": "For example by Git, Claude or Bruno. Which version should stay?",
+  "conflict.reload": "Reload file",
+  "conflict.overwrite": "Overwrite",
+  "res.redirected": "Redirected to {url}. Credentials are not sent to another host."
 }
