@@ -5,7 +5,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, type StatementSync } from 'node:sqlite'
 
 export interface SyncOptions {
   /** Datei der Datenbank oder `:memory:`. */
@@ -22,6 +22,10 @@ export interface SyncOptions {
   /** Blöcke sind groß und gehen früher; das Gerät lädt sie bei Bedarf neu hoch. */
   keepBlobDays?: number
   requestsPerMinute?: number
+  /** So viel halten Uploads und noch nicht abgeholte Antworten zusammen höchstens im Speicher. */
+  maxInFlight?: number
+  /** Gleichzeitige Anfragen je Adresse; die App stellt ihre nacheinander. */
+  maxParallel?: number
   /** Neue Briefkästen je Adresse und Tag. */
   createsPerDay?: number
   /** Damit liest man die gezählten Nutzungsdaten (`GET /v1/stats`); ohne gibt es sie nicht abzurufen. */
@@ -36,17 +40,20 @@ const MINUTE = 60_000
 /** Berichte je Adresse und Tag; verschiedene Werte je Woche (mehr wäre Unfug, kein Gebrauch). */
 const REPORTS_PER_DAY = 20
 const MAX_VALUES = 1000
-const STAT_NAMES = new Set([
-  'version',
-  'arch',
-  'lang',
-  'appearance',
-  'projects',
-  'tabs',
-  'plugins',
-  'otherPlugins',
-  'on',
-])
+const RANGE = /^(0|1-3|4-7|8-15|16-31|32\+)$/
+/** Was je Angabe erlaubt ist; alles andere weist der Dienst ab. Nur `LISTS` darf mehrere Werte haben. */
+const STATS: Record<string, RegExp> = {
+  version: /^\d{1,3}\.\d{1,3}$/,
+  arch: /^(arm64|x64)$/,
+  lang: /^[a-z]{2}(-[A-Z][A-Za-z]{1,3})?$/,
+  appearance: /^(system|light|dark)$/,
+  projects: RANGE,
+  tabs: RANGE,
+  plugins: /^rocketbase\.[a-z]{1,20}$/,
+  otherPlugins: RANGE,
+  on: /^(notifications|liveLimits|groupSync|timeSummaries|devices|sync|runs)$/,
+}
+const LISTS = new Set(['plugins', 'on'])
 
 interface Box {
   auth: Uint8Array
@@ -97,9 +104,10 @@ function statValues(body: Buffer): [string, string][] | null {
   const out: [string, string][] = [['reports', 'all']]
   for (const [name, v] of Object.entries(raw)) {
     const values: unknown[] = Array.isArray(v) ? v : [v]
-    if (!STAT_NAMES.has(name) || values.length > 30) return null
+    const form = Object.hasOwn(STATS, name) ? STATS[name] : null
+    if (!form || values.length > 20 || (Array.isArray(v) && !LISTS.has(name))) return null
     for (const x of new Set(values)) {
-      if (typeof x !== 'string' || !/^[\w.+-]{1,40}$/.test(x)) return null
+      if (typeof x !== 'string' || !form.test(x)) return null
       out.push([name, x])
     }
   }
@@ -118,19 +126,6 @@ export function clientKey(req: IncomingMessage, trustProxy: boolean): string {
   return ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip
 }
 
-/** Inhalt der Anfrage; `null` = zu groß. */
-async function readBody(req: IncomingMessage, max: number): Promise<Buffer | null> {
-  if (Number(req.headers['content-length'] ?? 0) > max) return null
-  const parts: Buffer[] = []
-  let size = 0
-  for await (const part of req as AsyncIterable<Buffer>) {
-    size += part.length
-    if (size > max) return null
-    parts.push(part)
-  }
-  return Buffer.concat(parts)
-}
-
 export function createSyncServer(options: SyncOptions): Server {
   const {
     file,
@@ -141,6 +136,8 @@ export function createSyncServer(options: SyncOptions): Server {
     keepDays = 180,
     keepBlobDays = 45,
     requestsPerMinute = 240,
+    maxInFlight = 64 * 1024 * 1024,
+    maxParallel = 6,
     createsPerDay = 5,
     trustProxy = false,
     statsToken,
@@ -165,8 +162,7 @@ export function createSyncServer(options: SyncOptions): Server {
   const update = db.prepare('UPDATE box SET version = version + 1, data = ?, seen = ? WHERE id = ?')
   const touch = db.prepare('UPDATE box SET seen = ? WHERE id = ?')
   const remove = db.prepare('DELETE FROM box WHERE id = ?')
-  const expire = db.prepare('DELETE FROM box WHERE seen < ?')
-  const expireBlobs = db.prepare('DELETE FROM blob WHERE box IN (SELECT id FROM box WHERE seen < ?)')
+  const dropBlobs = db.prepare('DELETE FROM blob WHERE box = ?')
   // `size` steht als eigene Spalte da, damit das Zählen die Inhalte nicht liest.
   const sum = db.prepare(`SELECT (SELECT coalesce(sum(length(data)), 0) FROM box)
     + (SELECT coalesce(sum(size), 0) FROM blob) AS total`)
@@ -183,18 +179,56 @@ export function createSyncServer(options: SyncOptions): Server {
   const distinct = db.prepare('SELECT count(*) AS n FROM stat WHERE week = ?')
   const allStats = db.prepare('SELECT week, name, value, n FROM stat ORDER BY week DESC, name, n DESC, value')
 
-  const sweep = (): void => {
-    expire.run(now() - keepDays * DAY)
-    expireBlobs.run(now() - keepBlobDays * DAY)
-  }
-  let total = 0
-  const recount = (): void => {
-    sweep()
+  const old = db.prepare('SELECT id FROM box WHERE seen < ?')
+  const oldBlobs = db.prepare(
+    'SELECT DISTINCT box.id FROM box JOIN blob ON blob.box = box.id WHERE box.seen < ?',
+  )
+  let total = Number((sum.get() as { total: number }).total)
+  let sweeping = false
+  /** Räumt Briefkasten für Briefkasten auf; dazwischen kommen Anfragen dran. */
+  async function sweep(): Promise<void> {
+    if (sweeping) return
+    sweeping = true
+    const ids = (rows: unknown[]): string[] => (rows as { id: string }[]).map((x) => x.id)
+    const jobs: [string, StatementSync][] = [
+      ...ids(old.all(now() - keepDays * DAY)).map((id): [string, StatementSync] => [id, remove]),
+      ...ids(oldBlobs.all(now() - keepBlobDays * DAY)).map((id): [string, StatementSync] => [id, dropBlobs]),
+    ]
+    for (const [id, job] of jobs) {
+      await new Promise((r) => setImmediate(r))
+      if (!db.isOpen) return
+      // Inzwischen vielleicht wieder benutzt.
+      const box = find.get(id) as Box | undefined
+      if (box && box.seen < now() - (job === remove ? keepDays : keepBlobDays) * DAY) job.run(id)
+    }
     total = Number((sum.get() as { total: number }).total)
+    sweeping = false
   }
-  recount()
-  const timer = setInterval(recount, 60 * MINUTE)
+  void sweep()
+  const timer = setInterval(() => void sweep(), 60 * MINUTE)
   timer.unref()
+
+  /** Bytes im Speicher: angekommene Uploads und Antworten, die der Empfänger noch nicht abgeholt hat. */
+  let flying = 0
+
+  /** Inhalt der Anfrage; `tooLarge` oder `busy` (gerade zu viel gleichzeitig). */
+  async function readBody(req: IncomingMessage, max: number): Promise<Buffer | 'tooLarge' | 'busy'> {
+    if (Number(req.headers['content-length'] ?? 0) > max) return 'tooLarge'
+    const parts: Buffer[] = []
+    let size = 0
+    try {
+      for await (const part of req as AsyncIterable<Buffer>) {
+        size += part.length
+        flying += part.length
+        if (size > max) return 'tooLarge'
+        if (flying > maxInFlight) return 'busy'
+        parts.push(part)
+      }
+      return Buffer.concat(parts)
+    } finally {
+      flying -= size
+    }
+  }
 
   const requests = new Limit(requestsPerMinute, MINUTE)
   const creates = new Limit(createsPerDay, DAY)
@@ -217,6 +251,8 @@ export function createSyncServer(options: SyncOptions): Server {
   /** Blöcke ändern sich nie: ihre Kennung folgt aus dem Inhalt, derselbe noch einmal ist nur eine Bestätigung. */
   function handleBlob(method: string | undefined, box: string, id: string, body: Buffer): Answer {
     if (method === 'GET') {
+      const bytes = (blobSize.get(box, id) as { size: number } | undefined)?.size ?? 0
+      if (flying + bytes > maxInFlight) return { status: 503 }
       const found = findBlob.get(box, id) as { data: Uint8Array } | undefined
       return found ? { status: 200, body: found.data } : { status: 404 }
     }
@@ -224,7 +260,8 @@ export function createSyncServer(options: SyncOptions): Server {
     if (method === 'PUT') {
       if (!body.length) return { status: 400 }
       if (size !== undefined) return { status: 200 }
-      if (total + body.length > maxTotalBytes || sizeOf(box) + body.length > maxBoxBytes)
+      // Ein Zehntel bleibt den Briefkästen selbst: Einstellungen und Projekte gehen auch, wenn Sessions alles füllen.
+      if (total + body.length > maxTotalBytes * 0.9 || sizeOf(box) + body.length > maxBoxBytes)
         return { status: 507 }
       insertBlob.run(box, id, body.length, body)
       total += body.length
@@ -251,7 +288,7 @@ export function createSyncServer(options: SyncOptions): Server {
     if (req.method !== 'POST') return { status: 405 }
     if (!reports.take(client, now())) return { status: 429 }
     const body = await readBody(req, 4096)
-    if (!body) return { status: 413 }
+    if (typeof body === 'string') return { status: body === 'busy' ? 503 : 413 }
     const values = statValues(body)
     if (!values) return { status: 400 }
     const week = weekOf(now())
@@ -277,14 +314,22 @@ export function createSyncServer(options: SyncOptions): Server {
     if (!token) return { status: 401 }
     const auth = createHash('sha256').update(token).digest()
 
+    const lookup = (): Box | undefined => find.get(id) as Box | undefined
+    const alive = (b: Box | undefined): Box | undefined =>
+      b && b.seen >= now() - keepDays * DAY ? b : undefined
+    // Falsches Zugriffswort sieht aus wie „gibt es nicht“.
+    const denied = (b: Box | undefined): boolean => !!b && !timingSafeEqual(b.auth, auth)
+    // Vor dem Inhalt prüfen: wer keinen Briefkasten hat, soll hier nichts abladen können.
+    const before = alive(lookup())
+    if (denied(before) || (sub && !before)) return { status: 404 }
+
     const body = req.method === 'PUT' ? await readBody(req, sub ? maxBlobBytes : maxBytes) : Buffer.alloc(0)
-    if (!body) return { status: 413 }
+    if (typeof body === 'string') return { status: body === 'busy' ? 503 : 413 }
 
     // Ab hier ohne `await`: Prüfen und Schreiben sind damit ein Schritt.
-    const box = find.get(id) as Box | undefined
-    const live = box && box.seen >= now() - keepDays * DAY ? box : undefined
-    // Falsches Zugriffswort sieht aus wie „gibt es nicht“.
-    if (live && !timingSafeEqual(live.auth, auth)) return { status: 404 }
+    const box = lookup()
+    const live = alive(box)
+    if (denied(live)) return { status: 404 }
 
     if (sub) {
       if (!live) return { status: 404 }
@@ -328,8 +373,20 @@ export function createSyncServer(options: SyncOptions): Server {
     return { status: 405 }
   }
 
+  /** Laufende Anfragen je Anschluss. */
+  const open = new Map<string, number>()
   const server = createServer((req, res) => {
-    void handle(req)
+    const client = clientKey(req, trustProxy)
+    const mine = (open.get(client) ?? 0) + 1
+    open.set(client, mine)
+    let held = 0
+    res.once('close', () => {
+      flying -= held
+      const left = (open.get(client) ?? 1) - 1
+      if (left) open.set(client, left)
+      else open.delete(client)
+    })
+    void (mine > maxParallel ? Promise.resolve<Answer>({ status: 503 }) : handle(req))
       .catch((e: unknown): Answer => {
         if (!req.destroyed) console.error('request failed:', e instanceof Error ? e.message : e)
         return { status: 500 }
@@ -340,15 +397,20 @@ export function createSyncServer(options: SyncOptions): Server {
         // Daran erkennt die App, dass wirklich der Dienst antwortet und keine Fehlerseite dazwischen.
         res.setHeader('X-Stellwerk-Sync', '1')
         if (version) res.setHeader('ETag', `"${version}"`)
-        if (status === 429) res.setHeader('Retry-After', '60')
+        if (status === 429 || status === 503) res.setHeader('Retry-After', '60')
         // Nicht gelesener Rest (zu groß, abgewiesen): Verbindung schließen statt ihn abzuwarten.
         if (!req.complete) res.setHeader('Connection', 'close')
         if (body) res.setHeader('Content-Type', 'application/octet-stream')
+        // Zählt mit, bis die Antwort ganz abgeholt ist.
+        held = body?.length ?? 0
+        flying += held
         res.writeHead(status).end(body)
       })
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 120_000
+  // Wer nichts mehr schickt oder abholt, fliegt raus.
+  server.setTimeout(30_000)
   server.maxConnections = 1000
   server.on('close', () => {
     clearInterval(timer)

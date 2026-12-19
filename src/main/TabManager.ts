@@ -524,10 +524,15 @@ export class TabManager {
   /**
    * Tabs eines anderen Geräts hier weiterführen. Was schon offen ist, behält sein Terminal; `restart` startet es mit dem
    * neuen Stand seiner Session, `closed` schließt, was drüben geschlossen wurde – beides nur, wenn gerade nichts läuft.
-   * Liefert, wie viele Terminals deshalb unverändert blieben.
+   * `idle` kommt frisch aus `idleTabs()`. Liefert die Tabs, die deshalb unverändert blieben.
    */
-  takeTabs(next: readonly SyncedTab[], closed: readonly string[], activeId: string | null): number {
-    let kept = 0
+  takeTabs(
+    next: readonly SyncedTab[],
+    closed: readonly string[],
+    activeId: string | null,
+    idle: ReadonlySet<string>,
+  ): string[] {
+    const kept: string[] = []
     const placed: RuntimeTab[] = []
     for (const n of next) {
       if (n.session && n.sessionName)
@@ -545,9 +550,11 @@ export class TabManager {
       tab.customName = n.name
       tab.pins = n.pins
       placed.push(tab)
-      const idle = isNew || this.isIdle(tab)
-      if (isNew || (n.restart && idle)) {
+      if (isNew || (n.restart && idle.has(tab.id))) {
         if (!isNew) {
+          // Lief hier inzwischen etwas anderes, bleibt es unter „Wiederaufnehmen“ erreichbar.
+          const old = tab.claude?.sessionId ?? tab.sessionId
+          if (old && old !== n.session) this.addHistory(tab, old)
           tab.cwd = this.validCwd(n.cwd)
           tab.claude = null
           tab.claudeSeen = false
@@ -557,7 +564,7 @@ export class TabManager {
         // Bildschirm leeren: das neue Terminal fängt von vorn an.
         if (!isNew) this.events.onPtyData(tab.id, '\x1bc')
         this.spawn(tab, n.session)
-      } else if (n.restart) kept += 1
+      } else if (n.restart) kept.push(tab.id)
     }
     this.tabs = [...placed, ...this.tabs.filter((t) => !placed.includes(t))]
     this.order()
@@ -566,17 +573,31 @@ export class TabManager {
     for (const id of closed) {
       const tab = this.tabs.find((t) => t.id === id)
       if (!tab) continue
-      if (this.isIdle(tab)) this.close(id)
-      else kept += 1
+      if (idle.has(id)) this.close(id)
+      else kept.push(id)
     }
     return kept
   }
 
-  /** Nichts in Arbeit: leere Shell oder Claude, das auf die nächste Eingabe wartet. */
-  private isIdle(tab: RuntimeTab): boolean {
-    if (tab.pendingResume) return false
-    if (tab.claude) return tab.claude.status === 'idle'
-    return tab.tool === 'none' && /^-?(.*\/)?(zsh|bash|fish|sh)$/.test(this.pty.processName(tab.id))
+  /**
+   * Tabs, in denen nichts läuft: Shell ohne Kindprozesse oder Claude, das auf die nächste Eingabe wartet und nichts im
+   * Hintergrund ausführt. Im Zweifel gilt ein Tab als beschäftigt.
+   */
+  async idleTabs(): Promise<Set<string>> {
+    const table = await readProcTable()
+    const out = new Set<string>()
+    for (const tab of table ? this.tabs : []) {
+      const pid = this.pty.pid(tab.id)
+      if (pid === null) continue
+      // Der Helfer mancher Prompts (Powerlevel10k) läuft immer mit.
+      const below = descendants(table!, pid).filter((p) => !p.args.includes('gitstatusd'))
+      // Claude startet Befehle über eine Shell mit seinem Abbild der Umgebung; MCP-Server laufen ohne.
+      const working = below.some((p) => p.args.includes('shell-snapshots'))
+      if (tab.claude ? tab.claude.status === 'idle' && !working : !below.length) out.add(tab.id)
+      // Claude startet gerade erst mit einer gemerkten Session: ein Neustart setzt dieselbe fort.
+      else if (tab.pendingResume && !working) out.add(tab.id)
+    }
+    return out
   }
 
   groupInfo(id: string): { group: TabGroup; tabCount: number } | null {

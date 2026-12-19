@@ -3,6 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { t } from '@shared/i18n'
 import type { Keychain } from '../remote/RemoteService'
 import {
+  cleanLocal,
   cleanServer,
   type SyncLocal,
   type SyncLocalKey,
@@ -71,7 +72,19 @@ export interface SyncDeps {
   syncGroup(id: string, cwd: string, p: SyncedGroup): void
   dissolveGroup(id: string): void
   orderGroups(ids: string[]): void
-  takeTabs(tabs: SyncedTab[], closed: string[], activeId: string | null): number
+  /** Liefert die Tabs, die blieben, wie sie waren (nicht in `idle`). */
+  takeTabs(tabs: SyncedTab[], closed: string[], activeId: string | null, idle: ReadonlySet<string>): string[]
+  /** Tabs, in denen gerade nichts läuft. */
+  idleTabs(): Promise<Set<string>>
+  /**
+   * Ginge hier etwas verloren, wenn das Projekt wegfiele (`runs` = null) oder nur noch diese Startprofile hätte?
+   * Dann wartet die Änderung.
+   */
+  isBusy(groupId: string, runs: string[] | null): boolean
+  /** Schreibt den Store sofort; false = ging nicht. */
+  flushStore(): boolean
+  /** Kennzeichen des Rechners; null = unbekannt. */
+  machine(): Promise<string | null>
   /** Gibt es den Ordner? Für Ordner, die macOS schützt, immer nein (die Frage danach käme unvermittelt). */
   isFolder(path: string): Promise<boolean>
   repoOf(dir: string): Promise<string | null>
@@ -104,6 +117,12 @@ export interface Memory {
   /** Tabs, deren Session hier nicht liegt: Kennung behalten, damit sie auf dem Rückweg nicht verloren geht. */
   held: Record<string, string>
   uploads: Record<string, { stamp: string; session: SharedSession }>
+  /** Hier abgelegte Sessions, deren offener Tab noch mit dem alten Stand läuft. */
+  stale: string[]
+  /** „Hier weitermachen“ ist angemeldet, aber die Tabs sind noch nicht geöffnet (Abbruch, Absturz). */
+  pending: boolean
+  /** Rechner, auf dem das entstand: nach einem Umzug auf einen neuen Mac braucht der eine eigene Kennung. */
+  machine: string | null
 }
 
 const MAX_SESSION_BYTES = 100 * 1024 * 1024
@@ -117,6 +136,9 @@ const emptyMemory = (box: string): Memory => ({
   tabs: [],
   held: {},
   uploads: {},
+  stale: [],
+  pending: false,
+  machine: null,
 })
 
 export class SyncService {
@@ -124,6 +146,8 @@ export class SyncService {
   private client: SyncClient | null = null
   private memory: Memory = emptyMemory('')
   private local: SyncLocal = {}
+  /** Der Renderer hat seine Werte gemeldet; vorher sagt ihr Fehlen nichts. */
+  private localKnown = false
   private timer: NodeJS.Timeout | null = null
   private lastRun = 0
   private stopped = false
@@ -174,6 +198,7 @@ export class SyncService {
       const key = Buffer.from(await this.deps.keychain.decrypt(secret), 'base64')
       if (key.length !== 32) throw new Error('key')
       this.open(key, this.deps.settings().server)
+      await this.checkMachine()
     } catch {
       this.set({ status: 'error', error: t('sync:errors.keychain') })
       return
@@ -188,6 +213,22 @@ export class SyncService {
     this.memory = this.load(this.keys.box)
     this.checkBlocks = true
     this.uploadedAt.clear()
+  }
+
+  /** App-Daten auf einen zweiten Mac kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
+  private async checkMachine(): Promise<void> {
+    const machine = await this.deps.machine()
+    if (!machine) return
+    if (this.memory.machine && this.memory.machine !== machine)
+      this.deps.save((s) => {
+        s.deviceId = randomUUID()
+      })
+    this.memory.machine = machine
+  }
+
+  /** Erst die App-Daten, dann das Gemerkte: andersherum sähe nach einem Absturz Übernommenes wie hier gelöscht aus. */
+  private remember(): void {
+    if (this.deps.flushStore()) this.deps.writeMemory(this.memory)
   }
 
   private load(box: string): Memory {
@@ -230,6 +271,7 @@ export class SyncService {
     })
     this.set({ status: 'starting', error: null })
     this.open(key, server)
+    await this.checkMachine()
     await this.run()
     return { ok: true }
   }
@@ -301,7 +343,8 @@ export class SyncService {
   }
 
   setLocal(values: SyncLocal): void {
-    const changed = !same(values, this.local)
+    const changed = !this.localKnown || !same(values, this.local)
+    this.localKnown = true
     this.local = values
     if (changed) this.changed()
   }
@@ -325,6 +368,7 @@ export class SyncService {
     try {
       await this.exclusive(async () => {
         await this.cycle()
+        if (this.memory.pending) await this.finish(true)
         await this.uploadSessions()
       })
       if (this.client) this.set({ status: 'ok', error: null, at: this.now() })
@@ -397,7 +441,14 @@ export class SyncService {
       if (claim) {
         if (!same(there, claim)) return false
         mine = { ...claim, device: this.me, deviceName: this.deps.deviceName() }
-      } else if (!there || there.device === this.me) mine = this.workspace(there, next)
+        // Kommt nur die Antwort nicht an, steht dort trotzdem schon dieses Gerät – mit den Tabs des anderen.
+        m.pending = true
+        this.remember()
+      } else if (m.pending && there?.device === this.me) mine = null
+      else {
+        m.pending = false
+        if (!there || there.device === this.me) mine = this.workspace(there, next)
+      }
       if (mine && !same(mine, there))
         next[TABS] = { at: Math.max(now, (next[TABS]?.at ?? 0) + 1), value: mine }
 
@@ -405,16 +456,24 @@ export class SyncService {
       if (!version || !same(next, remote)) {
         const body = await keys.seal(Buffer.from(JSON.stringify({ v: 1, entries: next })))
         const done = await client.write(body, version)
-        if (done === 'conflict') continue
+        if (done === 'conflict') {
+          if (claim) m.pending = false
+          continue
+        }
         saved = done
       }
       if (this.client !== client) return false
-      await this.apply(next, local)
-      m.version = saved
+      const waiting = await this.apply(next, local)
+      // Was hier noch warten muss, gilt als nicht gelesen: alter Stand, und beim nächsten Mal alles noch einmal holen.
+      for (const k of waiting) {
+        if (m.base[k]) next[k] = m.base[k]
+        else delete next[k]
+      }
+      m.version = waiting.size ? null : saved
       m.base = next
       if (mine && !claim) m.tabs = mine.tabs.map((x) => x.id)
       const ws = mine ?? there
-      this.deps.writeMemory(m)
+      this.remember()
       this.set({
         active: ws ? { name: ws.deviceName, here: ws.device === this.me } : null,
         missing: this.missing(next),
@@ -496,19 +555,27 @@ export class SyncService {
     return new Map(Object.entries(this.memory.groups).map(([shared, local]) => [local, shared]))
   }
 
-  /** Übernimmt, was im Briefkasten anders ist als hier. */
-  private async apply(next: Entries, local: Record<string, unknown>): Promise<void> {
-    const { groups } = this.memory
+  /** Übernimmt, was im Briefkasten anders ist als hier. Liefert Schlüssel, die warten müssen. */
+  private async apply(next: Entries, local: Record<string, unknown>): Promise<Set<string>> {
+    const { groups, base } = this.memory
+    const waiting = new Set<string>()
     const settings: Record<string, unknown> = {}
     const values: Record<string, unknown> = {}
     for (const [k, e] of Object.entries(next)) {
       if (k in local && same(local[k], e.value)) continue
       const name = k.slice(2)
       if (k.startsWith('s:') && (SYNC_SETTINGS as readonly string[]).includes(name)) settings[name] = e.value
-      else if (k.startsWith('r:')) values[name] = e.value
-      else if (k.startsWith('p:') && e.value === null && groups[name]) {
+      else if (k.startsWith('r:')) {
+        if (this.localKnown) values[name] = e.value
+        else if (!same(base[k]?.value, e.value)) waiting.add(k)
+      } else if (k.startsWith('p:') && e.value === null && groups[name]) {
+        const here = this.deps.data().groups.some((g) => g.id === groups[name])
+        if (here && this.deps.isBusy(groups[name], null)) {
+          waiting.add(k)
+          continue
+        }
         // Terminals darin laufen weiter, nur ohne Projekt.
-        this.deps.dissolveGroup(groups[name])
+        if (here) this.deps.dissolveGroup(groups[name])
         delete groups[name]
       }
     }
@@ -517,18 +584,26 @@ export class SyncService {
       if (own && same(local[`p:${id}`], p)) continue
       if (own) {
         const g = this.deps.data().groups.find((x) => x.id === own)
-        if (g) this.deps.syncGroup(own, g.cwd, groupFields(p))
+        if (!g) continue
+        const busy = this.deps.isBusy(
+          own,
+          p.runs.map((r) => r.id),
+        )
+        // Ein Startprofil, das hier gerade läuft, fiele weg.
+        if (busy && g.runs.some((r) => !p.runs.some((x) => x.id === r.id))) waiting.add(`p:${id}`)
+        else this.deps.syncGroup(own, g.cwd, groupFields(p))
         continue
       }
       const dir = await this.findFolder(p)
       if (dir) this.adopt(id, dir, p)
     }
     if (Object.keys(settings).length) this.deps.applySettings(settings)
-    if (Object.keys(values).length) this.deps.applyLocal(values)
-    // Projekte, die hier gelöscht wurden, sind jetzt überall weg.
-    const here = new Set(this.deps.data().groups.map((g) => g.id))
-    for (const [id, groupId] of Object.entries(groups)) if (!here.has(groupId)) delete groups[id]
+    if (Object.keys(values).length) {
+      this.deps.applyLocal(values)
+      this.local = { ...this.local, ...cleanLocal(values) }
+    }
     this.arrange(next)
+    return waiting
   }
 
   private arrange(entries: Entries): void {
@@ -614,7 +689,7 @@ export class SyncService {
 
   private async uploadSessions(): Promise<void> {
     const { client, keys, memory: m } = this
-    if (!client || !keys || !this.current.active?.here) return
+    if (!client || !keys || !this.current.active?.here || m.pending) return
     const ids = new Set(this.deps.data().tabs.flatMap((x) => x.sessionId ?? []))
     for (const id of Object.keys(m.uploads)) if (!ids.has(id)) delete m.uploads[id]
 
@@ -675,15 +750,31 @@ export class SyncService {
     if (!client || !keys) throw new SyncError('offline')
     const own = await this.deps.exportSession(id, MAX_SESSION_BYTES)
     const cut = Array.isArray(own) ? toBlocks(own, keys) : null
-    if (cut && same(cut.session, session)) return 'same'
+    if (cut && same(cut.session, session)) {
+      await this.noteUpload(id, session)
+      return 'same'
+    }
     const files = await fromBlocks(session, async (blob) => {
       const data = cut?.blocks.get(blob) ?? (await keys.open(await client.readBlob(blob), blob))
       if (keys.blobId(data) !== blob) throw new SyncError('server')
       return data
     })
     const done = await this.deps.importSession(id, cwd, files)
-    if (done === 'updated') return 'updated'
+    if (done === 'updated') {
+      const { stale } = this.memory
+      if (!stale.includes(id)) stale.push(id)
+      await this.noteUpload(id, session)
+      return 'updated'
+    }
+    // Hier steht etwas anderes oder mehr: beim nächsten Hochladen gilt der hiesige Stand.
+    delete this.memory.uploads[id]
     return own ? 'same' : 'none'
+  }
+
+  /** Diese Blöcke liegen im Briefkasten und entsprechen dem Stand hier. */
+  private async noteUpload(id: string, session: SharedSession): Promise<void> {
+    const stamp = await this.deps.sessionStamp(id)
+    if (stamp) this.memory.uploads[id] = { stamp, session }
   }
 
   // ---------- Hier weitermachen ----------
@@ -693,18 +784,23 @@ export class SyncService {
     return this.exclusive(async (): Promise<SyncTakeResult> => {
       try {
         this.set({ busy: 'take' })
+        let seen: Workspace | null = null
         for (let i = 0; i < ATTEMPTS; i++) {
           if (!(await this.cycle())) return { ok: false, error: t('sync:errors.offline') }
+          // Schon angemeldet, nur die Tabs fehlen noch.
+          if (this.memory.pending) return await this.finish(true)
           const ws = parseWorkspace(this.memory.base[TABS]?.value)
           if (!ws || ws.device === this.me) return { ok: true, tabs: 0, kept: 0 }
-          const tabs = await this.prepare(ws, ws.tabs)
+          try {
+            // Fehlt ein Block, hat das andere Gerät ihn vielleicht eben ersetzt: neu lesen. Beim selben Stand fehlt er.
+            await this.prepare(ws, ws.tabs, same(seen, ws))
+          } catch (e) {
+            if (!(e instanceof SyncError && e.code === 'gone')) throw e
+            seen = ws
+            continue
+          }
           // Das andere Gerät hat gerade noch etwas abgelegt: mit dem neuen Stand von vorn.
-          if (!(await this.cycle(ws))) continue
-          const ids = new Set(ws.tabs.map((x) => x.id))
-          const closed = this.memory.tabs.filter((id) => !ids.has(id))
-          const kept = this.deps.takeTabs(tabs, closed, ws.active)
-          await this.cycle().catch(() => undefined)
-          return { ok: true, tabs: tabs.length, kept }
+          if (await this.cycle(ws)) return await this.finish(same(seen, ws))
         }
         return { ok: false, error: t('sync:errors.busy') }
       } catch (e) {
@@ -717,9 +813,48 @@ export class SyncService {
     })
   }
 
-  /** Macht Tabs aus dem Briefkasten hier startklar; Tabs ohne Projektordner bleiben dort liegen. */
-  private async prepare(ws: Workspace, list: SharedTab[]): Promise<SyncedTab[]> {
+  /** Letzter Schritt nach der Anmeldung: Tabs öffnen. Wiederholbar, bis alles gespeichert ist. */
+  private async finish(tolerant: boolean): Promise<SyncTakeResult> {
+    const m = this.memory
+    const ws = parseWorkspace(m.base[TABS]?.value)
+    if (!ws || ws.device !== this.me) {
+      m.pending = false
+      return { ok: true, tabs: 0, kept: 0 }
+    }
+    const tabs = await this.prepare(ws, ws.tabs, tolerant)
+    const idle = await this.deps.idleTabs()
+    const ids = new Set(ws.tabs.map((x) => x.id))
+    const closed = m.tabs.filter((id) => !ids.has(id))
+    const kept = this.openTabs(tabs, closed, ws.active, idle)
+    // Ab hier ohne `await`: zwischen Öffnen und Merken darf nichts dazwischenkommen.
+    m.tabs = [...ids]
+    if (this.deps.flushStore()) {
+      m.pending = false
+      this.deps.writeMemory(m)
+    }
+    await this.cycle().catch(() => undefined)
+    return { ok: true, tabs: tabs.length, kept }
+  }
+
+  private openTabs(
+    tabs: SyncedTab[],
+    closed: string[],
+    active: string | null,
+    idle: ReadonlySet<string>,
+  ): number {
+    const kept = this.deps.takeTabs(tabs, closed, active, idle)
+    const renewed = new Set(tabs.flatMap((x) => (x.session && !kept.includes(x.id) ? [x.session] : [])))
+    this.memory.stale = this.memory.stale.filter((id) => !renewed.has(id))
+    return kept.length
+  }
+
+  /**
+   * Macht Tabs aus dem Briefkasten hier startklar; Tabs ohne Projektordner bleiben dort liegen. Mit `tolerant` fehlt eine
+   * Session eben, deren Blöcke weg sind, sonst wirft das.
+   */
+  private async prepare(ws: Workspace, list: SharedTab[], tolerant: boolean): Promise<SyncedTab[]> {
     const { home } = this.deps
+    const idle = await this.deps.idleTabs()
     const data = this.deps.data()
     const out: SyncedTab[] = []
     for (const x of list) {
@@ -735,13 +870,23 @@ export class SyncService {
       let restart = false
       if (session) {
         const stored = ws.sessions[session]
-        let got: 'same' | 'updated' | 'none' = 'none'
-        if (stored) got = await this.download(session, stored, cwd)
-        if (got === 'none' && (await this.deps.sessionStamp(session))) got = 'same'
-        if (got === 'none') {
-          this.memory.held[x.id] = session
-          session = null
-        } else restart = got === 'updated' || (!!open && open.sessionId !== session)
+        const known = this.memory.uploads[session]
+        if (open && !idle.has(open.id)) {
+          // Darin läuft gerade etwas: weder Transcript noch Terminal anfassen.
+          restart = open.sessionId !== session || (!!stored && !same(known?.session, stored))
+        } else {
+          let got: 'same' | 'updated' | 'none' = 'none'
+          if (stored)
+            got = await this.download(session, stored, cwd).catch((e: unknown) => {
+              if (tolerant && e instanceof SyncError && e.code === 'gone') return 'none' as const
+              throw e
+            })
+          if (got === 'none' && (await this.deps.sessionStamp(session))) got = 'same'
+          if (got === 'none') {
+            this.memory.held[x.id] = session
+            session = null
+          } else restart = this.memory.stale.includes(session) || (!!open && open.sessionId !== session)
+        }
       }
       out.push({
         id: x.id,
@@ -765,7 +910,7 @@ export class SyncService {
       if (!p || this.memory.groups[id]) return { ok: false, error: t('sync:errors.gone') }
       this.adopt(id, dir, p)
       this.arrange(this.memory.base)
-      this.deps.writeMemory(this.memory)
+      this.remember()
       this.set({ missing: this.missing(this.memory.base) })
       try {
         const ws = parseWorkspace(this.memory.base[TABS]?.value)
@@ -773,8 +918,9 @@ export class SyncService {
           const tabs = await this.prepare(
             ws,
             ws.tabs.filter((x) => x.project === id),
+            true,
           )
-          if (tabs.length) this.deps.takeTabs(tabs, [], null)
+          if (tabs.length) this.openTabs(tabs, [], null, await this.deps.idleTabs())
         }
       } catch (e) {
         return { ok: false, error: this.text(e) }

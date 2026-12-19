@@ -7,20 +7,27 @@ file, Node 24, no packages, no accounts. The server stores encrypted data and ca
 node server.ts
 ```
 
-## Deploy
+## Run your own
 
-With its own HTTPS, on a server whose ports 80 and 443 are reachable and whose domain already points to it:
-
-```sh
-SYNC_DOMAIN=sync.example.com docker compose up -d --build
-```
-
-Behind an existing proxy:
+The image is `ghcr.io/rocketbase-io/stellwerk-sync:latest` (amd64 and arm64). With its own HTTPS, on a server whose ports
+80 and 443 are reachable and whose domain already points to it, take [compose.yaml](compose.yaml) and run:
 
 ```sh
-docker build -t stellwerk-sync .
-docker run -d --restart unless-stopped -p 127.0.0.1:8787:8787 -v stellwerk-sync:/data -e TRUST_PROXY=1 stellwerk-sync
+SYNC_DOMAIN=sync.example.com docker compose up -d
 ```
+
+Behind an existing proxy that handles HTTPS:
+
+```sh
+docker run -d --restart unless-stopped -p 127.0.0.1:8787:8787 -v stellwerk-sync:/data -e TRUST_PROXY=1 \
+  ghcr.io/rocketbase-io/stellwerk-sync:latest
+```
+
+Then open Shell › Sync Between Devices… in stellwerk on the first device and enter `https://sync.example.com` as the
+service. The sync code contains the address, so the other devices only need the code. Plain `http://` works only for
+`localhost`.
+
+To build the image from source: `docker build -t stellwerk-sync services/sync` in the root of the repository.
 
 Run exactly one instance. The data is a single SQLite database in `DATA_DIR`.
 

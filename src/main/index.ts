@@ -267,7 +267,19 @@ const sync = setupSync({
   syncGroup: (id, cwd, p) => tabs.syncGroup(id, cwd, p),
   dissolveGroup: (id) => tabs.dissolveGroup(id),
   orderGroups: (ids) => tabs.orderGroups(ids),
-  takeTabs: (next, closed, activeId) => tabs.takeTabs(next, closed, activeId),
+  takeTabs: (next, closed, activeId, idle) => tabs.takeTabs(next, closed, activeId, idle),
+  idleTabs: () => tabs.idleTabs(),
+  isBusy: (groupId, keep) =>
+    (keep === null && unsavedIn(groupId) > 0) ||
+    runs
+      .states()
+      .some(
+        (r) =>
+          r.groupId === groupId &&
+          (r.status === 'running' || r.status === 'stopping') &&
+          !keep?.includes(r.profileId),
+      ),
+  flushStore: () => store.flush(),
   pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
   send,
 })

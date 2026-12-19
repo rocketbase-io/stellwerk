@@ -376,7 +376,8 @@ export class Store {
     this.timer = setTimeout(() => this.flush(), 400)
   }
 
-  flush(): void {
+  /** Schreibt sofort; false = ging nicht. */
+  flush(): boolean {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     try {
@@ -384,8 +385,10 @@ export class Store {
       const tmp = `${this.file}.tmp`
       writeFileSync(tmp, JSON.stringify(this.data, null, 2))
       renameSync(tmp, this.file)
+      return true
     } catch (e) {
       console.error('[stellwerk] Speichern fehlgeschlagen', e)
+      return false
     }
   }
 }

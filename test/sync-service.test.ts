@@ -2,17 +2,17 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import type { Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bucket, normalizeStats, statsReport } from '@shared/stats'
 import { createSyncServer, type SyncOptions } from '../services/sync/server'
 
 let server: Server | null = null
 let base = ''
 async function start(options: Partial<SyncOptions> = {}): Promise<void> {
-  server = createSyncServer({ file: ':memory:', ...options })
+  server = createSyncServer({ file: ':memory:', maxParallel: 50, ...options })
   await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
 }
@@ -37,6 +37,7 @@ function device(key: Buffer) {
     })
   return {
     id,
+    token,
     call,
     create: (body: Buffer | string = 'x') => call('PUT', { 'If-None-Match': '*' }, body),
     replace: (version: number, body: Buffer | string) => call('PUT', { 'If-Match': `"${version}"` }, body),
@@ -129,6 +130,35 @@ describe('Briefkasten', () => {
     expect((await a.create('neu')).status).toBe(201)
   })
 
+  it('lässt sich nicht mit Uploads oder liegen gelassenen Antworten füllen', async () => {
+    await start({ maxInFlight: 1000, maxParallel: 3, requestsPerMinute: 1000 })
+    const a = device(randomBytes(32))
+    const blob = `/blob/${'a'.repeat(32)}`
+    const url = new URL(base)
+    /** Kündigt einen Inhalt an, schickt ihn aber nie ganz. */
+    const half = (path: string, send: number): { socket: Socket; answer: Promise<string> } => {
+      const socket = connect(Number(url.port), url.hostname)
+      const token = `Authorization: Bearer ${a.token}`
+      socket.write(`PUT /v1/box/${path} HTTP/1.1\r\nHost: x\r\n${token}\r\nContent-Length: 5000\r\n\r\n`)
+      socket.write('x'.repeat(send))
+      socket.on('error', () => undefined)
+      const answer = new Promise<string>((r) => socket.once('data', (d) => r(d.toString().slice(9, 12))))
+      return { socket, answer }
+    }
+    // Ohne Briefkasten kommt die Absage, ohne dass der Inhalt gelesen wird.
+    const stray = half(a.id + blob, 0)
+    expect(await stray.answer).toBe('404')
+    stray.socket.destroy()
+    expect((await a.create()).status).toBe(201)
+    const big = half(a.id + blob, 1500)
+    expect(await big.answer).toBe('503')
+    big.socket.destroy()
+    const slow = [1, 2, 3].map(() => half(a.id + blob, 10))
+    await vi.waitFor(async () => expect((await a.call('GET')).status).toBe(503))
+    for (const x of slow) x.socket.destroy()
+    await vi.waitFor(async () => expect((await a.call('GET')).status).toBe(200))
+  })
+
   it('zählt hinter einem Proxy je Anschluss', async () => {
     await start({ trustProxy: true, requestsPerMinute: 1 })
     const a = device(randomBytes(32))
@@ -212,7 +242,8 @@ describe('Nutzungsdaten', () => {
     await start({ statsToken: 'lesen', now: () => Date.UTC(2026, 11, 20) })
     expect((await post(report)).status).toBe(204)
     expect((await post({ ...report, lang: 'de' })).status).toBe(204)
-    for (const bad of [{ name: 'Ada' }, { lang: '/Users/ada' }, { plugins: [1] }, [], 'x'])
+    const odd = [{ lang: 'ada' }, { lang: ['de', 'en'] }, { projects: '9' }, { plugins: ['kunde.geheim'] }]
+    for (const bad of [{ name: 'Ada' }, { lang: '/Users/ada' }, { plugins: [1] }, [], 'x', ...odd])
       expect((await post(bad)).status, JSON.stringify(bad)).toBe(400)
     expect((await read('falsch')).status).toBe(404)
     const rows = (await (await read('lesen')).json()) as {

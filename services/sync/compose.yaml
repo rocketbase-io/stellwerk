@@ -1,6 +1,8 @@
-# Sync-Dienst samt HTTPS: SYNC_DOMAIN=sync.example.com docker compose up -d --build
+# Sync-Dienst samt HTTPS: SYNC_DOMAIN=sync.example.com docker compose up -d
+# Nimmt das fertige Image; mit --build wird aus dem Quelltext gebaut.
 services:
   sync:
+    image: ghcr.io/rocketbase-io/stellwerk-sync:latest
     build: .
     restart: unless-stopped
     environment:

@@ -38,7 +38,8 @@ taken for “no such mailbox”. The version of a mailbox is its `ETag`.
 | `GET`, `PUT`, `DELETE /blob/<id>` | one block; the same id again is `200`, not an error                |
 
 A wrong token answers `404`. Other answers: `401` no token, `413` too large, `428` neither condition given, `429` too
-many requests, `507` no space.
+many requests, `507` no space,
+`503` busy, try later.
 
 ## Content
 

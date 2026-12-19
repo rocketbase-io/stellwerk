@@ -6,6 +6,7 @@ import { cleanServer, type SyncLocal, type SyncState } from '@shared/sync'
 import type { TabGroup } from '@shared/types'
 import type { SessionFile } from '../src/main/claude/sessionFiles'
 import { normalizeStore, type StoreData, type StoredTab } from '../src/main/store'
+import { SyncError } from '../src/main/sync/client'
 import { decodeCode, encodeCode, syncKeys } from '../src/main/sync/crypto'
 import {
   localPath,
@@ -47,6 +48,11 @@ class Device {
   memory: string | null = null
   busyTabs = new Set<string>()
   restarted: string[] = []
+  /** Was nach einem Absturz noch auf der Platte steht. */
+  disk: string | null = null
+  flushFails = false
+  blocked = new Set<string>()
+  machineId: string | null = 'mac'
   local: SyncLocal = {}
   state: SyncState | null = null
   sync: SyncService
@@ -56,6 +62,7 @@ class Device {
     readonly home: string,
   ) {
     this.sync = this.build()
+    this.sync.setLocal({})
     devices.push(this)
   }
 
@@ -88,7 +95,14 @@ class Device {
         for (const t of this.data.tabs) if (t.groupId === id) t.groupId = null
       },
       orderGroups: (ids) => this.data.groups.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)),
-      takeTabs: (next, closed, active) => this.take(next, closed, active),
+      takeTabs: (next, closed, active, idle) => this.take(next, closed, active, idle),
+      idleTabs: async () => new Set(this.data.tabs.map((t) => t.id).filter((id) => !this.busyTabs.has(id))),
+      isBusy: (id) => this.blocked.has(id),
+      flushStore: () => {
+        if (!this.flushFails) this.disk = JSON.stringify(this.data)
+        return !this.flushFails
+      },
+      machine: async () => this.machineId,
       isFolder: async (p) => p === this.home || this.folders.has(p),
       repoOf: async (p) => this.folders.get(p) ?? null,
       sessionStamp: async (id) => (this.sessions.has(id) ? `${this.sessions.get(id)!.length}` : null),
@@ -111,31 +125,50 @@ class Device {
     })
   }
 
-  private take(next: SyncedTab[], closed: string[], active: string | null): number {
-    let kept = 0
+  private take(
+    next: SyncedTab[],
+    closed: string[],
+    active: string | null,
+    idle: ReadonlySet<string>,
+  ): string[] {
+    const kept: string[] = []
     for (const n of next) {
       const old = this.data.tabs.find((t) => t.id === n.id)
       if (old && n.restart) {
-        if (this.busyTabs.has(n.id)) kept += 1
+        if (!idle.has(n.id)) kept.push(n.id)
         else this.restarted.push(n.id)
       }
-      const sessionId = old && !n.restart ? old.sessionId : n.session
+      const sessionId = old && (!n.restart || !idle.has(n.id)) ? old.sessionId : n.session
       const tab = { ...this.tab(n.id, n.cwd, n.groupId, sessionId), customName: n.name }
       if (old) Object.assign(old, tab, { cwd: old.cwd })
       else this.data.tabs.push(tab)
     }
     for (const id of closed) {
-      if (this.busyTabs.has(id)) kept += 1
+      if (!idle.has(id)) kept.push(id)
       else this.data.tabs = this.data.tabs.filter((t) => t.id !== id)
     }
     this.data.activeTabId = active
     return kept
   }
 
+  /** Absturz: nichts wird mehr gespeichert, es gilt, was auf der Platte steht. */
+  async crash(): Promise<void> {
+    const [disk, memory] = [this.disk, this.memory]
+    const save = { ...this.data.sync }
+    this.sync['client'] = null
+    this.data = normalizeStore(disk ? JSON.parse(disk) : null)
+    this.data.sync = save
+    this.memory = memory
+    this.sync = this.build()
+    this.sync.setLocal(this.local)
+    await this.sync.start()
+  }
+
   /** Beenden und neu starten: alles kommt aus Store und Gemerktem. */
   async restart(): Promise<void> {
     await this.sync.stop()
     this.sync = this.build()
+    this.sync.setLocal(this.local)
     await this.sync.start()
   }
 
@@ -454,6 +487,172 @@ describe('Zwei Geräte', () => {
     await call(`/blob/${now[0]}`, 'DELETE')
     await a.restart()
     expect(await blobs()).toEqual(now)
+  })
+
+  it('ein Absturz gleich nach dem Abgleich löscht nirgends ein Projekt', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    await pair(a, b)
+    a.project('api', 'dev/api')
+    b.folders.set('/Users/b/dev/api', 'github.com/acme/api')
+    a.data.appearance = 'light'
+    await a.sync.run()
+    b.flushFails = true
+    await b.sync.run()
+    expect(b.names()).toEqual(['api'])
+    b.flushFails = false
+    await b.crash()
+    await a.sync.run()
+    expect(a.names()).toEqual(['api'])
+    expect([a.data.appearance, b.data.appearance]).toEqual(['light', 'light'])
+  })
+
+  it('geht die Antwort auf den Anspruch verloren, kommen die Tabs trotzdem', async () => {
+    for (const how of ['nochmal', 'von selbst', 'absturz']) {
+      const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+      const t1 = a.open(null)
+      await pair(a, b)
+      const client = b.sync['client']!
+      const write = client.write.bind(client)
+      let lost = false
+      client.write = async (data, version) => {
+        const r = await write(data, version)
+        if (lost) return r
+        lost = true
+        throw new SyncError('offline')
+      }
+      expect(await b.sync.take(), how).toMatchObject({ ok: false })
+      if (how === 'nochmal') expect(await b.sync.take()).toMatchObject({ ok: true, tabs: 1 })
+      else if (how === 'absturz') await b.crash()
+      else await b.sync.run()
+      expect(b.data.tabs.map((t) => t.id)).toContain(t1)
+      await a.sync.run()
+      await a.sync.take()
+      expect(a.data.tabs.map((t) => t.id)).toContain(t1)
+    }
+  })
+
+  it('arbeitet das andere Gerät beim Wechsel weiter, startet die Session trotzdem neu', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    const s = randomUUID()
+    a.sessions.set(s, 'eins\n')
+    const t1 = a.open(null, s)
+    await pair(a, b)
+    await b.sync.take()
+    b.sessions.set(s, 'eins\nzwei\n')
+    await b.sync.run()
+    // Während A übernimmt, schreibt B noch einmal – samt neuem letzten Block, der alte ist dann weg.
+    const client = a.sync['client']!
+    const read = client.readBlob.bind(client)
+    let once = true
+    client.readBlob = async (id) => {
+      if (once) {
+        once = false
+        b.sessions.set(s, 'eins\nzwei\ndrei\n')
+        await b.sync.run()
+      }
+      return read(id)
+    }
+    expect(await a.sync.take()).toEqual({ ok: true, tabs: 1, kept: 0 })
+    expect(a.sessions.get(s)).toBe('eins\nzwei\ndrei\n')
+    expect(a.restarted).toEqual([t1])
+    // Was A danach nennt, gibt es auch: B kann sofort zurück.
+    await b.sync.run()
+    expect(await b.sync.take()).toMatchObject({ ok: true, tabs: 1 })
+  })
+
+  it('rührt Transcript und Terminal nicht an, solange in dem Tab etwas läuft', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    const s = randomUUID()
+    a.sessions.set(s, 'eins\n')
+    a.busyTabs.add(a.open(null, s))
+    await pair(a, b)
+    await b.sync.take()
+    b.sessions.set(s, 'eins\nzwei\n')
+    await b.sync.run()
+    expect(await a.sync.take()).toEqual({ ok: true, tabs: 1, kept: 1 })
+    expect([a.sessions.get(s), a.restarted]).toEqual(['eins\n', []])
+  })
+
+  it('fehlende Blöcke verhindern den Wechsel nicht', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    const s = randomUUID()
+    a.sessions.set(s, 'eins\n')
+    const t1 = a.open(null, s)
+    const t2 = a.open(null)
+    await pair(a, b)
+    const client = a.sync['client']!
+    for (const id of await client.blobs()) await client.deleteBlob(id)
+    expect(await b.sync.take()).toMatchObject({ ok: true, tabs: 2 })
+    expect(b.data.tabs.map((t) => [t.id, t.sessionId])).toEqual([
+      [t1, null],
+      [t2, null],
+    ])
+    await a.sync.take()
+    expect(a.data.tabs.find((t) => t.id === t1)?.sessionId).toBe(s)
+  })
+
+  it('Löschen während eines Abgleichs gilt', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    const shop = a.project('shop', 'dev/shop')
+    b.folders.set('/Users/b/dev/shop', 'github.com/acme/shop')
+    await pair(a, b)
+    const client = a.sync['client']!
+    const write = client.write.bind(client)
+    client.write = async (data, version) => {
+      a.data.groups = a.data.groups.filter((g) => g.id !== shop)
+      return write(data, version)
+    }
+    a.data.language = 'it'
+    await a.sync.run()
+    client.write = write
+    await a.sync.run()
+    await b.sync.run()
+    expect([a.names(), b.names()]).toEqual([[], []])
+  })
+
+  it('wartet mit dem Entfernen, solange hier etwas offen ist', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    const shop = a.project('shop', 'dev/shop')
+    const own = b.project('shop', 'dev/shop')
+    await pair(a, b)
+    b.blocked.add(own)
+    a.data.groups = a.data.groups.filter((g) => g.id !== shop)
+    await a.sync.run()
+    await b.sync.run()
+    await b.sync.run()
+    await a.sync.run()
+    expect([a.names(), b.names()]).toEqual([[], ['shop']])
+    b.blocked.clear()
+    await b.sync.run()
+    expect(b.names()).toEqual([])
+  })
+
+  it('Werte des Fensters gehen beim Start nicht verloren', async () => {
+    const [a, b] = [new Device('A', '/Users/a'), new Device('B', '/Users/b')]
+    a.sync.setLocal({ 'stellwerk.fontSize': '15' })
+    await pair(a, b)
+    await b.sync.stop()
+    a.sync.setLocal({ 'stellwerk.fontSize': '20' })
+    await a.sync.run()
+    b.sync = b['build']()
+    // Erster Abgleich, bevor das Fenster geladen ist; danach meldet es den alten Wert.
+    await b.sync.start()
+    expect(b.local).toEqual({ 'stellwerk.fontSize': '15' })
+    b.sync.setLocal({ 'stellwerk.fontSize': '15' })
+    await b.sync.run()
+    await a.sync.run()
+    expect([a.local, b.local]).toEqual([{}, { 'stellwerk.fontSize': '20' }])
+  })
+
+  it('kopierte App-Daten bekommen auf dem neuen Mac eine eigene Kennung', async () => {
+    const a = new Device('A', '/Users/a')
+    await a.sync.create(url)
+    const before = a.data.sync.deviceId
+    await a.restart()
+    expect(a.data.sync.deviceId).toBe(before)
+    a.machineId = 'anderer'
+    await a.restart()
+    expect(a.data.sync.deviceId).not.toBe(before)
   })
 
   it('gleichzeitige Änderungen gehen nicht verloren', async () => {

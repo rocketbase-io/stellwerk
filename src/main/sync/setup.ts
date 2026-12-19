@@ -1,4 +1,5 @@
 import { ipcMain, safeStorage } from 'electron'
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
@@ -9,6 +10,7 @@ import { cleanLocal, type SyncResult, type SyncState } from '@shared/sync'
 import { IPC } from '@shared/types'
 import { exportSession, importSession, sessionStamp } from '../claude/sessionFiles'
 import { isBroadRoot, isProtectedDir } from '../files/guard'
+import { run } from '../inspect/exec'
 import { readRemotes } from '../git/remotes'
 import { SyncService, type SyncDeps } from './SyncService'
 
@@ -25,12 +27,23 @@ export type SyncHost = Pick<
   | 'dissolveGroup'
   | 'orderGroups'
   | 'takeTabs'
+  | 'idleTabs'
+  | 'isBusy'
+  | 'flushStore'
 > & {
   /** App-Daten; dort liegt, was sich der Sync merkt. */
   dir: string
   dev: boolean
   pickFolder(title: string): Promise<string | null>
   send(channel: string, ...args: unknown[]): void
+}
+
+/** Kennzeichen dieses Macs, nur als Prüfsumme gemerkt und nie übertragen. */
+async function machine(): Promise<string | null> {
+  if (process.platform !== 'darwin') return null
+  const out = await run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'])
+  const id = /"IOPlatformUUID" = "([^"]+)"/.exec(out ?? '')?.[1]
+  return id ? createHash('sha256').update(id).digest('hex').slice(0, 16) : null
 }
 
 const REPO_TTL_MS = 5 * 60_000
@@ -82,6 +95,7 @@ export function setupSync(host: SyncHost): Sync {
       repos.set(dir, { at: Date.now(), key })
       return key
     },
+    machine,
     sessionStamp,
     exportSession,
     importSession: (id, cwd, files) => importSession(id, cwd, files, true),
