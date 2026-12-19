@@ -110,7 +110,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `ctx.ui.saveFile` (Ordnerwahl, nie überschreiben). Stand je Verbindung+Schema in localStorage.
   REST (`plugins/rest`, standardmäßig aus): Sammlungen im Format von Bruno (`bruno.json`, `.bru`), reine Teile in
   `shared/` (`bru.ts` lässt Unbekanntes unverändert, `request.ts`, `assert.ts`, `curl.ts`, `openapi.ts`). Gesendet wird mit
-  Electrons `net.fetch` im Plugin-Prozess. Skripte aus `.bru` laufen nie, Prüfungen sind nur Pfade und Vergleiche.
+  Electrons `net.request` im Plugin-Prozess; Weiterleitungen folgt `send.ts` selbst und gibt fremden Hosts keine
+  Zugangsdaten. JSON nie über `JSON.parse`/`stringify` umformen (rundet große Kennungen), sondern `shared/json.ts`.
+  Geschrieben wird nur, was sich gleich wieder lesen lässt (`printSafely`). Skripte aus `.bru` laufen nie, Prüfungen sind nur Pfade und Vergleiche.
   Geheime Werte stehen in `ctx.secrets`, in der Datei nur ihr Name (`vars:secret`). Jeder Pfad läuft durch `inside()`.
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
@@ -235,11 +237,12 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   neue Einstellungen dort eintragen. Tabs und Claude-Sessions schreibt nur das aktive Gerät, „Hier weitermachen“
   (`take`) wechselt. Erst in den Briefkasten schreiben, dann hier anwenden, dann merken (`userData/sync/memory.json`) –
   andersherum gälte Fremdes als eigene Änderung. Projekte haben je Gerät eigene Gruppen-Kennungen und Ordner
-  (`Memory.groups`). Terminals, in denen etwas läuft, schließt oder ersetzt `TabManager.takeTabs` nie. Testen: zwei
+  (`Memory.groups`). Terminals, in denen etwas läuft (`idleTabs`), schließt oder ersetzt `TabManager.takeTabs` nie. Gemerkt wird immer erst
+  nach `store.flush()` (`remember`), und ein angemeldeter Wechsel steht bis zum Öffnen der Tabs als `pending` fest. Testen: zwei
   Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
 - Anonyme Nutzungsdaten (`shared/stats.ts`, Store `stats`, aus bis zur Zustimmung, Menü Shell): höchstens wöchentlich an
   `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter und mitgelieferte Plugins, nie Namen, Pfade oder Kennungen. Der
-  Dialog zeigt genau, was gesendet wird. Neue Angaben auch in `STAT_NAMES` (`services/sync/server.ts`) eintragen. Im
+  Dialog zeigt genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen. Im
   Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main

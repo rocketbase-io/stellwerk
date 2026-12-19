@@ -229,6 +229,8 @@ built-in ones, and shows its state in the status bar.
 
 ## Themes
 
+Themes cannot be chosen at the moment: stellwerk has one fixed look for the time being. The format below stays valid.
+
 A theme sits on a built-in style, which defines layout and fonts, and changes colors. `bg`, `text` and `accent` are
 required per mode; everything else is derived from them.
 
