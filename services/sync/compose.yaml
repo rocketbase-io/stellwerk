@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     environment:
       TRUST_PROXY: '1'
+      STATS_TOKEN: ${STATS_TOKEN:-}
     volumes:
       - data:/data
     read_only: true

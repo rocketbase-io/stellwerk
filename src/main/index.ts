@@ -14,6 +14,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  net,
   powerMonitor,
   shell,
   screen,
@@ -112,6 +113,8 @@ import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 import { setupRemote } from './remote/setup'
 import { setupSync } from './sync/setup'
+import { statsReport, STATS_EVERY_MS, type StatsReport } from '@shared/stats'
+import { DEFAULT_SYNC_SERVER } from '@shared/sync'
 import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
 
@@ -195,6 +198,10 @@ const tabs = new TabManager(store, profile.userData, {
     syncRuns()
     remote.tabsChanged(s)
     sync.service.changed()
+    if (s.tabs.length > store.data.stats.peakTabs)
+      store.update((d) => {
+        d.stats.peakTabs = s.tabs.length
+      })
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -283,6 +290,78 @@ function applySyncedSettings(values: Partial<Record<keyof SyncedSettings, unknow
     buildMenu()
     broadcastLook()
   }
+}
+
+// ---------- Anonyme Nutzungsdaten ----------
+
+/** Im Entwicklungsmodus nur an eine ausdrücklich genannte Adresse. */
+const statsServer = (): string | null =>
+  process.env.STELLWERK_STATS_URL || (app.isPackaged ? DEFAULT_SYNC_SERVER : null)
+
+function currentStats(): StatsReport {
+  const d = store.data
+  return statsReport({
+    version: app.getVersion(),
+    arch: process.arch,
+    lang: language(),
+    projects: d.groups.length,
+    peakTabs: d.stats.peakTabs,
+    plugins: (plugins?.service.state().plugins ?? [])
+      .filter((p) => p.state !== 'off' && p.state !== 'invalid')
+      .map((p) => ({ id: p.id, builtin: p.source === 'builtin' })),
+    switches: {
+      notifications: d.notifications,
+      liveLimits: d.liveLimits,
+      groupSync: d.groupSync,
+      timeSummaries: d.timeSummaries,
+      devices: d.remote.enabled,
+      sync: d.sync.secret !== null,
+      runs: d.groups.some((g) => g.runs.length > 0),
+    },
+    appearance: d.appearance,
+  })
+}
+
+async function sendStats(): Promise<void> {
+  const url = statsServer()
+  const { enabled, sentAt } = store.data.stats
+  if (!url || !enabled || Date.now() - sentAt < STATS_EVERY_MS) return
+  const res = await net
+    .fetch(`${url}/v1/stats`, {
+      method: 'POST',
+      body: JSON.stringify(currentStats()),
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15_000),
+    })
+    .catch(() => null)
+  // Nicht erreichbar: morgen wieder, ohne Meldung.
+  if (res?.status === 204)
+    store.update((d) => {
+      d.stats.sentAt = Date.now()
+      d.stats.peakTabs = tabs.state().tabs.length
+    })
+}
+
+/** Zeigt genau das, was gesendet würde, und fragt. */
+async function askStats(): Promise<void> {
+  const on = store.data.stats.enabled
+  const r = await dialogs.ask({
+    kind: 'question',
+    message: t(on ? 'app:stats.on' : 'app:stats.ask'),
+    detail: `${t('app:stats.detail')}\n\n${JSON.stringify(currentStats(), null, 2)}`,
+    buttons: [
+      { id: 'cancel', label: t('app:dialog.cancel') },
+      on
+        ? { id: 'off', label: t('app:stats.turnOff') }
+        : { id: 'on', label: t('app:stats.turnOn'), role: 'primary' },
+    ],
+    cancel: 'cancel',
+  })
+  if (r === 'cancel') return
+  store.update((d) => {
+    d.stats.enabled = r === 'on'
+  })
+  await sendStats()
 }
 
 // ---------- Startprofile und Vorschau ----------
@@ -1317,6 +1396,7 @@ function buildMenu(): void {
           },
         },
         { type: 'separator' },
+        { label: t('app:stats.menu'), click: () => void askStats() },
         { label: t('sync:menu'), click: menuCmd({ type: 'open-sync' }) },
         { label: t('remote:menu.devices'), click: menuCmd({ type: 'open-devices' }) },
         {
@@ -1919,6 +1999,8 @@ app.whenReady().then(async () => {
   createWindow()
   void remote.service.start()
   void sync.service.start()
+  setTimeout(() => void sendStats(), 60_000).unref()
+  setInterval(() => void sendStats(), 86_400_000).unref()
   // Deckel zu: den letzten Stand noch ablegen; beim Aufwachen gleich nachsehen, ob woanders weitergearbeitet wurde.
   powerMonitor.on('suspend', () => void sync.service.flush())
   powerMonitor.on('resume', () => void sync.service.run())
@@ -1938,6 +2020,7 @@ app.whenReady().then(async () => {
         ])
       console.log(`[stellwerk] menu\n${dump(Menu.getApplicationMenu()?.items ?? [], 0).join('\n')}`)
     },
+    stats: () => void askStats(),
     light: () => setAppearance('light'),
     dark: () => setAppearance('dark'),
     winstate: () =>

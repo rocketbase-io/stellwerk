@@ -1644,6 +1644,14 @@
       "busy_other": "Claude è al lavoro in {{count}} sessioni, che verranno interrotte.",
       "later": "Più tardi",
       "now": "Riavvia"
+    },
+    "stats": {
+      "menu": "Dati di utilizzo anonimi…",
+      "ask": "Inviare dati di utilizzo anonimi?",
+      "on": "Stai inviando dati di utilizzo anonimi.",
+      "detail": "Al massimo una volta a settimana viene inviato al servizio stellwerk esattamente questo: intervalli invece di numeri esatti, nessun nome, nessun percorso, nessun identificativo. Il servizio conta i valori e non salva i singoli rapporti.",
+      "turnOn": "Attiva",
+      "turnOff": "Disattiva"
     }
   },
   "claude": {

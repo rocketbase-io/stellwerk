@@ -35,7 +35,18 @@ Run exactly one instance. The data is a single SQLite database in `DATA_DIR`.
 | `KEEP_BLOB_DAYS`      | `45`     | sessions of an unused mailbox go earlier; devices upload them again |
 | `REQUESTS_PER_MINUTE` | `240`    | per client address                                                  |
 | `CREATES_PER_DAY`     | `5`      | new mailboxes per client address                                    |
+| `STATS_TOKEN`         | –        | turns on reading the usage counts                                   |
 
 Without `TRUST_PROXY=1` behind a proxy, all clients share one limit. Set it only behind a proxy, otherwise clients can
 invent their address. Addresses are kept in memory for the limits and never logged or stored by this service; check what
 your proxy logs.
+
+## Usage counts
+
+The app can send anonymous usage data once a week, if the person turned it on. `POST /v1/stats` takes ranges and switches
+(`src/shared/stats.ts`), adds one to a counter per week and value, and drops the report, so values cannot be traced back
+to each other. Read the counters with the token:
+
+```sh
+curl -H "Authorization: Bearer $STATS_TOKEN" https://sync.example.com/v1/stats
+```

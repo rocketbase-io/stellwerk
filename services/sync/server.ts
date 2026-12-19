@@ -24,6 +24,8 @@ export interface SyncOptions {
   requestsPerMinute?: number
   /** Neue Briefkästen je Adresse und Tag. */
   createsPerDay?: number
+  /** Damit liest man die gezählten Nutzungsdaten (`GET /v1/stats`); ohne gibt es sie nicht abzurufen. */
+  statsToken?: string
   /** Hinter einem Proxy: Adresse aus dem letzten Eintrag von `X-Forwarded-For`. */
   trustProxy?: boolean
   now?: () => number
@@ -31,6 +33,20 @@ export interface SyncOptions {
 
 const DAY = 86_400_000
 const MINUTE = 60_000
+/** Berichte je Adresse und Tag; verschiedene Werte je Woche (mehr wäre Unfug, kein Gebrauch). */
+const REPORTS_PER_DAY = 20
+const MAX_VALUES = 1000
+const STAT_NAMES = new Set([
+  'version',
+  'arch',
+  'lang',
+  'appearance',
+  'projects',
+  'tabs',
+  'plugins',
+  'otherPlugins',
+  'on',
+])
 
 interface Box {
   auth: Uint8Array
@@ -61,6 +77,33 @@ class Limit {
     this.counts.set(key, n)
     return n <= this.max
   }
+}
+
+/** Montag der Woche als Datum: genauer wird der Zeitpunkt nicht festgehalten. */
+function weekOf(ms: number): string {
+  const day = (new Date(ms).getUTCDay() + 6) % 7
+  return new Date(ms - day * DAY).toISOString().slice(0, 10)
+}
+
+/** Bericht → einzelne Werte; `null`, wenn irgendetwas Unerwartetes darin steht. */
+function statValues(body: Buffer): [string, string][] | null {
+  let raw: unknown
+  try {
+    raw = JSON.parse(body.toString('utf8'))
+  } catch {
+    return null
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
+  const out: [string, string][] = [['reports', 'all']]
+  for (const [name, v] of Object.entries(raw)) {
+    const values: unknown[] = Array.isArray(v) ? v : [v]
+    if (!STAT_NAMES.has(name) || values.length > 30) return null
+    for (const x of new Set(values)) {
+      if (typeof x !== 'string' || !/^[\w.+-]{1,40}$/.test(x)) return null
+      out.push([name, x])
+    }
+  }
+  return out
 }
 
 /** IPv6 nach /64: ein Anschluss hat darin beliebig viele Adressen. */
@@ -100,6 +143,7 @@ export function createSyncServer(options: SyncOptions): Server {
     requestsPerMinute = 240,
     createsPerDay = 5,
     trustProxy = false,
+    statsToken,
     now = Date.now,
   } = options
 
@@ -112,6 +156,9 @@ export function createSyncServer(options: SyncOptions): Server {
     CREATE TABLE IF NOT EXISTS blob (
       box TEXT NOT NULL, id TEXT NOT NULL, size INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (box, id)
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS stat (
+      week TEXT NOT NULL, name TEXT NOT NULL, value TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (week, name, value)
+    ) STRICT, WITHOUT ROWID;
     CREATE TRIGGER IF NOT EXISTS box_gone AFTER DELETE ON box BEGIN DELETE FROM blob WHERE box = old.id; END;`)
   const find = db.prepare('SELECT auth, version, data, seen FROM box WHERE id = ?')
   const insert = db.prepare('INSERT INTO box (id, auth, version, data, seen) VALUES (?, ?, 1, ?, ?)')
@@ -130,6 +177,12 @@ export function createSyncServer(options: SyncOptions): Server {
   const insertBlob = db.prepare('INSERT INTO blob (box, id, size, data) VALUES (?, ?, ?, ?)')
   const removeBlob = db.prepare('DELETE FROM blob WHERE box = ? AND id = ?')
 
+  const count = db.prepare(`INSERT INTO stat (week, name, value, n) VALUES (?, ?, ?, 1)
+    ON CONFLICT DO UPDATE SET n = n + 1`)
+  const known = db.prepare('SELECT 1 FROM stat WHERE week = ? AND name = ? AND value = ?')
+  const distinct = db.prepare('SELECT count(*) AS n FROM stat WHERE week = ?')
+  const allStats = db.prepare('SELECT week, name, value, n FROM stat ORDER BY week DESC, name, n DESC, value')
+
   const sweep = (): void => {
     expire.run(now() - keepDays * DAY)
     expireBlobs.run(now() - keepBlobDays * DAY)
@@ -145,6 +198,7 @@ export function createSyncServer(options: SyncOptions): Server {
 
   const requests = new Limit(requestsPerMinute, MINUTE)
   const creates = new Limit(createsPerDay, DAY)
+  const reports = new Limit(REPORTS_PER_DAY, DAY)
 
   interface Answer {
     status: number
@@ -185,10 +239,36 @@ export function createSyncServer(options: SyncOptions): Server {
     return { status: 405 }
   }
 
+  async function handleStats(req: IncomingMessage, client: string): Promise<Answer> {
+    if (req.method === 'GET') {
+      const given = createHash('sha256')
+        .update(req.headers.authorization ?? '')
+        .digest()
+      const wanted = createHash('sha256').update(`Bearer ${statsToken}`).digest()
+      if (!statsToken || !timingSafeEqual(given, wanted)) return { status: 404 }
+      return { status: 200, body: Buffer.from(JSON.stringify(allStats.all())) }
+    }
+    if (req.method !== 'POST') return { status: 405 }
+    if (!reports.take(client, now())) return { status: 429 }
+    const body = await readBody(req, 4096)
+    if (!body) return { status: 413 }
+    const values = statValues(body)
+    if (!values) return { status: 400 }
+    const week = weekOf(now())
+    let left = MAX_VALUES - Number((distinct.get(week) as { n: number }).n)
+    for (const [name, value] of values) {
+      if (!known.get(week, name, value) && (left -= 1) < 0) continue
+      count.run(week, name, value)
+    }
+    return { status: 204 }
+  }
+
   async function handle(req: IncomingMessage): Promise<Answer> {
     if (req.url === '/health') return { status: 200 }
     const client = clientKey(req, trustProxy)
     if (!requests.take(client, now())) return { status: 429 }
+
+    if (req.url === '/v1/stats') return handleStats(req, client)
 
     const path = /^\/v1\/box\/([a-f0-9]{32})(\/blobs|\/blob\/([a-f0-9]{32}))?$/.exec(req.url ?? '')
     if (!path) return { status: 404 }
@@ -298,6 +378,7 @@ if (import.meta.main) {
     requestsPerMinute: number('REQUESTS_PER_MINUTE'),
     createsPerDay: number('CREATES_PER_DAY'),
     trustProxy: env.TRUST_PROXY === '1',
+    statsToken: env.STATS_TOKEN || undefined,
   })
   const port = number('PORT') ?? 8787
   server.listen(port, () => console.log(`stellwerk sync on port ${port}`))

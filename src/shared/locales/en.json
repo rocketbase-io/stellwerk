@@ -1644,6 +1644,14 @@
       "busy_other": "Claude is working in {{count}} sessions, which will be interrupted.",
       "later": "Later",
       "now": "Restart"
+    },
+    "stats": {
+      "menu": "Anonymous Usage Data…",
+      "ask": "Send anonymous usage data?",
+      "on": "You are sending anonymous usage data.",
+      "detail": "At most once a week, exactly this goes to the stellwerk service: ranges instead of exact numbers, no names, no paths, no identifier. The service counts the values and does not store single reports.",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off"
     }
   },
   "claude": {

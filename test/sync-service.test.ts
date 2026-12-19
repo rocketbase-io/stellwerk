@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { bucket, normalizeStats, statsReport } from '@shared/stats'
 import { createSyncServer, type SyncOptions } from '../services/sync/server'
 
 let server: Server | null = null
@@ -168,5 +169,68 @@ describe('Briefkasten', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('Nutzungsdaten', () => {
+  const report = statsReport({
+    version: '0.12.3-develop.4',
+    arch: 'arm64',
+    lang: 'pt-BR',
+    projects: 9,
+    peakTabs: 40,
+    plugins: [
+      { id: 'rocketbase.rest', builtin: true },
+      { id: 'kunde.geheim', builtin: false },
+    ],
+    switches: { sync: true, devices: false },
+    appearance: 'dark',
+  })
+  const post = (body: unknown): Promise<Response> =>
+    fetch(`${base}/v1/stats`, { method: 'POST', body: JSON.stringify(body) })
+  const read = (token: string): Promise<Response> =>
+    fetch(`${base}/v1/stats`, { headers: { Authorization: `Bearer ${token}` } })
+
+  it('nennt nur Bereiche und mitgelieferte Plugins, aus ohne Zustimmung', () => {
+    expect(report).toEqual({
+      version: '0.12',
+      arch: 'arm64',
+      lang: 'pt-BR',
+      appearance: 'dark',
+      projects: '8-15',
+      tabs: '32+',
+      plugins: ['rocketbase.rest'],
+      otherPlugins: '1-3',
+      on: ['sync'],
+    })
+    expect([0, 1, 3, 4, 8, 16, 32].map(bucket)).toEqual(['0', '1-3', '1-3', '4-7', '8-15', '16-31', '32+'])
+    expect(normalizeStats(undefined).enabled).toBe(false)
+    expect(normalizeStats({ enabled: 'ja' }).enabled).toBe(false)
+  })
+
+  it('der Dienst zählt je Woche, weist Fremdes ab und zeigt nur mit Zugriffswort', async () => {
+    await start({ statsToken: 'lesen', now: () => Date.UTC(2026, 11, 20) })
+    expect((await post(report)).status).toBe(204)
+    expect((await post({ ...report, lang: 'de' })).status).toBe(204)
+    for (const bad of [{ name: 'Ada' }, { lang: '/Users/ada' }, { plugins: [1] }, [], 'x'])
+      expect((await post(bad)).status, JSON.stringify(bad)).toBe(400)
+    expect((await read('falsch')).status).toBe(404)
+    const rows = (await (await read('lesen')).json()) as {
+      week: string
+      name: string
+      value: string
+      n: number
+    }[]
+    const n = (name: string, value: string): number | undefined =>
+      rows.find((r) => r.name === name && r.value === value)?.n
+    expect([n('reports', 'all'), n('tabs', '32+'), n('lang', 'de'), n('on', 'sync')]).toEqual([2, 2, 1, 2])
+    expect(new Set(rows.map((r) => r.week))).toEqual(new Set(['2026-12-14']))
+  })
+
+  it('ist ohne Zugriffswort nicht lesbar und begrenzt Berichte', async () => {
+    await start()
+    expect((await read('undefined')).status).toBe(404)
+    const all = await Promise.all(Array.from({ length: 21 }, () => post(report)))
+    expect(all.filter((r) => r.status === 429)).toHaveLength(1)
   })
 })

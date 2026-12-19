@@ -6,6 +6,7 @@ import { dirname } from 'node:path'
 import { cleanRuns } from '@shared/run'
 import { isUpdateChannel, type UpdateChannel } from '@shared/update'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
+import { normalizeStats, type StatsSettings } from '@shared/stats'
 import { normalizeSync, type SyncSettings } from '@shared/sync'
 import { normalizeRemote, type RemoteSettings } from '@shared/remote'
 import {
@@ -146,6 +147,8 @@ export interface StoreData {
   remote: RemoteSettings
   /** Sync über den Briefkasten (`main/sync/`): Adresse, Kennung, verschlüsselter Schlüssel. */
   sync: SyncSettings
+  /** Anonyme Nutzungsdaten; aus, bis der Nutzer zustimmt. Kommt nie über den Sync. */
+  stats: StatsSettings
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -178,6 +181,7 @@ export const DEFAULT_STORE: StoreData = {
   pluginSettings: {},
   remote: normalizeRemote(null),
   sync: normalizeSync(null),
+  stats: normalizeStats(null),
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -315,6 +319,7 @@ export function normalizeStore(raw: unknown): StoreData {
     pluginSettings: normalizePluginSettings(raw.pluginSettings),
     remote: normalizeRemote(raw.remote),
     sync: normalizeSync(raw.sync),
+    stats: normalizeStats(raw.stats),
   }
   pruneStore(data)
   return data

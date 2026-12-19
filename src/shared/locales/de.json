@@ -1644,6 +1644,14 @@
       "busy_other": "Claude arbeitet gerade in {{count}} Sessions, die dabei unterbrochen werden.",
       "later": "Später",
       "now": "Neu starten"
+    },
+    "stats": {
+      "menu": "Anonyme Nutzungsdaten…",
+      "ask": "Anonyme Nutzungsdaten senden?",
+      "on": "Du sendest anonyme Nutzungsdaten.",
+      "detail": "Höchstens einmal pro Woche gehen genau diese Angaben an den stellwerk-Dienst: Bereiche statt genauer Zahlen, keine Namen, keine Pfade, keine Kennung. Der Dienst zählt sie und speichert keinen einzelnen Bericht.",
+      "turnOn": "Einschalten",
+      "turnOff": "Ausschalten"
     }
   },
   "claude": {

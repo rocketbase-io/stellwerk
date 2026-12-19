@@ -237,6 +237,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   andersherum gälte Fremdes als eigene Änderung. Projekte haben je Gerät eigene Gruppen-Kennungen und Ordner
   (`Memory.groups`). Terminals, in denen etwas läuft, schließt oder ersetzt `TabManager.takeTabs` nie. Testen: zwei
   Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
+- Anonyme Nutzungsdaten (`shared/stats.ts`, Store `stats`, aus bis zur Zustimmung, Menü Shell): höchstens wöchentlich an
+  `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter und mitgelieferte Plugins, nie Namen, Pfade oder Kennungen. Der
+  Dialog zeigt genau, was gesendet wird. Neue Angaben auch in `STAT_NAMES` (`services/sync/server.ts`) eintragen. Im
+  Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
   `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem
