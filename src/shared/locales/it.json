@@ -1699,7 +1699,7 @@
       "noPermissions": "Nessun permesso speciale",
       "showEntry": "Mostra “{{title}}” nella barra laterale",
       "themes": "Temi: {{names}}",
-      "themesHint": "Sceglili in Vista › Stile.",
+      "themesHint": "Al momento non selezionabili: per ora stellwerk ha un aspetto fisso.",
       "warnings": "Note sul manifest",
       "homepage": "Sito web",
       "source": {

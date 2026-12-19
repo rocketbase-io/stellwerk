@@ -1648,7 +1648,7 @@
     "stats": {
       "menu": "Données d’utilisation anonymes…",
       "ask": "Envoyer des données d’utilisation anonymes ?",
-      "on": "Tu envoies des données d’utilisation anonymes.",
+      "on": "Vous envoyez des données d’utilisation anonymes.",
       "detail": "Au plus une fois par semaine, exactement ceci est envoyé au service stellwerk : des plages au lieu de chiffres exacts, sans nom, sans chemin, sans identifiant. Le service compte les valeurs et ne conserve aucun rapport individuel.",
       "turnOn": "Activer",
       "turnOff": "Désactiver"
@@ -1699,7 +1699,7 @@
       "noPermissions": "Aucune autorisation particulière",
       "showEntry": "Afficher « {{title}} » dans la barre latérale",
       "themes": "Thèmes : {{names}}",
-      "themesHint": "À choisir dans Présentation › Style.",
+      "themesHint": "Non sélectionnables pour le moment : stellwerk a pour l’instant une apparence fixe.",
       "warnings": "Remarques sur le manifeste",
       "homepage": "Site web",
       "source": {
@@ -1922,9 +1922,9 @@
     "menu": "Synchroniser les appareils…",
     "title": "Synchronisation entre appareils",
     "beta": "Bêta",
-    "intro": "Les mêmes projets et réglages sur tous tes appareils, et ton travail qui continue sur l’autre ordinateur. Chiffré, sans compte.",
+    "intro": "Les mêmes projets et réglages sur tous vos appareils, et votre travail qui continue sur l’autre ordinateur. Chiffré, sans compte.",
     "entry": "Synchronisation",
-    "entryTitle": "Synchronisation entre tes appareils",
+    "entryTitle": "Synchronisation entre vos appareils",
     "ok": "OK",
     "cancel": "Annuler",
     "close": "Fermer",
@@ -1943,38 +1943,38 @@
     "errors": {
       "keychain": "Le trousseau n’est pas disponible. Sans lui, stellwerk ne peut pas conserver la clé de synchronisation en sécurité.",
       "address": "Cette adresse n’est pas valide. Exemple attendu : https://sync.example.com.",
-      "code": "Le code de synchronisation est incorrect. Copie-le en entier depuis l’autre appareil.",
+      "code": "Le code de synchronisation est incorrect. Copiez-le en entier depuis l’autre appareil.",
       "unknown": "Le service n’a rien pour ce code. La synchronisation est-elle encore activée sur l’autre appareil ?",
       "already": "La synchronisation est déjà activée sur cet appareil.",
       "offline": "Le service de synchronisation est injoignable.",
       "busy": "Le service de synchronisation est surchargé. stellwerk réessaie dans un instant.",
       "full": "Le service de synchronisation n’a plus de place.",
-      "tooLarge": "Tes données sont trop volumineuses pour le service de synchronisation.",
+      "tooLarge": "Vos données sont trop volumineuses pour le service de synchronisation.",
       "server": "La réponse du service de synchronisation est inutilisable.",
       "gone": "Ce projet ne fait plus partie de la synchronisation."
     },
     "what": {
       "title": "Ce qui est synchronisé",
       "included": "Tous les projets avec couleur, icône, sous-groupes et profils de lancement, variables d’environnement comprises, tous les réglages et, depuis l’appareil actif, les onglets ouverts et leurs sessions Claude.",
-      "excluded": "Non compris : tes fichiers et commits (Git est là pour ça), la sortie du terminal, les programmes en cours, les mots de passe, les connexions, les plugins installés et les temps.",
-      "encrypted": "Tout est chiffré sur ton appareil. Le service ne voit que la taille et l’heure ; seuls tes appareils ont la clé."
+      "excluded": "Non compris : vos fichiers et commits (Git est là pour ça), la sortie du terminal, les programmes en cours, les mots de passe, les connexions, les plugins installés et les temps.",
+      "encrypted": "Tout est chiffré sur votre appareil. Le service ne voit que la taille et l’heure ; seuls vos appareils ont la clé."
     },
     "create": {
       "title": "Sur le premier appareil",
-      "text": "Active la synchronisation ici. Tu obtiens ensuite un code pour tes autres appareils.",
+      "text": "Activez la synchronisation ici. Vous obtenez ensuite un code pour vos autres appareils.",
       "server": "Service",
       "button": "Activer la synchronisation"
     },
     "join": {
       "title": "Sur chaque autre appareil",
-      "text": "Colle le code que le premier appareil affiche sous « Code de synchronisation ». Les projets déjà présents ici sont associés.",
+      "text": "Collez le code que le premier appareil affiche sous « Code de synchronisation ». Les projets déjà présents ici sont associés.",
       "code": "Code de synchronisation",
       "button": "Rejoindre"
     },
     "active": {
-      "here": "Tu travailles sur cet appareil",
+      "here": "Vous travaillez sur cet appareil",
       "elsewhere": "Le travail est en cours sur « {{device}} »",
-      "hereHint": "Les onglets et sessions Claude de cet appareil sont prêts pour tes autres appareils.",
+      "hereHint": "Les onglets et sessions Claude de cet appareil sont prêts pour vos autres appareils.",
       "takeHint": "« Continuer ici » ouvre ses onglets et sessions Claude sur cet appareil.",
       "last": "Dernière synchronisation à {{time}}",
       "skipped_one": "{{count}} session était trop volumineuse et manque",
@@ -1993,13 +1993,13 @@
     },
     "missing": {
       "title": "Dossier introuvable",
-      "text": "Ces projets existent sur un autre appareil. Choisis leur dossier ici : il peut se trouver ailleurs et porter un autre nom.",
+      "text": "Ces projets existent sur un autre appareil. Choisissez leur dossier ici : il peut se trouver ailleurs et porter un autre nom.",
       "choose": "Choisir le dossier…",
       "pick": "Dossier de « {{name}} » sur cet appareil"
     },
     "code": {
       "title": "Code de synchronisation",
-      "text": "Ce code ajoute un autre appareil. C’est la clé de tout : ne le donne à personne et garde-le en lieu sûr.",
+      "text": "Ce code ajoute un autre appareil. C’est la clé de tout : ne le donnez à personne et gardez-le en lieu sûr.",
       "show": "Afficher le code",
       "hide": "Masquer le code",
       "copy": "Copier",
@@ -2009,7 +2009,7 @@
     "leave": {
       "button": "Désactiver la synchronisation…",
       "ask": "Désactiver la synchronisation sur cet appareil ?",
-      "detail": "Les projets, onglets et réglages restent sur cet appareil. « Supprimer aussi du service » efface en plus tout ce qui y est stocké ; désactive alors aussi la synchronisation sur tes autres appareils, sinon ils le recréent.",
+      "detail": "Les projets, onglets et réglages restent sur cet appareil. « Supprimer aussi du service » efface en plus tout ce qui y est stocké ; désactivez alors aussi la synchronisation sur vos autres appareils, sinon ils le recréent.",
       "here": "Désactiver seulement ici",
       "erase": "Supprimer aussi du service"
     }

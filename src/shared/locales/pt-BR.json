@@ -1699,7 +1699,7 @@
       "noPermissions": "Nenhuma permissão especial",
       "showEntry": "Mostrar “{{title}}” na barra lateral",
       "themes": "Temas: {{names}}",
-      "themesHint": "Escolha-os em Visualizar › Estilo.",
+      "themesHint": "No momento não podem ser escolhidos: por enquanto o stellwerk tem uma aparência fixa.",
       "warnings": "Observações sobre o manifesto",
       "homepage": "Site",
       "source": {
@@ -1941,7 +1941,7 @@
       "take": "transferindo…"
     },
     "errors": {
-      "keychain": "As chaves do sistema não estão disponíveis. Sem elas, o stellwerk não consegue guardar a chave de sincronização com segurança.",
+      "keychain": "O Acesso às Chaves não está disponível. Sem ele, o stellwerk não consegue guardar a chave de sincronização com segurança.",
       "address": "Esse endereço não é válido. Exemplo: https://sync.example.com.",
       "code": "O código de sincronização não está correto. Copie-o por inteiro do outro dispositivo.",
       "unknown": "O serviço não tem nada para este código. A sincronização ainda está ativada no outro dispositivo?",

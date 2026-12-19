@@ -1699,7 +1699,7 @@
       "noPermissions": "Keine besonderen Rechte",
       "showEntry": "„{{title}}“ in der Seitenleiste zeigen",
       "themes": "Themes: {{names}}",
-      "themesHint": "Wählbar unter Darstellung › Stil.",
+      "themesHint": "Gerade nicht wählbar: stellwerk hat vorerst ein festes Aussehen.",
       "warnings": "Hinweise zum Manifest",
       "homepage": "Website",
       "source": {

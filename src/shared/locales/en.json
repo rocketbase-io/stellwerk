@@ -1699,7 +1699,7 @@
       "noPermissions": "No special permissions",
       "showEntry": "Show “{{title}}” in the sidebar",
       "themes": "Themes: {{names}}",
-      "themesHint": "Choose them under View › Style.",
+      "themesHint": "Cannot be chosen right now: stellwerk has one fixed look for the time being.",
       "warnings": "Notes on the manifest",
       "homepage": "Website",
       "source": {

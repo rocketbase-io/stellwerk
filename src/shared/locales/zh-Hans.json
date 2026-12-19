@@ -1651,7 +1651,7 @@
       "noPermissions": "无特殊权限",
       "showEntry": "在边栏中显示“{{title}}”",
       "themes": "主题：{{names}}",
-      "themesHint": "可在“显示 › 样式”中选择。",
+      "themesHint": "目前无法选择：stellwerk 暂时只有一种固定外观。",
       "warnings": "关于清单的提示",
       "homepage": "网站",
       "source": {

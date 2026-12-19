@@ -1699,7 +1699,7 @@
       "noPermissions": "Sin permisos especiales",
       "showEntry": "Mostrar “{{title}}” en la barra lateral",
       "themes": "Temas: {{names}}",
-      "themesHint": "Elígelos en Visualización › Estilo.",
+      "themesHint": "No se pueden elegir por ahora: de momento, stellwerk tiene un aspecto fijo.",
       "warnings": "Notas sobre el manifiesto",
       "homepage": "Sitio web",
       "source": {
