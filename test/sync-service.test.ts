@@ -1,0 +1,172 @@
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createSyncServer, type SyncOptions } from '../services/sync/server'
+
+let server: Server | null = null
+let base = ''
+async function start(options: Partial<SyncOptions> = {}): Promise<void> {
+  server = createSyncServer({ file: ':memory:', ...options })
+  await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+}
+afterEach(async () => {
+  server?.closeAllConnections()
+  await new Promise((r) => (server ? server.close(r) : r(null)))
+  server = null
+})
+
+/** Ein Gerät, wie es `docs/sync-protocol.md` beschreibt: alles kommt aus dem gemeinsamen Schlüssel. */
+function device(key: Buffer) {
+  const derive = (name: string, length: number): Buffer =>
+    Buffer.from(hkdfSync('sha256', key, '', `stellwerk-sync/1/${name}`, length))
+  const id = derive('box', 16).toString('hex')
+  const token = derive('token', 32).toString('base64url')
+  const content = derive('content', 32)
+  const call = (method: string, headers: Record<string, string> = {}, body?: Buffer | string) =>
+    fetch(`${base}/v1/box/${id}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...headers },
+      body: typeof body === 'string' ? body : body && new Uint8Array(body),
+    })
+  return {
+    id,
+    call,
+    create: (body: Buffer | string = 'x') => call('PUT', { 'If-None-Match': '*' }, body),
+    replace: (version: number, body: Buffer | string) => call('PUT', { 'If-Match': `"${version}"` }, body),
+    seal(text: string): Buffer {
+      const nonce = randomBytes(12)
+      const c = createCipheriv('aes-256-gcm', content, nonce).setAAD(Buffer.from(id))
+      return Buffer.concat([nonce, c.update(text, 'utf8'), c.final(), c.getAuthTag()])
+    },
+    open(sealed: Buffer): string {
+      const d = createDecipheriv('aes-256-gcm', content, sealed.subarray(0, 12)).setAAD(Buffer.from(id))
+      d.setAuthTag(sealed.subarray(-16))
+      return Buffer.concat([d.update(sealed.subarray(12, -16)), d.final()]).toString('utf8')
+    },
+  }
+}
+
+describe('Briefkasten', () => {
+  it('bringt verschlüsselte Einstellungen von einem Gerät zum anderen', async () => {
+    await start()
+    const key = randomBytes(32)
+    const [a, b] = [device(key), device(key)]
+    expect((await a.create(a.seal('{"language":"es"}'))).status).toBe(201)
+    const res = await b.call('GET')
+    expect(res.headers.get('etag')).toBe('"1"')
+    const raw = Buffer.from(await res.arrayBuffer())
+    expect(raw.includes('language')).toBe(false)
+    expect(b.open(raw)).toBe('{"language":"es"}')
+    expect((await b.call('GET', { 'If-None-Match': '"1"' })).status).toBe(304)
+  })
+
+  it('überschreibt nie den Stand eines anderen Geräts', async () => {
+    await start()
+    const a = device(randomBytes(32))
+    await a.create('eins')
+    expect((await a.create('nochmal')).status).toBe(412)
+    expect((await a.replace(1, 'zwei')).status).toBe(200)
+    const late = await a.replace(1, 'zu spät')
+    expect([late.status, late.headers.get('etag')]).toEqual([412, '"2"'])
+    expect((await a.call('PUT', {}, 'blind')).status).toBe(428)
+    expect(await (await a.call('GET')).text()).toBe('zwei')
+  })
+
+  it('lässt von gleichzeitigen Änderungen genau eine zu', async () => {
+    await start()
+    const a = device(randomBytes(32))
+    await a.create()
+    const all = await Promise.all(Array.from({ length: 8 }, (_, i) => a.replace(1, `stand ${i}`)))
+    expect(all.filter((r) => r.status === 200)).toHaveLength(1)
+  })
+
+  it('verrät und ändert mit falschem Zugriffswort nichts', async () => {
+    await start()
+    const a = device(randomBytes(32))
+    await a.create('geheim')
+    const wrong = { Authorization: `Bearer ${randomBytes(32).toString('base64url')}` }
+    expect((await a.call('GET', wrong)).status).toBe(404)
+    expect((await a.call('PUT', { ...wrong, 'If-Match': '"1"' }, 'x')).status).toBe(404)
+    expect((await a.call('DELETE', wrong)).status).toBe(404)
+    expect((await a.call('GET', { Authorization: '' })).status).toBe(401)
+    expect(await (await a.call('GET')).text()).toBe('geheim')
+    expect((await a.call('DELETE')).status).toBe(204)
+    expect((await a.call('GET')).status).toBe(404)
+  })
+
+  it('begrenzt Größe, Speicher, neue Briefkästen und Anfragen', async () => {
+    await start({ maxBytes: 10, maxTotalBytes: 15, createsPerDay: 2, requestsPerMinute: 8 })
+    const [a, b, c] = [1, 2, 3].map(() => device(randomBytes(32)))
+    expect((await a.create('x'.repeat(11))).status).toBe(413)
+    expect((await a.create('x'.repeat(10))).status).toBe(201)
+    expect((await b.create('x'.repeat(10))).status).toBe(507)
+    expect((await b.create('x'.repeat(5))).status).toBe(201)
+    expect((await a.replace(1, 'x')).status).toBe(200)
+    expect((await c.create('x')).status).toBe(429)
+    expect((await a.call('GET')).status).toBe(200)
+    expect((await a.call('GET')).status).toBe(200)
+    expect((await a.call('GET')).status).toBe(429)
+  })
+
+  it('löscht, was lange niemand benutzt hat; Lesen zählt als Benutzen', async () => {
+    let day = 0
+    await start({ keepDays: 10, now: () => Date.UTC(2026, 0, 1) + day * 86_400_000 })
+    const a = device(randomBytes(32))
+    await a.create()
+    day = 8
+    expect((await a.call('GET')).status).toBe(200)
+    day = 17
+    expect((await a.call('GET')).status).toBe(200)
+    day = 28
+    expect((await a.call('GET')).status).toBe(404)
+    expect((await a.create('neu')).status).toBe(201)
+  })
+
+  it('zählt hinter einem Proxy je Anschluss', async () => {
+    await start({ trustProxy: true, requestsPerMinute: 1 })
+    const a = device(randomBytes(32))
+    const from = async (ip: string): Promise<number> =>
+      (await a.call('GET', { 'X-Forwarded-For': `1.1.1.1, ${ip}` })).status
+    expect(await from('2001:db8:1:2::1')).toBe(404)
+    expect(await from('2001:db8:1:2:ffff::9')).toBe(429)
+    expect(await from('2001:db8:1:3::1')).toBe(404)
+    expect(await from('9.9.9.9')).toBe(404)
+  })
+
+  it('startet mit bloßem Node und behält die Daten über einen Neustart', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stellwerk-sync-'))
+    const a = device(randomBytes(32))
+    const port = 20_000 + Math.floor(Math.random() * 20_000)
+    const run = async (use: () => Promise<void>): Promise<void> => {
+      const child = spawn(process.execPath, [join(__dirname, '../services/sync/server.ts')], {
+        env: { ...process.env, PORT: String(port), DATA_DIR: dir },
+      })
+      const exit = new Promise<number | null>((r) => child.once('exit', r))
+      let errors = ''
+      child.stderr.on('data', (d: Buffer) => (errors += d.toString()))
+      await Promise.race([
+        new Promise((r) => child.stdout.once('data', r)),
+        exit.then(() => Promise.reject(new Error(errors))),
+      ])
+      try {
+        await use()
+      } finally {
+        child.kill('SIGTERM')
+      }
+      expect(await exit).toBe(0)
+    }
+    base = `http://127.0.0.1:${port}`
+    try {
+      await run(async () => expect((await a.create('bleibt')).status).toBe(201))
+      await run(async () => expect(await (await a.call('GET')).text()).toBe('bleibt'))
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

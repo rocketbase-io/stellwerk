@@ -1,5 +1,6 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
+import { normalizeSync } from '@shared/sync'
 import { normalizeStore, type StoreData } from './store'
 
 // Die installierte App und der Dev-Modus laufen nebeneinander. Jede Instanz hat eigene App-Daten,
@@ -50,6 +51,8 @@ export function devSeed(raw: unknown): StoreData {
   const data = normalizeStore(raw)
   for (const t of data.tabs) t.sessionId = null
   data.timeSummaries = false
+  // Sonst schrieben beide Instanzen als dasselbe Gerät in denselben Briefkasten.
+  data.sync = normalizeSync(null)
   // Installierte Plugins liegen in den App-Daten der anderen Instanz.
   for (const [id, p] of Object.entries(data.plugins)) if (p.source === 'github') delete data.plugins[id]
   return data

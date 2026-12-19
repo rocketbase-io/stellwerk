@@ -1909,5 +1909,101 @@
       "trust": "Der Code-Stand kommt ungeprüft vom anderen Gerät – wie ein Pull von dort. Hooks laufen dabei nicht.",
       "codePartial": "Die Session wurde übernommen, der Code-Stand nur zum Teil: Commits und Branch sind da, die offenen Änderungen von dort ließen sich nicht vollständig anwenden. Sieh in der Git-Sicht nach, was fehlt."
     }
+  },
+  "sync": {
+    "menu": "Sync zwischen Geräten…",
+    "title": "Sync zwischen Geräten",
+    "beta": "Beta",
+    "intro": "Dieselben Projekte und Einstellungen auf allen deinen Geräten – und die Arbeit auf dem anderen Rechner fortsetzen. Verschlüsselt und ohne Konto.",
+    "entry": "Sync",
+    "entryTitle": "Sync zwischen deinen Geräten",
+    "ok": "OK",
+    "cancel": "Abbrechen",
+    "close": "Schließen",
+    "retry": "Erneut versuchen",
+    "now": "Jetzt abgleichen",
+    "status": {
+      "starting": "gleicht ab…",
+      "ok": "aktuell",
+      "offline": "nicht erreichbar",
+      "error": "Fehler"
+    },
+    "busy": {
+      "upload": "lädt hoch…",
+      "take": "übernimmt…"
+    },
+    "errors": {
+      "keychain": "Der Schlüsselbund ist nicht verfügbar. Ohne ihn kann stellwerk den Sync-Schlüssel nicht sicher ablegen.",
+      "address": "Das ist keine gültige Adresse. Erwartet wird zum Beispiel https://sync.example.com.",
+      "code": "Der Sync-Code stimmt nicht. Kopiere ihn vollständig vom anderen Gerät.",
+      "unknown": "Zu diesem Code gibt es beim Dienst nichts. Ist der Sync auf dem anderen Gerät noch eingeschaltet?",
+      "already": "Der Sync ist auf diesem Gerät schon eingeschaltet.",
+      "offline": "Der Sync-Dienst ist nicht erreichbar.",
+      "busy": "Der Sync-Dienst ist gerade ausgelastet. stellwerk versucht es gleich wieder.",
+      "full": "Beim Sync-Dienst ist kein Platz mehr.",
+      "tooLarge": "Der Stand ist zu groß für den Sync-Dienst.",
+      "server": "Die Antwort des Sync-Dienstes ist unbrauchbar.",
+      "gone": "Dieses Projekt gibt es im Sync nicht mehr."
+    },
+    "what": {
+      "title": "Was mitkommt",
+      "included": "Alle Projekte mit Farbe, Symbol, Untergruppen und Startprofilen samt Umgebungsvariablen, alle Einstellungen, dazu vom aktiven Gerät die offenen Tabs und ihre Claude-Sessions.",
+      "excluded": "Nicht dabei: deine Dateien und Commits (dafür ist Git da), Terminal-Ausgabe, laufende Programme, Passwörter, Anmeldungen, installierte Plugins und Zeiten.",
+      "encrypted": "Alles wird auf deinem Gerät verschlüsselt. Der Dienst sieht nur Größe und Zeitpunkt, den Schlüssel haben allein deine Geräte."
+    },
+    "create": {
+      "title": "Auf dem ersten Gerät",
+      "text": "Schalte den Sync hier ein. Danach bekommst du einen Sync-Code für deine anderen Geräte.",
+      "server": "Dienst",
+      "button": "Sync einschalten"
+    },
+    "join": {
+      "title": "Auf jedem weiteren Gerät",
+      "text": "Füge den Sync-Code ein, den das erste Gerät unter „Sync-Code“ zeigt. Projekte, die es hier schon gibt, werden zugeordnet.",
+      "code": "Sync-Code",
+      "button": "Beitreten"
+    },
+    "active": {
+      "here": "Du arbeitest auf diesem Gerät",
+      "elsewhere": "Gerade wird auf „{{device}}“ gearbeitet",
+      "hereHint": "Tabs und Claude-Sessions dieses Geräts liegen für deine anderen Geräte bereit.",
+      "takeHint": "Mit „Hier weitermachen“ öffnest du dessen Tabs und Claude-Sessions auf diesem Gerät.",
+      "last": "Zuletzt abgeglichen um {{time}}",
+      "skipped_one": "{{count}} Session war zu groß und fehlt",
+      "skipped_other": "{{count}} Sessions waren zu groß und fehlen"
+    },
+    "take": {
+      "button": "Hier weitermachen",
+      "failed": "Das Übernehmen hat nicht geklappt.",
+      "kept_one": "{{count}} Tab blieb, wie er war.",
+      "kept_other": "{{count}} Tabs blieben, wie sie waren.",
+      "keptDetail": "Dort läuft hier noch etwas. Damit nichts verloren geht, hat stellwerk diese Tabs nicht angefasst."
+    },
+    "banner": {
+      "elsewhere": "Gerade wird auf „{{device}}“ gearbeitet",
+      "dismiss": "Ausblenden"
+    },
+    "missing": {
+      "title": "Ordner nicht gefunden",
+      "text": "Diese Projekte gibt es auf einem anderen Gerät. Wähle hier ihren Ordner – er darf woanders liegen und anders heißen.",
+      "choose": "Ordner wählen…",
+      "pick": "Ordner von „{{name}}“ auf diesem Gerät"
+    },
+    "code": {
+      "title": "Sync-Code",
+      "text": "Mit diesem Code kommt ein weiteres Gerät dazu. Er ist der Schlüssel zu allem: Gib ihn niemandem und bewahre ihn sicher auf.",
+      "show": "Code anzeigen",
+      "hide": "Code verbergen",
+      "copy": "Kopieren",
+      "copied": "Kopiert",
+      "server": "Dienst: {{server}}"
+    },
+    "leave": {
+      "button": "Sync beenden…",
+      "ask": "Sync auf diesem Gerät beenden?",
+      "detail": "Projekte, Tabs und Einstellungen bleiben auf diesem Gerät. „Auch beim Dienst löschen“ entfernt zusätzlich alles, was dort liegt – beende den Sync dann auch auf deinen anderen Geräten, sonst legen sie es neu an.",
+      "here": "Nur hier beenden",
+      "erase": "Auch beim Dienst löschen"
+    }
   }
 }

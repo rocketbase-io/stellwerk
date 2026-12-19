@@ -1,5 +1,6 @@
 import {
   availableLanguages,
+  language,
   languageName,
   resolveLang,
   setLanguage,
@@ -13,6 +14,7 @@ import {
   ipcMain,
   Menu,
   nativeTheme,
+  powerMonitor,
   shell,
   screen,
   type MenuItemConstructorOptions,
@@ -26,7 +28,7 @@ import { Dictation, helperPath } from './speech/dictation'
 import { writeNew } from './plugins/saveFile'
 import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
-import { Store, type Appearance } from './store'
+import { normalizeStore, Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
 import { BrowserViews, isWebUrl } from './browser/BrowserViews'
 import { AccountWatcher } from './claude/account'
@@ -109,6 +111,8 @@ import { registerPluginScheme } from './plugins/webview'
 import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 import { setupRemote } from './remote/setup'
+import { setupSync } from './sync/setup'
+import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
 
 app.setName('stellwerk')
@@ -190,6 +194,7 @@ const tabs = new TabManager(store, profile.userData, {
     void plugins?.service.groupsChanged(s.groups)
     syncRuns()
     remote.tabsChanged(s)
+    sync.service.changed()
   },
   onClaudeEvent: (e) => {
     if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
@@ -241,6 +246,44 @@ const remote = setupRemote({
   createTab: (groupId, sessionId) => tabs.create({ groupId, resumeSessionId: sessionId, forkSession: true }),
   send,
 })
+
+// ---------- Sync über den Briefkasten ----------
+
+const sync = setupSync({
+  settings: () => store.data.sync,
+  save: (change) => store.update((d) => change(d.sync)),
+  data: () => store.data,
+  home: homedir(),
+  dir: profile.userData,
+  dev: !app.isPackaged,
+  applySettings: applySyncedSettings,
+  syncGroup: (id, cwd, p) => tabs.syncGroup(id, cwd, p),
+  dissolveGroup: (id) => tabs.dissolveGroup(id),
+  orderGroups: (ids) => tabs.orderGroups(ids),
+  takeTabs: (next, closed, activeId) => tabs.takeTabs(next, closed, activeId),
+  pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
+  send,
+})
+
+/** Einstellungen eines anderen Geräts übernehmen: geprüft wie beim Laden von der Platte, mit allen Folgen. */
+function applySyncedSettings(values: Partial<Record<keyof SyncedSettings, unknown>>): void {
+  const next = normalizeStore({ ...store.data, ...values })
+  const before = { ...store.data }
+  store.update((d) => {
+    for (const k of Object.keys(values) as (keyof SyncedSettings)[]) Object.assign(d, { [k]: next[k] })
+  })
+  if ('liveLimits' in values && next.liveLimits !== before.liveLimits) void applyLiveLimits(next.liveLimits)
+  if ('groupSync' in values && next.groupSync !== before.groupSync) void applyGroupSync(next.groupSync)
+  if ('timeSummaries' in values) timeTracker.setSummaries(next.timeSummaries)
+  if ('appearance' in values) setAppearance(next.appearance)
+  // Der Wechsel lädt das Fenster neu: mit ungespeicherten Dateien gilt die Sprache erst ab dem nächsten Start.
+  if ('language' in values && next.language !== before.language && unsavedIn(null) === 0)
+    setLanguageChoice(next.language)
+  else {
+    buildMenu()
+    broadcastLook()
+  }
+}
 
 // ---------- Startprofile und Vorschau ----------
 
@@ -1274,6 +1317,7 @@ function buildMenu(): void {
           },
         },
         { type: 'separator' },
+        { label: t('sync:menu'), click: menuCmd({ type: 'open-sync' }) },
         { label: t('remote:menu.devices'), click: menuCmd({ type: 'open-devices' }) },
         {
           label: t('app:menu.testNotification'),
@@ -1446,14 +1490,14 @@ function buildMenu(): void {
               label: t('app:menu.languageSystem'),
               type: 'radio' as const,
               checked: store.data.language === 'system',
-              click: () => setLanguageChoice('system'),
+              click: () => void chooseLanguage('system'),
             },
             { type: 'separator' as const },
             ...availableLanguages().map((l) => ({
               label: languageName(l),
               type: 'radio' as const,
               checked: store.data.language === l,
-              click: () => setLanguageChoice(l),
+              click: () => void chooseLanguage(l),
             })),
           ],
         },
@@ -1578,6 +1622,7 @@ function registerIpc(): void {
     else remote.localResize(id, cols, rows)
   })
   remote.registerIpc()
+  sync.registerIpc()
   // Geschlossener entfernter Tab: gemerkte Ausgabe verwerfen.
   ipcMain.on(
     IPC.remoteClose,
@@ -1729,8 +1774,14 @@ const lookSettings = (): LookSettings => ({
   style: LOOK_STYLE,
   palette: LOOK_PALETTE,
   theme: null,
-  lang: uiLang(),
+  // Was gerade gilt, nicht was gespeichert ist: weicht es ab, lädt sich das Fenster neu.
+  lang: language(),
 })
+
+/** Aus dem Menü: der Wechsel lädt das Fenster neu, Ungespeichertes ginge dabei verloren. */
+async function chooseLanguage(choice: LanguageChoice): Promise<void> {
+  if (await confirmUnsaved(null, 'close')) setLanguageChoice(choice)
+}
 
 /** Sprache wechseln: Main sofort, die Fenster laden sich neu, sobald sie die neue Sprache sehen. */
 function setLanguageChoice(choice: LanguageChoice): void {
@@ -1809,7 +1860,10 @@ function createWindow(): void {
   win.webContents.on('did-finish-load', sendFullScreen)
   // Offene Rückfragen nicht hängen lassen, wenn ihr Fenster verschwindet.
   win.webContents.on('did-start-navigation', (e) => {
-    if (e.isMainFrame && !e.isSameDocument) dialogs.abort()
+    if (!e.isMainFrame || e.isSameDocument) return
+    dialogs.abort()
+    // Neu geladen: der Editor meldet Ungespeichertes von vorn.
+    unsavedCounts = {}
   })
   win.webContents.on('render-process-gone', () => dialogs.abort())
   win.on('closed', () => dialogs.abort())
@@ -1818,7 +1872,10 @@ function createWindow(): void {
     if (/^https?:\/\//.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (e) => e.preventDefault())
+  // Nie woandershin; neu laden darf die Seite sich (Sprachwechsel).
+  win.webContents.on('will-navigate', (e) => {
+    if (e.url !== win?.webContents.getURL()) e.preventDefault()
+  })
 
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void win.loadFile(join(__dirname, '../renderer/index.html'))
@@ -1861,6 +1918,10 @@ app.whenReady().then(async () => {
   tabs.restore()
   createWindow()
   void remote.service.start()
+  void sync.service.start()
+  // Deckel zu: den letzten Stand noch ablegen; beim Aufwachen gleich nachsehen, ob woanders weitergearbeitet wurde.
+  powerMonitor.on('suspend', () => void sync.service.flush())
+  powerMonitor.on('resume', () => void sync.service.run())
   plugins.service.startup()
   updates.start()
   installDevHooks(() => win, tabs, {
@@ -1911,6 +1972,8 @@ app.on('before-quit', (e) => {
 /** Alles beenden; danach darf die App gehen. */
 async function shutDown(): Promise<void> {
   shutdown = 'running'
+  // Zuerst: danach sind die Tabs weg, und das andere Gerät soll den letzten Stand bekommen.
+  await sync.service.stop()
   updates.stop()
   watcher.closeAll()
   dictation.cancel()

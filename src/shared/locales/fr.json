@@ -1909,5 +1909,101 @@
       "trust": "Le code arrive de l’autre appareil sans vérification – comme un pull depuis celui-ci. Aucun hook ne s’exécute pendant son application.",
       "codePartial": "La session a été reprise, le code seulement en partie : les commits et la branche sont là, mais les modifications non commitées de l’autre appareil n’ont pas pu être appliquées entièrement. Consultez la vue Git pour voir ce qui manque."
     }
+  },
+  "sync": {
+    "menu": "Synchroniser les appareils…",
+    "title": "Synchronisation entre appareils",
+    "beta": "Bêta",
+    "intro": "Les mêmes projets et réglages sur tous tes appareils, et ton travail qui continue sur l’autre ordinateur. Chiffré, sans compte.",
+    "entry": "Synchronisation",
+    "entryTitle": "Synchronisation entre tes appareils",
+    "ok": "OK",
+    "cancel": "Annuler",
+    "close": "Fermer",
+    "retry": "Réessayer",
+    "now": "Synchroniser maintenant",
+    "status": {
+      "starting": "synchronisation…",
+      "ok": "à jour",
+      "offline": "injoignable",
+      "error": "erreur"
+    },
+    "busy": {
+      "upload": "envoi…",
+      "take": "reprise…"
+    },
+    "errors": {
+      "keychain": "Le trousseau n’est pas disponible. Sans lui, stellwerk ne peut pas conserver la clé de synchronisation en sécurité.",
+      "address": "Cette adresse n’est pas valide. Exemple attendu : https://sync.example.com.",
+      "code": "Le code de synchronisation est incorrect. Copie-le en entier depuis l’autre appareil.",
+      "unknown": "Le service n’a rien pour ce code. La synchronisation est-elle encore activée sur l’autre appareil ?",
+      "already": "La synchronisation est déjà activée sur cet appareil.",
+      "offline": "Le service de synchronisation est injoignable.",
+      "busy": "Le service de synchronisation est surchargé. stellwerk réessaie dans un instant.",
+      "full": "Le service de synchronisation n’a plus de place.",
+      "tooLarge": "Tes données sont trop volumineuses pour le service de synchronisation.",
+      "server": "La réponse du service de synchronisation est inutilisable.",
+      "gone": "Ce projet ne fait plus partie de la synchronisation."
+    },
+    "what": {
+      "title": "Ce qui est synchronisé",
+      "included": "Tous les projets avec couleur, icône, sous-groupes et profils de lancement, variables d’environnement comprises, tous les réglages et, depuis l’appareil actif, les onglets ouverts et leurs sessions Claude.",
+      "excluded": "Non compris : tes fichiers et commits (Git est là pour ça), la sortie du terminal, les programmes en cours, les mots de passe, les connexions, les plugins installés et les temps.",
+      "encrypted": "Tout est chiffré sur ton appareil. Le service ne voit que la taille et l’heure ; seuls tes appareils ont la clé."
+    },
+    "create": {
+      "title": "Sur le premier appareil",
+      "text": "Active la synchronisation ici. Tu obtiens ensuite un code pour tes autres appareils.",
+      "server": "Service",
+      "button": "Activer la synchronisation"
+    },
+    "join": {
+      "title": "Sur chaque autre appareil",
+      "text": "Colle le code que le premier appareil affiche sous « Code de synchronisation ». Les projets déjà présents ici sont associés.",
+      "code": "Code de synchronisation",
+      "button": "Rejoindre"
+    },
+    "active": {
+      "here": "Tu travailles sur cet appareil",
+      "elsewhere": "Le travail est en cours sur « {{device}} »",
+      "hereHint": "Les onglets et sessions Claude de cet appareil sont prêts pour tes autres appareils.",
+      "takeHint": "« Continuer ici » ouvre ses onglets et sessions Claude sur cet appareil.",
+      "last": "Dernière synchronisation à {{time}}",
+      "skipped_one": "{{count}} session était trop volumineuse et manque",
+      "skipped_other": "{{count}} sessions étaient trop volumineuses et manquent"
+    },
+    "take": {
+      "button": "Continuer ici",
+      "failed": "La reprise a échoué.",
+      "kept_one": "{{count}} onglet est resté tel quel.",
+      "kept_other": "{{count}} onglets sont restés tels quels.",
+      "keptDetail": "Quelque chose y est encore en cours sur cet appareil. Pour ne rien perdre, stellwerk n’a pas touché à ces onglets."
+    },
+    "banner": {
+      "elsewhere": "Le travail est en cours sur « {{device}} »",
+      "dismiss": "Masquer"
+    },
+    "missing": {
+      "title": "Dossier introuvable",
+      "text": "Ces projets existent sur un autre appareil. Choisis leur dossier ici : il peut se trouver ailleurs et porter un autre nom.",
+      "choose": "Choisir le dossier…",
+      "pick": "Dossier de « {{name}} » sur cet appareil"
+    },
+    "code": {
+      "title": "Code de synchronisation",
+      "text": "Ce code ajoute un autre appareil. C’est la clé de tout : ne le donne à personne et garde-le en lieu sûr.",
+      "show": "Afficher le code",
+      "hide": "Masquer le code",
+      "copy": "Copier",
+      "copied": "Copié",
+      "server": "Service : {{server}}"
+    },
+    "leave": {
+      "button": "Désactiver la synchronisation…",
+      "ask": "Désactiver la synchronisation sur cet appareil ?",
+      "detail": "Les projets, onglets et réglages restent sur cet appareil. « Supprimer aussi du service » efface en plus tout ce qui y est stocké ; désactive alors aussi la synchronisation sur tes autres appareils, sinon ils le recréent.",
+      "here": "Désactiver seulement ici",
+      "erase": "Supprimer aussi du service"
+    }
   }
 }

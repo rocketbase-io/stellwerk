@@ -30,14 +30,17 @@ export class PtyManager {
     initialCommand?: string,
     run?: { command: string; env: Record<string, string> },
   ): void {
+    // Neustart unter derselben Kennung: Größe des bisherigen Terminals behalten, dessen Ende zählt nicht mehr.
+    const old = this.ptys.get(id)
     const proc = pty.spawn(userShell(), run ? commandArgs(run.command) : shellArgs(), {
       name: 'xterm-256color',
-      cols: INITIAL_PTY_SIZE.cols,
-      rows: INITIAL_PTY_SIZE.rows,
+      cols: old?.proc.cols ?? INITIAL_PTY_SIZE.cols,
+      rows: old?.proc.rows ?? INITIAL_PTY_SIZE.rows,
       cwd,
       // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
       env: { ...shellEnv(), ...run?.env, STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },
     })
+    if (old) this.kill(id)
     const entry: Entry = { proc, buffer: '', flushTimer: null }
     this.ptys.set(id, entry)
 
@@ -56,6 +59,7 @@ export class PtyManager {
     if (pendingCommand) fallback = setTimeout(sendCommand, 4000)
 
     proc.onData((data) => {
+      if (this.ptys.get(id) !== entry) return
       if (pendingCommand) {
         if (quiet) clearTimeout(quiet)
         quiet = setTimeout(sendCommand, 300)
@@ -66,7 +70,7 @@ export class PtyManager {
           entry.flushTimer = null
           const out = entry.buffer
           entry.buffer = ''
-          this.events.onData(id, out)
+          if (this.ptys.get(id) === entry) this.events.onData(id, out)
         }, 4)
       }
     })
@@ -74,6 +78,7 @@ export class PtyManager {
       if (quiet) clearTimeout(quiet)
       if (fallback) clearTimeout(fallback)
       if (entry.flushTimer) clearTimeout(entry.flushTimer)
+      if (this.ptys.get(id) !== entry) return
       if (entry.buffer) this.events.onData(id, entry.buffer)
       this.ptys.delete(id)
       this.events.onExit(id, exitCode)

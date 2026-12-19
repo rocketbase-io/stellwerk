@@ -44,9 +44,12 @@ your sessions:
 - **On your other Mac:** pair two Macs in the same network once, then read a session running on the other one,
   control it from here or take it over, with its code state when that is safe. Directly between the two devices,
   end-to-end encrypted, no cloud; off until you turn it on. [Protocol](docs/remote-protocol.md).
+- **On all your Macs:** turn on sync and enter one code on the other computer. Projects and settings are the same
+  everywhere, and “Continue here” opens the tabs and Claude sessions you left on the other one. Encrypted on your Mac, no
+  account; the [service](services/sync) is small enough to run yourself. [Protocol](docs/sync-protocol.md).
 
 stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac
-unless you pair a second device of yours.
+unless you pair a second device of yours or turn on sync.
 stellwerk looks for updates on GitHub, which you can turn off. Beyond that, only plugins talk to other services, for
 example the GitHub plugin when you open its view.
 

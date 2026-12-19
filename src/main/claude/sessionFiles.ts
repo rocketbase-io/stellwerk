@@ -93,15 +93,43 @@ async function startsWith(
 }
 
 /**
+ * Weichen die Stände nur in Beiwerk voneinander ab? Claude schreibt beim Beenden noch Zeilen ohne Nachricht ans
+ * Transcript; wurde es inzwischen woanders fortgesetzt, geht damit kein Gespräch verloren.
+ */
+async function onlyNoise(path: string, data: Buffer): Promise<boolean> {
+  const have = await readFile(path)
+  const max = Math.min(have.length, data.length)
+  let at = 0
+  while (at < max && have[at] === data[at]) at += 1
+  const from = have.lastIndexOf(10, at - 1) + 1
+  return have
+    .subarray(from)
+    .toString('utf8')
+    .split('\n')
+    .every((line) => !line.trim() || !/"type"\s*:\s*"(user|assistant)"|"message"\s*:/.test(line))
+}
+
+/** Größe und Zeit des Transcripts: ändert sich, sobald Claude weiterschreibt. null = hier nicht vorhanden. */
+export async function sessionStamp(sessionId: string): Promise<string | null> {
+  if (!SESSION_ID_RE.test(sessionId)) return null
+  const path = await findTranscript(sessionId)
+  const st = path ? await lstat(path).catch(() => null) : null
+  return st?.isFile() ? `${st.size}:${Math.round(st.mtimeMs)}` : null
+}
+
+/**
  * Legt eine übertragene Session für den Projektordner `cwd` ab, sodass `claude --resume` sie dort findet.
  * Ein vorhandenes Transcript wird nur ersetzt, wenn das neue es fortschreibt; ist das vorhandene schon weiter
  * (gleicher Rechner, Claude schreibt noch), bleibt es. `exists` = hier steht unter der Kennung etwas anderes.
+ * `updated` = das Transcript ist jetzt länger als vorher. Mit `inPlace` gilt der Ordner, in dem die Session hier schon
+ * liegt – sonst gäbe es sie nach einem Ordnerwechsel doppelt.
  */
 export async function importSession(
   sessionId: string,
   cwd: string,
   files: SessionFile[],
-): Promise<'ok' | 'exists' | 'invalid'> {
+  inPlace = false,
+): Promise<'ok' | 'updated' | 'exists' | 'invalid'> {
   if (!SESSION_ID_RE.test(sessionId) || files.length > MAX_FILES) return 'invalid'
   const main = files.find((f) => f.rel === 'main')
   if (!main || !main.data.length) return 'invalid'
@@ -112,9 +140,11 @@ export async function importSession(
     if (!rel) return 'invalid'
     rest.push({ rel, data: f.data })
   }
-  const dir = join(projectsDir(), projectKey(cwd))
+  const found = inPlace ? await findTranscript(sessionId) : null
+  const dir = found ? dirname(found) : join(projectsDir(), projectKey(cwd))
   const target = join(dir, `${sessionId}.jsonl`)
-  const have = await startsWith(target, main.data)
+  let have = await startsWith(target, main.data)
+  if (have === 'different' && inPlace && (await onlyNoise(target, main.data))) have = 'shorter'
   if (have === 'different') return 'exists'
   await mkdir(dir, { recursive: true, mode: 0o700 })
   if (have === 'missing' || have === 'shorter') {
@@ -131,12 +161,12 @@ export async function importSession(
   if (have === 'same' || have === 'longer') return 'ok'
   // Der Ordner der Session muss ein echter Ordner sein (oder fehlen), kein Link woandershin.
   const own = await lstat(join(dir, sessionId)).catch(() => null)
-  if (own && !own.isDirectory()) return 'ok'
+  if (own && !own.isDirectory()) return 'updated'
   for (const f of rest) {
     const path = join(dir, sessionId, f.rel)
     await mkdir(dirname(path), { recursive: true, mode: 0o700 })
     // Vorhandenes bleibt.
     await writeFile(path, f.data, { mode: 0o600, flag: 'wx' }).catch(() => undefined)
   }
-  return 'ok'
+  return 'updated'
 }

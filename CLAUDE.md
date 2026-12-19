@@ -223,6 +223,16 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   geprüft (`shared/remote.ts`); der Text des Gruppen-Hooks wird nie übertragen. Testen: zwei Instanzen mit
   `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR`; Bonjour braucht dafür das echte Netz. macOS fragt nach dem lokalen Netz
   (`NSLocalNetworkUsageDescription`, `NSBonjourServices` in `electron-builder.yml`).
+- Sync zwischen Geräten (Beta, aus bis zum Einrichten; Menü Shell › „Sync zwischen Geräten…“, Protokoll
+  `docs/sync-protocol.md`): Briefkasten-Dienst `services/sync/` (Node ohne Pakete, startet als `node server.ts` – nur
+  löschbare TypeScript-Syntax!), Main `src/main/sync/`: `SyncService.ts` ist der Kern und kennt nur `SyncDeps`, `doc.ts`
+  reine Rechnung (Zusammenführen, Pfade, Prüfung), `crypto.ts` Schlüssel und Sync-Code, `sessions.ts` Blöcke, `setup.ts`
+  verdrahtet. Projekte und Einstellungen (`SYNC_SETTINGS`, aus dem Renderer `SYNC_LOCAL_KEYS`) gelten auf allen Geräten;
+  neue Einstellungen dort eintragen. Tabs und Claude-Sessions schreibt nur das aktive Gerät, „Hier weitermachen“
+  (`take`) wechselt. Erst in den Briefkasten schreiben, dann hier anwenden, dann merken (`userData/sync/memory.json`) –
+  andersherum gälte Fremdes als eigene Änderung. Projekte haben je Gerät eigene Gruppen-Kennungen und Ordner
+  (`Memory.groups`). Terminals, in denen etwas läuft, schließt oder ersetzt `TabManager.takeTabs` nie. Testen: zwei
+  Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
   `speech/dictation.ts`, Renderer `terminal/dictation.ts`. Steht schon etwas in der Zeile, kommt der Text nach einem

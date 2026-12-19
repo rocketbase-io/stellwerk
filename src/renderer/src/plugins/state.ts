@@ -64,14 +64,20 @@ export function onPluginsState(fn: (s: PluginsState) => void): () => void {
 
 // Einträge der Seitenleiste, die der Nutzer ausgeblendet hat (die Ansicht selbst bleibt, z. B. über die Statusleiste).
 const HIDDEN_KEY = 'stellwerk.hiddenEntries'
-let hidden: readonly string[] = ((): string[] => {
+const loadHidden = (): string[] => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? '[]')
     return Array.isArray(raw) ? raw.filter(isPluginView) : []
   } catch {
     return []
   }
-})()
+}
+let hidden: readonly string[] = loadHidden()
+/** Nach einer Änderung von außen (Sync) neu aus dem localStorage lesen. */
+export function reloadHiddenEntries(): void {
+  hidden = loadHidden()
+  for (const fn of listeners) fn()
+}
 
 export const useHiddenEntries = (): readonly string[] =>
   useSyncExternalStore(

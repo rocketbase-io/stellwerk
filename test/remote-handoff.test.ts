@@ -385,7 +385,7 @@ describe('Session-Dateien', () => {
     expect(await exportSession(id, 5)).toBe('tooLarge')
     expect(await exportSession('../../etc/passwd', 1000)).toBeNull()
     rmSync(src, { recursive: true })
-    expect(await importSession(id, '/here/app', files as never)).toBe('ok')
+    expect(await importSession(id, '/here/app', files as never)).toBe('updated')
     const dst = join(projects(), projectKey('/here/app'))
     expect(readFileSync(join(dst, `${id}.jsonl`), 'utf8')).toBe('{"a":1}\n')
     expect(readFileSync(join(dst, id, 'subagents/agent-1.jsonl'), 'utf8')).toBe('{"b":2}\n')
@@ -394,8 +394,8 @@ describe('Session-Dateien', () => {
   it('ersetzt ein vorhandenes Transcript nur, wenn das neue es fortschreibt', async () => {
     const dst = join(projects(), projectKey('/here/app'))
     const main = (text: string) => [{ rel: 'main', data: Buffer.from(text) }]
-    expect(await importSession(id, '/here/app', main('eins\n'))).toBe('ok')
-    expect(await importSession(id, '/here/app', main('eins\nzwei\n'))).toBe('ok')
+    expect(await importSession(id, '/here/app', main('eins\n'))).toBe('updated')
+    expect(await importSession(id, '/here/app', main('eins\nzwei\n'))).toBe('updated')
     expect(readFileSync(join(dst, `${id}.jsonl`), 'utf8')).toBe('eins\nzwei\n')
     // Hier ist man schon weiter (gleicher Rechner, Claude schreibt noch): nichts zurückdrehen.
     expect(await importSession(id, '/here/app', main('eins\n'))).toBe('ok')

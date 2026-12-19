@@ -85,6 +85,25 @@ export interface TabManagerEvents {
   onClaudeEvent(e: ClaudeEvent): boolean
 }
 
+/** Angaben eines Projekts, die über den Sync kommen (geprüft in `sync/doc.ts`). */
+export type SyncedGroup = Pick<
+  TabGroup,
+  'name' | 'description' | 'mark' | 'emoji' | 'initials' | 'logo' | 'watermark' | 'runs'
+> & { color: string | null; sections: { id: string; name: string }[] }
+
+export interface SyncedTab {
+  id: string
+  groupId: string | null
+  sectionId: string | null
+  cwd: string
+  name: string | null
+  session: string | null
+  sessionName: string | null
+  pins: PinnedLink[]
+  /** Die Session ist drüben weitergelaufen: hier neu starten, wenn sie schon offen ist. */
+  restart: boolean
+}
+
 export class TabManager {
   /** Immer in Anzeigereihenfolge, siehe `order()`. */
   private tabs: RuntimeTab[] = []
@@ -473,6 +492,91 @@ export class TabManager {
     for (const t of members) this.close(t.id)
     this.order()
     this.changed()
+  }
+
+  // ---------- Sync zwischen Geräten (`main/sync/`) ----------
+
+  /** Projekt eines anderen Geräts anlegen oder angleichen; startet nichts. Eingeklappt bleibt Sache dieses Geräts. */
+  syncGroup(id: string, cwd: string, p: SyncedGroup): void {
+    let g = this.group(id)
+    if (!g) {
+      g = { id, cwd, collapsed: false, ...this.newMark(), name: p.name, description: '', sections: [] }
+      this.groups.push(g)
+    }
+    const { sections, color, ...rest } = p
+    Object.assign(g, rest, color ? { color } : {})
+    const old = g.sections
+    g.sections = sections.map((s) => ({
+      ...s,
+      collapsed: old.find((x) => x.id === s.id)?.collapsed ?? false,
+    }))
+    this.order()
+    this.changed()
+  }
+
+  orderGroups(ids: readonly string[]): void {
+    const at = (g: TabGroup): number => (ids.includes(g.id) ? ids.indexOf(g.id) : ids.length)
+    this.groups.sort((a, b) => at(a) - at(b))
+    this.order()
+    this.changed()
+  }
+
+  /**
+   * Tabs eines anderen Geräts hier weiterführen. Was schon offen ist, behält sein Terminal; `restart` startet es mit dem
+   * neuen Stand seiner Session, `closed` schließt, was drüben geschlossen wurde – beides nur, wenn gerade nichts läuft.
+   * Liefert, wie viele Terminals deshalb unverändert blieben.
+   */
+  takeTabs(next: readonly SyncedTab[], closed: readonly string[], activeId: string | null): number {
+    let kept = 0
+    const placed: RuntimeTab[] = []
+    for (const n of next) {
+      if (n.session && n.sessionName)
+        this.store.update((d) => {
+          d.sessionNames[n.session!] = n.sessionName!
+        })
+      let tab = this.tabs.find((t) => t.id === n.id)
+      const isNew = !tab
+      if (!tab) {
+        tab = this.makeTab(n.id, this.validCwd(n.cwd), n.name)
+        this.tabs.push(tab)
+      }
+      tab.groupId = this.group(n.groupId)?.id ?? null
+      tab.sectionId = n.sectionId
+      tab.customName = n.name
+      tab.pins = n.pins
+      placed.push(tab)
+      const idle = isNew || this.isIdle(tab)
+      if (isNew || (n.restart && idle)) {
+        if (!isNew) {
+          tab.cwd = this.validCwd(n.cwd)
+          tab.claude = null
+          tab.claudeSeen = false
+          tab.lastStatus = null
+        }
+        tab.sessionId = n.session
+        // Bildschirm leeren: das neue Terminal fängt von vorn an.
+        if (!isNew) this.events.onPtyData(tab.id, '\x1bc')
+        this.spawn(tab, n.session)
+      } else if (n.restart) kept += 1
+    }
+    this.tabs = [...placed, ...this.tabs.filter((t) => !placed.includes(t))]
+    this.order()
+    if (activeId && this.tabs.some((t) => t.id === activeId)) this.activeId = activeId
+    this.changed()
+    for (const id of closed) {
+      const tab = this.tabs.find((t) => t.id === id)
+      if (!tab) continue
+      if (this.isIdle(tab)) this.close(id)
+      else kept += 1
+    }
+    return kept
+  }
+
+  /** Nichts in Arbeit: leere Shell oder Claude, das auf die nächste Eingabe wartet. */
+  private isIdle(tab: RuntimeTab): boolean {
+    if (tab.pendingResume) return false
+    if (tab.claude) return tab.claude.status === 'idle'
+    return tab.tool === 'none' && /^-?(.*\/)?(zsh|bash|fish|sh)$/.test(this.pty.processName(tab.id))
   }
 
   groupInfo(id: string): { group: TabGroup; tabCount: number } | null {

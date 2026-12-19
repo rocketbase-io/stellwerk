@@ -16,6 +16,8 @@ import { isRunId } from '@shared/run'
 import { isRemoteId } from '@shared/remote'
 import { Devices } from './remote/Devices'
 import { PairingPrompt } from './remote/PairingPrompt'
+import { SyncBanner, SyncEntry } from './sync/SyncEntry'
+import { SyncView } from './sync/SyncView'
 import { RemoteEntry } from './remote/RemoteEntry'
 import { RemoteOthers } from './remote/RemoteRows'
 import { RemoteView } from './remote/RemoteView'
@@ -63,7 +65,7 @@ const SIDE_WIDTH_KEY = 'stellwerk.browser.sideWidth'
 const MIN_SIDE = 280
 
 /** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
-type GlobalView = 'times' | 'plugins' | 'devices' | PluginViewKey
+type GlobalView = 'times' | 'plugins' | 'devices' | 'sync' | PluginViewKey
 
 /**
  * Sicht, die nicht zum aktiven Tab gehört, sondern zu einem Projekt (auch einem anderen, auch ohne Terminal) oder zur
@@ -335,7 +337,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const setView = useCallback(
     (v: View) => {
       const tab = app.activeTabId
-      if (v === 'times' || v === 'plugins' || v === 'devices') return openOverlay({ kind: 'global', view: v })
+      if (v === 'times' || v === 'plugins' || v === 'devices' || v === 'sync')
+        return openOverlay({ kind: 'global', view: v })
       if (v === 'project') return openProject(null)
       if (isPluginView(v)) {
         if (appViews(plugins).some((x) => x.key === v)) openOverlay({ kind: 'global', view: v })
@@ -596,6 +599,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           active={view === 'devices'}
           onOpen={() => (view === 'devices' ? closeOverlay() : setView('devices'))}
         />
+        <SyncEntry
+          active={view === 'sync'}
+          onOpen={() => (view === 'sync' ? closeOverlay() : setView('sync'))}
+        />
         <PluginEntries active={view} onOpen={(key) => (view === key ? closeOverlay() : setView(key))} />
         <ResumeList history={history} home={initial.home} />
         <UpdateEntry />
@@ -634,6 +641,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             ))}
             {activeGroup?.watermark && <Watermark group={activeGroup} tabId={app.activeTabId} />}
             <WatchBanner tabId={app.activeTabId} />
+            <SyncBanner />
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
           {sideOpen && activeTab && (
@@ -714,6 +722,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={(gid) => openProject(gid)} />}
           {view === 'plugins' && <PluginManager />}
           {view === 'devices' && <Devices />}
+          {view === 'sync' && <SyncView />}
           {view === 'remote' && remoteShown && <RemoteView key={remoteShown} remoteId={remoteShown} />}
           {pluginView?.type === 'list' && (
             <ListView key={`${pluginView.key}@${pluginGroup}`} view={pluginView} groupId={pluginGroup} />
@@ -947,6 +956,10 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'open-plugins':
       if (view === 'plugins') ctx.closeOverlay()
       else ctx.setView('plugins')
+      return
+    case 'open-sync':
+      if (view === 'sync') ctx.closeOverlay()
+      else ctx.setView('sync')
       return
     case 'open-devices':
       if (view === 'devices') ctx.closeOverlay()

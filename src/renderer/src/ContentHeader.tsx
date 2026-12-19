@@ -20,6 +20,7 @@ export type View =
   | 'browser'
   | 'remote'
   | 'devices'
+  | 'sync'
   | PluginViewKey
 
 // Platz in der Kopfzeile neben dem Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
@@ -113,6 +114,7 @@ export function ContentHeader({
   const { t } = useTranslation(['shell', 'time'])
   const { t: tp } = useTranslation('plugins')
   const { t: tr } = useTranslation('remote')
+  const { t: ts } = useTranslation('sync')
   const plugins = usePlugins()
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
@@ -166,6 +168,7 @@ export function ContentHeader({
     if (!away) return null
     if (view === 'plugins') return { main: tp('manage.title') }
     if (view === 'devices') return { main: tr('header.devices') }
+    if (view === 'sync') return { main: ts('title') }
     if (view === 'remote') return { main: remoteTitle ?? tr('header.remote'), sub: tr('header.remote') }
     if (view === 'times') return { main: t('header.timeTracking'), sub: t('header.allProjects') }
     if (!overlayGroup) return pluginView && { main: pluginView.title }

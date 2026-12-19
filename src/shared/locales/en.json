@@ -1909,5 +1909,101 @@
       "trust": "The code comes unchecked from the other device – like a pull from there. No hooks run while it is applied.",
       "codePartial": "The session was taken over, the code only in part: commits and branch are here, but the uncommitted changes from there could not be applied completely. Check the Git view for what is missing."
     }
+  },
+  "sync": {
+    "menu": "Sync Between Devices…",
+    "title": "Sync between devices",
+    "beta": "Beta",
+    "intro": "The same projects and settings on all your devices – and pick up your work on the other computer. Encrypted, no account.",
+    "entry": "Sync",
+    "entryTitle": "Sync between your devices",
+    "ok": "OK",
+    "cancel": "Cancel",
+    "close": "Close",
+    "retry": "Try again",
+    "now": "Sync now",
+    "status": {
+      "starting": "syncing…",
+      "ok": "up to date",
+      "offline": "unreachable",
+      "error": "error"
+    },
+    "busy": {
+      "upload": "uploading…",
+      "take": "taking over…"
+    },
+    "errors": {
+      "keychain": "The keychain is not available. Without it stellwerk cannot store the sync key safely.",
+      "address": "That is not a valid address. Expected something like https://sync.example.com.",
+      "code": "The sync code is not correct. Copy all of it from the other device.",
+      "unknown": "The service has nothing for this code. Is sync still turned on on the other device?",
+      "already": "Sync is already turned on on this device.",
+      "offline": "The sync service cannot be reached.",
+      "busy": "The sync service is busy right now. stellwerk will try again shortly.",
+      "full": "The sync service has no space left.",
+      "tooLarge": "Your data is too large for the sync service.",
+      "server": "The sync service sent an unusable answer.",
+      "gone": "This project is no longer part of the sync."
+    },
+    "what": {
+      "title": "What is synced",
+      "included": "All projects with color, icon, subgroups and run profiles including their environment variables, all settings, and from the active device its open tabs and their Claude sessions.",
+      "excluded": "Not included: your files and commits (that is what Git is for), terminal output, running programs, passwords, sign-ins, installed plugins and tracked time.",
+      "encrypted": "Everything is encrypted on your device. The service sees only size and time; only your devices have the key."
+    },
+    "create": {
+      "title": "On the first device",
+      "text": "Turn sync on here. You then get a sync code for your other devices.",
+      "server": "Service",
+      "button": "Turn on sync"
+    },
+    "join": {
+      "title": "On every other device",
+      "text": "Paste the sync code that the first device shows under “Sync code”. Projects that already exist here are matched.",
+      "code": "Sync code",
+      "button": "Join"
+    },
+    "active": {
+      "here": "You are working on this device",
+      "elsewhere": "Work is happening on “{{device}}”",
+      "hereHint": "Tabs and Claude sessions of this device are ready for your other devices.",
+      "takeHint": "“Continue here” opens its tabs and Claude sessions on this device.",
+      "last": "Last synced at {{time}}",
+      "skipped_one": "{{count}} session was too large and is missing",
+      "skipped_other": "{{count}} sessions were too large and are missing"
+    },
+    "take": {
+      "button": "Continue here",
+      "failed": "Taking over did not work.",
+      "kept_one": "{{count}} tab stayed as it was.",
+      "kept_other": "{{count}} tabs stayed as they were.",
+      "keptDetail": "Something is still running there on this device. stellwerk left these tabs alone so that nothing is lost."
+    },
+    "banner": {
+      "elsewhere": "Work is happening on “{{device}}”",
+      "dismiss": "Hide"
+    },
+    "missing": {
+      "title": "Folder not found",
+      "text": "These projects exist on another device. Choose their folder here – it can be in another place and have another name.",
+      "choose": "Choose folder…",
+      "pick": "Folder of “{{name}}” on this device"
+    },
+    "code": {
+      "title": "Sync code",
+      "text": "This code adds another device. It is the key to everything: give it to no one and keep it safe.",
+      "show": "Show code",
+      "hide": "Hide code",
+      "copy": "Copy",
+      "copied": "Copied",
+      "server": "Service: {{server}}"
+    },
+    "leave": {
+      "button": "Turn off sync…",
+      "ask": "Turn off sync on this device?",
+      "detail": "Projects, tabs and settings stay on this device. “Also delete from the service” also removes everything stored there – then turn off sync on your other devices too, or they will create it again.",
+      "here": "Turn off here only",
+      "erase": "Also delete from the service"
+    }
   }
 }

@@ -526,8 +526,19 @@ export function clearTerm(id: string): void {
 
 /** delta 0 = zurücksetzen. Gilt für alle Tabs. */
 export function changeFontSize(delta: number): void {
-  fontSize = delta === 0 ? DEFAULT_FONT_SIZE : Math.min(28, Math.max(9, fontSize + delta))
+  setFontSize(delta === 0 ? DEFAULT_FONT_SIZE : fontSize + delta)
   localStorage.setItem('stellwerk.fontSize', String(fontSize))
+}
+
+/** Nach einer Änderung von außen (Sync) neu aus dem localStorage lesen. */
+export function reloadFontSize(): void {
+  setFontSize(Number(localStorage.getItem('stellwerk.fontSize')) || DEFAULT_FONT_SIZE)
+}
+
+function setFontSize(size: number): void {
+  const next = Math.min(28, Math.max(9, size))
+  if (next === fontSize) return
+  fontSize = next
   for (const [id, e] of entries) {
     e.term.options.fontSize = fontSize
     fitTerm(id)

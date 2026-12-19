@@ -1,0 +1,42 @@
+/* Sync zwischen Geräten (`renderer/sync/`); Karten und Knöpfe kommen aus `remote/remote.css`. */
+
+.te-live.sync-trouble {
+  background: var(--amber);
+  box-shadow: none;
+}
+.sync-banner {
+  top: 8px;
+}
+/* Beide Hinweise zugleich: untereinander. */
+.rmt-banner + .sync-banner {
+  top: 46px;
+}
+.sync-code {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.sync-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.sync-path {
+  overflow: hidden;
+  color: var(--faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmt-field .sync-code-input {
+  max-width: none;
+  font-family: var(--font-mono);
+}

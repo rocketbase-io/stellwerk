@@ -95,7 +95,8 @@ export function setupRemote(host: RemoteHost): Remote {
       encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
       decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },
-    hostName: () => `${hostname().replace(/\.(local|lan|fritz\.box)$/i, '')}${host.dev ? ' (Dev)' : ''}`,
+    hostName: () =>
+      `${hostname().replace(/\.(local|lan|localdomain|fritz\.box)$/i, '')}${host.dev ? ' (Dev)' : ''}`,
     addresses: () =>
       Object.values(networkInterfaces())
         .flatMap((list) => list ?? [])

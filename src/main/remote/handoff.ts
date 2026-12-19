@@ -226,7 +226,7 @@ export function createHandoff(deps: HandoffDeps) {
     }
     const stored = await importSession(sessionId, x.group.cwd, files).catch(() => 'invalid' as const)
     if (stored === 'exists') return { ok: false, error: t('remote:errors.exists') }
-    if (stored !== 'ok') return { ok: false, error: t('remote:errors.transfer') }
+    if (stored === 'invalid') return { ok: false, error: t('remote:errors.transfer') }
     // Der Code erst jetzt: scheitert die Session, ist am Ordner nichts geändert. Scheitert der Code, kommt die
     // Session trotzdem (mit Hinweis) – wie „Nur Session“.
     const codeError = withCode ? await fetchCode(x) : null

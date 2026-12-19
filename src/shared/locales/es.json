@@ -1909,5 +1909,101 @@
       "trust": "El código llega sin revisar desde el otro dispositivo, como un pull desde allí. No se ejecuta ningún hook al aplicarlo.",
       "codePartial": "La sesión se trajo, pero el código solo en parte: los commits y la rama están aquí, pero los cambios sin commit de allí no se pudieron aplicar por completo. Comprueba en la vista de Git qué falta."
     }
+  },
+  "sync": {
+    "menu": "Sincronizar dispositivos…",
+    "title": "Sincronización entre dispositivos",
+    "beta": "Beta",
+    "intro": "Los mismos proyectos y ajustes en todos tus dispositivos, y sigue tu trabajo en el otro ordenador. Cifrado y sin cuenta.",
+    "entry": "Sincronización",
+    "entryTitle": "Sincronización entre tus dispositivos",
+    "ok": "Aceptar",
+    "cancel": "Cancelar",
+    "close": "Cerrar",
+    "retry": "Reintentar",
+    "now": "Sincronizar ahora",
+    "status": {
+      "starting": "sincronizando…",
+      "ok": "al día",
+      "offline": "sin conexión",
+      "error": "error"
+    },
+    "busy": {
+      "upload": "subiendo…",
+      "take": "transfiriendo…"
+    },
+    "errors": {
+      "keychain": "El llavero no está disponible. Sin él, stellwerk no puede guardar la clave de sincronización de forma segura.",
+      "address": "No es una dirección válida. Se espera, por ejemplo, https://sync.example.com.",
+      "code": "El código de sincronización no es correcto. Cópialo completo desde el otro dispositivo.",
+      "unknown": "El servicio no tiene nada para este código. ¿Sigue activada la sincronización en el otro dispositivo?",
+      "already": "La sincronización ya está activada en este dispositivo.",
+      "offline": "No se puede acceder al servicio de sincronización.",
+      "busy": "El servicio de sincronización está ocupado. stellwerk volverá a intentarlo enseguida.",
+      "full": "El servicio de sincronización no tiene más espacio.",
+      "tooLarge": "Tus datos son demasiado grandes para el servicio de sincronización.",
+      "server": "La respuesta del servicio de sincronización no es válida.",
+      "gone": "Este proyecto ya no forma parte de la sincronización."
+    },
+    "what": {
+      "title": "Qué se sincroniza",
+      "included": "Todos los proyectos con color, icono, subgrupos y perfiles de ejecución con sus variables de entorno, todos los ajustes y, del dispositivo activo, las pestañas abiertas y sus sesiones de Claude.",
+      "excluded": "No se incluyen: tus archivos y commits (para eso está Git), la salida del terminal, los programas en ejecución, las contraseñas, los inicios de sesión, los plugins instalados ni los tiempos.",
+      "encrypted": "Todo se cifra en tu dispositivo. El servicio solo ve el tamaño y la hora; la clave solo la tienen tus dispositivos."
+    },
+    "create": {
+      "title": "En el primer dispositivo",
+      "text": "Activa aquí la sincronización. Después recibirás un código para tus otros dispositivos.",
+      "server": "Servicio",
+      "button": "Activar sincronización"
+    },
+    "join": {
+      "title": "En cada dispositivo adicional",
+      "text": "Pega el código que el primer dispositivo muestra en «Código de sincronización». Los proyectos que ya existen aquí se asocian.",
+      "code": "Código de sincronización",
+      "button": "Unirse"
+    },
+    "active": {
+      "here": "Estás trabajando en este dispositivo",
+      "elsewhere": "Se está trabajando en «{{device}}»",
+      "hereHint": "Las pestañas y sesiones de Claude de este dispositivo están listas para tus otros dispositivos.",
+      "takeHint": "Con «Continuar aquí» abres sus pestañas y sesiones de Claude en este dispositivo.",
+      "last": "Última sincronización a las {{time}}",
+      "skipped_one": "{{count}} sesión era demasiado grande y falta",
+      "skipped_other": "{{count}} sesiones eran demasiado grandes y faltan"
+    },
+    "take": {
+      "button": "Continuar aquí",
+      "failed": "No se ha podido continuar aquí.",
+      "kept_one": "{{count}} pestaña se ha quedado como estaba.",
+      "kept_other": "{{count}} pestañas se han quedado como estaban.",
+      "keptDetail": "Ahí todavía se está ejecutando algo. Para que no se pierda nada, stellwerk no ha tocado estas pestañas."
+    },
+    "banner": {
+      "elsewhere": "Se está trabajando en «{{device}}»",
+      "dismiss": "Ocultar"
+    },
+    "missing": {
+      "title": "Carpeta no encontrada",
+      "text": "Estos proyectos existen en otro dispositivo. Elige aquí su carpeta: puede estar en otro lugar y tener otro nombre.",
+      "choose": "Elegir carpeta…",
+      "pick": "Carpeta de «{{name}}» en este dispositivo"
+    },
+    "code": {
+      "title": "Código de sincronización",
+      "text": "Con este código se añade otro dispositivo. Es la clave de todo: no se lo des a nadie y guárdalo en un lugar seguro.",
+      "show": "Mostrar código",
+      "hide": "Ocultar código",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "server": "Servicio: {{server}}"
+    },
+    "leave": {
+      "button": "Desactivar sincronización…",
+      "ask": "¿Desactivar la sincronización en este dispositivo?",
+      "detail": "Los proyectos, pestañas y ajustes se quedan en este dispositivo. «Borrar también del servicio» elimina además todo lo guardado allí; desactiva entonces la sincronización también en tus otros dispositivos o lo volverán a crear.",
+      "here": "Desactivar solo aquí",
+      "erase": "Borrar también del servicio"
+    }
   }
 }

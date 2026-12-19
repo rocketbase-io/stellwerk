@@ -34,6 +34,12 @@ function set(patch: Partial<ChangesView>): void {
   for (const fn of listeners) fn()
 }
 
+/** Nach einer Änderung von außen (Sync) neu aus dem localStorage lesen. */
+export function reloadChangesView(): void {
+  current = load()
+  for (const fn of listeners) fn()
+}
+
 export const useChangesView = (): ChangesView =>
   useSyncExternalStore(
     (cb) => {

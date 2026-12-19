@@ -66,6 +66,12 @@ export function updateSettings(patch: Partial<EditorSettings>): void {
   for (const l of listeners) l()
 }
 
+/** Nach einer Änderung von außen (Sync) neu aus dem localStorage lesen. */
+export function reloadSettings(): void {
+  current = load()
+  for (const l of listeners) l()
+}
+
 export function onSettings(cb: () => void): () => void {
   listeners.add(cb)
   return () => listeners.delete(cb)

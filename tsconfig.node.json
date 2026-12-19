@@ -25,6 +25,7 @@
     "src/preload/**/*",
     "src/shared/**/*",
     "test/**/*",
+    "services/**/*",
     "src/renderer/src/git/branchList.ts",
     "src/renderer/src/format.ts",
     "src/renderer/src/editor/tree.ts",

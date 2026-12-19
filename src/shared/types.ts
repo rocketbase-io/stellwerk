@@ -4,6 +4,7 @@ import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { ProjectBarSettings } from './projectBar'
+import type { SyncLocal, SyncResult, SyncState, SyncTakeResult } from './sync'
 import type { RemoteMode, RemoteState, TakeOverPlan, TakeOverResult, TermSize } from './remote'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
@@ -394,6 +395,7 @@ export type MenuCommand =
   /** Klick auf eine Benachrichtigung: das Terminal zeigen, auch wenn der Tab schon aktiv und verdeckt ist. */
   | { type: 'show-terminal'; id: string }
   | { type: 'open-devices' }
+  | { type: 'open-sync' }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }
@@ -1085,6 +1087,25 @@ export interface StellwerkApi {
   /** Bild der Vorschau; liefert den Pfad. */
   previewScreenshot(groupId: string, profileId: string): Promise<string | null>
 
+  // Sync über den Briefkasten (`main/sync/`)
+  syncState(): Promise<SyncState>
+  onSync(cb: (state: SyncState) => void): () => void
+  /** Neuen Sync auf diesem Dienst anlegen. */
+  syncCreate(server: string): Promise<SyncResult>
+  /** Mit dem Sync-Code eines anderen Geräts beitreten. */
+  syncJoin(code: string): Promise<SyncResult>
+  /** Sync-Code dieses Syncs; wer ihn kennt, liest alles mit. */
+  syncCode(): Promise<string | null>
+  /** Sync hier beenden; mit `erase` auch alles im Dienst löschen. */
+  syncLeave(erase: boolean): Promise<SyncResult>
+  /** „Hier weitermachen“: dieses Gerät wird das aktive. */
+  syncTake(): Promise<SyncTakeResult>
+  syncNow(): void
+  /** Ordner eines nicht gefundenen Projekts wählen; null = abgebrochen. */
+  syncLocate(projectId: string): Promise<SyncResult | null>
+  /** Einstellungen aus dem localStorage melden bzw. von anderen Geräten übernehmen. */
+  syncLocal(values: SyncLocal): void
+  onSyncLocal(cb: (values: SyncLocal) => void): () => void
   // Geräte im lokalen Netz (`main/remote/`)
   remoteState(): Promise<RemoteState>
   onRemote(cb: (state: RemoteState) => void): () => void
@@ -1305,6 +1326,16 @@ export const IPC = {
   previewNavigate: 'preview:navigate',
   previewState: 'preview:state',
   previewScreenshot: 'preview:screenshot',
+  syncState: 'sync:state',
+  syncChanged: 'sync:changed',
+  syncCreate: 'sync:create',
+  syncJoin: 'sync:join',
+  syncCode: 'sync:code',
+  syncLeave: 'sync:leave',
+  syncTake: 'sync:take',
+  syncNow: 'sync:now',
+  syncLocate: 'sync:locate',
+  syncLocal: 'sync:local',
   remoteState: 'remote:state',
   remoteChanged: 'remote:changed',
   remoteSet: 'remote:set',
