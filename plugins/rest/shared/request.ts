@@ -1,0 +1,368 @@
+import { pairsOf, textOf, valueOf, withBlock, type Block, type Pair } from './bru'
+
+// Eine Anfrage in der Form, in der die Oberfläche sie bearbeitet, und ihr Weg aus und nach `.bru`.
+
+export const METHODS = ['get', 'post', 'put', 'patch', 'delete', 'head', 'options'] as const
+export type Method = (typeof METHODS)[number]
+export const BODY_MODES = [
+  'none',
+  'json',
+  'text',
+  'xml',
+  'graphql',
+  'formUrlEncoded',
+  'multipartForm',
+] as const
+export type BodyMode = (typeof BODY_MODES)[number]
+export const AUTH_MODES = ['inherit', 'none', 'bearer', 'basic', 'apikey'] as const
+export type AuthMode = (typeof AUTH_MODES)[number]
+
+export interface RestRequest {
+  name: string
+  seq: number
+  method: Method
+  url: string
+  query: Pair[]
+  path: Pair[]
+  headers: Pair[]
+  body: BodyMode
+  /** Text je Art, damit ein Wechsel nichts verliert. */
+  texts: Partial<Record<'json' | 'text' | 'xml' | 'graphql' | 'graphqlVars', string>>
+  form: Pair[]
+  multipart: Pair[]
+  auth: AuthMode
+  authFields: Record<string, string>
+  varsBefore: Pair[]
+  varsAfter: Pair[]
+  asserts: Pair[]
+  docs: string
+  /** Blöcke, die stellwerk nicht ausführt oder nicht kennt (nur Namen, für den Hinweis). */
+  scripts: string[]
+}
+
+const BODY_BLOCK = { json: 'body:json', text: 'body:text', xml: 'body:xml', graphql: 'body:graphql' } as const
+const FORM = 'body:form-urlencoded'
+const MULTIPART = 'body:multipart-form'
+const AUTH_FIELDS: Record<string, string[]> = {
+  bearer: ['token'],
+  basic: ['username', 'password'],
+  apikey: ['key', 'value', 'placement'],
+}
+export const authFieldsOf = (mode: AuthMode): string[] => AUTH_FIELDS[mode] ?? []
+
+export const emptyRequest = (name: string, seq = 1): RestRequest => ({
+  name,
+  seq,
+  method: 'get',
+  url: '',
+  query: [],
+  path: [],
+  headers: [],
+  body: 'none',
+  texts: {},
+  form: [],
+  multipart: [],
+  auth: 'inherit',
+  authFields: {},
+  varsBefore: [],
+  varsAfter: [],
+  asserts: [],
+  docs: '',
+  scripts: [],
+})
+
+const oneOf = <T extends string>(list: readonly T[], v: string, fallback: T): T =>
+  (list as readonly string[]).includes(v) ? (v as T) : fallback
+
+/** null = keine HTTP-Anfrage (WebSocket, gRPC, Ordner). */
+export function toRequest(blocks: readonly Block[]): RestRequest | null {
+  const http = blocks.find((b) => (METHODS as readonly string[]).includes(b.name))
+  if (!http || http.kind !== 'pairs') return null
+  const meta = pairsOf(blocks, 'meta')
+  const auth = oneOf(AUTH_MODES, valueOf(http.pairs, 'auth'), 'none')
+  const body = valueOf(http.pairs, 'body')
+  return {
+    name: valueOf(meta, 'name'),
+    seq: Number(valueOf(meta, 'seq')) || 1,
+    method: http.name as Method,
+    url: valueOf(http.pairs, 'url'),
+    // `query` hieß der Block in alten Fassungen.
+    query: pairsOf(blocks, 'params:query').length
+      ? pairsOf(blocks, 'params:query')
+      : pairsOf(blocks, 'query'),
+    path: pairsOf(blocks, 'params:path'),
+    headers: pairsOf(blocks, 'headers'),
+    body: oneOf(BODY_MODES, body, 'none'),
+    texts: {
+      json: textOf(blocks, 'body:json') || textOf(blocks, 'body'),
+      text: textOf(blocks, 'body:text'),
+      xml: textOf(blocks, 'body:xml'),
+      graphql: textOf(blocks, 'body:graphql'),
+      graphqlVars: textOf(blocks, 'body:graphql:vars'),
+    },
+    form: pairsOf(blocks, FORM),
+    multipart: pairsOf(blocks, MULTIPART),
+    auth,
+    authFields: Object.fromEntries(
+      authFieldsOf(auth).map((f) => [f, valueOf(pairsOf(blocks, `auth:${auth}`), f)]),
+    ),
+    varsBefore: pairsOf(blocks, 'vars:pre-request'),
+    varsAfter: pairsOf(blocks, 'vars:post-response'),
+    asserts: pairsOf(blocks, 'assert'),
+    docs: textOf(blocks, 'docs'),
+    scripts: blocks.filter((b) => b.name.startsWith('script:') || b.name === 'tests').map((b) => b.name),
+  }
+}
+
+/** Arbeitet die Anfrage in die vorhandenen Blöcke ein; was die Oberfläche nicht zeigt, bleibt stehen. */
+export function fromRequest(r: RestRequest, blocks: readonly Block[] = []): Block[] {
+  const on = (name: string, value: string): Pair => ({ name, value, enabled: true })
+  const keep = (from: readonly Pair[], own: string[]): Pair[] => from.filter((p) => !own.includes(p.name))
+  const old = blocks.find((b) => (METHODS as readonly string[]).includes(b.name))
+  const http: Block = {
+    name: r.method,
+    kind: 'pairs',
+    pairs: [
+      on('url', r.url),
+      // Arten, die stellwerk nicht kennt (z. B. `sparql`), nicht auf `none` setzen.
+      on('body', keepUnknown(old, 'body', BODY_MODES, r.body)),
+      on('auth', keepUnknown(old, 'auth', AUTH_MODES, r.auth)),
+      ...(old?.kind === 'pairs' ? keep(old.pairs, ['url', 'body', 'auth']) : []),
+    ],
+  }
+  let out: Block[] = blocks.filter((b) => b.name !== 'query')
+  const meta: Block = {
+    name: 'meta',
+    kind: 'pairs',
+    pairs: [
+      on('name', r.name),
+      on('type', valueOf(pairsOf(blocks, 'meta'), 'type') || (r.body === 'graphql' ? 'graphql' : 'http')),
+      on('seq', String(r.seq)),
+      ...keep(pairsOf(blocks, 'meta'), ['name', 'type', 'seq']),
+    ],
+  }
+  out = withBlock(out, meta)
+  out = old ? out.map((b) => (b === old ? http : b)) : [...out, http]
+  const pairs = (name: string, list: Pair[]): void => {
+    out = withBlock(out, { name, kind: 'pairs', pairs: list.filter((p) => p.name || p.value) })
+  }
+  const text = (name: string, value: string | undefined): void => {
+    out = withBlock(out, { name, kind: 'text', text: value ?? '' })
+  }
+  pairs('params:query', r.query)
+  pairs('params:path', r.path)
+  pairs('headers', r.headers)
+  for (const mode of ['bearer', 'basic', 'apikey'] as const)
+    if (mode === r.auth)
+      pairs(
+        `auth:${mode}`,
+        authFieldsOf(mode).map((f) => on(f, r.authFields[f] ?? '')),
+      )
+  if (out.some((b) => b.name === 'body') && r.texts.json) out = out.filter((b) => b.name !== 'body')
+  for (const [k, name] of Object.entries(BODY_BLOCK)) text(name, r.texts[k as keyof typeof BODY_BLOCK])
+  text('body:graphql:vars', r.texts.graphqlVars)
+  pairs(FORM, r.form)
+  pairs(MULTIPART, r.multipart)
+  pairs('vars:pre-request', r.varsBefore)
+  pairs('vars:post-response', r.varsAfter)
+  pairs('assert', r.asserts)
+  text('docs', r.docs)
+  return out
+}
+
+function keepUnknown(old: Block | undefined, key: string, known: readonly string[], value: string): string {
+  const before = old?.kind === 'pairs' ? valueOf(old.pairs, key) : ''
+  return value === 'none' && before && !known.includes(before) ? before : value
+}
+
+// ---------- Adresse und Parameter ----------
+
+const decode = (s: string): string => {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, ' '))
+  } catch {
+    return s
+  }
+}
+/** Kodiert, lässt aber `{{variablen}}` lesbar. */
+const encode = (s: string): string =>
+  s
+    .split(/(\{\{[^}]*\}\})/)
+    .map((x) => (x.startsWith('{{') ? x : encodeURIComponent(x)))
+    .join('')
+
+/** Nach einer Änderung an der Adresse: eingeschaltete Parameter daraus, ausgeschaltete bleiben. */
+export function paramsFromUrl(
+  url: string,
+  query: readonly Pair[],
+  path: readonly Pair[],
+): { query: Pair[]; path: Pair[] } {
+  const [base, search] = splitUrl(url)
+  const fromUrl = search
+    ? search.split('&').flatMap((p): Pair[] => {
+        if (!p) return []
+        const at = p.indexOf('=')
+        return [
+          {
+            name: decode(at < 0 ? p : p.slice(0, at)),
+            value: at < 0 ? '' : decode(p.slice(at + 1)),
+            enabled: true,
+          },
+        ]
+      })
+    : []
+  const names = pathNames(base)
+  return {
+    query: [...fromUrl, ...query.filter((p) => !p.enabled)],
+    path: names.map((n) => path.find((p) => p.name === n) ?? { name: n, value: '', enabled: true }),
+  }
+}
+
+/** Nach einer Änderung an den Parametern: Adresse mit den eingeschalteten. */
+export function urlWithParams(url: string, query: readonly Pair[]): string {
+  const [base, , hash] = splitUrl(url)
+  const search = query
+    .filter((p) => p.enabled && p.name)
+    .map((p) => `${encode(p.name)}=${encode(p.value)}`)
+    .join('&')
+  return base + (search ? `?${search}` : '') + hash
+}
+
+function splitUrl(url: string): [string, string, string] {
+  const h = url.indexOf('#')
+  const hash = h < 0 ? '' : url.slice(h)
+  const rest = h < 0 ? url : url.slice(0, h)
+  const q = rest.indexOf('?')
+  return q < 0 ? [rest, '', hash] : [rest.slice(0, q), rest.slice(q + 1), hash]
+}
+
+/** `:id`-Platzhalter im Pfad (nicht der Port). */
+const pathNames = (base: string): string[] => [
+  ...new Set([...base.replace(/^\w+:\/\//, '').matchAll(/\/:([A-Za-z_][\w-]*)/g)].map((m) => m[1])),
+]
+
+// ---------- Variablen ----------
+
+export type Vars = Record<string, string>
+
+const dynamic: Record<string, () => string> = {
+  $guid: () => crypto.randomUUID(),
+  $randomUUID: () => crypto.randomUUID(),
+  $timestamp: () => String(Math.floor(Date.now() / 1000)),
+  $isoTimestamp: () => new Date().toISOString(),
+  $randomInt: () => String(Math.floor(Math.random() * 1000)),
+}
+
+/** Setzt `{{name}}` ein; Fehlendes landet in `missing`. Werte dürfen selbst Variablen enthalten. */
+export function fill(text: string, vars: Vars, missing: Set<string>, depth = 0): string {
+  return text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (all, name: string) => {
+    if (name in dynamic) return dynamic[name]()
+    if (!Object.hasOwn(vars, name)) {
+      missing.add(name)
+      return all
+    }
+    return depth < 5 ? fill(vars[name], vars, missing, depth + 1) : vars[name]
+  })
+}
+
+// ---------- Senden ----------
+
+export interface Prepared {
+  method: string
+  url: string
+  headers: [string, string][]
+  body: string | [string, string][] | null
+  /** `multipart`: `body` sind Felder eines Formulars. */
+  multipart: boolean
+}
+
+export interface Defaults {
+  headers: Pair[]
+  auth: AuthMode
+  authFields: Record<string, string>
+}
+
+export class PrepareError extends Error {
+  constructor(
+    readonly code: 'missing' | 'url' | 'file',
+    readonly detail: string,
+  ) {
+    super(code)
+  }
+}
+
+/** Baut die fertige Anfrage; `defaults` kommen aus `collection.bru` und `folder.bru`. Wirft `PrepareError`. */
+export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepared {
+  const missing = new Set<string>()
+  const f = (s: string): string => fill(s, vars, missing)
+  const active = (list: readonly Pair[]): [string, string][] =>
+    list.filter((p) => p.enabled && p.name).map((p) => [f(p.name), f(p.value)])
+
+  const [base, search, hash] = splitUrl(r.url.trim())
+  const path = base.replace(/\/:([A-Za-z_][\w-]*)/g, (all, name: string) => {
+    const p = r.path.find((x) => x.name === name)
+    return p ? `/${encodeURIComponent(f(p.value))}` : all
+  })
+  let url = f(path + (search ? `?${search}` : '') + hash)
+  const headers = new Map<string, [string, string]>()
+  const set = (k: string, v: string): void => void headers.set(k.toLowerCase(), [k, v])
+  for (const [k, v] of [...active(defaults.headers), ...active(r.headers)]) set(k, v)
+
+  const own = r.auth === 'inherit'
+  const auth = own ? defaults.auth : r.auth
+  const fields = own ? defaults.authFields : r.authFields
+  const field = (n: string): string => f(fields[n] ?? '')
+  if (auth === 'bearer') set('Authorization', `Bearer ${field('token')}`)
+  if (auth === 'basic') {
+    const bytes = new TextEncoder().encode(`${field('username')}:${field('password')}`)
+    set('Authorization', `Basic ${btoa(String.fromCharCode(...bytes))}`)
+  }
+  if (auth === 'apikey' && fields.key) {
+    if (fields.placement === 'queryparams')
+      url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(field('key'))}=${encodeURIComponent(field('value'))}`
+    else set(field('key'), field('value'))
+  }
+
+  let body: Prepared['body'] = null
+  const type = (v: string): void => {
+    if (!headers.has('content-type')) set('Content-Type', v)
+  }
+  if (r.method !== 'get' && r.method !== 'head') {
+    if (r.body === 'json' || r.body === 'text' || r.body === 'xml') {
+      body = f(r.texts[r.body] ?? '')
+      type({ json: 'application/json', text: 'text/plain', xml: 'application/xml' }[r.body])
+    } else if (r.body === 'graphql') {
+      let variables: unknown = {}
+      try {
+        variables = JSON.parse(f(r.texts.graphqlVars?.trim() || '{}'))
+      } catch {
+        // Unfertige Variablen: ohne senden, der Server meldet, was fehlt.
+      }
+      body = JSON.stringify({ query: f(r.texts.graphql ?? ''), variables })
+      type('application/json')
+    } else if (r.body === 'formUrlEncoded') {
+      body = new URLSearchParams(active(r.form)).toString()
+      type('application/x-www-form-urlencoded')
+    } else if (r.body === 'multipartForm') {
+      body = active(r.multipart)
+      const file = body.find(([, v]) => v.startsWith('@file('))
+      if (file) throw new PrepareError('file', file[0])
+      // Die Grenze zwischen den Teilen setzt erst `fetch`.
+      headers.delete('content-type')
+    }
+  }
+  if (missing.size) throw new PrepareError('missing', [...missing].join(', '))
+  if (!/^https?:\/\//i.test(url)) url = `http://${url}`
+  try {
+    url = new URL(url).href
+  } catch {
+    throw new PrepareError('url', url)
+  }
+  return {
+    method: r.method.toUpperCase(),
+    url,
+    headers: [...headers.values()],
+    body,
+    multipart: r.body === 'multipartForm' && body !== null,
+  }
+}

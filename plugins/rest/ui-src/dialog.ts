@@ -1,0 +1,128 @@
+import { h, icon } from '../../database/ui-src/dom'
+import { t } from '../../database/ui-src/i18n'
+import type { Env } from '../shared/protocol'
+import { pairTable } from './pairs'
+
+/** Dialog mit Inhalt; `submit` wirft, um mit einer Meldung offen zu bleiben. */
+export function dialog(
+  title: string,
+  ok: string,
+  body: (Node | string)[],
+  submit: () => Promise<void>,
+): void {
+  const error = h('p', { class: 'error', role: 'alert' })
+  const el = h(
+    'dialog',
+    { class: 'dlg' },
+    h(
+      'form',
+      {
+        onsubmit: (e) => {
+          e.preventDefault()
+          error.textContent = ''
+          submit().then(
+            () => el.close(),
+            (x: Error) => (error.textContent = x.message),
+          )
+        },
+      },
+      h('h2', {}, title),
+      ...body,
+      error,
+      h(
+        'div',
+        { class: 'dlg-buttons' },
+        h('button', { type: 'button', onclick: () => el.close() }, t('cancel')),
+        h('button', { type: 'submit', class: 'primary' }, ok),
+      ),
+    ),
+  )
+  el.addEventListener('close', () => el.remove())
+  document.body.append(el)
+  el.showModal()
+  ;(el.querySelector('input:not([type=checkbox])') as HTMLElement | null)?.focus()
+}
+
+export function askName(
+  title: string,
+  ok: string,
+  value: string,
+  done: (name: string) => Promise<void>,
+): void {
+  const input = h('input', { value, required: true, maxlength: '100', 'aria-label': t('name.label') })
+  dialog(title, ok, [input], () => done(input.value.trim()))
+}
+
+export function envDialog(env: Env, isNew: boolean, save: (env: Env) => Promise<void>): void {
+  const draft: Env = { name: env.name, vars: env.vars, secrets: env.secrets.map((s) => ({ ...s })) }
+  const name = h('input', {
+    value: env.name,
+    required: true,
+    readonly: !isNew,
+    'aria-label': t('name.label'),
+  })
+  const secrets = h('div', { class: 'pairs' })
+  const addSecret = (s: Env['secrets'][number]): void => {
+    const key = h('input', {
+      value: s.name,
+      placeholder: t('pairs.name'),
+      'aria-label': t('pairs.name'),
+      spellcheck: 'false',
+      oninput: () => (s.name = key.value.trim()),
+    })
+    const value = h('input', {
+      type: 'password',
+      placeholder: s.isSet ? t('env.kept') : t('pairs.value'),
+      'aria-label': t('pairs.value'),
+      autocomplete: 'off',
+      oninput: () => (s.value = value.value),
+    })
+    const row = h(
+      'div',
+      { class: 'pair' },
+      key,
+      value,
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'icon-btn',
+          title: t('pairs.remove'),
+          onclick: () => {
+            draft.secrets.splice(draft.secrets.indexOf(s), 1)
+            row.remove()
+          },
+        },
+        icon('close', 12),
+      ),
+    )
+    secrets.append(row)
+  }
+  for (const s of draft.secrets) addSecret(s)
+  dialog(
+    t(isNew ? 'env.new' : 'env.edit'),
+    t('save'),
+    [
+      name,
+      h('h3', {}, t('env.vars')),
+      pairTable(draft.vars, (v) => (draft.vars = v)),
+      h('h3', {}, t('env.secrets')),
+      h('p', { class: 'muted' }, t('env.secretsHint')),
+      secrets,
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'small',
+          onclick: () => {
+            const s = { name: '', isSet: false, value: null }
+            draft.secrets.push(s)
+            addSecret(s)
+          },
+        },
+        t('env.addSecret'),
+      ),
+    ],
+    () => save({ ...draft, name: name.value.trim(), secrets: draft.secrets.filter((s) => s.name) }),
+  )
+}

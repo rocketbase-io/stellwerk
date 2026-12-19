@@ -1,0 +1,24 @@
+{
+  "id": "rocketbase.rest",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "name": "%name%",
+  "description": "%description%",
+  "author": "rocketbase",
+  "homepage": "https://stellwerkide.app",
+  "main": "main.mjs",
+  "permissions": ["project:read", "secrets"],
+  "contributes": {
+    "views": [
+      {
+        "id": "rest",
+        "type": "webview",
+        "scope": "project",
+        "title": "%view.rest%",
+        "icon": "globe",
+        "entry": "ui/index.html"
+      }
+    ],
+    "settings": [{ "key": "timeout", "type": "number", "title": "%setting.timeout%", "default": 30 }]
+  }
+}

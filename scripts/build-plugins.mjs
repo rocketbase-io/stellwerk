@@ -14,6 +14,8 @@ const to = join(root, 'out/plugins')
 
 /** Optionale native Teile von Treibern: werden nie geladen, dürfen aber das Bündeln nicht stören. */
 const OPTIONAL_NATIVE = ['pg-native', 'cpu-features']
+/** Kommt aus der Laufzeit: Plugins laufen in einem Prozess von Electron (`net` für Anfragen über Chromium). */
+const EXTERNAL = [...OPTIONAL_NATIVE, 'electron']
 
 rmSync(to, { recursive: true, force: true })
 for (const name of readdirSync(from)) {
@@ -34,7 +36,7 @@ for (const name of readdirSync(from)) {
       root: src,
       logLevel: 'warn',
       plugins: [collectLicenses(`plugin-${name}`)],
-      ssr: { noExternal: true, external: OPTIONAL_NATIVE },
+      ssr: { noExternal: true, external: EXTERNAL },
       build: {
         ssr: true,
         outDir: out,
@@ -46,7 +48,7 @@ for (const name of readdirSync(from)) {
             main: join(src, 'src/main.ts'),
             ...Object.fromEntries(workers.map((f) => [basename(f, '.ts'), join(src, 'src', f)])),
           },
-          external: OPTIONAL_NATIVE,
+          external: EXTERNAL,
           output: { format: 'es', entryFileNames: '[name].mjs', chunkFileNames: 'chunks/[name]-[hash].mjs' },
         },
       },

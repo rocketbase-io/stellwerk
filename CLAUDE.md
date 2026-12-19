@@ -90,7 +90,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `manifest.ts` prüft, `PluginService.ts` kennt alle Plugins, `PluginProcess.ts` + `host.ts` = ein `utilityProcess` je
   Plugin (eigener Build-Einstieg `pluginHost`), `api.ts` = einzige Stelle, an der Plugins etwas von stellwerk bekommen
   (Rechte je Aufruf). Renderer `plugins/`; Ansichten heißen dort `plugin:<id>/<view>`. Mitgelieferte Plugins in
-  `plugins/` (GitHub, Ressourcen, Datenbank), gebaut von `pnpm build:plugins` nach `out/plugins` (Abhängigkeiten
+  `plugins/` (GitHub, Ressourcen, Datenbank, REST), gebaut von `pnpm build:plugins` nach `out/plugins` (Abhängigkeiten
   gebündelt; `ui-src/` → `ui/app.js`, gemeinsamer Code in `shared/`, in beiden tsconfigs).
   Datenbank (`plugins/database`, standardmäßig aus): Postgres (`pg` + Cursor, Werte als Text), MySQL/MariaDB (`mysql2`),
   SQLite (`node:sqlite`); Verbindungen je Projektordner in `ctx.storage`, Passwörter in `ctx.secrets`, Vorschläge aus
@@ -108,6 +108,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   ELK wäre besser, ist aber EPL-2.0), gezeichnet wird selbst: `scene.ts` erzeugt Formen mit Farbrollen, daraus werden
   Ansicht (CSS-Variablen), SVG, PNG (über Canvas) und PDF (`pdf.ts`, eigener Schreiber mit Grundschriften). Export über
   `ctx.ui.saveFile` (Ordnerwahl, nie überschreiben). Stand je Verbindung+Schema in localStorage.
+  REST (`plugins/rest`, standardmäßig aus): Sammlungen im Format von Bruno (`bruno.json`, `.bru`), reine Teile in
+  `shared/` (`bru.ts` lässt Unbekanntes unverändert, `request.ts`, `assert.ts`, `curl.ts`, `openapi.ts`). Gesendet wird mit
+  Electrons `net.fetch` im Plugin-Prozess. Skripte aus `.bru` laufen nie, Prüfungen sind nur Pfade und Vergleiche.
+  Geheime Werte stehen in `ctx.secrets`, in der Datei nur ihr Name (`vars:secret`). Jeder Pfad läuft durch `inside()`.
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token
   geht nur an api.github.com, die Weiterleitung zum Asset folgt ohne ihn (Nodes `fetch`, `net.fetch` kann kein

@@ -1,0 +1,478 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { CollectionInfo, Env, Opened, Outcome, Outgoing, Request } from '../plugins/rest/shared/protocol'
+import { isBroad } from '../plugins/rest/src/files'
+import { activate } from '../plugins/rest/src/main'
+import type { PluginContext } from '../src/shared/plugin-api'
+import { parse } from 'yaml'
+import { read, readVars, runAsserts, type ResponseData } from '../plugins/rest/shared/assert'
+import { BruError, parseBru, printBru } from '../plugins/rest/shared/bru'
+import { parseCurl, toCurl, words } from '../plugins/rest/shared/curl'
+import { importOpenApi, isOpenApi } from '../plugins/rest/shared/openapi'
+import {
+  emptyRequest,
+  fromRequest,
+  paramsFromUrl,
+  prepare,
+  PrepareError,
+  toRequest,
+  urlWithParams,
+  type Defaults,
+} from '../plugins/rest/shared/request'
+
+const on = (name: string, value: string, enabled = true) => ({ name, value, enabled })
+const none: Defaults = { headers: [], auth: 'none', authFields: {} }
+
+const BRU = `meta {
+  name: Nutzer anlegen
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{host}}/users/:id?x=1
+  body: json
+  auth: bearer
+}
+
+params:query {
+  x: 1
+  ~seite: 2
+}
+
+params:path {
+  id: 7
+}
+
+headers {
+  X-Zeit: 10:30
+  "a b": c
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+body:json {
+  {
+    "name": "Ada",
+
+    "tags": ["a"]
+  }
+}
+
+vars:post-response {
+  userId: res.body.id
+}
+
+assert {
+  res.status: eq 201
+}
+
+script:pre-request {
+  const x = { a: 1 };
+  if (x) {
+    bru.setVar("a", 1);
+  }
+}
+
+settings {
+  encodeUrl: true
+}
+`
+
+describe('.bru', () => {
+  it('liest und schreibt unverändert zurück, auch Skripte und Unbekanntes', () => {
+    const blocks = parseBru(BRU)
+    expect(printBru(blocks)).toBe(BRU)
+    const r = toRequest(blocks)!
+    expect(r).toMatchObject({ method: 'post', body: 'json', auth: 'bearer', scripts: ['script:pre-request'] })
+    expect(r.query).toEqual([on('x', '1'), on('seite', '2', false)])
+    expect(r.headers).toEqual([on('X-Zeit', '10:30'), on('a b', 'c')])
+    expect(printBru(fromRequest(r, blocks))).toBe(BRU)
+  })
+  it('ändert nur, was geändert wurde', () => {
+    const blocks = parseBru(BRU)
+    const r = { ...toRequest(blocks)!, method: 'put' as const, headers: [] }
+    const text = printBru(fromRequest(r, blocks))
+    expect(text).toBe(BRU.replace('post {', 'put {').replace(/headers \{[^}]*\}\n\n/, ''))
+  })
+  it('mehrzeilige Werte, leere Blöcke, Listen, Fehler mit Zeile', () => {
+    const src = `vars {\n  host: http://x\n  pem: '''\n    a\n    b\n  '''\n}\n\nvars:secret [\n  token,\n  ~alt\n]\n`
+    const blocks = parseBru(src)
+    expect(blocks[0]).toMatchObject({ pairs: [on('host', 'http://x'), on('pem', 'a\nb')] })
+    expect(blocks[1]).toMatchObject({ items: ['token', '~alt'] })
+    expect(printBru(blocks)).toBe(src)
+    expect(parseBru('headers {}\n')).toEqual([{ name: 'headers', kind: 'pairs', pairs: [] }])
+    expect(() => parseBru('meta {\n  name: x\n')).toThrow(BruError)
+    expect(() => parseBru('quatsch')).toThrow('line 1')
+  })
+})
+
+describe('Anfrage', () => {
+  it('Adresse und Parameter bleiben gleich', () => {
+    expect(
+      paramsFromUrl('{{host}}:8080/a/:id/b?q=a%20b&leer', [on('aus', '1', false)], [on('id', '5')]),
+    ).toEqual({
+      query: [on('q', 'a b'), on('leer', ''), on('aus', '1', false)],
+      path: [on('id', '5')],
+    })
+    expect(urlWithParams('/a?alt=1#x', [on('q', 'a b&{{v}}'), on('aus', '1', false)])).toBe(
+      '/a?q=a%20b%26{{v}}#x',
+    )
+  })
+  it('setzt Variablen ein, erbt Anmeldung und Header, meldet Fehlendes', () => {
+    const r = {
+      ...toRequest(parseBru(BRU))!,
+      path: [on('id', 'a/b')],
+      headers: [on('accept', 'x')],
+      auth: 'inherit' as const,
+    }
+    const defaults: Defaults = {
+      headers: [on('Accept', 'json'), on('X-A', '{{a}}')],
+      auth: 'basic',
+      authFields: { username: 'ä', password: 'p' },
+    }
+    const p = prepare(r, { host: 'localhost:8080', a: '{{b}}', b: 'tief' }, defaults)
+    expect(p.url).toBe('http://localhost:8080/users/a%2Fb?x=1')
+    expect(Object.fromEntries(p.headers)).toEqual({
+      accept: 'x',
+      'X-A': 'tief',
+      Authorization: `Basic ${Buffer.from('ä:p').toString('base64')}`,
+      'Content-Type': 'application/json',
+    })
+    expect(() => prepare(r, {}, defaults)).toThrow(PrepareError)
+    expect(() => prepare({ ...emptyRequest('x'), url: 'http://' }, {}, none)).toThrow('url')
+  })
+  it('Formulare, GraphQL und API-Schlüssel in der Adresse', () => {
+    const base = { ...emptyRequest('x'), method: 'post' as const, url: 'https://x.de', auth: 'none' as const }
+    const form = prepare(
+      { ...base, body: 'formUrlEncoded', form: [on('a', 'b c'), on('n', '1', false)] },
+      {},
+      none,
+    )
+    expect(form.body).toBe('a=b+c')
+    const gql = prepare(
+      { ...base, body: 'graphql', texts: { graphql: '{a}', graphqlVars: '{"x":1}' } },
+      {},
+      none,
+    )
+    expect(JSON.parse(gql.body as string)).toEqual({ query: '{a}', variables: { x: 1 } })
+    const key = { key: 'k', value: 'ü', placement: 'queryparams' }
+    expect(prepare({ ...base, auth: 'apikey', authFields: key }, {}, none).url).toBe('https://x.de/?k=%C3%BC')
+    const file = { ...base, body: 'multipartForm' as const, multipart: [on('f', '@file(a.png)')] }
+    expect(() => prepare(file, {}, none)).toThrow('file')
+  })
+})
+
+describe('Prüfungen', () => {
+  const res: ResponseData = {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+    body: { id: 'a1', items: [{ n: 1 }, { n: 2 }], leer: null, text: 'hallo welt' },
+    responseTime: 12,
+  }
+  it('liest Pfade, nie Code', () => {
+    expect(read(res, 'res.body.items[1].n')).toBe(2)
+    expect(read(res, 'res.body.items.length')).toBe(2)
+    expect(read(res, "res.headers['Content-Type']")).toBe('application/json')
+    for (const bad of ['res.body.constructor', 'process.exit()', 'res.body.items.map(x=>x)', 'res.body.x.y'])
+      expect(read(res, bad), bad).toBeUndefined()
+  })
+  it('wertet Brunos Operatoren aus', () => {
+    const check = (name: string, value: string): boolean => runAsserts([on(name, value)], res, (s) => s)[0].ok
+    for (const [name, value] of [
+      ['res.status', 'eq 200'],
+      ['res.status', '200'],
+      ['res.status', 'in 200, 201'],
+      ['res.status', 'between 200, 299'],
+      ['res.body.id', 'eq a1'],
+      ['res.body.id', 'matches ^a\\d$'],
+      ['res.body.items', 'length 2'],
+      ['res.body.items', 'contains {"n":2}'],
+      ['res.body.leer', 'isNull'],
+      ['res.body.fehlt', 'isUndefined'],
+      ['res.body.text', 'startsWith hallo'],
+      ['res.responseTime', 'lt 100'],
+    ])
+      expect(check(name, value), `${name} ${value}`).toBe(true)
+    expect(check('res.status', 'eq 404')).toBe(false)
+    expect(check('res.body.fehlt', 'gt 0')).toBe(false)
+    expect(check('res.body.id', 'matches (')).toBe(false)
+    expect(
+      readVars([on('id', 'res.body.id'), on('x', 'res.body.fehlt'), on('o', 'res.body.items')], res),
+    ).toEqual({
+      id: 'a1',
+      o: '[{"n":1},{"n":2}]',
+    })
+  })
+})
+
+describe('cURL', () => {
+  it('liest, was der Browser kopiert', () => {
+    const r = parseCurl(`curl 'https://api.x.de/a?b=1' \\
+  -H 'authorization: Bearer abc' -H "accept: */*" --compressed -o out.json \\
+  --data-raw $'{"t":"it\\'s \\u00fc"}'`)!
+    expect(r).toMatchObject({ method: 'post', url: 'https://api.x.de/a?b=1', auth: 'bearer', body: 'json' })
+    expect(r.authFields).toEqual({ token: 'abc' })
+    expect(r.headers).toEqual([on('accept', '*/*')])
+    expect(JSON.parse(r.texts.json!)).toEqual({ t: "it's ü" })
+    expect(r.query).toEqual([on('b', '1')])
+    expect(parseCurl('curl -XDELETE -u a:b:c localhost:1/x')).toMatchObject({
+      method: 'delete',
+      authFields: { username: 'a', password: 'b:c' },
+    })
+    expect(parseCurl('curl -G https://x.de -d a=1 -d b=2')).toMatchObject({
+      method: 'get',
+      url: 'https://x.de?a=1&b=2',
+    })
+    expect(parseCurl('rm -rf /')).toBeNull()
+  })
+  it('schreibt, was es selbst wieder liest', () => {
+    const r = { ...emptyRequest('x'), method: 'post' as const, url: 'https://x.de', body: 'json' as const }
+    const text = toCurl(prepare({ ...r, texts: { json: `{"a":"it's"}` } }, {}, none))
+    expect(words(text).at(-1)).toBe(`{"a":"it's"}`)
+  })
+})
+
+describe('OpenAPI', () => {
+  const doc = parse(`
+openapi: 3.0.1
+info: { title: Laden }
+servers: [{ url: 'https://{env}.x.de/v1/', variables: { env: { default: test } } }]
+security: [{ jwt: [] }]
+components:
+  securitySchemes: { jwt: { type: http, scheme: bearer } }
+  schemas:
+    Item:
+      type: object
+      properties:
+        id: { type: integer, readOnly: true }
+        name: { type: string, example: Stuhl }
+        parent: { $ref: '#/components/schemas/Item' }
+paths:
+  /items/{item-id}:
+    parameters: [{ name: item-id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [items]
+      summary: Lesen
+      parameters: [{ name: full, in: query, schema: { type: boolean } }]
+      responses: { '200': {} }
+    put:
+      tags: [items]
+      operationId: save
+      security: []
+      requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/Item' } } } }
+      responses: { '204': {} }
+`) as unknown
+  it('macht aus jeder Operation eine Anfrage, auch bei Kreisen im Schema', () => {
+    expect(isOpenApi(doc)).toBe(true)
+    const r = importOpenApi(doc)
+    expect([r.title, r.baseUrl]).toEqual(['Laden', 'https://test.x.de/v1'])
+    const [get, put] = r.requests
+    expect(get).toMatchObject({
+      folder: 'items',
+      request: { name: 'Lesen', method: 'get', auth: 'bearer', seq: 1 },
+    })
+    expect(get.request.url).toBe('{{baseUrl}}/items/:item-id')
+    expect(get.request.query).toEqual([on('full', 'false', false)])
+    expect(get.request.asserts).toEqual([on('res.status', 'eq 200')])
+    expect(put.request).toMatchObject({ name: 'save', auth: 'none', body: 'json', seq: 2 })
+    expect(JSON.parse(put.request.texts.json!)).toMatchObject({ name: 'Stuhl', parent: { name: 'Stuhl' } })
+    const again = toRequest(parseBru(printBru(fromRequest(put.request))))!
+    expect(again).toMatchObject({
+      url: put.request.url,
+      path: put.request.path,
+      asserts: put.request.asserts,
+    })
+  })
+  it('kann Swagger 2 und relative Server', () => {
+    const two = importOpenApi({
+      swagger: '2.0',
+      info: { title: 'Alt' },
+      host: 'x.de',
+      basePath: '/api',
+      schemes: ['http'],
+      paths: {
+        '/a': {
+          post: {
+            parameters: [{ in: 'body', name: 'b', schema: { type: 'array', items: { type: 'integer' } } }],
+          },
+        },
+      },
+    })
+    expect(two.baseUrl).toBe('http://x.de/api')
+    expect(JSON.parse(two.requests[0].request.texts.json!)).toEqual([0])
+    const rel = { openapi: '3.1.0', servers: [{ url: '/api' }], paths: { '/a': { get: {} } } }
+    expect(importOpenApi(rel, 'http://localhost:8080/v3/api-docs').baseUrl).toBe('http://localhost:8080/api')
+    expect(importOpenApi(rel).baseUrl).toBe('')
+    expect(isOpenApi({ name: 'package' })).toBe(false)
+  })
+})
+
+describe('Plugin am Stück', () => {
+  let dir = ''
+  let server: Server
+  let base = ''
+  const secrets = new Map<string, string>()
+  const seen: { method?: string; url?: string; auth?: string; body: string }[] = []
+  let answer = true
+  const posts: Outgoing[] = []
+  let deliver: (m: { groupId: string | null; data: unknown }) => void = () => undefined
+  let id = 0
+
+  async function call<T>(req: Request): Promise<T> {
+    const n = (id += 1)
+    deliver({ groupId: 'g', data: { id: n, req } })
+    const reply = await vi.waitFor(() => {
+      const m = posts.find((x) => x.type === 'reply' && x.id === n)
+      if (m?.type !== 'reply') throw new Error('offen')
+      return m
+    }, 4000)
+    if (!reply.ok) throw new Error(reply.error)
+    return reply.data as T
+  }
+
+  beforeAll(async () => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-rest-')))
+    server = createServer((req, res) => {
+      let body = ''
+      req.on('data', (d: Buffer) => (body += d.toString()))
+      req.on('end', () => {
+        seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body })
+        if (req.url === '/langsam') return
+        res.setHeader('Content-Type', 'application/json')
+        res.statusCode = req.method === 'POST' ? 201 : 200
+        res.end(JSON.stringify({ id: 'n1', token: 'aus-der-antwort' }))
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    activate({
+      t: (k: string, vars?: Record<string, string | number>) =>
+        `${k} ${Object.values(vars ?? {}).join(' ')}`.trim(),
+      projects: { get: async () => ({ folder: dir }) },
+      settings: { get: async () => ({ timeout: 1 }) },
+      secrets: {
+        get: async (k: string) => secrets.get(k) ?? null,
+        set: async (k: string, v: string | null) => void (v === null ? secrets.delete(k) : secrets.set(k, v)),
+      },
+      ui: { confirm: async () => answer },
+      webview: {
+        post: (_v: string, m: Outgoing) => void posts.push(m),
+        onMessage: (_v: string, fn: typeof deliver) => (deliver = fn),
+      },
+    } as unknown as PluginContext)
+  })
+  afterAll(async () => {
+    server.closeAllConnections()
+    await new Promise((r) => server.close(r))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('OpenAPI einlesen, Umgebung mit Geheimnis, senden, prüfen, Wert merken, laufen lassen', async () => {
+    mkdirSync(join(dir, 'docs'))
+    const spec = {
+      openapi: '3.0.0',
+      info: { title: 'Laden' },
+      servers: [{ url: base }],
+      components: { securitySchemes: { b: { type: 'http', scheme: 'bearer' } } },
+      security: [{ b: [] }],
+      paths: {
+        '/items': {
+          get: { tags: ['items'], summary: 'Alle', responses: { 200: {} } },
+          post: {
+            tags: ['items'],
+            summary: 'Neu',
+            requestBody: { content: { 'application/json': { example: { a: 1 } } } },
+            responses: { 201: {} },
+          },
+        },
+      },
+    }
+    writeFileSync(join(dir, 'docs/openapi.json'), JSON.stringify(spec))
+    expect(await call({ type: 'specs' })).toEqual(['docs/openapi.json'])
+    const imported = { type: 'import', coll: null, source: 'docs/openapi.json' } as const
+    expect(await call(imported)).toEqual({ coll: 'bruno', created: 2, skipped: 0 })
+    expect(await call({ ...imported, coll: 'bruno' })).toEqual({ coll: 'bruno', created: 0, skipped: 2 })
+    const info = await call<CollectionInfo>({ type: 'load', coll: 'bruno' })
+    expect(info.envs).toEqual(['Default'])
+    expect(info.items.map((x) => [x.path, x.method])).toEqual([
+      ['items/Alle.bru', 'get'],
+      ['items/Neu.bru', 'post'],
+    ])
+
+    const env = await call<Env>({ type: 'env', coll: 'bruno', name: 'Default' })
+    expect(env).toMatchObject({ vars: [on('baseUrl', base)], secrets: [{ name: 'token', isSet: false }] })
+    const path = 'items/Neu.bru'
+    const { request, hash } = await call<Opened>({ type: 'open', coll: 'bruno', path })
+    const send = { type: 'send', coll: 'bruno', path, request, env: 'Default' } as const
+    expect(await call(send)).toEqual({ ok: false, error: 'error.missing token' })
+    env.secrets[0].value = 'geheim!'
+    await call({ type: 'saveEnv', coll: 'bruno', env })
+    expect(readFileSync(join(dir, 'bruno/environments/Default.bru'), 'utf8')).not.toContain('geheim!')
+
+    request.varsAfter = [on('token', 'res.body.token')]
+    request.asserts.push(on('res.body.id', 'eq x'))
+    const out = await call<Outcome>(send)
+    expect(out).toMatchObject({
+      ok: true,
+      sent: {
+        status: 201,
+        vars: { token: 'aus-der-antwort' },
+        asserts: [{ ok: true }, { ok: false, actual: 'n1' }],
+      },
+    })
+    expect(seen.at(-1)).toMatchObject({ method: 'POST', url: '/items', auth: 'Bearer geheim!' })
+    expect(JSON.parse(seen.at(-1)!.body)).toEqual({ a: 1 })
+
+    await call({ type: 'save', coll: 'bruno', path, request, hash })
+    await expect(call({ type: 'save', coll: 'bruno', path, request, hash })).rejects.toThrow('error.changed')
+    answer = false
+    const before = seen.length
+    expect(await call({ type: 'run', coll: 'bruno', folder: '', env: 'Default' })).toBeNull()
+    expect(await call({ type: 'remove', coll: 'bruno', path })).toBe(false)
+    expect(seen).toHaveLength(before)
+    answer = true
+    expect(await call({ type: 'run', coll: 'bruno', folder: 'items', env: 'Default' })).toBe(2)
+    const steps = posts.flatMap((m) => (m.type === 'step' ? [m.step] : []))
+    expect(steps.map((s) => s.path)).toEqual(['items/Alle.bru', 'items/Neu.bru'])
+    // Der gemerkte Wert gilt für folgende Anfragen.
+    expect(seen.at(-2)?.auth).toBe('Bearer aus-der-antwort')
+  })
+
+  it('Zeitlimit, Abbrechen, nicht erreichbar', async () => {
+    const request = { ...emptyRequest('x'), auth: 'none' as const, url: `${base}/langsam` }
+    const send = { type: 'send', coll: 'bruno', path: 'x.bru', request, env: null } as const
+    expect(await call(send)).toEqual({ ok: false, error: 'error.timeout' })
+    const pending = call(send)
+    await new Promise((r) => setTimeout(r, 100))
+    await call({ type: 'cancel' })
+    expect(await pending).toEqual({ ok: false, error: 'error.cancelled' })
+    const dead = { ...send, request: { ...request, url: 'http://127.0.0.1:9/' } }
+    expect(await call(dead)).toMatchObject({ ok: false })
+  })
+
+  it('verlässt die Sammlung nie, auch nicht über Links', async () => {
+    writeFileSync(join(dir, 'geheim.bru'), 'get {\n  url: x\n}\n')
+    symlinkSync(dir, join(dir, 'bruno/link'))
+    for (const path of ['../geheim.bru', 'link/geheim.bru', '/../geheim.bru'])
+      await expect(call({ type: 'open', coll: 'bruno', path }), path).rejects.toThrow('error.path')
+    await expect(call({ type: 'load', coll: '../..' })).rejects.toThrow('error.path')
+    expect(isBroad('/Users/a', '/Users/a')).toBe(true)
+    expect(isBroad('/Users', '/Users/a')).toBe(true)
+    expect(isBroad('/Users/a/dev', '/Users/a')).toBe(false)
+  })
+})
