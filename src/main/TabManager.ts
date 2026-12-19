@@ -171,7 +171,7 @@ export class TabManager {
         d.history = d.history.filter((h) => h.sessionId !== opts.resumeSessionId)
       })
     }
-    this.spawn(tab, opts.resumeSessionId ?? null, opts.command)
+    this.spawn(tab, opts.resumeSessionId ?? null, opts.command, opts.forkSession === true)
     if (opts.activate !== false || !this.activeId) this.activeId = tab.id
     this.changed()
     return tab.id
@@ -614,13 +614,13 @@ export class TabManager {
     }
   }
 
-  private spawn(tab: RuntimeTab, resumeId: string | null, command?: string): void {
+  private spawn(tab: RuntimeTab, resumeId: string | null, command?: string, fork = false): void {
     const name = resumeId ? (this.store.data.sessionNames[resumeId] ?? null) : null
     if (resumeId) {
       tab.pendingResume = resumeId
       tab.pendingSince = Date.now()
     }
-    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name) : command)
+    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name, fork) : command)
   }
 
   private validCwd(cwd: string): string {

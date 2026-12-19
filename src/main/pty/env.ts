@@ -38,8 +38,8 @@ export function commandArgs(command: string): string[] {
   return process.platform === 'win32' ? ['-Command', command] : ['-l', '-i', '-c', command]
 }
 
-export function resumeCommand(sessionId: string, name: string | null): string {
-  return name
-    ? `claude --resume ${shQuote(sessionId)} --name ${shQuote(name)}`
-    : `claude --resume ${shQuote(sessionId)}`
+/** `fork`: als eigene Session weiter – das Transcript der Vorlage bleibt, wie es ist. */
+export function resumeCommand(sessionId: string, name: string | null, fork = false): string {
+  const base = `claude --resume ${shQuote(sessionId)}${fork ? ' --fork-session' : ''}`
+  return name ? `${base} --name ${shQuote(name)}` : base
 }

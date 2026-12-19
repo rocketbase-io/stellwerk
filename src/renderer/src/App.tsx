@@ -13,6 +13,14 @@ import { ProjectFlash } from './project/ProjectFlash'
 import type { ProjectPlace } from './project/entries'
 import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
+import { isRemoteId } from '@shared/remote'
+import { Devices } from './remote/Devices'
+import { PairingPrompt } from './remote/PairingPrompt'
+import { RemoteEntry } from './remote/RemoteEntry'
+import { RemoteOthers } from './remote/RemoteRows'
+import { RemoteView } from './remote/RemoteView'
+import { WatchBanner } from './remote/WatchBanner'
+import { hideRemote, setPresenter, useRemote, useShownRemote } from './remote/state'
 import { openInPreview } from './run/state'
 import { RunView } from './run/RunView'
 import { UpdateEntry } from './update/UpdateEntry'
@@ -55,7 +63,7 @@ const SIDE_WIDTH_KEY = 'stellwerk.browser.sideWidth'
 const MIN_SIDE = 280
 
 /** Ansichten ohne Projektbezug (aus Seitenleiste, Menü oder Statusleiste). */
-type GlobalView = 'times' | 'plugins' | PluginViewKey
+type GlobalView = 'times' | 'plugins' | 'devices' | PluginViewKey
 
 /**
  * Sicht, die nicht zum aktiven Tab gehört, sondern zu einem Projekt (auch einem anderen, auch ohne Terminal) oder zur
@@ -93,6 +101,8 @@ interface MenuCtx {
   app: AppState
   view: View
   groupId: string | null
+  /** Entferntes Terminal, das gerade zu sehen ist. */
+  remote: string | null
   setView(v: View): void
   openProject(groupId: string | null, tab?: ProjectTab): void
   openTimes(): void
@@ -125,6 +135,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   )
   const [overlay, setOverlay] = useState<{ target: Overlay; tab: string | null } | null>(null)
   const plugins = usePlugins()
+  /** Offener Tab eines anderen Geräts und der eigene Tab, bei dem er geöffnet wurde (Tab-Wechsel verlässt ihn). */
+  const remoteShown = useShownRemote()
+  const [remoteAt, setRemoteAt] = useState<string | null>(null)
+  const remote = useRemote()
   /** Eigene Oberflächen von Plugins bleiben nach dem ersten Öffnen eingehängt (nur versteckt). */
   const [frames, setFrames] = useState<{ key: PluginViewKey; groupId: string | null }[]>([])
   /** Tab, dessen eingebauter Browser offen ist (gilt nur, solange dieser Tab aktiv ist). */
@@ -184,9 +198,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     if (target.kind === 'run') return runProfile ? 'run' : null
     return projectViews(plugins, overlayGroup.id).some((v) => v.key === target.view) ? target.view : null
   })()
+  /** Alles, was nicht zum aktiven Tab gehört: eine Sicht von oben oder der offene Tab eines anderen Geräts. */
+  const awayView = overlayView ?? (remoteShown && remoteAt === app.activeTabId ? 'remote' : null)
   const view: View =
-    overlayView ??
-    (browserOpen && browserOpen === app.activeTabId ? 'browser' : (groupView?.view ?? 'terminal'))
+    awayView ?? (browserOpen && browserOpen === app.activeTabId ? 'browser' : (groupView?.view ?? 'terminal'))
   /** Offener Eintrag der Projektzeile in der Seitenleiste. */
   const place: { groupId: string; place: ProjectPlace } | null =
     overlayView && target?.kind === 'project'
@@ -208,7 +223,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     setFrames([...frames, { key: frameKey, groupId: pluginGroup }])
 
   const openOverlay = useCallback(
-    (next: Overlay) => setOverlay({ target: next, tab: app.activeTabId }),
+    (next: Overlay) => {
+      hideRemote()
+      setOverlay({ target: next, tab: app.activeTabId })
+    },
     [app.activeTabId],
   )
   const openProject = useCallback(
@@ -220,15 +238,20 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   )
   const openTimes = useCallback(() => openOverlay({ kind: 'global', view: 'times' }), [openOverlay])
   /** Sicht schließen – der Tab zeigt wieder, was davor offen war (Terminal, Editor, Git, Browser). */
-  const closeOverlay = useCallback(() => setOverlay(null), [])
+  const closeOverlay = useCallback(() => {
+    hideRemote()
+    setOverlay(null)
+  }, [])
   /** Tab wählen; ist er schon aktiv, führt der Klick aus einer Sicht ohne Bezug zum Tab zu ihm zurück. */
   const selectTab = useCallback((id: string) => {
+    hideRemote()
     setOverlay(null)
     window.stellwerk.setActiveTab(id)
   }, [])
   /** Terminal dieses Tabs zeigen, egal was davor offen war (Benachrichtigung, Browser daneben). */
   const showTerminal = useCallback((tabId: string) => {
     if (appRef.current.activeTabId !== tabId) window.stellwerk.setActiveTab(tabId)
+    hideRemote()
     setOverlay(null)
     setBrowserOpen(null)
     setViews((cur) => {
@@ -296,7 +319,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   useEffect(() => {
     setWebLinkTarget((id, url) => {
       // Ausgabe eines Startprofils gehört zu keinem Tab: der Link lädt in dessen Vorschau.
-      if (!isRunId(id)) openBrowser(id, url)
+      if (isRemoteId(id)) window.stellwerk.openExternal(url)
+      else if (!isRunId(id)) openBrowser(id, url)
       else if (!openInPreview(id, url)) window.stellwerk.openExternal(url)
     })
     // Dev: Browser ohne ⌘-Klick öffnen (für `js:`-Dev-Hooks).
@@ -311,13 +335,14 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const setView = useCallback(
     (v: View) => {
       const tab = app.activeTabId
-      if (v === 'times' || v === 'plugins') return openOverlay({ kind: 'global', view: v })
+      if (v === 'times' || v === 'plugins' || v === 'devices') return openOverlay({ kind: 'global', view: v })
       if (v === 'project') return openProject(null)
       if (isPluginView(v)) {
         if (appViews(plugins).some((x) => x.key === v)) openOverlay({ kind: 'global', view: v })
         else if (activeGroupId) openOverlay({ kind: 'plugin', groupId: activeGroupId, view: v })
         return
       }
+      hideRemote()
       setOverlay(null)
       setBrowserOpen(null)
       if (!activeGroupId) return
@@ -347,6 +372,19 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     [app.groups, activeGroupId, setView],
   )
 
+  // Entfernten Tab zeigen: andere Sichten schließen und an den aktiven Tab binden.
+  useEffect(() => {
+    setPresenter(() => {
+      setOverlay(null)
+      setRemoteAt(appRef.current.activeTabId)
+    })
+    return () => setPresenter(null)
+  }, [])
+  // Zugeschaut wird nur, solange der entfernte Tab zu sehen ist (Tab-Wechsel beendet es).
+  useEffect(() => {
+    if (remoteShown && remoteAt !== app.activeTabId) hideRemote()
+  }, [remoteShown, remoteAt, app.activeTabId])
+
   const groupIds = app.groups.map((g) => g.id).join(',')
   // Gelöschte Gruppen: Editor-Zustand freigeben.
   useEffect(() => {
@@ -360,6 +398,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       app,
       view,
       groupId: activeGroupId,
+      remote: view === 'remote' ? remoteShown : null,
       setView,
       openProject,
       openTimes,
@@ -375,6 +414,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     app,
     view,
     activeGroupId,
+    remoteShown,
     setView,
     openProject,
     openTimes,
@@ -462,7 +502,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   return (
     <div className="app" style={{ gridTemplateColumns: `${sidebarWidth}px 1fr` }}>
       {/* `view-away`: offen ist eine Sicht ohne Bezug zum aktiven Tab – markiert ist dann ihr Eintrag, nicht der Tab. */}
-      <aside className={`sidebar ${overlayView ? 'view-away' : ''}`}>
+      <aside className={`sidebar ${awayView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
             {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
@@ -546,10 +586,15 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
                 : openOverlay({ kind: 'run', groupId, profileId })
             }
           />
+          <RemoteOthers />
         </div>
         <TimeEntry
           active={view === 'times'}
           onOpen={() => (view === 'times' ? closeOverlay() : openTimes())}
+        />
+        <RemoteEntry
+          active={view === 'devices'}
+          onOpen={() => (view === 'devices' ? closeOverlay() : setView('devices'))}
         />
         <PluginEntries active={view} onOpen={(key) => (view === key ? closeOverlay() : setView(key))} />
         <ResumeList history={history} home={initial.home} />
@@ -563,7 +608,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           home={initial.home}
           view={view}
           onView={setView}
-          away={overlayView !== null}
+          away={awayView !== null}
           onClose={closeOverlay}
           overlayGroup={overlayGroup}
           projectTab={target?.kind === 'project' ? target.show : null}
@@ -574,8 +619,9 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             if (view === 'browser' || sideOpen) closeBrowser(id)
             else showSplit(id)
           }}
+          remoteTitle={remote.tabs.find((x) => x.remoteId === remoteShown)?.deviceName ?? null}
         />
-        {activeTab && !overlayView && (
+        {activeTab && !awayView && (
           <PinBar tab={activeTab} openUrl={pinOpenUrl} onOpen={(url) => openBrowser(activeTab.id, url)} />
         )}
         <div className="stage">
@@ -587,6 +633,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
             {activeGroup?.watermark && <Watermark group={activeGroup} tabId={app.activeTabId} />}
+            <WatchBanner tabId={app.activeTabId} />
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
           {sideOpen && activeTab && (
@@ -666,6 +713,8 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           )}
           {view === 'times' && <AllTimesView app={app} visible onOpenProject={(gid) => openProject(gid)} />}
           {view === 'plugins' && <PluginManager />}
+          {view === 'devices' && <Devices />}
+          {view === 'remote' && remoteShown && <RemoteView key={remoteShown} remoteId={remoteShown} />}
           {pluginView?.type === 'list' && (
             <ListView key={`${pluginView.key}@${pluginGroup}`} view={pluginView} groupId={pluginGroup} />
           )}
@@ -693,11 +742,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
         <StatusBar
           app={app}
           home={initial.home}
-          away={overlayView ? { group: overlayGroup } : null}
+          away={awayView ? { group: overlayGroup } : null}
           onOpenView={setView}
         />
       </main>
       {picking && <LookPicker onDone={() => setPicking(false)} />}
+      <PairingPrompt />
       <MenuHost />
       <DialogHost />
     </div>
@@ -710,10 +760,44 @@ function isTextInput(el: Element | null): el is HTMLInputElement | HTMLTextAreaE
   return (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.closest('.xterm')
 }
 
+/**
+ * Kopieren/Ausschneiden in Monaco über das Modell: mit EditContext (Standard in Monaco 0.58) hat ein div den Fokus,
+ * kein textarea – `execCommand` liefe ins Leere. Ohne Auswahl gilt wie in Monaco die ganze Zeile.
+ */
+function editorClipboard(ed: monaco.editor.ICodeEditor, cut: boolean): void {
+  const model = ed.getModel()
+  const sels = ed.getSelections()
+  if (!model || !sels?.length) return
+  let text: string
+  let ranges: monaco.IRange[]
+  if (sels.every((s) => s.isEmpty())) {
+    const lines = [...new Set(sels.map((s) => s.startLineNumber))].sort((a, b) => a - b)
+    text = lines.map((l) => model.getLineContent(l) + model.getEOL()).join('')
+    ranges = lines.map((l) =>
+      l < model.getLineCount()
+        ? new monaco.Range(l, 1, l + 1, 1)
+        : new monaco.Range(l, 1, l, model.getLineMaxColumn(l)),
+    )
+  } else {
+    ranges = sels.filter((s) => !s.isEmpty())
+    text = ranges.map((r) => model.getValueInRange(r)).join(model.getEOL())
+  }
+  void navigator.clipboard.writeText(text)
+  if (!cut || ed.getOption(monaco.editor.EditorOption.readOnly)) return
+  ed.pushUndoStop()
+  ed.executeEdits(
+    'cut',
+    ranges.map((range) => ({ range, text: '' })),
+  )
+  ed.pushUndoStop()
+}
+
 function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
   const { app, view, groupId } = ctx
   const inEditor = view === 'editor' && groupId !== null
   const active = app.activeTabId
+  /** Terminal, das zu sehen ist: beim Blick auf ein anderes Gerät dessen Tab, nicht der verdeckte eigene. */
+  const shownTerm = ctx.remote ?? active
   const idx = app.tabs.findIndex((t) => t.id === active)
   const select = (i: number): void => {
     const t = app.tabs[(i + app.tabs.length) % app.tabs.length]
@@ -733,9 +817,12 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       else if (isTextInput(document.activeElement)) document.execCommand(cmd.type)
       return
     }
-    case 'cut':
-      if (isTextInput(document.activeElement)) document.execCommand('cut')
+    case 'cut': {
+      const ed = focusedEditor()
+      if (ed) editorClipboard(ed, true)
+      else if (isTextInput(document.activeElement)) document.execCommand('cut')
       return
+    }
     case 'save-all':
     case 'command-palette':
     case 'goto-symbol':
@@ -776,6 +863,11 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       ctx.setRenamingSectionId(cmd.id)
       return
     case 'copy': {
+      const ed = focusedEditor()
+      if (ed) {
+        editorClipboard(ed, false)
+        return
+      }
       if (isTextInput(document.activeElement)) {
         document.execCommand('copy')
         return
@@ -788,26 +880,27 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
         void navigator.clipboard.writeText(dom.toString())
         return
       }
-      const text = active ? selection(active) : ''
+      const text = shownTerm ? selection(shownTerm) : ''
       if (text) void navigator.clipboard.writeText(text)
       return
     }
     case 'select-all':
       if (inMonaco() && groupId) editorCommand(groupId, 'select-all')
       else if (isTextInput(document.activeElement)) document.activeElement.select()
-      else if (active) selectAll(active)
+      else if (shownTerm) selectAll(shownTerm)
       return
     case 'clear':
-      if (view === 'terminal' && active) clearTerm(active)
+      if ((view === 'terminal' || ctx.remote) && shownTerm) clearTerm(shownTerm)
       return
     case 'dictate':
-      toggleDictation(active)
+      // Nie blind in den verdeckten eigenen Tab diktieren.
+      if (!ctx.remote) toggleDictation(active)
       return
     case 'font-size':
       changeFontSize(cmd.delta)
       return
     case 'close':
-      if (ctx.overlay) ctx.closeOverlay()
+      if (ctx.overlay || ctx.remote) ctx.closeOverlay()
       else if (view !== 'terminal' && view !== 'editor') ctx.setView('terminal')
       else if (inEditor) editorCommand(groupId, 'close')
       else if (active) window.stellwerk.closeTab(active)
@@ -854,6 +947,10 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
     case 'open-plugins':
       if (view === 'plugins') ctx.closeOverlay()
       else ctx.setView('plugins')
+      return
+    case 'open-devices':
+      if (view === 'devices') ctx.closeOverlay()
+      else ctx.setView('devices')
       return
     case 'toggle-panel':
       if (inEditor) editorCommand(groupId, 'toggle-panel')

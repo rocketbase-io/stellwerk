@@ -4,6 +4,7 @@ import { locale } from '@shared/i18n'
 import type { TabState } from '@shared/types'
 import { dotState, formatTokens, isShell, shortPath, tabName, tabShortcut } from '../format'
 import { ToolIcon } from './ToolIcon'
+import { WatchBadge } from '../remote/WatchBanner'
 
 interface Props {
   tab: TabState
@@ -144,6 +145,7 @@ export function TabItem(p: Props): React.JSX.Element {
           {meta}
         </div>
       )}
+      <WatchBadge tabId={tab.id} />
     </li>
   )
 }

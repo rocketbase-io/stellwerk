@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabSection, TabState } from '@shared/types'
 import { TabItem, RenameInput } from './TabItem'
 import { RunRows } from '../run/RunRows'
+import { RemoteRows } from '../remote/RemoteRows'
 import { ProjectMark } from '../project/mark'
 import { dotState } from '../format'
 import { useProjectBar } from '../appearance'
@@ -259,6 +260,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
       ) : (
         <div className="group-body">
           <RunRows group={group} openId={p.runOpenId} onOpen={p.onOpenRun} />
+          <RemoteRows groupId={group.id} />
           {rootTabs.length > 0 && <ul className="tab-list group-tabs">{rootTabs.map(p.renderTab)}</ul>}
           {group.sections.map((sec) => (
             <SectionBlock

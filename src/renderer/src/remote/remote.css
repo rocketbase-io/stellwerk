@@ -1,0 +1,404 @@
+/* Geräte im lokalen Netz (`renderer/remote/`). Klassen mit `rmt-`: nie wie ein View-Name (den trägt der Umschalter). */
+
+.rmt-icon {
+  flex-shrink: 0;
+}
+
+/* ---------- Seitenleiste: Tabs anderer Geräte ---------- */
+
+.rmt-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rmt-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 8px;
+  padding: 3px 8px 3px 28px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: default;
+}
+.rmt-row:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.rmt-row.open {
+  background: var(--bg-active);
+  color: var(--text);
+}
+.rmt-row .dot {
+  flex-shrink: 0;
+}
+.rmt-row-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.rmt-row-name,
+.rmt-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmt-row-sub {
+  color: var(--faint);
+  font-size: 10px;
+}
+.rmt-others {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.rmt-others-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 2px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.rmt-others .rmt-row {
+  padding-left: 14px;
+}
+.rmt-watched {
+  background: var(--wait);
+  box-shadow: 0 0 6px var(--wait);
+}
+
+/* Eigener Tab, auf den ein anderes Gerät schaut bzw. den es steuert */
+.rmt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--wait);
+}
+
+/* ---------- Entferntes Terminal ---------- */
+
+.rmt-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+.rmt-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-side);
+  color: var(--muted);
+  font-size: 12px;
+}
+.rmt-bar.control {
+  box-shadow: inset 0 -2px 0 var(--wait);
+}
+.rmt-bar-name {
+  overflow: hidden;
+  color: var(--text-strong);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmt-bar-device {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rmt-bar-fill {
+  flex: 1;
+}
+.rmt-ended {
+  color: var(--amber);
+}
+.rmt-modes {
+  display: flex;
+  flex-shrink: 0;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--seg-track, var(--bg-deep));
+}
+.rmt-modes button {
+  height: 20px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+}
+.rmt-modes button.on {
+  background: var(--seg-on, var(--bg-active));
+  color: var(--text-strong);
+}
+.rmt-btn {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+.rmt-btn:hover:not(:disabled) {
+  background: var(--bg-active);
+}
+.rmt-btn:disabled {
+  opacity: 0.5;
+}
+.rmt-btn.primary {
+  border-color: var(--accent-dim);
+  background: rgb(var(--accent-rgb) / 0.18);
+  color: var(--accent-soft);
+  font-weight: 600;
+}
+.rmt-btn.primary:hover:not(:disabled) {
+  background: rgb(var(--accent-rgb) / 0.28);
+}
+.rmt-hint {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.rmt-hint.control {
+  background: rgb(var(--wait-rgb) / 0.1);
+  color: var(--text);
+}
+.rmt-term {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 10px 4px 4px 12px;
+  overflow: hidden;
+}
+.rmt-term .term-host {
+  width: 100%;
+  height: 100%;
+}
+
+/* Hinweis über dem eigenen Terminal, solange ein anderes Gerät zuschaut oder steuert */
+.rmt-banner {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid rgb(var(--wait-rgb) / 0.5);
+  border-radius: 7px;
+  background: var(--bg-pop);
+  color: var(--text);
+  font-size: 11px;
+}
+.rmt-banner .rmt-icon {
+  color: var(--wait);
+}
+
+/* ---------- Geräte-Ansicht ---------- */
+
+.rmt-devices {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  background: var(--surface);
+}
+.rmt-inner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 28px 24px 48px;
+}
+.rmt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.rmt-head h2 {
+  margin: 0 0 4px;
+  color: var(--text-strong);
+  font-size: 18px;
+  font-weight: 600;
+}
+.rmt-head p {
+  max-width: 520px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rmt-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+.rmt-card {
+  margin-bottom: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-side);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rmt-card h3 {
+  margin: 0 0 8px;
+  color: var(--text-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rmt-note {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.rmt-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid rgb(var(--red-rgb) / 0.45);
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 12px;
+}
+.rmt-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.rmt-field label {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.rmt-field input {
+  flex: 1;
+  min-width: 0;
+  max-width: 320px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg-hover);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+.rmt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rmt-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.rmt-list li:first-child {
+  border-top: 0;
+}
+.rmt-dev-name {
+  color: var(--text-strong);
+}
+.rmt-status.online {
+  color: var(--green);
+}
+.rmt-status.connecting {
+  color: var(--wait);
+}
+
+/* ---------- Kopplung ---------- */
+
+.rmt-pair-back {
+  z-index: 120;
+}
+.rmt-pair {
+  width: 380px;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg-pop);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rmt-pair h3 {
+  margin: 0 0 6px;
+  color: var(--text-strong);
+  font-size: 14px;
+}
+.rmt-pair p {
+  margin: 0;
+}
+.rmt-pair .rmt-code {
+  margin: 14px 0 10px;
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  user-select: none;
+}
+.rmt-pair-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Marke unter dem Tab-Namen in der Seitenleiste (steht außerhalb von `.tab-meta`) */
+.tab > .rmt-badge {
+  margin: 1px 0 0 26px;
+  font-size: 10.5px;
+}
+
+/* Hinweis: Funktion ist noch im Test */
+.rmt-beta {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border: 1px solid rgb(var(--amber-rgb) / 0.5);
+  border-radius: 999px;
+  background: rgb(var(--amber-rgb) / 0.12);
+  color: var(--amber);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.rmt-head .rmt-beta-note {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--amber);
+  background: rgb(var(--amber-rgb) / 0.08);
+  color: var(--text);
+}

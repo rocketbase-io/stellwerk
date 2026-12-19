@@ -41,7 +41,12 @@ your sessions:
 - **Keep going:** editor, Git view, time tracking and your 5-hour and weekly limits live in the same window. After a
   restart, every session continues with `claude --resume`.
 
-stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac.
+- **On your other Mac:** pair two Macs in the same network once, then read a session running on the other one,
+  control it from here or take it over, with its code state when that is safe. Directly between the two devices,
+  end-to-end encrypted, no cloud; off until you turn it on. [Protocol](docs/remote-protocol.md).
+
+stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac
+unless you pair a second device of yours.
 stellwerk looks for updates on GitHub, which you can turn off. Beyond that, only plugins talk to other services, for
 example the GitHub plugin when you open its view.
 

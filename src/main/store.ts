@@ -6,6 +6,7 @@ import { dirname } from 'node:path'
 import { cleanRuns } from '@shared/run'
 import { isUpdateChannel, type UpdateChannel } from '@shared/update'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
+import { normalizeRemote, type RemoteSettings } from '@shared/remote'
 import {
   isDarkPalette,
   isLookStyle,
@@ -140,6 +141,8 @@ export interface StoreData {
   /** Installierte Plugins und abweichend geschaltete mitgelieferte. */
   plugins: Record<string, PluginRecord>
   pluginSettings: Record<string, PluginSettings>
+  /** Geräte im lokalen Netz (`main/remote/`): eigene Kennung, gekoppelte Geräte, verschlüsselter Schlüssel. */
+  remote: RemoteSettings
 }
 
 export type Appearance = 'system' | 'light' | 'dark'
@@ -170,6 +173,7 @@ export const DEFAULT_STORE: StoreData = {
   language: 'system',
   plugins: {},
   pluginSettings: {},
+  remote: normalizeRemote(null),
 }
 
 const s = (v: unknown): string | null => (typeof v === 'string' && v ? v : null)
@@ -305,6 +309,7 @@ export function normalizeStore(raw: unknown): StoreData {
     language: isLanguageChoice(raw.language) ? raw.language : 'system',
     plugins: normalizePlugins(raw.plugins),
     pluginSettings: normalizePluginSettings(raw.pluginSettings),
+    remote: normalizeRemote(raw.remote),
   }
   pruneStore(data)
   return data

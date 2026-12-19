@@ -1,0 +1,133 @@
+{
+  "menu": {
+    "devices": "Geräte im WLAN (Beta)…"
+  },
+  "errors": {
+    "keychain": "Der Schlüsselbund ist nicht verfügbar. Ohne ihn kann stellwerk den Schlüssel dieses Geräts nicht sicher ablegen.",
+    "address": "Das ist keine Adresse im lokalen Netz. Erwartet wird zum Beispiel 192.168.1.20:51234.",
+    "unreachable": "Das Gerät ist nicht erreichbar. Läuft dort stellwerk, und ist die Funktion eingeschaltet?",
+    "pairTimeout": "Die Kopplung wurde nicht rechtzeitig bestätigt.",
+    "pairRefused": "Die Kopplung kam nicht zustande. Auf dem anderen Gerät muss die Ansicht „Geräte“ offen sein, und der Code muss auf beiden bestätigt werden.",
+    "version": "Das andere Gerät hat eine andere Version von stellwerk. Aktualisiere beide Geräte.",
+    "noProject": "Dieses Projekt gibt es auf diesem Gerät nicht. Öffne es hier zuerst als Projekt (gleiches Git-Repository).",
+    "noSession": "In diesem Tab läuft keine Claude-Session.",
+    "transfer": "Die Session konnte nicht übertragen werden.",
+    "tooLarge": "Die Session ist zu groß zum Übertragen.",
+    "exists": "Diese Session gibt es auf diesem Gerät schon.",
+    "offline": "Das Gerät ist nicht mehr verbunden."
+  },
+  "entry": {
+    "label": "Geräte",
+    "title": "Geräte im WLAN: koppeln, lesen, fernsteuern",
+    "online_one": "{{count}} Gerät verbunden",
+    "online_other": "{{count}} Geräte verbunden",
+    "watched_one": "Ein anderes Gerät schaut auf {{count}} deiner Tabs",
+    "watched_other": "Andere Geräte schauen auf {{count}} deiner Tabs"
+  },
+  "header": {
+    "devices": "Geräte im WLAN",
+    "remote": "anderes Gerät"
+  },
+  "rows": {
+    "othersTitle": "Tabs dieses Geräts, zu denen es hier kein Projekt gibt",
+    "rowTitle": "Tab auf {{device}} – Klick zum Lesen, Rechtsklick für mehr",
+    "read": "Lesen",
+    "control": "Fernsteuern",
+    "takeOver": "Übernehmen…"
+  },
+  "view": {
+    "gone": "Tab geschlossen",
+    "on": "auf {{device}}",
+    "disconnected": "Verbindung getrennt",
+    "closed": "Der Tab wurde dort geschlossen",
+    "read": "Lesen",
+    "readTitle": "Nur ansehen – nichts von hier erreicht das Terminal",
+    "control": "Fernsteuern",
+    "controlTitle": "Von hier aus tippen – die Session läuft auf dem anderen Gerät weiter",
+    "takeOver": "Übernehmen…",
+    "takeOverTitle": "Die Claude-Session als eigenen Tab auf diesem Gerät fortsetzen",
+    "noSession": "In diesem Tab läuft keine Claude-Session",
+    "close": "Schließen",
+    "readHint": "Du liest mit. Die Größe ist die des Terminals auf dem anderen Gerät.",
+    "controlHint": "Du steuerst fern: Was du tippst, läuft auf dem anderen Gerät. Das Terminal dort hat jetzt deine Größe."
+  },
+  "banner": {
+    "read": "{{device}} liest mit",
+    "control": "{{device}} steuert fern",
+    "disconnect": "Trennen",
+    "tabRead": "Ein anderes Gerät liest mit",
+    "tabControl": "Wird ferngesteuert"
+  },
+  "devices": {
+    "title": "Geräte im WLAN",
+    "intro": "Tabs auf einem anderen Mac mit stellwerk lesen, fernsteuern oder übernehmen – direkt von Gerät zu Gerät im lokalen Netz, verschlüsselt und ohne Server.",
+    "on": "Eingeschaltet",
+    "off": "Ausgeschaltet",
+    "dismiss": "Schließen",
+    "thisDevice": "Dieses Gerät",
+    "name": "Name",
+    "reachable": "Erreichbar unter {{addresses}}",
+    "security": "Gekoppelte Geräte können deine Terminals lesen und darin tippen – wie jemand, der an diesem Rechner sitzt. Kopple nur eigene Geräte.",
+    "paired": "Gekoppelte Geräte",
+    "nonePaired": "Noch kein Gerät gekoppelt.",
+    "status": {
+      "offline": "nicht erreichbar",
+      "connecting": "verbindet…",
+      "online": "verbunden"
+    },
+    "unpair": "Kopplung aufheben",
+    "unpairAsk": "Kopplung mit „{{device}}“ aufheben?",
+    "unpairDetail": "Das Gerät sieht deine Tabs danach nicht mehr. Zum erneuten Verbinden musst du wieder koppeln.",
+    "cancel": "Abbrechen",
+    "found": "Im Netz gefunden",
+    "noneFound": "Kein weiteres Gerät gefunden. Auf dem anderen Mac muss stellwerk laufen und die Funktion eingeschaltet sein.",
+    "pair": "Koppeln",
+    "manual": "Adresse",
+    "connect": "Verbinden",
+    "pairHint": "Zum Koppeln muss diese Ansicht auf beiden Geräten offen sein – sonst nimmt ein Gerät keine Anfrage an.",
+    "beta": "Beta",
+    "betaNote": "Diese Funktion ist neu und wird noch getestet. Sie ist aus, bis du sie hier einschaltest. Kopple nur eigene Geräte, und rechne damit, dass noch nicht alles rund läuft."
+  },
+  "pair": {
+    "title": "Gerät koppeln",
+    "with": "„{{device}}“ möchte sich mit diesem Gerät koppeln.",
+    "compare": "Auf beiden Geräten muss derselbe Code stehen. Bestätige nur, wenn er übereinstimmt – sonst hört jemand im Netz mit.",
+    "waiting": "Warte auf die Bestätigung am anderen Gerät…",
+    "cancel": "Abbrechen",
+    "confirm": "Code stimmt überein",
+    "id": "Kennung {{id}}"
+  },
+  "take": {
+    "title": "Session von „{{device}}“ übernehmen?",
+    "detail": "Die Claude-Session „{{name}}“ wird hierher kopiert und als neuer Tab im Projekt „{{project}}“ fortgesetzt. Der Tab auf dem anderen Gerät bleibt offen – ab jetzt sind es zwei getrennte Verläufe.",
+    "branch": "Branch dort: {{there}} · hier: {{here}}",
+    "sameCommit": "Beide Geräte stehen auf demselben Commit.",
+    "otherCommit": "Die Geräte stehen auf verschiedenen Commits.",
+    "dirtyThere_one": "Dort gibt es {{count}} Datei mit offenen Änderungen, die hier fehlt.",
+    "dirtyThere_other": "Dort gibt es {{count}} Dateien mit offenen Änderungen, die hier fehlen.",
+    "cleanThere": "Dort gibt es keine offenen Änderungen.",
+    "codeOk": "Der Code-Stand kann gefahrlos mitkommen: hier ist nichts offen, und der Stand dort baut auf deinem auf.",
+    "codeNo": "Der Code-Stand kann nicht automatisch mitkommen: {{reason}}",
+    "ignored": "Ignorierte Dateien (z. B. .env) kommen nie mit.",
+    "sessionOnly": "Nur Session",
+    "withCode": "Session und Code-Stand",
+    "cancel": "Abbrechen",
+    "reason": {
+      "dirtyHere": "hier gibt es offene Änderungen.",
+      "busyHere": "hier läuft ein Merge, Rebase oder Ähnliches.",
+      "notAhead": "der Stand dort baut nicht auf deinem auf.",
+      "detached": "dort ist kein Branch ausgecheckt.",
+      "tooLarge": "die Änderungen sind zu groß.",
+      "special": "es sind Links, Submodule, ein eigenes Repo in einem Unterordner oder große Dateien (LFS) betroffen.",
+      "conflict": "die offenen Änderungen passen hier nicht sauber.",
+      "noRepo": "einer der Ordner ist kein Git-Repository.",
+      "busyThere": "dort läuft ein Merge, Rebase oder Ähnliches.",
+      "failed": "die Prüfung ist fehlgeschlagen.",
+      "partial": "Commits und Branch sind angekommen, die offenen Änderungen ließen sich aber nicht vollständig anwenden."
+    },
+    "codeFailed": "Die Session wurde übernommen, der Code-Stand aber nicht: {{reason}}",
+    "ok": "OK",
+    "trust": "Der Code-Stand kommt ungeprüft vom anderen Gerät – wie ein Pull von dort. Hooks laufen dabei nicht.",
+    "codePartial": "Die Session wurde übernommen, der Code-Stand nur zum Teil: Commits und Branch sind da, die offenen Änderungen von dort ließen sich nicht vollständig anwenden. Sieh in der Git-Sicht nach, was fehlt."
+  }
+}

@@ -10,7 +10,17 @@ import { dotState, IS_MAC, shortPath, type DotState } from './format'
 import { useDirtyCount } from './editor/state'
 
 export type View =
-  'terminal' | 'editor' | 'project' | 'git' | 'run' | 'times' | 'plugins' | 'browser' | PluginViewKey
+  | 'terminal'
+  | 'editor'
+  | 'project'
+  | 'git'
+  | 'run'
+  | 'times'
+  | 'plugins'
+  | 'browser'
+  | 'remote'
+  | 'devices'
+  | PluginViewKey
 
 // Platz in der Kopfzeile neben dem Titel, in den eine Sicht ohne Reiter ihre Unterreiter legt (Portal).
 let slotEl: HTMLElement | null = null
@@ -54,6 +64,8 @@ interface Props {
   browserShown: boolean
   /** Browser des aktiven Tabs öffnen (geteilt) bzw. schließen. */
   onToggleBrowser(): void
+  /** Gerät des offenen entfernten Tabs (Sicht `remote`). */
+  remoteTitle?: string | null
 }
 
 const DOT_RANK: Partial<Record<DotState, number>> = { question: 4, busy: 3, done: 2, idle: 1 }
@@ -91,6 +103,7 @@ export function ContentHeader({
   projectTab,
   browserShown,
   onToggleBrowser,
+  remoteTitle,
 }: Props): React.JSX.Element {
   const active = app.tabs.find((t) => t.id === app.activeTabId)
   const group = active?.groupId ? (app.groups.find((g) => g.id === active.groupId) ?? null) : null
@@ -99,6 +112,7 @@ export function ContentHeader({
   const dot = view !== 'terminal' ? groupDot(members) : null
   const { t } = useTranslation(['shell', 'time'])
   const { t: tp } = useTranslation('plugins')
+  const { t: tr } = useTranslation('remote')
   const plugins = usePlugins()
   const pluginView: PluginViewInfo | null = isPluginView(view)
     ? (plugins.views.find((v) => v.key === view) ?? null)
@@ -151,6 +165,8 @@ export function ContentHeader({
   const title = ((): { main: string; sub?: string } | null => {
     if (!away) return null
     if (view === 'plugins') return { main: tp('manage.title') }
+    if (view === 'devices') return { main: tr('header.devices') }
+    if (view === 'remote') return { main: remoteTitle ?? tr('header.remote'), sub: tr('header.remote') }
     if (view === 'times') return { main: t('header.timeTracking'), sub: t('header.allProjects') }
     if (!overlayGroup) return pluginView && { main: pluginView.title }
     if (view === 'run') return { main: overlayGroup.name, sub: t('run.title') }

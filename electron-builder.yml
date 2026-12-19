@@ -29,6 +29,10 @@ mac:
   extendInfo:
     NSMicrophoneUsageDescription: stellwerk nimmt beim Diktieren über das Mikrofon auf.
     NSSpeechRecognitionUsageDescription: stellwerk wandelt Diktate mit Apples Spracherkennung in Text um.
+    # Geräte im WLAN (`src/main/remote/`): ohne diese Einträge blockt macOS Suche und Verbindungen im lokalen Netz.
+    NSLocalNetworkUsageDescription: stellwerk findet andere eigene Geräte im lokalen Netz, um Terminals zwischen ihnen zu teilen.
+    NSBonjourServices:
+      - _stellwerk._tcp
   # Nur arm64-Binaries von node-pty mitnehmen: Intel-Code im Bundle lässt macOS vor Rosetta warnen
   # („wird ab macOS 28 nicht mehr unterstützt“). Geladen wird build/Release bzw. prebuilds/darwin-arm64.
   # Die ersten drei wie oben: stehen hier nur Ausschlüsse, packt electron-builder das ganze Repo mit ein.
