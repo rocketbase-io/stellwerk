@@ -388,6 +388,8 @@ export type MenuCommand =
   | { type: 'open-times' }
   | { type: 'toggle-git' }
   | { type: 'open-plugins' }
+  /** Dialog „Symbole anpassen“. */
+  | { type: 'customize-bar' }
   /** Klick auf eine Benachrichtigung: das Terminal zeigen, auch wenn der Tab schon aktiv und verdeckt ist. */
   | { type: 'show-terminal'; id: string }
   | { type: 'undo' }
@@ -919,6 +921,14 @@ export interface GitChanges {
   lastMessage: string | null
 }
 
+/** Zusätze der Änderungsliste, nur auf Wunsch geladen. */
+export interface GitListExtras {
+  /** Ignorierte Dateien; ganz ignorierte Ordner als ein Eintrag mit `/` am Ende. */
+  ignored: string[]
+  /** Ordner mit einer Build-Datei (package.json, pom.xml …), '' = Arbeitsordner. */
+  modules: string[]
+}
+
 export interface GitMergePreview {
   /** Commits, die hereinkommen (neueste zuerst). */
   commits: GitCommit[]
@@ -1152,6 +1162,11 @@ export interface StellwerkApi {
   // Git-Ansicht (wd = absoluter Pfad eines Arbeitsordners aus gitOverview)
   gitOverview(groupId: string, wd?: string | null): Promise<GitOverview>
   gitChanges(groupId: string, wd: string): Promise<GitChanges>
+  gitListExtras(
+    groupId: string,
+    wd: string,
+    want: { modules: boolean; ignored: boolean },
+  ): Promise<GitListExtras>
   /** Commits von `ref` (Branch-Name oder HEAD des Arbeitsordners). */
   gitLog(groupId: string, wd: string, opts: GitLogOptions): Promise<GitLog>
   gitCommitDetail(groupId: string, wd: string, hash: string): Promise<GitCommitDetail>
@@ -1322,6 +1337,7 @@ export const IPC = {
   setUnsaved: 'files:unsaved',
   gitOverview: 'git:overview',
   gitChanges: 'git:changes',
+  gitListExtras: 'git:list-extras',
   gitLog: 'git:log',
   gitCommitDetail: 'git:commit-detail',
   gitHunks: 'git:hunks',

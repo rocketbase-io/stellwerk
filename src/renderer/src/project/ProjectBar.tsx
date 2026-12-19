@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { MenuIcon as MenuIconName, MenuItem } from '@shared/menu'
-import type { PluginViewKey } from '@shared/plugins'
+import type { MenuItem } from '@shared/menu'
 import {
   PROJECT_BAR_LAYOUTS,
   fitCount,
@@ -10,23 +9,13 @@ import {
   orderKeys,
   type ProjectBarSettings,
 } from '@shared/projectBar'
-import type { ProjectTab, TabGroup } from '@shared/types'
+import type { TabGroup } from '@shared/types'
 import { useProjectBar } from '../appearance'
+import { customizeProjectBar } from '../dialogs/store'
 import { MenuIcon } from '../menu/icons'
 import { showMenu } from '../menu/store'
-import { PluginIcon } from '../plugins/PluginIcon'
 import { projectViews, usePlugins } from '../plugins/state'
-import { TimeIcon } from '../time/TimeIcon'
-
-/** Was zum Projekt gehört und nicht zu einem einzelnen Terminal. */
-export type ProjectPlace = ProjectTab | PluginViewKey
-
-interface Entry {
-  key: ProjectPlace
-  title: string
-  icon: React.JSX.Element
-  menuIcon?: MenuIconName
-}
+import { useProjectEntries, type ProjectPlace } from './entries'
 
 const DRAG_TYPE = 'application/x-stellwerk-project-entry'
 /** Breite eines Symbols samt Abstand, wie in `.project-bar-item` (theme.css). */
@@ -35,7 +24,8 @@ const ITEM = { row: 28, inline: 24, menu: 24 } as const
 /**
  * Zeiten, Report, Ansichten der Plugins und Einstellungen eines Projekts als Symbole – in eigener Zeile, hinter dem
  * Titel oder nur als „⋯“ (`ProjectBarSettings`). Bricht nie um: was nicht passt, steht im Menü hinter „⋯“.
- * Reihenfolge per Ziehen, Anordnung per Rechtsklick; beides gilt für alle Projekte.
+ * Auswahl, Reihenfolge und Anordnung im Dialog „Symbole anpassen“ (Rechtsklick), Reihenfolge auch per Ziehen; gilt
+ * für alle Projekte.
  */
 export function ProjectBar({
   group,
@@ -69,33 +59,11 @@ export function ProjectBar({
     return () => ro.disconnect()
   }, [])
 
-  const all: Entry[] = [
-    {
-      key: 'calendar',
-      title: t('tabList.projectTimes'),
-      icon: <TimeIcon size={14} live={live} />,
-      menuIcon: 'clock',
-    },
-    {
-      key: 'report',
-      title: t('tabList.projectReport'),
-      icon: <MenuIcon name="chart" />,
-      menuIcon: 'chart',
-    },
-    ...projectViews(plugins, group.id).map((v) => ({
-      key: v.key,
-      title: v.title,
-      icon: <PluginIcon name={v.icon} />,
-    })),
-    {
-      key: 'settings',
-      title: t('tabList.projectSettings'),
-      icon: <MenuIcon name="sliders" />,
-      menuIcon: 'sliders',
-    },
-  ]
+  const all = useProjectEntries(projectViews(plugins, group.id), live)
   const keys = all.map((e) => e.key)
-  const entries = orderKeys(bar.order, keys).flatMap((k) => all.find((e) => e.key === k) ?? [])
+  const entries = orderKeys(bar.order, keys)
+    .filter((k) => !bar.hidden.includes(k))
+    .flatMap((k) => all.find((e) => e.key === k) ?? [])
   const fit = bar.layout === 'menu' ? 0 : fitCount(entries.length, width, ITEM[bar.layout])
   const rest = entries.slice(fit)
 
@@ -114,19 +82,22 @@ export function ProjectBar({
 
   const openRest = async (): Promise<void> => {
     setTip(null)
-    const id = await showMenu(
-      rest.map((e) => ({
+    const id = await showMenu([
+      ...rest.map((e) => ({
         id: e.key,
         label: e.title,
         icon: e.menuIcon,
         checked: open === e.key || undefined,
       })),
-    )
+      { separator: true },
+      { id: 'customize', label: t('tabList.bar.customize') },
+    ])
+    if (id === 'customize') return void customizeProjectBar()
     const entry = rest.find((e) => e.key === id)
     if (entry) onOpen(entry.key)
   }
 
-  /** Rechtsklick: Eintrag verschieben, Anordnung und Zähler wählen. */
+  /** Rechtsklick: Eintrag verschieben oder ausblenden, Anordnung und Zähler wählen. */
   const openSettings = async (key: ProjectPlace | null): Promise<void> => {
     setTip(null)
     const i = entries.findIndex((e) => e.key === key)
@@ -136,9 +107,12 @@ export function ProjectBar({
         : [
             { id: 'left', label: t('tabList.bar.left'), enabled: i > 0 },
             { id: 'right', label: t('tabList.bar.right'), enabled: i < entries.length - 1 },
+            { id: 'hide', label: t('tabList.bar.hide') },
             { separator: true },
           ]
     const id = await showMenu([
+      { id: 'customize', label: t('tabList.bar.customize'), icon: 'sliders' },
+      { separator: true },
       ...move,
       ...PROJECT_BAR_LAYOUTS.map((l) => ({
         id: l,
@@ -147,12 +121,12 @@ export function ProjectBar({
       })),
       { separator: true },
       { id: 'count', label: t('tabList.bar.count'), checked: bar.count },
-      { id: 'reset', label: t('tabList.bar.reset'), enabled: bar.order.length > 0 },
     ])
     const layout = PROJECT_BAR_LAYOUTS.find((l) => l === id)
     if (layout) save({ layout })
     else if (id === 'count') save({ count: !bar.count })
-    else if (id === 'reset') save({ order: [] })
+    else if (id === 'customize') void customizeProjectBar()
+    else if (key && id === 'hide') save({ hidden: [...bar.hidden, key] })
     else if (key && id === 'left')
       save({ order: moveKey(bar.order, keys, key, entries[i - 1].key, 'before') })
     else if (key && id === 'right')
@@ -167,7 +141,7 @@ export function ProjectBar({
   return (
     <div
       ref={ref}
-      className={`project-bar ${bar.layout}`}
+      className={`project-bar ${bar.layout} ${entries.length ? '' : 'empty'}`}
       role="group"
       aria-label={group.name}
       // Leer: sonst zeigte sich über den Symbolen der Hinweis des Projektkopfs.

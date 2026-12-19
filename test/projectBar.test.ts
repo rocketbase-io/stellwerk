@@ -5,14 +5,17 @@ const KEYS = ['calendar', 'report', 'db', 'ci', 'settings']
 
 describe('Einträge am Projekt', () => {
   it('Einstellungen: Standard, früherer Schalter, Unsinn', () => {
-    const std = { layout: 'row', count: true, order: [] }
+    const std = { layout: 'row', count: true, order: [], hidden: [] }
     expect(normalizeProjectBar(undefined)).toEqual(std)
     expect(normalizeProjectBar(true)).toEqual(std)
     expect(normalizeProjectBar(false)).toEqual({ ...std, layout: 'menu' })
-    expect(normalizeProjectBar({ layout: 'x', count: false, order: ['a', 1, 'a', '', 'b'] })).toEqual({
+    expect(
+      normalizeProjectBar({ layout: 'x', count: false, order: ['a', 1, 'a', '', 'b'], hidden: ['c', null] }),
+    ).toEqual({
       layout: 'row',
       count: false,
       order: ['a', 'b'],
+      hidden: ['c'],
     })
   })
 

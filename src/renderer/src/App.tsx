@@ -7,10 +7,10 @@ import { ResumeList } from './sidebar/ResumeList'
 import { AccountPanel } from './sidebar/AccountPanel'
 import { TerminalView } from './terminal/TerminalView'
 import { DictationOverlay } from './terminal/DictationOverlay'
+import { Watermark } from './terminal/Watermark'
 import { TerminalFooter } from './terminal/TerminalFooter'
 import { ProjectFlash } from './project/ProjectFlash'
-import { ProjectMark } from './project/mark'
-import type { ProjectPlace } from './project/ProjectBar'
+import type { ProjectPlace } from './project/entries'
 import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
 import { openInPreview } from './run/state'
@@ -19,7 +19,7 @@ import { UpdateEntry } from './update/UpdateEntry'
 import { MenuHost } from './menu/MenuHost'
 import { closeMenu } from './menu/store'
 import { DialogHost } from './dialogs/DialogHost'
-import { cancelDialog, dialogOpen } from './dialogs/store'
+import { cancelDialog, customizeProjectBar, dialogOpen } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { lastTimesTab, AllTimesView, ProjectView } from './project/ProjectView'
@@ -586,11 +586,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
             {app.tabs.map((t) => (
               <TerminalView key={t.id} id={t.id} active={t.id === app.activeTabId && view === 'terminal'} />
             ))}
-            {activeGroup?.watermark && (
-              <div className="term-watermark" aria-hidden="true">
-                <ProjectMark group={activeGroup} size="lg" />
-              </div>
-            )}
+            {activeGroup?.watermark && <Watermark group={activeGroup} tabId={app.activeTabId} />}
             <TerminalFooter group={activeGroup} tabs={app.tabs} tabId={app.activeTabId} home={initial.home} />
           </div>
           {sideOpen && activeTab && (
@@ -851,6 +847,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'toggle-git':
       if (groupId) ctx.setView(view === 'git' ? 'terminal' : 'git')
+      return
+    case 'customize-bar':
+      void customizeProjectBar()
       return
     case 'open-plugins':
       if (view === 'plugins') ctx.closeOverlay()

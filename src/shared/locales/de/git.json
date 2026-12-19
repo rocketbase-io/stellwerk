@@ -32,7 +32,10 @@
       "conflict": "Konflikte",
       "staged": "Gestaged",
       "unstaged": "Geändert",
-      "untracked": "Neu"
+      "untracked": "Neu",
+      "changes": "Änderungen",
+      "new": "Neue Dateien",
+      "ignored": "Ignorierte Dateien"
     },
     "kind": {
       "M": "geändert",
@@ -52,8 +55,20 @@
     "unstageAll": "Alle aus dem Index nehmen",
     "discardAll": "Alle verwerfen …",
     "stageAll": "Alle stagen",
-    "viewTree": "Als Baum (nach Ordnern)",
-    "viewFlat": "Als Liste (nach Pfad)",
+    "refresh": "Aktualisieren",
+    "expandAll": "Alles aufklappen",
+    "collapseAll": "Alles zuklappen",
+    "check": "„{{name}}“ in den Commit nehmen",
+    "uncheck": "„{{name}}“ aus dem Commit nehmen",
+    "partly": "nur teilweise gestaged, gezeigt wird der offene Teil",
+    "view": {
+      "title": "Ansicht: gruppieren, ignorierte Dateien",
+      "dir": "Nach Ordnern gruppieren",
+      "module": "Nach Modulen gruppieren",
+      "ignored": "Ignorierte Dateien zeigen",
+      "check": "Auswahl mit Häkchen",
+      "staging": "Getrennt nach gestaged und geändert"
+    },
     "more": "Weitere Aktionen",
     "fileCount_one": "{{count}} Datei",
     "fileCount_other": "{{count}} Dateien",

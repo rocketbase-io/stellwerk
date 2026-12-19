@@ -111,6 +111,7 @@ const api: StellwerkApi = {
   saveAllDone: (id, ok) => ipcRenderer.send(IPC.saveAllDone, id, ok),
   gitOverview: (g, wd) => ipcRenderer.invoke(IPC.gitOverview, g, wd),
   gitChanges: (g, wd) => ipcRenderer.invoke(IPC.gitChanges, g, wd),
+  gitListExtras: (g, wd, want) => ipcRenderer.invoke(IPC.gitListExtras, g, wd, want),
   gitLog: (g, wd, opts) => ipcRenderer.invoke(IPC.gitLog, g, wd, opts),
   gitCommitDetail: (g, wd, hash) => ipcRenderer.invoke(IPC.gitCommitDetail, g, wd, hash),
   gitHunks: (g, wd, path, staged) => ipcRenderer.invoke(IPC.gitHunks, g, wd, path, staged),

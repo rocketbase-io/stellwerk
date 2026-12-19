@@ -559,6 +559,11 @@ function initPlugins(): Plugins {
 function registerGitIpc(): void {
   ipcMain.handle(IPC.gitOverview, (_e, g: string, wd?: string | null) => gitService.overview(g, wd))
   ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
+  ipcMain.handle(
+    IPC.gitListExtras,
+    (_e, g: string, wd: string, want: { modules?: unknown; ignored?: unknown }) =>
+      gitService.listExtras(g, wd, { modules: want?.modules === true, ignored: want?.ignored === true }),
+  )
   ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, opts: GitLogOptions) => gitService.log(g, wd, opts))
   ipcMain.handle(IPC.gitCommitDetail, (_e, g: string, wd: string, hash: string) =>
     gitService.commitDetail(g, wd, hash),
@@ -997,6 +1002,7 @@ function showGroupMenu(id: string): void {
       icon: 'sliders',
       click: menuCmd({ type: 'open-project', id, tab: 'settings' }),
     },
+    { label: t('shell:tabList.bar.customize'), click: menuCmd({ type: 'customize-bar' }) },
     { label: t('app:groupMenu.rename'), click: menuCmd({ type: 'rename-group', id }) },
     { label: t('app:groupMenu.changeFolder'), click: changeFolder },
     {
@@ -1426,6 +1432,8 @@ function buildMenu(): void {
         {
           label: t('app:menu.projectBar'),
           submenu: [
+            { label: t('shell:tabList.bar.customize'), click: menuCmd({ type: 'customize-bar' }) },
+            { type: 'separator' as const },
             ...PROJECT_BAR_LAYOUTS.map((layout) => ({
               label: t(`shell:tabList.bar.${layout}`),
               type: 'radio' as const,
@@ -1438,11 +1446,6 @@ function buildMenu(): void {
               type: 'checkbox' as const,
               checked: store.data.projectBar.count,
               click: () => setProjectBar({ count: !store.data.projectBar.count }),
-            },
-            {
-              label: t('shell:tabList.bar.reset'),
-              enabled: store.data.projectBar.order.length > 0,
-              click: () => setProjectBar({ order: [] }),
             },
           ],
         },

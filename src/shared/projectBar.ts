@@ -1,5 +1,5 @@
-// Einträge eines Projekts in der Seitenleiste (Zeiten, Report, Plugins, Einstellungen): Anordnung, Zähler, Reihenfolge.
-// Gilt für alle Projekte; die Reihenfolge merkt sich auch Einträge, die ein Projekt gerade nicht hat.
+// Einträge eines Projekts in der Seitenleiste (Zeiten, Report, Plugins, Einstellungen): Anordnung, Zähler, Auswahl,
+// Reihenfolge. Gilt für alle Projekte; die Reihenfolge merkt sich auch Einträge, die ein Projekt gerade nicht hat.
 
 /** `row` = eigene Zeile unter dem Titel, `inline` = hinter dem Titel, `menu` = nur als „⋯“. */
 export type ProjectBarLayout = 'row' | 'inline' | 'menu'
@@ -11,20 +11,27 @@ export interface ProjectBarSettings {
   count: boolean
   /** Eigene Reihenfolge der Einträge (Kennungen); leer = Standard. */
   order: string[]
+  /** Ausgeblendete Einträge (Kennungen). */
+  hidden: string[]
 }
+
+const keyList = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? [
+        ...new Set(raw.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 200)),
+      ].slice(0, 100)
+    : []
 
 export function normalizeProjectBar(raw: unknown): ProjectBarSettings {
   // Kurzzeitig war das nur ein Schalter: false = als Menü.
   if (typeof raw !== 'object' || raw === null)
-    return { layout: raw === false ? 'menu' : 'row', count: true, order: [] }
+    return { layout: raw === false ? 'menu' : 'row', count: true, order: [], hidden: [] }
   const r = raw as Partial<Record<keyof ProjectBarSettings, unknown>>
-  const order = Array.isArray(r.order)
-    ? r.order.filter((k): k is string => typeof k === 'string' && k.length > 0 && k.length <= 200)
-    : []
   return {
     layout: PROJECT_BAR_LAYOUTS.find((l) => l === r.layout) ?? 'row',
     count: r.count !== false,
-    order: [...new Set(order)].slice(0, 100),
+    order: keyList(r.order),
+    hidden: keyList(r.hidden),
   }
 }
 

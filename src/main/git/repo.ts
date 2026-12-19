@@ -12,6 +12,7 @@ import type {
   GitDiff,
   GitDiffSpec,
   GitHunk,
+  GitListExtras,
   GitLocalMode,
   GitLog,
   GitLogOptions,
@@ -26,7 +27,7 @@ import type {
 import { t } from '@shared/i18n'
 import { isImagePath } from '@shared/images'
 import { MAX_IMAGE_BYTES, toImage } from '../files/image'
-import { isInside, resolveInside } from '../files/guard'
+import { isBroadRoot, isInside, resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
   REF_FORMAT,
@@ -45,6 +46,19 @@ import {
   worktreeDirName,
 } from './parse'
 import { errorText, git, gitBuffer, type GitOut } from './run'
+
+/** Build-Dateien, deren Ordner als Modul gilt. */
+const MODULE_FILES = [
+  'package.json',
+  'pom.xml',
+  'build.gradle',
+  'build.gradle.kts',
+  'Cargo.toml',
+  'go.mod',
+  'pyproject.toml',
+  'composer.json',
+]
+const MAX_IGNORED = 1000
 
 export interface GitDeps {
   /** Projektordner der Gruppe (wirft, wenn es die Gruppe nicht gibt). */
@@ -444,6 +458,29 @@ export class GitService {
       stashes,
       lastMessage: last.ok && last.stdout.trim() ? last.stdout.trim() : null,
     }
+  }
+
+  /** Module und ignorierte Dateien für die Änderungsliste. */
+  async listExtras(
+    groupId: string,
+    wdPath: string,
+    want: { modules: boolean; ignored: boolean },
+  ): Promise<GitListExtras> {
+    const { path: wd } = await this.wd(groupId, wdPath)
+    const list = async (on: boolean, args: string[]): Promise<string[]> => {
+      if (!on) return []
+      const r = await git(wd, ['ls-files', '-z', '--others', '--exclude-standard', ...args], {
+        timeoutMs: 10_000,
+      })
+      return r.ok ? r.stdout.split('\0').filter(Boolean) : []
+    }
+    const [builds, ignored] = await Promise.all([
+      list(want.modules, ['--cached', '--', ...MODULE_FILES.map((f) => `:(glob)**/${f}`)]),
+      // Das Home (z. B. Dotfiles-Repo) nie durchlaufen: dort fragte macOS je Ordner um Zugriff.
+      list(want.ignored && !isBroadRoot(wd), ['--ignored', '--directory']),
+    ])
+    const dirs = builds.map((f) => (f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : ''))
+    return { modules: [...new Set(dirs)], ignored: ignored.slice(0, MAX_IGNORED) }
   }
 
   /** Diff einer Datei als Patch: Index gegen HEAD (`staged`) oder Arbeitsordner gegen Index. */

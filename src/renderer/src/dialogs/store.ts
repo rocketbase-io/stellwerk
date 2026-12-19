@@ -8,6 +8,7 @@ export type DialogItem = { key: number } & (
   /** `id` = Auswahl in Main; nur damit lassen sich Ordner auflisten. */
   | { type: 'folder'; id: number; options: FolderOptions; resolve(path: string | null): void }
   | { type: 'image'; groupId: string; resolve(path: string | null): void }
+  | { type: 'projectBar'; resolve(v: null): void }
 )
 type Draft<T> = T extends unknown ? Omit<T, 'key'> : never
 
@@ -59,6 +60,10 @@ export const askDialog = (options: AskOptions): Promise<string> =>
 /** Bild des Projekts wählen: Pfad relativ zum Projektordner (absolut, falls außerhalb) oder null. */
 export const pickImage = (groupId: string): Promise<string | null> =>
   new Promise((resolve) => push({ type: 'image', groupId, resolve }))
+
+/** Symbole am Projekt auswählen, sortieren und anordnen (wirkt sofort). */
+export const customizeProjectBar = (): Promise<null> =>
+  new Promise((resolve) => push({ type: 'projectBar', resolve }))
 
 /** Der Host ist da und kann Anfragen aus Main zeigen. */
 export function setHostMounted(on: boolean): void {

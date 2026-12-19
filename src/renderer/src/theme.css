@@ -1362,6 +1362,9 @@ button {
   margin: 0 4px 0 21px;
   padding-bottom: 3px;
 }
+.project-bar.empty {
+  display: none;
+}
 .project-bar.inline {
   justify-content: flex-end;
 }
@@ -3650,16 +3653,70 @@ body.resizing-row * {
   gap: 3px;
   flex-shrink: 0;
 }
-.git-change-dir .tree-name {
-  color: var(--text);
+/* Änderungsliste: Werkzeugleiste, Abschnitte, Ordner und Dateien (`git/ChangesList.tsx`) */
+.git-tools {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-side);
 }
-.git-dir-count {
+.git-tools .menu-icon {
+  display: block;
+}
+.git-tools-sep {
+  width: 1px;
+  height: 14px;
+  margin: 0 5px;
+  background: var(--line);
+}
+.git-area {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  color: var(--text-strong);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.git-area:hover {
+  background: var(--bg-hover);
+}
+.git-count {
   flex-shrink: 0;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 400;
 }
-.git-change-dir:hover .git-dir-count {
-  display: none;
+.git-folder {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 18px;
+  color: var(--muted);
+}
+.git-folder-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.git-check {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+  margin: 0 2px 0 0;
+  accent-color: var(--accent);
+}
+.git-change .tree-name .git-dir {
+  margin-left: 4px;
+  font-size: 11px;
 }
 .git-row-actions {
   display: none;
@@ -4629,8 +4686,23 @@ body.resizing-row * {
   top: 16px;
   right: 24px;
   z-index: 3;
-  opacity: 0.16;
   pointer-events: none;
+}
+/* Ruhig kaum da; deutlich bei der Maus in der Ecke und gut eine Sekunde nach jedem Tab-Wechsel. */
+.term-watermark-flash {
+  opacity: 0.16;
+  transition: opacity 180ms ease-out;
+  animation: watermark-flash 1.4s ease-out;
+}
+.term-watermark.near .term-watermark-flash {
+  /* Schlägt die laufende Animation; sie abzuschalten ließe sie beim Verlassen von vorn beginnen. */
+  opacity: 0.8 !important;
+}
+@keyframes watermark-flash {
+  0%,
+  70% {
+    opacity: 0.8;
+  }
 }
 .term-watermark .pmark {
   width: 128px;

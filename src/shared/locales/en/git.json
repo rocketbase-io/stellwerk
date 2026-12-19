@@ -32,7 +32,10 @@
       "conflict": "Conflicts",
       "staged": "Staged",
       "unstaged": "Changed",
-      "untracked": "New"
+      "untracked": "New",
+      "changes": "Changes",
+      "new": "New files",
+      "ignored": "Ignored files"
     },
     "kind": {
       "M": "changed",
@@ -52,8 +55,20 @@
     "unstageAll": "Unstage all",
     "discardAll": "Discard all …",
     "stageAll": "Stage all",
-    "viewTree": "As tree (by folder)",
-    "viewFlat": "As list (by path)",
+    "refresh": "Refresh",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "check": "Include “{{name}}” in the commit",
+    "uncheck": "Leave “{{name}}” out of the commit",
+    "partly": "only partly staged, showing the open part",
+    "view": {
+      "title": "View: grouping, ignored files",
+      "dir": "Group by folder",
+      "module": "Group by module",
+      "ignored": "Show ignored files",
+      "check": "Select with checkboxes",
+      "staging": "Separate staged and changed"
+    },
     "more": "More actions",
     "fileCount_one": "{{count}} file",
     "fileCount_other": "{{count}} files",

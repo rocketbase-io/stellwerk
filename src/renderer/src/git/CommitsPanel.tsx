@@ -5,7 +5,10 @@ import { locale } from '@shared/i18n'
 import type { GitCommit, GitCommitDetail, GitDiffSpec, GitWorkdir } from '@shared/types'
 import { relativeTime } from '../format'
 import { DiffPane } from './DiffPane'
-import { errMsg, splitPath } from './util'
+import { CommitFiles } from './ChangesList'
+import { openViewMenu } from './changesView'
+import { errMsg } from './util'
+import { MenuIcon } from '../menu/icons'
 import { showMenu } from '../menu/store'
 
 interface Props {
@@ -312,25 +315,18 @@ export function CommitsPanel(p: Props): React.JSX.Element {
               <span className="side-title">{t('commits.files')}</span>
               <span className="side-badge git-plain">{files.length}</span>
               {selected.parents.length > 1 && <span className="git-dir">{t('commits.mergeFilesNote')}</span>}
+              <span className="side-spacer" />
+              <button
+                className="icon-btn"
+                title={t('changes.view.title')}
+                aria-haspopup="menu"
+                onClick={() => void openViewMenu()}
+              >
+                <MenuIcon name="eye" />
+              </button>
             </div>
             <div className="git-files">
-              {files.map((f) => {
-                const { name, dir } = splitPath(f.path)
-                return (
-                  <div
-                    key={f.path}
-                    className={`tree-row git-row mark-${f.kind} ${f.path === current?.path ? 'active' : ''}`}
-                    onClick={() => setFile(f.path)}
-                    title={f.origPath ? `${f.origPath} → ${f.path}` : f.path}
-                  >
-                    <span className="tree-mark">{f.kind}</span>
-                    <span className="tree-name">
-                      {name}
-                      {dir && <span className="git-dir"> {dir}</span>}
-                    </span>
-                  </div>
-                )
-              })}
+              <CommitFiles files={files} current={current?.path ?? null} onSelect={setFile} />
             </div>
           </div>
           <DiffPane groupId={groupId} spec={spec} reloadKey={0} visible={p.visible} />

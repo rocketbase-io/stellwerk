@@ -371,3 +371,117 @@
   color: var(--muted);
   font-size: 10.5px;
 }
+
+/* Symbole am Projekt anpassen */
+.dialog-projectBar {
+  width: min(440px, 92vw);
+  padding: 20px 20px 16px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.bar-dialog-hint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.bar-dialog-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  list-style: none;
+}
+.bar-dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 4px 0 8px;
+  border-radius: 5px;
+  cursor: grab;
+}
+.bar-dialog-list li:hover {
+  background: var(--bg-hover);
+}
+.bar-dialog-list li.dragging {
+  opacity: 0.4;
+}
+.bar-dialog-list li.insert-before {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.bar-dialog-list li.insert-after {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.bar-dialog-grip {
+  flex-shrink: 0;
+  width: 6px;
+  height: 12px;
+  margin-right: 8px;
+  background: radial-gradient(circle, var(--faint) 1px, transparent 1.2px) 0 0 / 4px 4px;
+}
+.bar-dialog-list label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+}
+.bar-dialog-list li.off label > span {
+  opacity: 0.5;
+}
+.bar-dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  color: var(--muted);
+}
+.bar-dialog-list button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.bar-dialog-list button:hover:not(:disabled) {
+  background: var(--bg-active);
+  color: var(--text-strong);
+}
+.bar-dialog-list button:disabled {
+  opacity: 0.3;
+}
+.bar-dialog-list button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+.bar-dialog-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 14px;
+}
+.bar-dialog-layout > span {
+  color: var(--muted);
+}
+.bar-dialog-layout label,
+.bar-dialog-count {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+}
+.bar-dialog-count {
+  margin-top: 14px;
+}
+.dialog-projectBar input {
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}

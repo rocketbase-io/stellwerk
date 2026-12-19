@@ -179,6 +179,8 @@ export function GitView(p: Props): React.JSX.Element {
   const selectWd = (path: string): void => {
     setWdPath(path)
     setLogRef(null)
+    // Arbeitsordner = seine Änderungen, Branch = sein Verlauf (`showLog`).
+    setTab('changes')
   }
   const showLog = (ref: string): void => {
     setLogRef(ref)
@@ -297,11 +299,11 @@ export function GitView(p: Props): React.JSX.Element {
               </button>
             )}
             <div className="git-tabs" role="tablist">
-              <button className={tab === 'commits' ? 'on' : ''} onClick={() => setTab('commits')}>
-                {t('view.tabCommits')}
-              </button>
               <button className={tab === 'changes' ? 'on' : ''} onClick={() => setTab('changes')}>
                 {wd.changes ? t('view.tabChangesCount', { n: wd.changes }) : t('view.tabChanges')}
+              </button>
+              <button className={tab === 'commits' ? 'on' : ''} onClick={() => setTab('commits')}>
+                {t('view.tabCommits')}
               </button>
             </div>
             <span className="side-spacer" />

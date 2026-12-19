@@ -34,7 +34,7 @@
     "src/renderer/src/editor/fuzzy.ts",
     "src/renderer/src/editor/replaceText.ts",
     "src/renderer/src/terminal/fileLinks.ts",
-    "src/renderer/src/tabFit.ts",
+    "src/renderer/src/git/changesModel.ts",
     "src/renderer/src/dialogs/paths.ts",
     "src/renderer/src/editor/markdown.ts",
     "src/renderer/src/editor/lsp/textEdits.ts",

@@ -28,14 +28,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`main/projectLogo.ts`: selbst gewählte Datei `TabGroup.logo`, sonst feste Kandidaten, nie rekursiv, data-URL) →
   `emoji` → `initials`/aus dem Namen (`project/mark.tsx`). Zu sehen in Seitenleiste, Leiste unter dem Terminal (direkt unter der Eingabe, bewusst kein Rahmen) (`TerminalFooter.tsx`, dort
   auch der Diktat-Knopf), Toasts, als Schild beim Wechsel in ein anderes Projekt (`ProjectFlash.tsx`) und
-  auf Wunsch als Wasserzeichen im Terminal (Projekt-Einstellungen, `TabGroup.watermark`).
+  auf Wunsch als Wasserzeichen im Terminal (Projekt-Einstellungen, `TabGroup.watermark`, `terminal/Watermark.tsx`).
 - Projektzeile je Gruppe in der Seitenleiste (`project/ProjectBar.tsx`, über den Startprofilen): Zeiten, Report (⌘⇧E = zuletzt offene),
   Projekt-Ansichten der Plugins, Einstellungen (Name, Beschreibung, Farbe, Symbol → `updateGroup`). Reiter in der
   Kopfzeile sind nur, was zum Tab gehört: Terminal, Editor, Git. Alles andere (Projekt, Plugin, Startprofil,
   Zeiterfassung, Plugin-Verwaltung) ist ein `Overlay` in `App.tsx`: höchstens eins, gilt auch für andere Projekte als das
   des aktiven Tabs, markiert ist dann sein Eintrag statt des Tabs, und Kopf-, Pin- und Statusleiste zeigen nichts vom Tab.
-  Anordnung (eigene Zeile, hinter dem Namen, nur Menü), Zähler der Tabs und Reihenfolge gelten für alle Projekte (Store
-  `projectBar`, `shared/projectBar.ts`; Rechtsklick auf die Symbole, Ziehen, Menü Darstellung). Die Symbole brechen nie um,
+  Auswahl, Reihenfolge, Anordnung (eigene Zeile, hinter dem Namen, nur Menü) und Zähler der Tabs gelten für alle Projekte
+  (Store `projectBar`, `shared/projectBar.ts`; Dialog „Symbole anpassen“ `dialogs/ProjectBarDialog.tsx`, Rechtsklick, Ziehen). Die Symbole brechen nie um,
   der Rest steht hinter „⋯“ (`fitCount`). Schließen: Klick auf den Tab (auch den aktiven), auf das Symbol, × oder ⌘W → was der Tab davor zeigte; ein Tab-Wechsel
   schließt es endgültig. Klick auf eine Benachrichtigung zeigt immer das Terminal (`show-terminal`). Einträge unten in
   der Seitenleiste sind per Rechtsklick ausblendbar (`hiddenEntries`), zurück über die Plugin-Verwaltung.
@@ -258,6 +258,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   den Stash teilen sich alle Worktrees. `left`-Einträge zeigt ein Banner, sobald ihr Branch wieder ausgecheckt ist.
   gits `--autostash` meldet Konflikte beim Zurückholen mit Exit-Code 0 → danach immer `conflictCount()`.
   Branch-Popup im Kopf: `BranchPopup.tsx`, Auswahl in `branchList.ts`; Auschecken läuft überall über `checkout()`.
+  Änderungsliste (`ChangesList.tsx`, Aufbau rein in `changesModel.ts`): Ansicht über das Auge-Menü (`changesView.ts`,
+  localStorage, für alle Projekte, auch für die Dateien eines Commits): nach Ordnern und/oder Modulen gruppieren,
+  Ignoriertes, Häkchen (Standard; Häkchen = gestaged, jede Datei steht einmal da, teils Gestagtes halb) oder getrennt
+  nach gestaged/geändert. Module und Ignoriertes lädt `listExtras` nur, wenn die Ansicht sie zeigt.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach
