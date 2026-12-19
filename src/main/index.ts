@@ -17,6 +17,7 @@ import {
   screen,
   type MenuItemConstructorOptions,
 } from 'electron'
+import { PROJECT_BAR_LAYOUTS, normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -1424,14 +1425,26 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.projectBar'),
-          type: 'checkbox',
-          checked: store.data.projectBar,
-          click: (item) => {
-            store.update((d) => {
-              d.projectBar = item.checked
-            })
-            broadcastLook()
-          },
+          submenu: [
+            ...PROJECT_BAR_LAYOUTS.map((layout) => ({
+              label: t(`shell:tabList.bar.${layout}`),
+              type: 'radio' as const,
+              checked: store.data.projectBar.layout === layout,
+              click: () => setProjectBar({ layout }),
+            })),
+            { type: 'separator' as const },
+            {
+              label: t('shell:tabList.bar.count'),
+              type: 'checkbox' as const,
+              checked: store.data.projectBar.count,
+              click: () => setProjectBar({ count: !store.data.projectBar.count }),
+            },
+            {
+              label: t('shell:tabList.bar.reset'),
+              enabled: store.data.projectBar.order.length > 0,
+              click: () => setProjectBar({ order: [] }),
+            },
+          ],
         },
         { type: 'separator' },
         {
@@ -1570,6 +1583,9 @@ function registerIpc(): void {
         d.lookChosen = true
       })
   })
+  ipcMain.on(IPC.setProjectBar, (_e, patch: unknown) => {
+    if (typeof patch === 'object' && patch !== null) setProjectBar(patch)
+  })
   ipcMain.on(IPC.moveTab, (_e, id: string, to: number, groupId: string | null, sectionId: string | null) =>
     tabs.move(id, to, groupId, sectionId),
   )
@@ -1680,6 +1696,14 @@ function setLanguageChoice(choice: LanguageChoice): void {
   // Plugins bekommen ihre Texte beim Start ihres Prozesses.
   plugins?.service.load()
   plugins?.service.startup()
+  buildMenu()
+  broadcastLook()
+}
+
+function setProjectBar(patch: Partial<ProjectBarSettings>): void {
+  store.update((d) => {
+    d.projectBar = normalizeProjectBar({ ...d.projectBar, ...patch })
+  })
   buildMenu()
   broadcastLook()
 }

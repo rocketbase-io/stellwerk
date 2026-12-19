@@ -3,6 +3,7 @@
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
+import type { ProjectBarSettings } from './projectBar'
 import type { PluginLspKey, PluginsState, PluginViewKey, UrlViewState, ViewBounds } from './plugins'
 import type { ThemeDef } from './theme'
 import type { UpdateState } from './update'
@@ -342,8 +343,8 @@ export interface LookSettings {
   palette: DarkPalette
   /** Theme aus einem Plugin über dem Stil (`style` ist dann dessen Basis); null = nur der Stil. */
   theme: ThemeDef | null
-  /** Zeile mit Zeiten, Plugins … unter jedem Projekt; false = als Menü im Projektkopf. */
-  projectBar: boolean
+  /** Einträge am Projekt in der Seitenleiste: Anordnung, Zähler, Reihenfolge. */
+  projectBar: ProjectBarSettings
   /** Sprache der Oberfläche (aufgelöst, z. B. `de`); ein Wechsel lädt die Fenster neu. */
   lang: string
 }
@@ -1174,6 +1175,7 @@ export interface StellwerkApi {
   getLook(): Promise<LookSettings>
   /** Erster Start: Erscheinungsbild wählen (sofort sichtbar); `done` schließt die Auswahl dauerhaft. */
   chooseLook(appearance: 'light' | 'dark', done: boolean): void
+  setProjectBar(patch: Partial<ProjectBarSettings>): void
   /** Vollbild an/aus (macOS blendet dann die Fensterknöpfe aus, der Platz dafür entfällt). */
   onFullScreen(cb: (on: boolean) => void): () => void
 
@@ -1357,5 +1359,6 @@ export const IPC = {
   look: 'ui:look',
   getLook: 'ui:get-look',
   chooseLook: 'ui:choose-look',
+  setProjectBar: 'ui:set-project-bar',
   fullScreen: 'ui:full-screen',
 } as const

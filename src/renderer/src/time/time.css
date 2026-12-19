@@ -1289,9 +1289,7 @@ button.link:hover {
 
 /* Eine Sicht dieses Projekts ist offen: die Gruppenzeile ist gewählt, nicht mehr der Tab darunter
    (bei der Gesamt-Zeiterfassung entsprechend der Eintrag unten, `.time-entry.active`). */
-.group-header.project-open,
-.group-header.project-open:hover {
-  background: var(--bg-active);
+.group-head.project-open .group-header {
   color: var(--text-strong);
 }
 .sidebar.view-away .tab.active:not(:hover) {

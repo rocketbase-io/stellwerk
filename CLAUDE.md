@@ -34,8 +34,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Kopfzeile sind nur, was zum Tab gehört: Terminal, Editor, Git. Alles andere (Projekt, Plugin, Startprofil,
   Zeiterfassung, Plugin-Verwaltung) ist ein `Overlay` in `App.tsx`: höchstens eins, gilt auch für andere Projekte als das
   des aktiven Tabs, markiert ist dann sein Eintrag statt des Tabs, und Kopf-, Pin- und Statusleiste zeigen nichts vom Tab.
-  Ohne die Zeile (Menü Darstellung, Store `projectBar`, CSS `data-no-project-bar`) stehen die Einträge als „⋯“-Menü im
-  Projektkopf. Schließen: Klick auf den Tab (auch den aktiven), auf das Symbol, × oder ⌘W → was der Tab davor zeigte; ein Tab-Wechsel
+  Anordnung (eigene Zeile, hinter dem Namen, nur Menü), Zähler der Tabs und Reihenfolge gelten für alle Projekte (Store
+  `projectBar`, `shared/projectBar.ts`; Rechtsklick auf die Symbole, Ziehen, Menü Darstellung). Die Symbole brechen nie um,
+  der Rest steht hinter „⋯“ (`fitCount`). Schließen: Klick auf den Tab (auch den aktiven), auf das Symbol, × oder ⌘W → was der Tab davor zeigte; ein Tab-Wechsel
   schließt es endgültig. Klick auf eine Benachrichtigung zeigt immer das Terminal (`show-terminal`). Einträge unten in
   der Seitenleiste sind per Rechtsklick ausblendbar (`hiddenEntries`), zurück über die Plugin-Verwaltung.
 - Editor-Sicht je Gruppe (`⌘E`, Umschalter in `ContentHeader.tsx`): Main `src/main/files/` ist der **einzige**

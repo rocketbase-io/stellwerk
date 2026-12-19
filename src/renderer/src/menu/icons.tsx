@@ -36,6 +36,7 @@ const PATHS: Record<Name, string> = {
   palette:
     'M5 5h6v6H5zM5 5H3.8A1.6 1.6 0 1 1 5 3.8zM11 5V3.8A1.6 1.6 0 1 1 12.2 5zM11 11h1.2a1.6 1.6 0 1 1-1.2 1.2zM5 11v1.2A1.6 1.6 0 1 1 3.8 11z',
   image: 'M2.5 3h11v10h-11zM5.5 5.8h.01M3 11.5l3.2-3 2.3 2 2-1.8 2.8 2.6',
+  more: 'M3.5 8h.01M8 8h.01M12.5 8h.01',
   warning: 'M8 3 1.8 13.2h12.4zM8 7v3M8 11.6v.1',
 }
 

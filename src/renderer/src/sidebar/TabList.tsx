@@ -5,7 +5,8 @@ import { TabItem, RenameInput } from './TabItem'
 import { RunRows } from '../run/RunRows'
 import { ProjectMark } from '../project/mark'
 import { dotState } from '../format'
-import { ProjectBar, ProjectMenuButton, type ProjectPlace } from '../project/ProjectBar'
+import { useProjectBar } from '../appearance'
+import { ProjectBar, type ProjectPlace } from '../project/ProjectBar'
 
 const DRAG_TYPE = 'application/x-stellwerk-tab'
 const GROUP_DRAG_TYPE = 'application/x-stellwerk-group'
@@ -148,6 +149,10 @@ function GroupSection(p: GroupProps): React.JSX.Element {
   const busy = states.filter((s) => s === 'busy').length
   const done = states.filter((s) => s === 'done').length
 
+  const barSettings = useProjectBar()
+  const { count } = barSettings
+  const bar = <ProjectBar group={group} live={busy > 0} open={p.place} onOpen={p.onPlace} />
+
   const groupDragOver = (e: React.DragEvent): void => {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'move'
@@ -174,80 +179,84 @@ function GroupSection(p: GroupProps): React.JSX.Element {
         if (id && id !== group.id) window.stellwerk.moveGroup(id, p.index + (pos === 'after' ? 1 : 0))
       }}
     >
-      <div
-        className={`group-header ${dragOver ? 'drop-target' : ''} ${p.place ? 'project-open' : ''}`}
-        title={t('tabList.groupTitle', { cwd: group.cwd })}
-        draggable={!p.renaming}
-        onDragStart={(e) => {
-          e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
-          e.dataTransfer.effectAllowed = 'move'
-        }}
-        onClick={() => window.stellwerk.toggleGroup(group.id)}
-        onDoubleClick={(e) => {
-          e.stopPropagation()
-          p.onRenameStart()
-        }}
-        onContextMenu={(e) => {
-          e.preventDefault()
-          window.stellwerk.showGroupMenu(group.id)
-        }}
-        onDragOver={(e) => {
-          if (!isTabDrag(e)) return
-          e.preventDefault()
-          setDragOver(true)
-        }}
-        onDragLeave={() => setDragOver(false)}
-        onDrop={(e) => {
-          setDragOver(false)
-          const id = draggedTab(e)
-          if (id) p.onDropTab(id, null)
-        }}
-      >
-        <Caret open={!group.collapsed} />
-        <ProjectMark group={group} size="sm" />
-        {p.renaming ? (
-          <RenameInput initial={group.name} onDone={p.onRenameEnd} />
-        ) : (
-          <span className="group-name">{group.name}</span>
-        )}
-        {asks > 0 && (
-          <span className="group-stat asks" title={t('tabList.waiting', { count: asks })}>
-            <span className="dot dot-question" />
-            {asks}
-          </span>
-        )}
-        {busy > 0 && (
-          <span className="group-stat busy" title={t('tabList.working', { count: busy })}>
-            <span className="dot dot-busy" />
-            {busy}
-          </span>
-        )}
-        {group.collapsed && done > 0 && (
-          <span className="group-stat done" title={t('tabList.doneUnseen', { count: done })}>
-            ✓ {done}
-          </span>
-        )}
-        <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
-          {p.tabs.length}
-        </span>
-        <ProjectMenuButton group={group} open={p.place} onOpen={p.onPlace} />
-        <button
-          className="group-add"
-          title={t('tabList.newTerminalGroup')}
-          onClick={(e) => {
-            e.stopPropagation()
-            void window.stellwerk.createTab({ groupId: group.id })
+      <div className={`group-head ${p.place ? 'project-open' : ''}`}>
+        <div
+          className={`group-header ${barSettings.layout} ${dragOver ? 'drop-target' : ''}`}
+          title={t('tabList.groupTitle', { cwd: group.cwd })}
+          draggable={!p.renaming}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(GROUP_DRAG_TYPE, group.id)
+            e.dataTransfer.effectAllowed = 'move'
           }}
-          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={() => window.stellwerk.toggleGroup(group.id)}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            p.onRenameStart()
+          }}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            window.stellwerk.showGroupMenu(group.id)
+          }}
+          onDragOver={(e) => {
+            if (!isTabDrag(e)) return
+            e.preventDefault()
+            setDragOver(true)
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            setDragOver(false)
+            const id = draggedTab(e)
+            if (id) p.onDropTab(id, null)
+          }}
         >
-          <PlusIcon />
-        </button>
+          <Caret open={!group.collapsed} />
+          <ProjectMark group={group} size="sm" />
+          {p.renaming ? (
+            <RenameInput initial={group.name} onDone={p.onRenameEnd} />
+          ) : (
+            <span className="group-name">{group.name}</span>
+          )}
+          {asks > 0 && (
+            <span className="group-stat asks" title={t('tabList.waiting', { count: asks })}>
+              <span className="dot dot-question" />
+              {asks}
+            </span>
+          )}
+          {busy > 0 && (
+            <span className="group-stat busy" title={t('tabList.working', { count: busy })}>
+              <span className="dot dot-busy" />
+              {busy}
+            </span>
+          )}
+          {group.collapsed && done > 0 && (
+            <span className="group-stat done" title={t('tabList.doneUnseen', { count: done })}>
+              ✓ {done}
+            </span>
+          )}
+          {count && (
+            <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
+              {p.tabs.length}
+            </span>
+          )}
+          {barSettings.layout !== 'row' && bar}
+          <button
+            className="group-add"
+            title={t('tabList.newTerminalGroup')}
+            onClick={(e) => {
+              e.stopPropagation()
+              void window.stellwerk.createTab({ groupId: group.id })
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <PlusIcon />
+          </button>
+        </div>
+        {barSettings.layout === 'row' && !group.collapsed && bar}
       </div>
       {group.collapsed ? (
         shown.length > 0 && <ul className="tab-list group-tabs">{shown.map(p.renderTab)}</ul>
       ) : (
         <div className="group-body">
-          <ProjectBar group={group} live={busy > 0} open={p.place} onOpen={p.onPlace} />
           <RunRows group={group} openId={p.runOpenId} onOpen={p.onOpenRun} />
           {rootTabs.length > 0 && <ul className="tab-list group-tabs">{rootTabs.map(p.renderTab)}</ul>}
           {group.sections.map((sec) => (
@@ -292,6 +301,7 @@ interface SectionProps {
 function SectionBlock(p: SectionProps): React.JSX.Element {
   const { t } = useTranslation('shell')
   const { section } = p
+  const { count } = useProjectBar()
   const [dragOver, setDragOver] = useState(false)
   const shown = section.collapsed ? p.tabs.filter((x) => x.tab.id === p.activeId) : p.tabs
   const states = p.tabs.map((x) => dotState(x.tab))
@@ -346,9 +356,11 @@ function SectionBlock(p: SectionProps): React.JSX.Element {
             {busy}
           </span>
         )}
-        <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
-          {p.tabs.length}
-        </span>
+        {count && (
+          <span className="count" title={t('tabList.tabs', { count: p.tabs.length })}>
+            {p.tabs.length}
+          </span>
+        )}
         <button
           className="group-add"
           title={t('tabList.newTerminalSection')}

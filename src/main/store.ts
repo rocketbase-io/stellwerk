@@ -1,4 +1,5 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
+import { normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -132,8 +133,8 @@ export interface StoreData {
   theme: string | null
   /** Stil beim ersten Start gewählt (sonst zeigt der Renderer die Auswahl). */
   lookChosen: boolean
-  /** Zeile unter jedem Projekt in der Seitenleiste (Menü Darstellung). */
-  projectBar: boolean
+  /** Einträge am Projekt in der Seitenleiste (Menü Darstellung, Rechtsklick auf die Symbole). */
+  projectBar: ProjectBarSettings
   /** Sprache der Oberfläche: `system` oder ein Sprachcode wie `de`. */
   language: LanguageChoice
   /** Installierte Plugins und abweichend geschaltete mitgelieferte. */
@@ -165,7 +166,7 @@ export const DEFAULT_STORE: StoreData = {
   darkPalette: {},
   theme: null,
   lookChosen: false,
-  projectBar: true,
+  projectBar: normalizeProjectBar(undefined),
   language: 'system',
   plugins: {},
   pluginSettings: {},
@@ -300,7 +301,7 @@ export function normalizeStore(raw: unknown): StoreData {
     theme: s(raw.theme),
     // Bestehende Nutzer sehen die Auswahl nicht.
     lookChosen: raw.lookChosen !== false,
-    projectBar: raw.projectBar !== false,
+    projectBar: normalizeProjectBar(raw.projectBar),
     language: isLanguageChoice(raw.language) ? raw.language : 'system',
     plugins: normalizePlugins(raw.plugins),
     pluginSettings: normalizePluginSettings(raw.pluginSettings),

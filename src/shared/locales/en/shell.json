@@ -117,6 +117,16 @@
     "projectTimes": "Project times",
     "projectReport": "Project report",
     "projectMore": "Times, plugins and settings",
+    "bar": {
+      "row": "In a separate row",
+      "inline": "Next to the project name",
+      "menu": "As a menu only",
+      "count": "Show number of tabs",
+      "reset": "Reset order",
+      "left": "Move left",
+      "right": "Move right",
+      "more": "More"
+    },
     "projectSettings": "Project settings",
     "newTerminalGroup": "New terminal in this project",
     "emptyGroup": "empty – + starts a terminal",

@@ -35,6 +35,7 @@ export type MenuIcon =
   | 'palette'
   | 'image'
   | 'warning'
+  | 'more'
 
 export interface MenuAction {
   id: string

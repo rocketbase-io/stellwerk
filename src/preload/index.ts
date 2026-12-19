@@ -125,6 +125,7 @@ const api: StellwerkApi = {
   onLook: (cb) => listen(IPC.look, cb),
   getLook: () => ipcRenderer.invoke(IPC.getLook),
   chooseLook: (appearance, done) => ipcRenderer.send(IPC.chooseLook, appearance, done),
+  setProjectBar: (patch) => ipcRenderer.send(IPC.setProjectBar, patch),
   onFullScreen: (cb) => listen(IPC.fullScreen, cb),
   pluginsState: () => ipcRenderer.invoke(IPC.pluginsState),
   onPlugins: (cb) => listen(IPC.pluginsChanged, cb),

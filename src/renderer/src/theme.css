@@ -332,9 +332,6 @@
 [data-variant='app-ide'] .run-row {
   padding-left: 22.5px;
 }
-[data-variant='app-ide'] .project-bar {
-  padding-left: 13px;
-}
 [data-variant='app-ide'] .subgroup-tabs .tab {
   padding-right: 12px;
   padding-left: 40.5px;
@@ -1350,17 +1347,31 @@ button {
   color: var(--accent-soft);
   background: rgb(var(--accent-rgb) / 0.08);
 }
-/* Feste Zeile unter dem Projekt: Zeiten, Ansichten der Plugins, Einstellungen (`project/ProjectBar.tsx`) */
+/* Symbole am Projekt: Zeiten, Ansichten der Plugins, Einstellungen (`project/ProjectBar.tsx`). `row` = eigene Zeile,
+   `inline`/`menu` = im Projektkopf. Nie umbrechen: was nicht passt, steht hinter „⋯“ (Breiten dort als `ITEM`). */
 .project-bar {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1 0 24px;
   align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+.project-bar.row {
+  flex: none;
   gap: 2px;
-  margin: 2px 8px 5px;
-  padding: 2px 4px 2px 22px;
-  border-radius: 5px;
-  /* Getönt in der Projektfarbe: gehört sichtbar zur Überschrift, nicht zu den Tabs darunter. */
-  background: rgb(var(--project-rgb) / 0.1);
+  margin: 0 4px 0 21px;
+  padding-bottom: 3px;
+}
+.project-bar.inline {
+  justify-content: flex-end;
+}
+.project-bar.menu {
+  flex: none;
+  width: 24px;
+}
+/* Hinter dem Titel: der Name nimmt nur, was er braucht, der Rest gehört den Symbolen. */
+.group-header.inline .group-name {
+  flex: 0 1 auto;
 }
 .bar-tip {
   position: fixed;
@@ -1381,15 +1392,9 @@ button {
     opacity: 0;
   }
 }
-:root[data-no-project-bar] .project-bar,
-:root:not([data-no-project-bar]) .group-more {
-  display: none;
-}
-.project-bar-fill {
-  flex: 1;
-}
 .project-bar-item {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: 26px;
   height: 22px;
@@ -1400,6 +1405,20 @@ button {
 .project-bar-item .menu-icon {
   width: 14px;
   height: 14px;
+}
+.project-bar:not(.row) .project-bar-item {
+  width: 24px;
+  height: 20px;
+}
+.project-bar-more .menu-icon {
+  stroke-width: 2;
+}
+/* Einfügemarke beim Ziehen */
+.project-bar-item.insert-before {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.project-bar-item.insert-after {
+  box-shadow: inset -2px 0 0 var(--accent);
 }
 .project-bar-item:hover {
   background: var(--bg-hover);
@@ -4560,13 +4579,47 @@ body.resizing-row * {
   object-fit: contain;
 }
 
-/* Seitenleiste: Schiene in Projektfarbe neben den Tabs der Gruppe. */
+/* Seitenleiste: Schiene in Projektfarbe über den ganzen Block, Kopf (Titel + Symbole) gemeinsam getönt. */
 .group[data-pc] {
   position: relative;
 }
+.group[data-pc]::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  bottom: 0;
+  left: 8px;
+  z-index: 1;
+  width: 2px;
+  background: rgb(var(--project-rgb) / 0.6);
+  pointer-events: none;
+}
+.group-head {
+  margin: 0 8px 4px;
+  border-radius: 0 5px 5px 0;
+  background: rgb(var(--project-rgb) / 0.1);
+}
+.sidebar .group-head .group-header {
+  margin: 0;
+  border-radius: 0 5px 5px 0;
+}
+.sidebar .group-head .group-header:hover {
+  background: none;
+}
+.group-head:hover {
+  background: rgb(var(--project-rgb) / 0.17);
+}
+/* Offene Sicht des Projekts: der ganze Kopf ist gewählt. */
+.group-head.project-open,
+.group-head.project-open:hover {
+  background: var(--bg-active);
+}
+.group-head.project-open .project-bar-item.on {
+  background: rgb(var(--accent-rgb) / 0.45);
+  color: var(--text-strong);
+}
 .group[data-pc]:not(.collapsed) .group-body,
 .group[data-pc].collapsed > .group-tabs {
-  box-shadow: inset 2px 0 0 rgb(var(--project-rgb) / 0.55);
   margin-left: 8px;
 }
 
@@ -4771,16 +4824,24 @@ body.resizing-row * {
   outline: 2px solid var(--accent);
   outline-offset: 5px;
 }
-.settings-check {
+.field .settings-check {
   display: flex;
   align-items: center;
+  align-self: flex-start;
   gap: 8px;
-  margin-top: 6px;
-  color: var(--text);
+  margin-top: 8px;
+  cursor: pointer;
 }
-.settings-check input {
-  width: auto;
+.field .settings-check > span {
+  color: var(--text);
+  font-size: 12px;
+}
+.field .settings-check > input {
+  flex: none;
+  width: 14px;
+  height: 14px;
   margin: 0;
+  padding: 0;
   accent-color: var(--accent);
 }
 .pmark-edit {

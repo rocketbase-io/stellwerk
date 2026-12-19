@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+import { normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { language, setLanguage } from '@shared/i18n'
 import { projectColorCss } from '@shared/project'
 import { themeCss, type ThemeMode } from '@shared/theme'
@@ -39,6 +41,18 @@ export function onSchemeChange(cb: (dark: boolean) => void): () => void {
 
 let current: LookSettings | null = null
 const styleListeners = new Set<() => void>()
+
+let projectBar = normalizeProjectBar(undefined)
+const barListeners = new Set<() => void>()
+/** Anordnung, Zähler und Reihenfolge der Einträge am Projekt (Seitenleiste). */
+export const useProjectBar = (): ProjectBarSettings =>
+  useSyncExternalStore(
+    (cb) => {
+      barListeners.add(cb)
+      return () => barListeners.delete(cb)
+    },
+    () => projectBar,
+  )
 
 /** Aktueller Stil (vor dem ersten `applyLook` aus dem DOM, das main.tsx früh setzt). */
 export const lookStyle = (): LookStyle => {
@@ -121,7 +135,10 @@ export function applyLook(look: LookSettings): void {
   root.dataset.look = LOOK_STYLES[look.style]?.family ?? 'app'
   root.dataset.variant = look.style
   root.dataset.palette = look.palette
-  root.toggleAttribute('data-no-project-bar', !look.projectBar)
   applyTheme(look)
   if (styleChanged) for (const cb of styleListeners) cb()
+  if (JSON.stringify(projectBar) !== JSON.stringify(look.projectBar)) {
+    projectBar = look.projectBar
+    for (const cb of barListeners) cb()
+  }
 }
