@@ -1,0 +1,43 @@
+# Baut das Docker-Image des Sync-Dienstes und legt es unter ghcr.io ab – nur per Hand (Actions-Minuten sparen).
+# Beim ersten Mal ist das Paket privat: auf GitHub unter Packages › stellwerk-sync auf „Public“ stellen.
+name: Sync-Image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: sync-image
+  cancel-in-progress: false
+
+jobs:
+  image:
+    name: ghcr.io/rocketbase-io/stellwerk-sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/rocketbase-io/stellwerk-sync
+      GH_TOKEN: ${{ github.token }}
+      GH_USER: ${{ github.actor }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Starten und Antwort prüfen
+        run: |
+          docker build -t probe services/sync
+          docker run -d --name probe -p 8787:8787 probe
+          for i in $(seq 20); do curl -fsS http://127.0.0.1:8787/health && ok=1 && break; sleep 1; done
+          docker logs probe
+          test "$ok" = 1
+
+      - name: Bauen und ablegen (amd64, arm64)
+        run: |
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GH_USER" --password-stdin
+          docker buildx create --use
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA::7}" services/sync
