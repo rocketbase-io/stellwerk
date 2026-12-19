@@ -5,11 +5,24 @@ file, Node 24, no packages, no accounts. The server stores encrypted data and ca
 
 ```sh
 node server.ts
-# or
-docker build -t stellwerk-sync . && docker run -p 8787:8787 -v stellwerk-sync:/data stellwerk-sync
 ```
 
-Run one instance behind a proxy that terminates TLS. The data is a single SQLite database in `DATA_DIR`.
+## Deploy
+
+With its own HTTPS, on a server whose ports 80 and 443 are reachable and whose domain already points to it:
+
+```sh
+SYNC_DOMAIN=sync.example.com docker compose up -d --build
+```
+
+Behind an existing proxy:
+
+```sh
+docker build -t stellwerk-sync .
+docker run -d --restart unless-stopped -p 127.0.0.1:8787:8787 -v stellwerk-sync:/data -e TRUST_PROXY=1 stellwerk-sync
+```
+
+Run exactly one instance. The data is a single SQLite database in `DATA_DIR`.
 
 | Variable              | Default  | Meaning                                                             |
 | --------------------- | -------- | ------------------------------------------------------------------- |

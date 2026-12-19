@@ -1,8 +1,9 @@
-FROM node:24-alpine
+FROM alpine:3.23
+RUN apk add --no-cache nodejs
 WORKDIR /app
 COPY package.json server.ts ./
-RUN mkdir /data && chown node:node /data
-USER node
+RUN adduser -D -u 1000 stellwerk && mkdir /data && chown stellwerk /data
+USER stellwerk
 ENV DATA_DIR=/data PORT=8787
 VOLUME /data
 EXPOSE 8787
