@@ -1478,11 +1478,16 @@ function buildMenu(): void {
           registerAccelerator: false,
           click: menuCmd({ type: 'clear' }),
         },
-        {
-          label: t('app:menu.dictate'),
-          accelerator: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
-          click: menuCmd({ type: 'dictate' }),
-        },
+        // Diktat nur auf macOS (Apples Spracherkennung).
+        ...(isMac
+          ? [
+              {
+                label: t('app:menu.dictate'),
+                accelerator: 'Cmd+Shift+D',
+                click: menuCmd({ type: 'dictate' }),
+              },
+            ]
+          : []),
       ],
     },
     {

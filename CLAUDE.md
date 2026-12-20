@@ -405,7 +405,7 @@ Lizenztexte der enthaltenen Pakete: `scripts/licenses.mjs` sammelt sie bei jedem
 wenn ein Text fehlt oder die Lizenz nicht in `ALLOWED` steht. Neue Vite-Builds brauchen das Plugin auch.
 
 Updates (`main/update/`, electron-updater, `shared/update.ts`): Kanal Stabil = `releases/latest`, Vorab = `develop-latest`;
-je Release `latest-mac.yml` + ZIP. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
+je Release `latest-mac.yml` + ZIP, `latest-linux.yml`/`latest-linux-arm64.yml` + AppImage. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
 Hintergrund, spielt beim Beenden ein oder auf Klick (`installUpdate`: fragt, `shutDown()`, dann `quitAndInstall`) – nie
 von selbst. Nummern vergibt `scripts/release-version.mjs`: Vorabversionen müssen neuer als das letzte stabile Release sein.
 
@@ -413,8 +413,12 @@ PRs auf `develop`/`main` prüft `.github/workflows/checks.yml` (Linux, ohne Inst
 Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS voraussetzen.
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
-`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version). Feste Asset-Namen (`stellwerk-macos-arm64.dmg`,
-`stellwerk-develop-macos-arm64.dmg`) – Download-Links hängen daran, also nicht umbenennen. Die CI baut mit
+`develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version).
+Jobs: `version` → `mac` und `linux` (x64, arm64; AppImage + deb) parallel, nur Artefakte → `release` veröffentlicht alles
+zusammen. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
+Vorab mit `stellwerk-develop-…`) – Download-Links hängen daran, also nicht umbenennen. Linux: node-pty ohne Prebuilds
+(baut beim Install), `/proc` statt lsof, Updates nur fürs AppImage (`APPIMAGE`), `deb.depends` vollständig pflegen
+(ersetzt die Standardliste). Die CI baut mit
 `electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
 Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
 notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).

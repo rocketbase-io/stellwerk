@@ -48,7 +48,8 @@ export function TerminalFooter({
       ) : (
         <span className="term-footer-none">{t('projectBar.none')}</span>
       )}
-      {tabId && (
+      {/* Diktat gibt es nur auf macOS (Apples Spracherkennung, `native/speech`). */}
+      {tabId && IS_MAC && (
         <button
           className={`term-footer-mic ${d.phase !== 'idle' ? 'on' : ''}`}
           title={t('dictation.start', { key })}

@@ -114,7 +114,7 @@ Architecture, translations, styles, releases and the dev hooks for automated scr
 
 **Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty · Monaco · i18next
 
-Developed and tested on macOS (Apple Silicon). Linux and Windows builds are prepared but untested.
+Developed and tested on macOS (Apple Silicon). Linux builds (AppImage, `.deb`) exist but have not been tested on a real desktop yet; Windows is prepared but untested.
 
 ## Contributing and license
 

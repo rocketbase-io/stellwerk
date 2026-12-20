@@ -1,6 +1,7 @@
 {
   "name": "stellwerk",
   "productName": "stellwerk",
+  "desktopName": "stellwerk.desktop",
   "version": "0.1.0",
   "license": "MIT",
   "homepage": "https://stellwerkide.app",

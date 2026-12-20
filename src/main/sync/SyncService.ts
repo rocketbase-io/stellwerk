@@ -216,7 +216,7 @@ export class SyncService {
     this.uploadedAt.clear()
   }
 
-  /** App-Daten auf einen zweiten Mac kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
+  /** App-Daten auf einen zweiten Rechner kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
   private async checkMachine(): Promise<void> {
     const machine = await this.deps.machine()
     if (!machine) return

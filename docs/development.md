@@ -123,8 +123,10 @@ renderer only names the builder and the task.
 
 ## Releases and CI
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) checks (typecheck, lint, test), builds the DMG on
-a macOS runner and publishes it as a GitHub release. It only runs by hand: _Actions › Release › Run workflow_.
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) builds the DMG on a macOS runner and an AppImage
+and a `.deb` each for x64 and arm64 on Linux runners, then publishes everything as one GitHub release. The macOS job also
+runs typecheck, lint and tests; the Linux jobs run the tests. If any build fails, nothing is published. It only runs by
+hand: _Actions › Release › Run workflow_.
 
 - **`develop-latest`** (usually from `develop`) → pre-release `develop-latest`, replaced on every run.
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
@@ -134,15 +136,16 @@ a macOS runner and publishes it as a GitHub release. It only runs by hand: _Acti
 `scripts/licenses.mjs`. The PR checks run it too.
 
 **Updates.** The app updates itself from these releases (`src/main/update/`, electron-updater): the channel _Stable_
-reads the newest `vX.Y.Z`, _Preview_ reads `develop-latest`. Each release therefore also contains `latest-mac.yml` and a
-ZIP. Only CI builds update themselves, because macOS requires the same signature. The release assets must be public, so
-the repository must be too.
+reads the newest `vX.Y.Z`, _Preview_ reads `develop-latest`. Each release therefore also contains `latest-mac.yml` with
+a ZIP, and `latest-linux.yml` and `latest-linux-arm64.yml` with the AppImage under its original name. Only CI builds
+update themselves, because macOS requires the same signature. On Linux only the AppImage replaces itself; the `.deb` is
+updated by installing the new one. The release assets must be public, so the repository must be too.
 
 `scripts/release-version.mjs` assigns the numbers. A preview is always newer than the last stable release and older than
 the next one: after `0.1.0` comes `0.1.1-dev.57`. For a new minor version, raise `version` in `package.json`.
 
-Asset names are fixed (`stellwerk-macos-arm64.dmg`, `stellwerk-develop-macos-arm64.dmg`) because download links
-depend on them.
+Asset names are fixed because download links depend on them: `stellwerk-macos-arm64.dmg`,
+`stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb` and so on, with `stellwerk-develop-…` for previews.
 
 The CI signs with the Developer ID of rocketbase GmbH and notarizes the app: `electron-builder.signed.yml` extends
 `electron-builder.yml` with the identity, the hardened runtime and `resources/entitlements.signed.plist`. The secrets
@@ -172,5 +175,12 @@ resolution: `pnpm exec electron-vite dev -- --force-device-scale-factor=2`. See 
 
 ## Platforms
 
-Developed and tested on macOS (Apple Silicon). Linux and Windows are prepared (`pnpm build:linux`,
-`pnpm build:win`) but untested. On Windows, folder and tool detection is missing because it uses `ps` and `lsof`.
+Developed and tested on macOS (Apple Silicon).
+
+**Linux** (`pnpm build:linux`, on a Linux machine): AppImage and `.deb`. node-pty ships no Linux prebuilds, so
+`pnpm install` compiles it (needs `build-essential` and Python). Folder and port detection read `/proc` instead of calling
+`lsof`, and the sync recognises the machine by `/etc/machine-id`. Dictation is macOS only, so its button and menu
+entry are hidden. Built and started in Ubuntu 24.04 containers so far, not yet tested on a real desktop.
+
+**Windows** (`pnpm build:win`) is prepared but untested. Folder and tool detection is missing because it uses `ps` and
+`lsof`, and releases need a code signing certificate.
