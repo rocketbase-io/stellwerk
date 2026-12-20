@@ -96,6 +96,15 @@ const api: StellwerkApi = {
   projectCheck: (g) => ipcRenderer.invoke(IPC.projectCheck, g),
   filesWrite: (g, rel, content, opts) => ipcRenderer.invoke(IPC.filesWrite, g, rel, content, opts),
   filesCreate: (g, rel, kind) => ipcRenderer.invoke(IPC.filesCreate, g, rel, kind),
+  // Pfade nur aus echten Dateien (Ziehen, Einfügen) – die Seite kann keinen beliebigen Pfad nennen.
+  filesImport: (g, dir, files, mode) =>
+    ipcRenderer.invoke(
+      IPC.filesImport,
+      g,
+      dir,
+      files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
+      mode,
+    ),
   filesRename: (g, from, to) => ipcRenderer.invoke(IPC.filesRename, g, from, to),
   filesTrash: (g, rel) => ipcRenderer.invoke(IPC.filesTrash, g, rel),
   filesFormat: (g, rel, content) => ipcRenderer.invoke(IPC.filesFormat, g, rel, content),

@@ -1,7 +1,7 @@
 // Zustand der Editor-Sicht je Gruppe – außerhalb von React (wie die xterm-Registry), damit offene Dateien,
 // ungespeicherte Änderungen und Cursor beim Umschalten erhalten bleiben.
 import { useSyncExternalStore } from 'react'
-import type { EditorConfig, FileReadResult, GitMark } from '@shared/types'
+import type { EditorConfig, FileImportMode, FileImportResult, FileReadResult, GitMark } from '@shared/types'
 import { firstChangedLine, minimalEdit } from '@shared/textdiff'
 import { monaco } from './monaco'
 import { getSettings } from './settings'
@@ -950,6 +950,32 @@ export async function createPath(groupId: string, rel: string, kind: 'file' | 'd
   if (kind === 'file') openFile(groupId, rel, true)
   revealInTree(groupId, rel, kind === 'dir')
   return true
+}
+
+/** Dateien aus dem Finder nach `dir` kopieren; `ask` entscheidet, wenn es Namen dort schon gibt (null = abbrechen). */
+export async function importFiles(
+  groupId: string,
+  dir: string,
+  files: File[],
+  ask: (names: string[]) => Promise<FileImportMode | null>,
+): Promise<string[]> {
+  let added: FileImportResult['added'] = []
+  try {
+    let r = await window.stellwerk.filesImport(groupId, dir, files)
+    if (r.exists.length) {
+      const mode = await ask(r.exists)
+      if (!mode) return []
+      r = await window.stellwerk.filesImport(groupId, dir, files, mode)
+    }
+    added = r.added
+  } catch (err) {
+    notify(groupId, errText(err), true)
+  }
+  await reloadFiles(groupId)
+  const rel = (name: string): string => (dir ? `${dir}/${name}` : name)
+  const last = added.at(-1)
+  if (last) revealInTree(groupId, rel(last.name))
+  return added.filter((a) => a.isDir).map((a) => rel(a.name))
 }
 
 /**

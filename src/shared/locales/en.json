@@ -522,7 +522,8 @@
       "deleteRoot": "The project folder itself can't be deleted",
       "readOnlySave": "Not a UTF-8 file – opened read-only, saving would change it.",
       "decideFirst": "Decide first: the file was changed on disk in the meantime.",
-      "homeRoot": "stellwerk doesn’t search your home folder – put the group in a project folder."
+      "homeRoot": "stellwerk doesn’t search your home folder – put the group in a project folder.",
+      "intoItself": "“{{name}}” cannot be copied into itself"
     },
     "palette": {
       "empty": "Nothing found",
@@ -796,6 +797,13 @@
       "claudeFile": "Send file to Claude",
       "palette": "Command palette…",
       "selectAll": "Select all"
+    },
+    "import": {
+      "title_one": "“{{name}}” already exists here",
+      "title_other": "{{count}} of these names already exist here",
+      "detail": "Replacing moves the existing items to the trash.",
+      "replace": "Replace",
+      "both": "Keep both"
     }
   },
   "git": {

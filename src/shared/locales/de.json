@@ -522,7 +522,8 @@
       "deleteRoot": "Der Projektordner selbst lässt sich nicht löschen",
       "readOnlySave": "Keine UTF-8-Datei – nur lesend geöffnet, Speichern würde sie verändern.",
       "decideFirst": "Erst entscheiden: Die Datei wurde inzwischen auf der Platte geändert.",
-      "homeRoot": "Im Home-Ordner durchsucht stellwerk nichts – leg die Gruppe in einen Projektordner."
+      "homeRoot": "Im Home-Ordner durchsucht stellwerk nichts – leg die Gruppe in einen Projektordner.",
+      "intoItself": "„{{name}}“ lässt sich nicht in sich selbst kopieren"
     },
     "palette": {
       "empty": "Nichts gefunden",
@@ -796,6 +797,13 @@
       "claudeFile": "Datei an Claude senden",
       "palette": "Befehlspalette…",
       "selectAll": "Alles auswählen"
+    },
+    "import": {
+      "title_one": "„{{name}}“ gibt es hier schon",
+      "title_other": "{{count}} der Namen gibt es hier schon",
+      "detail": "Beim Ersetzen landet das Vorhandene im Papierkorb.",
+      "replace": "Ersetzen",
+      "both": "Beide behalten"
     }
   },
   "git": {

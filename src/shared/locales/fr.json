@@ -522,7 +522,8 @@
       "deleteRoot": "Le dossier du projet lui-même ne peut pas être supprimé",
       "readOnlySave": "Fichier non UTF-8 – ouvert en lecture seule, l’enregistrer le modifierait.",
       "decideFirst": "Choisissez d’abord : le fichier a été modifié sur le disque entre-temps.",
-      "homeRoot": "stellwerk ne parcourt pas votre dossier de départ – placez le groupe dans un dossier de projet."
+      "homeRoot": "stellwerk ne parcourt pas votre dossier de départ – placez le groupe dans un dossier de projet.",
+      "intoItself": "Impossible de copier « {{name}} » dans lui-même"
     },
     "palette": {
       "empty": "Aucun résultat",
@@ -796,6 +797,13 @@
       "claudeFile": "Envoyer le fichier à Claude",
       "palette": "Palette de commandes…",
       "selectAll": "Tout sélectionner"
+    },
+    "import": {
+      "title_one": "« {{name}} » existe déjà ici",
+      "title_other": "{{count}} de ces noms existent déjà ici",
+      "detail": "En cas de remplacement, l’existant va à la corbeille.",
+      "replace": "Remplacer",
+      "both": "Garder les deux"
     }
   },
   "git": {

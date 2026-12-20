@@ -70,6 +70,7 @@ import {
 import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import { isBroadRoot, isInside, resolveInside } from './files/guard'
+import { importEntries } from './files/import'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
 import { browseCreate, browseDir, browseStart } from './files/browse'
@@ -826,6 +827,15 @@ function registerFileIpc(): void {
   ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') =>
     createEntry(resolveInside(groupRoot(g), rel), kind === 'dir' ? 'dir' : 'file'),
   )
+  ipcMain.handle(IPC.filesImport, (_e, g: string, dir: string, sources: unknown, mode: unknown) => {
+    const paths = Array.isArray(sources) ? sources.filter((s): s is string => typeof s === 'string') : []
+    return importEntries(
+      resolveInside(groupRoot(g), dir),
+      paths,
+      mode === 'both' || mode === 'replace' ? mode : null,
+      (abs) => shell.trashItem(abs),
+    )
+  })
   ipcMain.handle(IPC.filesRename, (_e, g: string, from: string, to: string) => {
     const root = groupRoot(g)
     const src = resolveInside(root, from)

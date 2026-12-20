@@ -510,7 +510,8 @@
       "deleteRoot": "项目文件夹本身无法删除",
       "readOnlySave": "不是 UTF-8 文件，已以只读方式打开，保存会改变其内容。",
       "decideFirst": "请先做出选择：该文件在此期间已在磁盘上更改。",
-      "homeRoot": "stellwerk 不会搜索你的个人文件夹，请将项目设到具体的项目文件夹。"
+      "homeRoot": "stellwerk 不会搜索你的个人文件夹，请将项目设到具体的项目文件夹。",
+      "intoItself": "无法将“{{name}}”复制到其自身中"
     },
     "palette": {
       "empty": "未找到任何内容",
@@ -780,6 +781,12 @@
       "claudeFile": "将文件发送给 Claude",
       "palette": "命令面板…",
       "selectAll": "全选"
+    },
+    "import": {
+      "title_other": "此处已存在 {{count}} 个同名项目",
+      "detail": "替换时，现有项目会移到废纸篓。",
+      "replace": "替换",
+      "both": "保留两者"
     }
   },
   "git": {

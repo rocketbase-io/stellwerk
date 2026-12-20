@@ -16,6 +16,7 @@ import { fileIcon } from './icons'
 import {
   collapseAll,
   createPath,
+  importFiles,
   notify,
   openFile,
   pinFile,
@@ -30,9 +31,19 @@ import {
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
 import { showMenu } from '../menu/store'
+import { askDialog } from '../dialogs/store'
 
 const INDENT = 12
 const DRAG = 'application/x-stellwerk-tree'
+
+/** Ein Eintrag des Baums (verschieben) oder Dateien von außen (kopieren)? */
+function accepts(e: React.DragEvent): boolean {
+  const { types } = e.dataTransfer
+  if (types.includes(DRAG)) return true
+  if (!types.includes('Files')) return false
+  e.dataTransfer.dropEffect = 'copy'
+  return true
+}
 
 /** Eingabezeile im Baum: neue Datei/neuer Ordner in `dir` oder Umbenennen von `path`. */
 type Edit = { kind: 'new-file' | 'new-dir'; dir: string } | { kind: 'rename'; path: string; isDir: boolean }
@@ -134,6 +145,24 @@ export function FileTree({
     if (from === toDir || toDir.startsWith(`${from}/`) || dirName(from) === toDir) return
     const to = toDir ? `${toDir}/${baseName(from)}` : baseName(from)
     if (await renamePath(g.groupId, from, to)) if (toDir) toggleDir(g.groupId, toDir, true)
+  }
+
+  const addFiles = async (files: FileList, dir: string): Promise<void> => {
+    const dirs = await importFiles(g.groupId, dir, [...files], async (names) => {
+      const r = await askDialog({
+        kind: 'question',
+        message: t('import.title', { count: names.length, name: names[0] }),
+        detail: t('import.detail'),
+        buttons: [
+          { id: 'cancel', label: t('confirmClose.cancel') },
+          { id: 'replace', label: t('import.replace'), role: 'danger' },
+          { id: 'both', label: t('import.both'), role: 'primary' },
+        ],
+        cancel: 'cancel',
+      })
+      return r === 'both' || r === 'replace' ? r : null
+    })
+    if (dirs.length) setExtraDirs((d) => [...d, ...dirs])
   }
 
   /** Klick mit ⌘/⇧ wählt aus statt zu öffnen; false = nicht öffnen/aufklappen. */
@@ -442,12 +471,20 @@ export function FileTree({
           }
         }}
         onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes(DRAG)) return
+          if (!accepts(e)) return
           e.preventDefault()
-          if (e.target === e.currentTarget) setDropDir('')
+          // Zeilen melden ihren Ordner selbst und halten das Ereignis an.
+          setDropDir('')
         }}
         onDragLeave={(e) => {
-          if (e.target === e.currentTarget) setDropDir(null)
+          if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+            setDropDir(null)
+        }}
+        onPaste={(e) => {
+          // ⌘V mit im Finder kopierten Dateien; im Eingabefeld gehört es dem Namen.
+          if (edit || !e.clipboardData.files.length) return
+          e.preventDefault()
+          void addFiles(e.clipboardData.files, cursorDir(cursor, rows))
         }}
         onDrop={(e) => {
           const from = e.dataTransfer.getData(DRAG)
@@ -456,6 +493,9 @@ export function FileTree({
           if (from && to !== null) {
             e.preventDefault()
             void move(from, to)
+          } else if (e.dataTransfer.files.length) {
+            e.preventDefault()
+            void addFiles(e.dataTransfer.files, to ?? '')
           }
         }}
       >
@@ -633,7 +673,7 @@ function DirRow(p: {
       draggable
       onDragStart={(e) => e.dataTransfer.setData(DRAG, p.row.path)}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG)) return
+        if (!accepts(e)) return
         e.preventDefault()
         e.stopPropagation()
         p.onDragOver()
@@ -692,7 +732,7 @@ const FileRow = memo(function FileRow(p: FileRowProps): React.JSX.Element {
       draggable
       onDragStart={(e) => e.dataTransfer.setData(DRAG, p.path)}
       onDragOver={(e) => {
-        if (!e.dataTransfer.types.includes(DRAG)) return
+        if (!accepts(e)) return
         e.preventDefault()
         e.stopPropagation()
         p.onDragOver()

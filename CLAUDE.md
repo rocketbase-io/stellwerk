@@ -45,7 +45,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Composer bis zwei Ebenen tief; `runTask` startet einen Tab der Gruppe, Befehle baut nur Main). Renderer
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
-  (localStorage), Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
+  (localStorage), Dateien aus dem Finder (Ziehen oder ⌘V auf den Baum) kopiert `files/import.ts`: überschreibt nie ohne
+  Rückfrage, Ersetztes geht in den Papierkorb. Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 - Kontextmenüs zeichnet die App selbst (`renderer/menu/`, Typen und `tidyMenu` in `shared/menu.ts`): Renderer
   `showMenu(items)`, Main `openMenu()` (Einträge mit `click`, läuft über `dialogs.menu`, Systemmenü nur als Rückfall).

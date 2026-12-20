@@ -368,6 +368,14 @@ export interface InitialState {
   replay: Record<string, string>
 }
 
+/** Was mit schon vergebenen Namen geschieht: daneben ablegen („bild 2.png“) oder ersetzen (Altes in den Papierkorb). */
+export type FileImportMode = 'both' | 'replace'
+export interface FileImportResult {
+  added: { name: string; isDir: boolean }[]
+  /** Schon vergebene Namen; dann wurde nichts kopiert. */
+  exists: string[]
+}
+
 /** Befehle aus dem Anwendungsmenü an den Renderer. */
 export type MenuCommand =
   | { type: 'select-index'; index: number }
@@ -1155,6 +1163,8 @@ export interface StellwerkApi {
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
   /** Neue leere Datei bzw. neuen Ordner anlegen (wirft, wenn es den Pfad schon gibt). */
   filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
+  /** Dateien und Ordner von außen (Finder) nach `dir` kopieren; ohne `mode` nur, wenn kein Name vergeben ist. */
+  filesImport(groupId: string, dir: string, files: File[], mode?: FileImportMode): Promise<FileImportResult>
   /** Umbenennen/Verschieben innerhalb des Projekts (wirft, wenn das Ziel existiert). */
   filesRename(groupId: string, from: string, to: string): Promise<void>
   /** In den Papierkorb. */
@@ -1377,6 +1387,7 @@ export const IPC = {
   browseNative: 'dialog:browse-native',
   filesWrite: 'files:write',
   filesCreate: 'files:create',
+  filesImport: 'files:import',
   filesRename: 'files:rename',
   filesTrash: 'files:trash',
   filesFormat: 'files:format',

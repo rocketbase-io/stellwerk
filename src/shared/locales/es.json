@@ -522,7 +522,8 @@
       "deleteRoot": "La carpeta del proyecto no se puede eliminar",
       "readOnlySave": "No es un archivo UTF-8: abierto en solo lectura, guardarlo lo alteraría.",
       "decideFirst": "Decide primero: el archivo cambió en el disco entretanto.",
-      "homeRoot": "stellwerk no busca en tu carpeta de inicio: asigna el grupo a una carpeta de proyecto."
+      "homeRoot": "stellwerk no busca en tu carpeta de inicio: asigna el grupo a una carpeta de proyecto.",
+      "intoItself": "«{{name}}» no se puede copiar dentro de sí mismo"
     },
     "palette": {
       "empty": "No se encontró nada",
@@ -796,6 +797,13 @@
       "claudeFile": "Enviar el archivo a Claude",
       "palette": "Paleta de comandos…",
       "selectAll": "Seleccionar todo"
+    },
+    "import": {
+      "title_one": "«{{name}}» ya existe aquí",
+      "title_other": "{{count}} de estos nombres ya existen aquí",
+      "detail": "Al reemplazar, lo existente va a la papelera.",
+      "replace": "Reemplazar",
+      "both": "Conservar ambos"
     }
   },
   "git": {

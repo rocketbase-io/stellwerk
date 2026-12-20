@@ -522,7 +522,8 @@
       "deleteRoot": "A própria pasta do projeto não pode ser excluída",
       "readOnlySave": "Não é um arquivo UTF-8 – aberto somente para leitura; salvar o alteraria.",
       "decideFirst": "Decida primeiro: o arquivo foi alterado no disco nesse meio-tempo.",
-      "homeRoot": "O stellwerk não busca na sua pasta pessoal – coloque o grupo em uma pasta de projeto."
+      "homeRoot": "O stellwerk não busca na sua pasta pessoal – coloque o grupo em uma pasta de projeto.",
+      "intoItself": "Não é possível copiar “{{name}}” para dentro de si mesmo"
     },
     "palette": {
       "empty": "Nada encontrado",
@@ -796,6 +797,13 @@
       "claudeFile": "Enviar arquivo ao Claude",
       "palette": "Paleta de comandos…",
       "selectAll": "Selecionar tudo"
+    },
+    "import": {
+      "title_one": "“{{name}}” já existe aqui",
+      "title_other": "{{count}} desses nomes já existem aqui",
+      "detail": "Ao substituir, os itens existentes vão para a lixeira.",
+      "replace": "Substituir",
+      "both": "Manter ambos"
     }
   },
   "git": {
