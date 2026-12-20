@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { locale } from '@shared/i18n'
 import type { TabState } from '@shared/types'
 import { dotState, formatTokens, isShell, shortPath, tabName, tabShortcut } from '../format'
+import { Counts } from '../git/Counts'
 import { ToolIcon } from './ToolIcon'
 import { WatchBadge } from '../remote/WatchBanner'
 
@@ -79,6 +80,8 @@ export function TabItem(p: Props): React.JSX.Element {
         {tab.git.worktree ? '⑂' : '⎇'} {tab.git.branch}
       </span>,
     )
+    if (tab.git.ahead || tab.git.behind)
+      meta.push(<Counts key="counts" ahead={tab.git.ahead} behind={tab.git.behind} />)
   }
   if (tokens) {
     meta.push(

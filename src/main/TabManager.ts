@@ -867,6 +867,12 @@ export class TabManager {
     if (!seen) tab.unseen = kind
   }
 
+  /** Nach einem Abruf: Abstand zum Remote gleich neu lesen. */
+  refreshGit(): void {
+    this.git.clear()
+    void this.tick()
+  }
+
   /** Erkennung: Prozessbaum, cwd, git und Claude-Session für alle Tabs. */
   private async tick(): Promise<void> {
     if (this.ticking || this.quitting) return

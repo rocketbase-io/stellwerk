@@ -1499,6 +1499,7 @@
       "renameTab": "Renombrar pestaña",
       "notifications": "Notificaciones",
       "liveLimits": "Leer los límites en directo (línea de estado de Claude)",
+      "autoFetch": "Hacer fetch de los remotos de Git en segundo plano",
       "groupSync": "Coordinar las sesiones de un proyecto (hook de Claude)",
       "timeSummaries": "Resumir los bloques de trabajo con Claude",
       "testNotification": "Notificación de prueba",

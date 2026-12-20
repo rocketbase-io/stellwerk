@@ -25,5 +25,8 @@ counter per week and discards the report.
 
 ## Others
 
+For tabs in a project, stellwerk runs `git fetch` against the remotes of that repository every 5 to 15 minutes, with your
+own Git credentials. Turn it off under Shell › “Fetch Git remotes in the background”.
+
 Updates and plugins are fetched from GitHub, language servers from their publishers when you first need them. Plugins talk
 to the services they are made for. Devices in the same network talk to each other directly, without a server.

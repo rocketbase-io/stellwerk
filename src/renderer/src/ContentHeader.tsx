@@ -4,6 +4,7 @@ import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/p
 import type { AppState, ProjectTab, TabGroup, TabState } from '@shared/types'
 import { usePlugins } from './plugins/state'
 import { GroupBar } from './GroupBar'
+import { Counts } from './git/Counts'
 import { GlobeIcon } from './browser/icons'
 import { MenuIcon } from './menu/icons'
 import { dotState, IS_MAC, shortPath, type DotState } from './format'
@@ -158,6 +159,7 @@ export function ContentHeader({
         <>
           <span className="vs-icon">⎇</span>
           <span>{t('header.git')}</span>
+          {group && active?.git && <Counts ahead={active.git.ahead} behind={active.git.behind} />}
         </>
       ),
     },

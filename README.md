@@ -50,7 +50,8 @@ your sessions:
 
 stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac
 unless you pair a second device of yours, turn on sync or agree to send anonymous usage data (off by default).
-stellwerk looks for updates on GitHub, which you can turn off. Beyond that, only plugins talk to other services, for
+stellwerk looks for updates on GitHub and fetches the Git remotes of your open projects, so the branch shows how many
+commits are waiting. You can turn off both. Beyond that, only plugins talk to other services, for
 example the GitHub plugin when you open its view.
 
 **Plugins** add views, commands, themes and language servers without a fork: lists of CI runs, your own interfaces,

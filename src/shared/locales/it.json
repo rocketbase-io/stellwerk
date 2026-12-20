@@ -1499,6 +1499,7 @@
       "renameTab": "Rinomina scheda",
       "notifications": "Notifiche",
       "liveLimits": "Leggi i limiti in tempo reale (status line di Claude)",
+      "autoFetch": "Esegui il fetch dei remote Git in background",
       "groupSync": "Coordina le sessioni di un progetto (hook di Claude)",
       "timeSummaries": "Riassumi i blocchi di lavoro con Claude",
       "testNotification": "Notifica di prova",

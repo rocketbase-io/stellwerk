@@ -1499,6 +1499,7 @@
       "renameTab": "Tab umbenennen",
       "notifications": "Benachrichtigungen",
       "liveLimits": "Limits live mitlesen (Claude-Statusline)",
+      "autoFetch": "Git-Remotes im Hintergrund abrufen",
       "groupSync": "Sessions einer Gruppe abstimmen (Claude-Hook)",
       "timeSummaries": "Zeitblöcke von Claude zusammenfassen",
       "testNotification": "Benachrichtigung testen",

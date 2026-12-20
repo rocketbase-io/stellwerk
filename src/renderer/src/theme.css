@@ -3738,6 +3738,9 @@ body.resizing-row * {
 .git-behind {
   color: var(--blue);
 }
+:is(.tab-meta, .view-switch, .ss-branch) .git-behind {
+  font-weight: 700;
+}
 .git-changed {
   color: var(--amber);
 }

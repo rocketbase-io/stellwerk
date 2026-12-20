@@ -1499,6 +1499,7 @@
       "renameTab": "Renomear aba",
       "notifications": "Notificações",
       "liveLimits": "Ler limites em tempo real (linha de status do Claude)",
+      "autoFetch": "Fazer fetch dos remotos do Git em segundo plano",
       "groupSync": "Coordenar as sessões de um projeto (hook do Claude)",
       "timeSummaries": "Resumir blocos de trabalho com o Claude",
       "testNotification": "Notificação de teste",

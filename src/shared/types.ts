@@ -16,6 +16,9 @@ export interface GitInfo {
   branch: string | null
   /** Name des Worktrees, falls der Ordner in einem verknüpften Worktree liegt. */
   worktree: string | null
+  /** Commits gegenüber dem Upstream nach dem letzten Abruf; 0 ohne Upstream. */
+  ahead: number
+  behind: number
 }
 
 export interface TokenStats {

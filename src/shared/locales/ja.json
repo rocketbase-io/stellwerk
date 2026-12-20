@@ -1454,6 +1454,7 @@
       "renameTab": "タブの名前を変更",
       "notifications": "通知",
       "liveLimits": "使用制限をリアルタイムで取得（Claudeのステータスライン）",
+      "autoFetch": "Gitリモートをバックグラウンドでフェッチ",
       "groupSync": "プロジェクト内のセッションを連携（Claudeのフック）",
       "timeSummaries": "作業ブロックをClaudeで要約",
       "testNotification": "テスト通知",

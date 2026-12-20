@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { PluginViewKey } from '@shared/plugins'
 import type { AppState, TabGroup } from '@shared/types'
+import { Counts } from './git/Counts'
 import { STATUS_DOT, usePlugins } from './plugins/state'
 import { dotState, formatTokens, shortPath, type DotState } from './format'
 
@@ -47,7 +48,12 @@ export function StatusBar({
       {(group || !away) && (
         <span className="ss-item ss-project">{group ? group.name : t('statusBar.noProject')}</span>
       )}
-      {tab?.git?.branch && <span className="ss-item ss-branch">⎇ {tab.git.branch}</span>}
+      {tab?.git?.branch && (
+        <span className="ss-item ss-branch">
+          ⎇ {tab.git.branch}
+          <Counts ahead={tab.git.ahead} behind={tab.git.behind} />
+        </span>
+      )}
       {tab?.git?.worktree && <span className="ss-item">{t('worktree', { name: tab.git.worktree })}</span>}
       {cwd && (
         <span className="ss-item ss-path" title={cwd}>

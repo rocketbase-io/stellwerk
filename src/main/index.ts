@@ -105,6 +105,7 @@ import { listeningPorts, probe } from './run/detect'
 import { buildReport, tailOf } from './run/report'
 import { suggestRuns } from './run/suggest'
 import { DebugManager } from './debug/DebugManager'
+import { AutoFetch } from './git/autofetch'
 import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
 import { setupPlugins, type Plugins } from './plugins/setup'
@@ -639,6 +640,18 @@ const gitService = new GitService({
   openTerminal: (g, cwd) => {
     tabs.create({ groupId: g, cwd })
   },
+})
+
+/** Nur Tabs in Projekten: ein Abruf führt aus, was in der Konfiguration des Repos steht (z. B. `core.sshCommand`). */
+const autoFetch = new AutoFetch({
+  enabled: () => store.data.autoFetch && net.isOnline(),
+  dirs: () => {
+    const { tabs: all, activeTabId } = tabs.state()
+    const inProject = all.filter((x) => x.groupId)
+    const active = win?.isFocused() ? inProject.find((x) => x.id === activeTabId) : undefined
+    return { active: active?.cwd ?? null, all: inProject.map((x) => x.cwd) }
+  },
+  onFetched: () => tabs.refreshGit(),
 })
 
 // ---------- Plugins ----------
@@ -1386,6 +1399,17 @@ function buildMenu(): void {
           },
         },
         {
+          label: t('app:menu.autoFetch'),
+          type: 'checkbox',
+          checked: store.data.autoFetch,
+          click: (item) => {
+            store.update((d) => {
+              d.autoFetch = item.checked
+            })
+            void autoFetch.check()
+          },
+        },
+        {
           label: t('app:menu.groupSync'),
           type: 'checkbox',
           checked: store.data.groupSync,
@@ -1984,6 +2008,7 @@ function createWindow(): void {
   win.on('focus', () => {
     tabs.markActiveSeen()
     if (tabs.activeTabId) notifier.clearTab(tabs.activeTabId)
+    void autoFetch.check()
   })
   win.on('closed', () => {
     win = null
@@ -2009,6 +2034,7 @@ app.whenReady().then(async () => {
   void applyGroupSync(store.data.groupSync)
   tabs.restore()
   createWindow()
+  autoFetch.start()
   void remote.service.start()
   void sync.service.start()
   setTimeout(() => void sendStats(), 60_000).unref()
@@ -2070,6 +2096,7 @@ async function shutDown(): Promise<void> {
   // Zuerst: danach sind die Tabs weg, und das andere Gerät soll den letzten Stand bekommen.
   await sync.service.stop()
   updates.stop()
+  autoFetch.stop()
   watcher.closeAll()
   dictation.cancel()
   lsp.stopAll()

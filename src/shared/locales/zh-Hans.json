@@ -1454,6 +1454,7 @@
       "renameTab": "重命名标签页",
       "notifications": "通知",
       "liveLimits": "实时读取限额（Claude 状态栏）",
+      "autoFetch": "在后台获取 Git 远程更新",
       "groupSync": "协调项目中的会话（Claude hook）",
       "timeSummaries": "使用 Claude 总结工作时段",
       "testNotification": "测试通知",

@@ -46,6 +46,7 @@ import {
   worktreeDirName,
 } from './parse'
 import { errorText, git, gitBuffer, type GitOut } from './run'
+import { fetchRepo } from './autofetch'
 
 /** Build-Dateien, deren Ordner als Modul gilt. */
 const MODULE_FILES = [
@@ -1172,7 +1173,7 @@ export class GitService {
         const errors: string[] = []
         await Promise.all(
           dirs.map(async (d) => {
-            const r = await git(d, ['fetch', '--all', '--prune'], { timeoutMs: NET_TIMEOUT })
+            const r = await fetchRepo(d, false, NET_TIMEOUT)
             if (!r.ok) errors.push(`${basename(d)}: ${errorText(r, t('git:main.fetchFailed'))}`)
           }),
         )

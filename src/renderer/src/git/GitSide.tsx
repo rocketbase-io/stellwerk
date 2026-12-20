@@ -10,6 +10,7 @@ import {
   workdirChoices,
   type ChoiceDeps,
 } from './actions'
+import { Counts } from './Counts'
 import { tabsIn, wdLabel, type Act } from './util'
 
 interface Props {
@@ -31,25 +32,6 @@ interface Props {
 }
 
 const WD_ICON: Record<GitWorkdir['kind'], string> = { main: '◆', worktree: '⑂', clone: '⧉' }
-
-function Counts({ ahead, behind }: { ahead: number; behind: number }): React.JSX.Element | null {
-  const { t } = useTranslation('git')
-  if (!ahead && !behind) return null
-  return (
-    <span className="git-counts">
-      {ahead > 0 && (
-        <span className="git-ahead" title={t('side.aheadTitle', { count: ahead })}>
-          ↑{ahead}
-        </span>
-      )}
-      {behind > 0 && (
-        <span className="git-behind" title={t('side.behindTitle', { count: behind })}>
-          ↓{behind}
-        </span>
-      )}
-    </span>
-  )
-}
 
 function ClaudeDots({ tabs }: { tabs: TabState[] }): React.JSX.Element | null {
   const withClaude = tabs.filter((t) => t.claude)

@@ -7,7 +7,7 @@ import type { BlameLine, FileCommit, GitInfo, GitMark } from '@shared/types'
  * Wertet `git rev-parse --abbrev-ref HEAD --git-dir --git-common-dir --show-toplevel` aus.
  * Ein verknüpfter Worktree hat ein anderes git-dir als das gemeinsame.
  */
-export function parseRevParse(cwd: string, output: string): GitInfo | null {
+export function parseRevParse(cwd: string, output: string): Pick<GitInfo, 'branch' | 'worktree'> | null {
   const [head, gitDir, commonDir, toplevel] = output.trim().split('\n')
   if (!head || !gitDir || !commonDir) return null
   const isWorktree = resolve(cwd, gitDir) !== resolve(cwd, commonDir)
@@ -28,7 +28,12 @@ export async function readGit(cwd: string): Promise<GitInfo | null> {
     '--git-common-dir',
     '--show-toplevel',
   ])
-  return out === null ? null : parseRevParse(cwd, out)
+  const info = out === null ? null : parseRevParse(cwd, out)
+  if (!info) return null
+  // Scheitert ohne Upstream, also auch ohne Branch.
+  const counts = await run('git', ['-C', cwd, 'rev-list', '--left-right', '--count', 'HEAD...@{upstream}'])
+  const [ahead, behind] = (counts ?? '').trim().split(/\s+/).map(Number)
+  return { ...info, ahead: ahead || 0, behind: behind || 0 }
 }
 
 /** Kurzzeit-Cache, damit nicht jeder Poll pro Tab git startet. */
@@ -42,6 +47,10 @@ export class GitCache {
     const info = await readGit(cwd)
     this.cache.set(cwd, { at: Date.now(), info })
     return info
+  }
+
+  clear(): void {
+    this.cache.clear()
   }
 }
 

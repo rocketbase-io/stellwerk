@@ -1499,6 +1499,7 @@
       "renameTab": "Rename tab",
       "notifications": "Notifications",
       "liveLimits": "Read limits live (Claude status line)",
+      "autoFetch": "Fetch Git remotes in the background",
       "groupSync": "Coordinate sessions in a project (Claude hook)",
       "timeSummaries": "Summarize work blocks with Claude",
       "testNotification": "Test notification",

@@ -314,6 +314,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   localStorage, für alle Projekte, auch für die Dateien eines Commits): nach Ordnern und/oder Modulen gruppieren,
   Ignoriertes, Häkchen (Standard; Häkchen = gestaged, jede Datei steht einmal da, teils Gestagtes halb) oder getrennt
   nach gestaged/geändert. Module und Ignoriertes lädt `listExtras` nur, wenn die Ansicht sie zeigt.
+- Abruf im Hintergrund (`git/autofetch.ts`, Store `autoFetch`, Menü Shell): Repos der Tabs in Projekten, das aktive alle
+  5 Min., übrige alle 15, nach Fehlern seltener. Jeder Fetch läuft durch `fetchRepo` (je Repo nur einer gleichzeitig; still =
+  ohne Anmeldefenster, ohne `--prune`, ohne FETCH_HEAD). Abstand zum Upstream steht in `GitInfo.ahead`/`behind`, gezeigt von
+  `git/Counts.tsx` in Seitenleiste, Git-Reiter und Statusleiste.
 - Zeiterfassung (`src/main/time/`, Renderer `time/` + `project/`): `TimeTracker` verlängert je laufender Session
   einen Span (`store.sessionSpans`: Session × Gruppe × Zeitraum – nur Arbeit in stellwerk-Tabs zählt, nicht
   aufräumen). `claude/activity.ts` liest Transcripts inkrementell zu Turns (Cache `userData/time/turns/`; nach

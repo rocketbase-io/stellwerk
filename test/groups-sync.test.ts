@@ -104,7 +104,7 @@ const tab = (id: string, over: Partial<TabState>): TabState => ({
   cwd: '/p',
   process: 'zsh',
   tool: 'claude',
-  git: { branch: 'develop', worktree: null },
+  git: { branch: 'develop', worktree: null, ahead: 0, behind: 0 },
   claude: null,
   pendingResume: null,
   unseen: null,
@@ -144,7 +144,7 @@ const state = (): AppState => ({
     tab('a', { claude: claude('A', [agreement]) }),
     tab('b', {
       claude: claude('B', [{ ...agreement, direction: 'in', peer: 'A' }], 'Tab-Gruppen'),
-      git: { branch: 'feature', worktree: 'wt' },
+      git: { branch: 'feature', worktree: 'wt', ahead: 0, behind: 0 },
       cwd: '/p/wt',
     }),
     tab('c', { groupId: null, claude: claude('C') }),

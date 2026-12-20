@@ -115,6 +115,8 @@ export interface StoreData {
   updateChannel: UpdateChannel | null
   /** Updates von selbst suchen und laden. */
   autoUpdate: boolean
+  /** Remotes der offenen Projekte im Hintergrund abrufen (`git/autofetch.ts`). */
+  autoFetch: boolean
   /** Limits über eine eigene Claude-Statusline live mitlesen. */
   liveLimits: boolean
   /** Claude-Sessions einer Gruppe per Hook voneinander wissen lassen. */
@@ -163,6 +165,7 @@ export const DEFAULT_STORE: StoreData = {
   notifications: true,
   updateChannel: null,
   autoUpdate: true,
+  autoFetch: true,
   liveLimits: true,
   groupSync: true,
   sessionNames: {},
@@ -299,6 +302,7 @@ export function normalizeStore(raw: unknown): StoreData {
     notifications: raw.notifications !== false,
     updateChannel: isUpdateChannel(raw.updateChannel) ? raw.updateChannel : null,
     autoUpdate: raw.autoUpdate !== false,
+    autoFetch: raw.autoFetch !== false,
     liveLimits: raw.liveLimits !== false,
     groupSync: raw.groupSync !== false,
     sessionNames,

@@ -49,6 +49,7 @@ export const SYNC_SETTINGS = [
   'notifications',
   'updateChannel',
   'autoUpdate',
+  'autoFetch',
   'liveLimits',
   'groupSync',
   'timeSummaries',

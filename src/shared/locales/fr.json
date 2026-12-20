@@ -1499,6 +1499,7 @@
       "renameTab": "Renommer l’onglet",
       "notifications": "Notifications",
       "liveLimits": "Lire les limites en direct (ligne d’état de Claude)",
+      "autoFetch": "Récupérer les dépôts distants Git en arrière-plan",
       "groupSync": "Coordonner les sessions d’un projet (hook Claude)",
       "timeSummaries": "Résumer les blocs de travail avec Claude",
       "testNotification": "Tester les notifications",
