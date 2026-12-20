@@ -140,14 +140,10 @@ const viaChromium =
     })
 
 export async function chooseTransport(): Promise<Transport> {
-  try {
-    const { net } = await import('electron')
-    // Außerhalb von Electron liefert das Paket nur einen Pfad.
-    if (net as Net | undefined) return viaChromium(net)
-  } catch {
-    // nicht in Electron (Tests)
-  }
-  return viaFetch
+  // Außerhalb von Electron (Tests) nie importieren: das npm-Paket lädt dabei sein Programm herunter, wenn es fehlt.
+  if (!process.versions.electron) return viaFetch
+  const { net } = await import('electron')
+  return viaChromium(net)
 }
 
 export interface Received {
