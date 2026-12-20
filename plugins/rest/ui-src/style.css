@@ -575,3 +575,28 @@ textarea {
 .fp-list > p {
   padding: 0 8px;
 }
+
+.row .changed {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.source-note,
+.skipped {
+  margin: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--wait);
+  border-radius: 6px;
+}
+.skipped {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.skipped button {
+  flex-shrink: 0;
+}
+.dlg-buttons .apart {
+  margin-right: auto;
+}

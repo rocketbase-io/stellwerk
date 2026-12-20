@@ -48,7 +48,12 @@ const assertList = (list: AssertResult[]): HTMLElement =>
 
 let shownTab: 'body' | 'headers' | 'tests' = 'body'
 
-export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: boolean): void {
+export function showOutcome(
+  el: HTMLElement,
+  outcome: Outcome | null,
+  busy: boolean,
+  setValues: (names: string[]) => void,
+): void {
   el.replaceChildren()
   if (busy) return el.append(h('p', { class: 'muted pad' }, t('res.busy')))
   if (!outcome) return el.append(h('p', { class: 'muted pad' }, t('res.empty')))
@@ -64,7 +69,7 @@ export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: bool
         class: id === shownTab ? 'on' : '',
         onclick: () => {
           shownTab = id
-          showOutcome(el, outcome, false)
+          showOutcome(el, outcome, false, setValues)
         },
       },
       label,
@@ -91,6 +96,15 @@ export function showOutcome(el: HTMLElement, outcome: Outcome | null, busy: bool
     ),
     body,
   )
+  if (r.skipped.length)
+    body.append(
+      h(
+        'div',
+        { class: 'skipped', role: 'status' },
+        h('span', {}, t('res.skipped', { names: r.skipped.join(', ') })),
+        h('button', { class: 'small', onclick: () => setValues(r.skipped) }, t('res.setValues')),
+      ),
+    )
   if (redirected) body.append(h('p', { class: 'muted pad' }, redirected))
   if (failed && shownTab !== 'tests')
     body.append(h('p', { class: 'error pad' }, t('assert.failed', { count: failed })))

@@ -1,3 +1,4 @@
+import type { AuthChoice } from './protocol'
 import { emptyRequest, METHODS, urlWithParams, type RestRequest } from './request'
 
 // OpenAPI 3 und Swagger 2 → Anfragen: je Operation eine, je Tag ein Ordner, Beispielwerte aus den Schemata.
@@ -6,7 +7,12 @@ export interface Imported {
   title: string
   /** Adresse des ersten Servers, ohne Schrägstrich am Ende; '' = keine angegeben. */
   baseUrl: string
-  requests: { folder: string; request: RestRequest }[]
+  /** Anmeldung für alle; Anfragen, für die sie gilt, erben sie. */
+  auth: AuthChoice
+  /** Alle Anmeldungen der Beschreibung, die stellwerk senden kann. */
+  known: AuthChoice[]
+  /** `key`: Methode und Pfad, bleibt über Änderungen der Beschreibung hinweg gleich. */
+  requests: { key: string; folder: string; request: RestRequest }[]
 }
 
 type Obj = Record<string, unknown>
@@ -67,25 +73,33 @@ export function importOpenApi(root: unknown, source = ''): Imported {
     v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v)
 
   const schemes = obj(obj(doc.components).securitySchemes ?? doc.securityDefinitions)
-  const applyAuth = (r: RestRequest, op: Obj): void => {
-    const security = arr(op.security ?? doc.security)
-    const name = security.flatMap((x) => Object.keys(obj(x)))[0]
+  const none: AuthChoice = { auth: 'none', authFields: {} }
+  const choice = (name: string | undefined): AuthChoice => {
     const s = name ? deref(schemes[name]) : {}
-    r.auth = 'none'
     if (s.type === 'apiKey' && s.in !== 'cookie') {
-      r.auth = 'apikey'
-      r.authFields = {
-        key: str(s.name),
-        value: '{{apiKey}}',
-        placement: s.in === 'query' ? 'queryparams' : 'header',
-      }
-    } else if (s.type === 'basic' || (s.type === 'http' && str(s.scheme).toLowerCase() === 'basic')) {
-      r.auth = 'basic'
-      r.authFields = { username: '{{username}}', password: '{{password}}' }
-    } else if (['http', 'oauth2', 'openIdConnect'].includes(str(s.type))) {
-      r.auth = 'bearer'
-      r.authFields = { token: '{{token}}' }
+      const placement = s.in === 'query' ? 'queryparams' : 'header'
+      return { auth: 'apikey', authFields: { key: str(s.name), value: '{{apiKey}}', placement } }
     }
+    if (s.type === 'basic' || (s.type === 'http' && str(s.scheme).toLowerCase() === 'basic'))
+      return { auth: 'basic', authFields: { username: '{{username}}', password: '{{password}}' } }
+    if (['http', 'oauth2', 'openIdConnect'].includes(str(s.type)))
+      return { auth: 'bearer', authFields: { token: '{{token}}' } }
+    return none
+  }
+  const authOf = (security: unknown): AuthChoice =>
+    choice(arr(security).flatMap((x) => Object.keys(obj(x)))[0])
+  const operations = Object.values(obj(doc.paths)).flatMap((raw) => {
+    const item = deref(raw)
+    return METHODS.filter((m) => item[m]).map((m) => deref(item[m]))
+  })
+  // Steht die Anmeldung nur an den einzelnen Operationen, gilt die erste davon für alle, die sie nennen.
+  const shared = doc.security
+    ? authOf(doc.security)
+    : (operations.map((op) => authOf(op.security)).find((c) => c.auth !== 'none') ?? none)
+  const applyAuth = (r: RestRequest, op: Obj): void => {
+    const own = authOf(op.security ?? doc.security)
+    const same = JSON.stringify(own) === JSON.stringify(shared)
+    Object.assign(r, same ? { auth: 'inherit', authFields: {} } : own)
   }
 
   const requests: Imported['requests'] = []
@@ -147,13 +161,30 @@ export function importOpenApi(root: unknown, source = ''): Imported {
       applyAuth(r, op)
       const ok = Object.keys(obj(op.responses)).find((c) => /^2\d\d$/.test(c))
       if (ok) r.asserts.push({ name: 'res.status', value: `eq ${ok}`, enabled: true })
-      const folder = str(arr(op.tags)[0])
+      const folder = folderOf(str(arr(op.tags)[0]))
       r.seq = requests.filter((x) => x.folder === folder).length + 1
-      requests.push({ folder, request: r })
+      requests.push({ key: `${method} ${path}`, folder, request: r })
     }
   }
-  return { title: str(obj(doc.info).title) || 'API', baseUrl: serverOf(doc, source), requests }
+  const known = Object.keys(schemes)
+    .map(choice)
+    .filter((c) => c.auth !== 'none')
+  return {
+    title: str(obj(doc.info).title) || 'API',
+    baseUrl: serverOf(doc, source),
+    auth: shared,
+    known,
+    requests,
+  }
 }
+
+/** Tag als Ordner; `a/b` wird zu zwei Ebenen. */
+const folderOf = (tag: string): string =>
+  tag
+    .split('/')
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join('/')
 
 function serverOf(doc: Obj, source: string): string {
   const s = obj(arr(doc.servers)[0])

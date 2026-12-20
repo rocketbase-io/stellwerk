@@ -4,32 +4,33 @@ import { OPERATOR_NAMES } from '../shared/assert'
 import type { Pair } from '../shared/bru'
 import { isCurl, parseCurl } from '../shared/curl'
 import { formatJson } from '../shared/json'
-import type {
-  Collection,
-  CollectionInfo,
-  Env,
-  ImportResponse,
-  Listing,
-  InitResponse,
-  Opened,
-  Outcome,
-  RunStep,
-  Saved,
+import {
+  isLocal,
+  type Collection,
+  type CollectionInfo,
+  type Env,
+  type ImportResponse,
+  type Listing,
+  type InitResponse,
+  type Opened,
+  type Outcome,
+  type RunStep,
+  type Saved,
+  type Settings,
 } from '../shared/protocol'
 import {
   AUTH_MODES,
-  authFieldsOf,
   BODY_MODES,
   emptyRequest,
   METHODS,
   paramsFromUrl,
   urlWithParams,
-  type AuthMode,
   type BodyMode,
   type Method,
   type RestRequest,
 } from '../shared/request'
-import { askName, choose, dialog, envDialog } from './dialog'
+import { authEditor } from './auth'
+import { askName, choose, dialog, envDialog, settingsDialog } from './dialog'
 import { filePicker } from './filePicker'
 import { pairTable } from './pairs'
 import { showOutcome, showRun } from './response'
@@ -187,8 +188,8 @@ async function start(): Promise<void> {
     renderEditor()
     renderResult()
   }
-  async function reload(): Promise<void> {
-    info = coll === null ? null : ((await guard(call<CollectionInfo>({ type: 'load', coll }))) ?? null)
+  async function reload(fresh = false): Promise<void> {
+    info = coll === null ? null : ((await guard(call<CollectionInfo>({ type: 'load', coll, fresh }))) ?? null)
     if (info) {
       // Nur ohne frühere Wahl die erste nehmen; „Keine“ bleibt eine Wahl, eine verschwundene wird nicht ersetzt.
       if (env === null && localStorage.getItem(store(`env:${coll}`)) === null) env = info.envs[0] ?? null
@@ -196,17 +197,17 @@ async function start(): Promise<void> {
     }
     renderSide()
   }
-  async function refreshAll(): Promise<void> {
+  async function refreshAll(fresh = false): Promise<void> {
     const r = await guard(call<InitResponse>({ type: 'init' }))
     if (r) collections = r.collections
-    await reload()
+    await reload(fresh)
   }
 
   function renderSide(): void {
-    const folder = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+    const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
     const rows: HTMLElement[] = []
     const draw = (parent: string, depth: number): void => {
-      for (const f of info!.folders.filter((x) => folder(x) === parent)) {
+      for (const f of info!.folders.filter((x) => parentOf(x) === parent)) {
         const open = !closed.has(f)
         const toggle = (): void => {
           if (open) closed.add(f)
@@ -236,7 +237,7 @@ async function start(): Promise<void> {
         )
         if (open) draw(f, depth + 1)
       }
-      const items = info!.items.filter((x) => folder(x.path) === parent)
+      const items = info!.items.filter((x) => x.folder === parent)
       for (const x of items.sort((a, b) => a.seq - b.seq || a.name.localeCompare(b.name))) {
         const d = docs.get(x.path)
         rows.push(
@@ -245,20 +246,29 @@ async function start(): Promise<void> {
             {
               class: `row ${current?.path === x.path ? 'on' : ''}`,
               style: `--depth:${depth}`,
-              title: x.path,
+              title: isLocal(coll!) ? x.name : x.path,
               onclick: () => void open(x.path),
               oncontextmenu: (e) => {
                 e.preventDefault()
                 const m = e as MouseEvent
                 contextMenu(m.clientX, m.clientY, [
                   { label: t('menu.duplicate'), run: () => void duplicate(x.path) },
-                  null,
-                  { label: t('menu.delete'), danger: true, run: () => void remove(x.path) },
+                  ...(x.removable || x.changed
+                    ? [
+                        null,
+                        {
+                          label: t(x.removable ? 'menu.delete' : 'menu.reset'),
+                          danger: true,
+                          run: () => void remove(x.path),
+                        },
+                      ]
+                    : []),
                 ])
               },
             },
             h('span', { class: `method ${x.method ?? ''}` }, x.method ? short(x.method) : '–'),
             h('span', { class: 'row-name' }, x.name),
+            x.changed ? h('span', { class: 'changed', title: t('item.changed') }, icon('edit', 10)) : null,
             d && isDirty(d) ? h('span', { class: 'dirty', title: t('unsaved') }, '●') : null,
           ),
         )
@@ -288,9 +298,16 @@ async function start(): Promise<void> {
         h('span', { class: 'spacer' }),
         h(
           'button',
-          { class: 'icon-btn', title: t('refresh'), onclick: () => void refreshAll() },
+          { class: 'icon-btn', title: t('refresh'), onclick: () => void refreshAll(true) },
           icon('refresh'),
         ),
+        coll === null
+          ? null
+          : h(
+              'button',
+              { class: 'icon-btn', title: t('coll.settings'), onclick: () => void editSettings() },
+              icon('sliders'),
+            ),
         h(
           'button',
           { class: 'icon-btn', title: t('add'), onclick: (e) => addMenu(e as MouseEvent) },
@@ -304,6 +321,7 @@ async function start(): Promise<void> {
             h('p', { class: 'muted' }, t('coll.none')),
             h('button', { class: 'primary', onclick: () => importDialog() }, t('import.button')),
             h('button', { onclick: newCollection }, t('coll.new')),
+            h('p', { class: 'muted' }, t('coll.where')),
           )
         : h(
             'div',
@@ -331,6 +349,7 @@ async function start(): Promise<void> {
               icon('playAll'),
             ),
           ),
+      info?.note ? h('p', { class: 'source-note', role: 'status' }, info.note) : '',
       h('div', { class: 'rows' }, rows),
     )
   }
@@ -342,7 +361,7 @@ async function start(): Promise<void> {
         ? []
         : [
             { label: t('menu.new'), run: () => create('') },
-            { label: t('env.new'), run: newEnv },
+            { label: t('env.new'), run: () => newEnv() },
           ]),
       { label: t('import.button'), run: importDialog },
       { label: t('coll.new'), run: newCollection },
@@ -365,25 +384,18 @@ async function start(): Promise<void> {
       placeholder: 'http://localhost:8080/v3/api-docs',
       'aria-label': t('import.source'),
     })
-    const into = h('input', { type: 'checkbox', checked: coll !== null, disabled: coll === null })
     const files = filePicker(source, (dir) => call<Listing>({ type: 'browse', dir }))
     void guard(call<string[]>({ type: 'specs' })).then((list) => files.suggest(list ?? []))
     dialog(
       t('import.title'),
       t('import.ok'),
-      [
-        h('p', { class: 'muted' }, t('import.text')),
-        source,
-        files.el,
-        coll === null ? '' : h('label', { class: 'check' }, into, t('import.into')),
-      ],
+      [h('p', { class: 'muted' }, t('import.text')), source, files.el],
       async () => {
         if ([...docs.values()].some(isDirty)) throw new Error(t('unsavedFirst'))
-        const target = into.checked ? coll : null
-        const r = await call<ImportResponse>({ type: 'import', coll: target, source: source.value })
+        const r = await call<ImportResponse>({ type: 'import', source: source.value })
         await refreshAll()
         await select(r.coll)
-        say(t('import.done', { created: r.created, skipped: r.skipped }))
+        say(t('import.done', { count: r.count }))
       },
     )
   }
@@ -395,10 +407,48 @@ async function start(): Promise<void> {
     localStorage.setItem(store(`env:${coll}`), env)
     await reload()
   }
-  const newEnv = (): void => envDialog({ name: '', hash: null, vars: [], secrets: [] }, true, saveEnv)
-  async function editEnv(): Promise<void> {
+  const newEnv = (wanted: string[] = []): void =>
+    envDialog(
+      {
+        name: '',
+        hash: null,
+        vars: [],
+        secrets: wanted.map((name) => ({ name, isSet: false, value: null })),
+      },
+      true,
+      saveEnv,
+    )
+  async function editEnv(wanted: string[] = []): Promise<void> {
     const e = await guard(call<Env>({ type: 'env', coll: coll!, name: env! }))
-    if (e) envDialog(e, false, saveEnv)
+    if (!e) return
+    // Gerade vermisste Werte gleich mit anbieten.
+    for (const name of wanted)
+      if (![...e.vars, ...e.secrets].some((x) => x.name === name))
+        e.secrets.push({ name, isSet: false, value: null })
+    envDialog(e, false, saveEnv)
+    if (wanted.length)
+      document.querySelector<HTMLElement>('.dlg input[type=password]:placeholder-shown')?.focus()
+  }
+
+  async function editSettings(): Promise<void> {
+    const id = coll!
+    const s = await guard(call<Settings>({ type: 'settings', coll: id }))
+    if (!s) return
+    settingsDialog(s, isLocal(id), COMMON_HEADERS, {
+      save: async (settings) => {
+        await call({ type: 'saveSettings', coll: id, settings })
+        await refreshAll()
+      },
+      remove: async () => {
+        if (!(await call<boolean>({ type: 'removeCollection', coll: id }))) return false
+        docs.clear()
+        keepDrafts()
+        localStorage.removeItem(store(`env:${id}`))
+        await refreshAll()
+        await select(collections[0]?.id ?? null)
+        return true
+      },
+    })
   }
 
   // ---------- Anfragen ----------
@@ -440,7 +490,7 @@ async function start(): Promise<void> {
   async function duplicate(path: string): Promise<void> {
     const r =
       docs.get(path)?.request ?? (await guard(call<Opened>({ type: 'open', coll: coll!, path })))?.request
-    if (r) create(path.slice(0, Math.max(0, path.lastIndexOf('/'))), structuredClone(r))
+    if (r) create(info?.items.find((x) => x.path === path)?.folder ?? '', structuredClone(r))
   }
   async function remove(path: string): Promise<void> {
     if (!(await guard(call<boolean>({ type: 'remove', coll: coll!, path })))) return
@@ -448,6 +498,8 @@ async function start(): Promise<void> {
     keepDrafts()
     if (current?.path === path) current = null
     await reload()
+    // Zurückgesetzt statt gelöscht: gleich den Stand der Beschreibung zeigen.
+    if (current === null && info?.items.some((x) => x.path === path)) return open(path)
     renderEditor()
     renderResult()
   }
@@ -717,36 +769,7 @@ async function start(): Promise<void> {
         )
     } else if (tab === 'headers') parts.push(table('headers', { suggestions: COMMON_HEADERS }))
     else if (tab === 'auth') {
-      parts.push(
-        picker<AuthMode>(
-          AUTH_MODES,
-          r.auth,
-          (v) => t(`auth.${v}`),
-          (v) => {
-            r.auth = v
-            r.otherAuth = ''
-          },
-        ),
-      )
-      if (r.auth === 'none' && r.otherAuth) parts.push(note('error.unsupported', { what: r.otherAuth }))
-      if (r.auth === 'inherit') parts.push(note('auth.inheritHint'))
-      for (const f of authFieldsOf(r.auth)) {
-        const set = (v: string): void => {
-          r.authFields = { ...r.authFields, [f]: v }
-          changed()
-        }
-        const value = r.authFields[f] ?? ''
-        const field =
-          f === 'placement'
-            ? picker(['header', 'queryparams'], value || 'header', (v) => t(`auth.in.${v}`), set)
-            : h('input', {
-                value,
-                spellcheck: 'false',
-                oninput: (e) => set((e.target as HTMLInputElement).value),
-              })
-        parts.push(h('label', { class: 'field' }, h('span', {}, t(`auth.field.${f}`)), field))
-      }
-      if (r.auth !== 'inherit' && r.auth !== 'none') parts.push(note('auth.secretHint'))
+      parts.push(authEditor(r, AUTH_MODES, [], changed))
     } else if (tab === 'body') {
       const mode = picker<BodyMode>(
         BODY_MODES,
@@ -814,7 +837,10 @@ async function start(): Promise<void> {
   }
   function renderResult(): void {
     if (steps) showRun(result, steps, running, nameOf, (p) => void open(p))
-    else showOutcome(result, current?.outcome ?? null, current?.busy ?? false)
+    else
+      showOutcome(result, current?.outcome ?? null, current?.busy ?? false, (names) =>
+        env ? void editEnv(names) : newEnv(names),
+      )
   }
 
   addEventListener('keydown', (e) => {

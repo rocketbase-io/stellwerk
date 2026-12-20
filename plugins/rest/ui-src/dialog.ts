@@ -1,6 +1,8 @@
 import { h, icon } from '../../database/ui-src/dom'
 import { t } from '../../database/ui-src/i18n'
-import type { Env } from '../shared/protocol'
+import type { Env, Settings } from '../shared/protocol'
+import { AUTH_MODES } from '../shared/request'
+import { authEditor } from './auth'
 import { pairTable } from './pairs'
 
 /** Dialog mit Inhalt; `submit` wirft, um mit einer Meldung offen zu bleiben. */
@@ -9,6 +11,8 @@ export function dialog(
   ok: string,
   body: (Node | string)[],
   submit: () => Promise<void>,
+  /** Weitere Aktion links unten; `true` schließt den Dialog. */
+  extra?: { label: string; run(): Promise<boolean> },
 ): void {
   const error = h('p', { class: 'error', role: 'alert' })
   const el = h(
@@ -32,6 +36,21 @@ export function dialog(
       h(
         'div',
         { class: 'dlg-buttons' },
+        extra
+          ? h(
+              'button',
+              {
+                type: 'button',
+                class: 'danger apart',
+                onclick: () =>
+                  void extra.run().then(
+                    (done) => done && el.close(),
+                    (x: Error) => (error.textContent = x.message),
+                  ),
+              },
+              extra.label,
+            )
+          : null,
         h('button', { type: 'button', onclick: () => el.close() }, t('cancel')),
         h('button', { type: 'submit', class: 'primary' }, ok),
       ),
@@ -81,6 +100,42 @@ export function askName(
 ): void {
   const input = h('input', { value, required: true, maxlength: '100', 'aria-label': t('name.label') })
   dialog(title, ok, [input], () => done(input.value.trim()))
+}
+
+/** Was für alle Anfragen einer Sammlung gilt: Name, Header, Anmeldung. */
+export function settingsDialog(
+  settings: Settings,
+  local: boolean,
+  suggestions: string[],
+  on: { save(next: Settings): Promise<void>; remove(): Promise<boolean> },
+): void {
+  const draft = structuredClone(settings)
+  const name = h('input', {
+    value: draft.name,
+    required: true,
+    maxlength: '100',
+    'aria-label': t('name.label'),
+    oninput: () => (draft.name = name.value),
+  })
+  dialog(
+    t('coll.settings'),
+    t('save'),
+    [
+      local ? name : '',
+      draft.source ? h('p', { class: 'muted' }, t('coll.source', { source: draft.source })) : '',
+      h('h3', {}, t('coll.auth')),
+      authEditor(
+        draft,
+        AUTH_MODES.filter((m) => m !== 'inherit'),
+        draft.known,
+        () => undefined,
+      ),
+      h('h3', {}, t('coll.headers')),
+      pairTable(draft.headers, (next) => (draft.headers = next), { suggestions }),
+    ],
+    () => on.save(draft),
+    local ? { label: t('coll.remove'), run: on.remove } : undefined,
+  )
 }
 
 export function envDialog(env: Env, isNew: boolean, save: (env: Env) => Promise<void>): void {

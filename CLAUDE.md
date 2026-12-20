@@ -109,7 +109,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   ELK wäre besser, ist aber EPL-2.0), gezeichnet wird selbst: `scene.ts` erzeugt Formen mit Farbrollen, daraus werden
   Ansicht (CSS-Variablen), SVG, PNG (über Canvas) und PDF (`pdf.ts`, eigener Schreiber mit Grundschriften). Export über
   `ctx.ui.saveFile` (Ordnerwahl, nie überschreiben). Stand je Verbindung+Schema in localStorage.
-  REST (`plugins/rest`, standardmäßig aus): Sammlungen im Format von Bruno (`bruno.json`, `.bru`), reine Teile in
+  REST (`plugins/rest`, standardmäßig aus): schreibt von selbst nie ins Projekt. `src/backend.ts` = Ablage einer Sammlung,
+  zwei Umsetzungen: `local.ts` (Standard, `ctx.dataDir`) nimmt die Anfragen bei jedem Laden frisch aus der
+  OpenAPI-Beschreibung (Datei oder Adresse, Schlüssel = Methode + Pfad) und speichert nur Abweichungen je Feld und eigene;
+  `bruno.ts` öffnet vorhandene Bruno-Sammlungen (`bruno.json`, `.bru`), legt aber keine an. Fehlt ein Wert für Anmeldung
+  oder gemeinsame Header, wird ohne sie gesendet (`skipped`), fehlt er in der Anfrage selbst, nicht. Reine Teile in
   `shared/` (`bru.ts` lässt Unbekanntes unverändert, `request.ts`, `assert.ts`, `curl.ts`, `openapi.ts`). Gesendet wird mit
   Electrons `net.request` im Plugin-Prozess; Weiterleitungen folgt `send.ts` selbst und gibt fremden Hosts keine
   Zugangsdaten. JSON nie über `JSON.parse`/`stringify` umformen (rundet große Kennungen), sondern `shared/json.ts`.

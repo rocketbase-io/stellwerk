@@ -1,56 +1,31 @@
-import { readFile, rm } from 'node:fs/promises'
-import { basename, join, relative, sep } from 'node:path'
-import { parse } from 'yaml'
+import { join, relative, sep } from 'node:path'
 import type { PluginContext } from '../../../src/shared/plugin-api'
 import en from '../locales/en.json'
 import { readVars, runAsserts } from '../shared/assert'
-import { BruError, pairsOf, parseBru, printSafely, withBlock, type Block } from '../shared/bru'
+import { BruError } from '../shared/bru'
 import { toCurl } from '../shared/curl'
-import { importOpenApi, isOpenApi } from '../shared/openapi'
-import type {
-  Env,
-  ImportResponse,
-  Incoming,
-  InitResponse,
-  Outcome,
-  Outgoing,
-  Request,
-  RunStep,
-  Saved,
+import {
+  isLocal,
+  type Collection,
+  type Env,
+  type ImportResponse,
+  type Incoming,
+  type InitResponse,
+  type Outcome,
+  type Outgoing,
+  type Request,
+  type RunStep,
+  type TreeItem,
 } from '../shared/protocol'
-import {
-  fill,
-  fromRequest,
-  prepare,
-  PrepareError,
-  toRequest,
-  type Prepared,
-  type RestRequest,
-  type Vars,
-} from '../shared/request'
-import {
-  browse,
-  defaultsFor,
-  dotEnv,
-  fileName,
-  findCollections,
-  freePath,
-  hashOf,
-  inside,
-  isBroad,
-  loadCollection,
-  readBlocks,
-  requestName,
-  walk,
-  writeText,
-} from './files'
+import { fill, prepare, PrepareError, type Prepared, type RestRequest, type Vars } from '../shared/request'
+import { UserError, type Backend } from './backend'
+import { brunoBackend } from './bruno'
+import { browse, findCollections, hashOf, inside, isBroad, walk } from './files'
+import { LocalStore } from './local'
 import { chooseTransport, send, toData, type Transport } from './send'
 
 const VIEW = 'rest'
 const SHOWN = 2 * 1024 * 1024
-const MAX_SPEC_BYTES = 20 * 1024 * 1024
-/** Ordner einer neuen Sammlung im Projekt. */
-const NEW_DIR = 'bruno'
 
 export function activate(ctx: PluginContext): void {
   const texts = Object.fromEntries(Object.keys(en).map((k) => [k, ctx.t(k)]))
@@ -65,60 +40,59 @@ export function activate(ctx: PluginContext): void {
     if (isBroad(p.folder)) throw new Error(ctx.t('error.broad'))
     return p.folder
   }
-  const rootOf = async (groupId: string | null, coll: string): Promise<string> =>
-    inside(await projectDir(groupId), coll)
-
-  const slot = (root: string, env: string | null): string => `${root}\n${env ?? ''}`
-  /** Text für die Platte; wirft, wenn er sich nicht unverändert wieder lesen ließe. */
-  const print = (blocks: readonly Block[]): string => {
-    const text = printSafely(blocks)
-    if (text === null) throw new Error(ctx.t('error.value'))
-    return text
+  const local = new LocalStore({ dataDir: ctx.dataDir, fetchText, t: (k, vars) => ctx.t(k, vars) })
+  async function backend(groupId: string | null, coll: string): Promise<Backend> {
+    const project = await projectDir(groupId)
+    if (isLocal(coll)) return local.backend(project, coll)
+    return brunoBackend(await inside(project, coll), {
+      id: coll,
+      name: coll.slice(coll.lastIndexOf('/') + 1),
+    })
   }
-  const secretKey = (root: string, env: string, name: string): string =>
-    `env:${hashOf(root).slice(0, 16)}:${env}:${name}`
-  const envFile = (root: string, name: string): Promise<string> =>
-    inside(root, `environments/${fileName(name)}.bru`)
-  const secretNames = async (root: string, env: string): Promise<string[]> => {
-    const b = (await readBlocks(await envFile(root, env))).find((x) => x.name === 'vars:secret')
-    return b?.kind === 'list' ? b.items.filter((x) => !x.startsWith('~')) : []
+  async function collections(project: string): Promise<Collection[]> {
+    const bruno = (await findCollections(project)).map((c) => ({ ...c, name: `${c.name} (Bruno)` }))
+    return [...(await local.list(project)), ...bruno]
   }
 
-  /** Umgebung mit allen, von denen sie erbt (`extends: Basis`), die unterste zuerst. */
-  async function envChain(root: string, env: string): Promise<string[]> {
-    const out = [env]
-    for (;;) {
-      const base = (await readBlocks(await envFile(root, out[0]))).find((b) => b.name === 'extends')
-      if (base?.kind !== 'line' || out.includes(base.value) || out.length > 10) return out
-      out.unshift(base.value)
-    }
+  async function fetchText(url: string): Promise<string> {
+    transport ??= chooseTransport()
+    const p: Prepared = { method: 'GET', url, headers: [], body: null, multipart: false, skipped: [] }
+    const r = await send(await transport, p, AbortSignal.timeout(30_000), () =>
+      Promise.reject(new Error('path')),
+    )
+    if (r.status !== 200 || r.text === null) throw new UserError('error.spec')
+    return r.text
   }
+
+  const slot = (key: string, env: string | null): string => `${key}\n${env ?? ''}`
+  const secretKey = (key: string, env: string, name: string): string =>
+    `env:${hashOf(key).slice(0, 16)}:${env}:${name}`
 
   async function variables(
-    root: string,
-    path: string,
+    b: Backend,
+    inherited: { name: string; value: string; enabled: boolean }[],
     request: RestRequest,
     env: string | null,
   ): Promise<Vars> {
-    const { vars } = await defaultsFor(root, path)
-    const out: Vars = await dotEnv(root)
-    const add = (list: { name: string; value: string; enabled: boolean }[]): void => {
+    const out: Vars = await b.dotEnv()
+    const add = (list: typeof inherited): void => {
       for (const v of list) if (v.enabled && v.name) out[v.name.replace(/^@/, '')] = v.value
     }
-    add(vars)
+    add(inherited)
     // Geerbtes zuerst, die gewählte Umgebung überschreibt es.
-    for (const name of env ? await envChain(root, env) : []) {
-      add(pairsOf(await readBlocks(await envFile(root, name)), 'vars'))
-      for (const key of await secretNames(root, name)) {
-        const value = await ctx.secrets.get(secretKey(root, name, key))
+    for (const e of env ? await b.envChain(env) : []) {
+      add(e.vars)
+      for (const key of e.secrets) {
+        const value = await ctx.secrets.get(secretKey(b.key, e.name, key))
         if (value !== null) out[key] = value
       }
     }
     add(request.varsBefore)
-    return { ...out, ...remembered.get(slot(root, env)) }
+    return { ...out, ...remembered.get(slot(b.key, env)) }
   }
 
   function problem(e: unknown): string {
+    if (e instanceof UserError) return ctx.t(e.text, e.vars)
     if (e instanceof PrepareError) return ctx.t(`error.${e.code}`, { what: e.detail })
     if (e instanceof BruError) return ctx.t('error.syntax', { line: e.line })
     if (e instanceof Error && e.name === 'TimeoutError') return ctx.t('error.timeout')
@@ -129,35 +103,36 @@ export function activate(ctx: PluginContext): void {
   }
 
   async function build(
-    root: string,
+    b: Backend,
     path: string,
     request: RestRequest,
     env: string | null,
   ): Promise<{ prepared: Prepared; vars: Vars }> {
-    const vars = await variables(root, path, request, env)
-    return { prepared: prepare(request, vars, await defaultsFor(root, path)), vars }
+    const defaults = await b.defaults(path)
+    const vars = await variables(b, defaults.vars, request, env)
+    return { prepared: prepare(request, vars, defaults), vars }
   }
 
   async function execute(
-    root: string,
+    b: Backend,
     path: string,
     request: RestRequest,
     env: string | null,
     cancel: AbortSignal,
   ): Promise<Outcome> {
     try {
-      const { prepared, vars } = await build(root, path, request, env)
+      const { prepared, vars } = await build(b, path, request, env)
       const seconds = Number((await ctx.settings.get()).timeout) || 30
       const signal = AbortSignal.any([cancel, AbortSignal.timeout(seconds * 1000)])
       transport ??= chooseTransport()
       const r = await send(await transport, prepared, signal, (file) =>
-        inside(root, file.replace(/^\.\//, '')),
+        inside(b.files, file.replace(/^\.\//, '')),
       )
       const data = toData(r)
       const found = readVars(request.varsAfter, data)
       if (Object.keys(found).length) {
         // Nie über die Umgebung hinaus: ein Token aus „Dev“ hat bei „Prod“ nichts zu suchen.
-        const key = slot(root, env)
+        const key = slot(b.key, env)
         remembered.set(key, { ...remembered.get(key), ...found })
       }
       const asserts = runAsserts(request.asserts, data, (s) => fill(s, { ...vars, ...found }, new Set()))
@@ -169,6 +144,7 @@ export function activate(ctx: PluginContext): void {
           text: cut ? r.text!.slice(0, SHOWN) : r.text,
           truncated: r.truncated || cut,
           asserts,
+          skipped: prepared.skipped,
           vars: found,
         },
       }
@@ -189,78 +165,6 @@ export function activate(ctx: PluginContext): void {
     }
   }
 
-  async function newCollection(project: string, name: string): Promise<string> {
-    for (let i = 1; ; i += 1) {
-      const id = i > 1 ? `${NEW_DIR}-${i}` : NEW_DIR
-      const dir = await inside(project, id)
-      // Auch ein leerer oder fremder Ordner bleibt unangetastet.
-      if ((await readFile(join(dir, 'bruno.json')).catch(() => null)) || (await exists(dir))) continue
-      const config = { version: '1', name, type: 'collection', ignore: ['node_modules', '.git'] }
-      await writeText(join(dir, 'bruno.json'), `${JSON.stringify(config, null, 2)}\n`)
-      return id
-    }
-  }
-  const exists = (dir: string): Promise<boolean> =>
-    readFile(dir).then(
-      () => true,
-      (e: NodeJS.ErrnoException) => e.code !== 'ENOENT',
-    )
-
-  async function readSpec(project: string, source: string): Promise<unknown> {
-    let text: string
-    if (/^https?:\/\//i.test(source)) {
-      transport ??= chooseTransport()
-      const p: Prepared = { method: 'GET', url: source, headers: [], body: null, multipart: false }
-      const r = await send(await transport, p, AbortSignal.timeout(30_000), () =>
-        Promise.reject(new Error('path')),
-      )
-      if (r.status !== 200 || r.text === null) throw new Error(ctx.t('error.spec'))
-      text = r.text
-    } else text = await readFile(await inside(project, source), 'utf8')
-    if (text.length > MAX_SPEC_BYTES) throw new Error(ctx.t('error.spec'))
-    let doc: unknown
-    try {
-      doc = parse(text, { maxAliasCount: 1000 })
-    } catch {
-      doc = null
-    }
-    if (!isOpenApi(doc)) throw new Error(ctx.t('error.spec'))
-    return doc
-  }
-
-  /** Vorhandene Anfragen (gleiche Methode und Adresse) bleiben, wie sie sind: noch einmal einlesen ergänzt nur Neues. */
-  async function importSpec(project: string, coll: string | null, source: string): Promise<ImportResponse> {
-    const spec = importOpenApi(await readSpec(project, source), source)
-    const id = coll ?? (await newCollection(project, spec.title))
-    const root = await inside(project, id)
-    const info = await loadCollection(root, { id, name: '' })
-    const key = (r: RestRequest): string => `${r.method} ${r.url.split('?')[0]}`
-    const have = new Set<string>()
-    for (const item of info.items) {
-      const r = item.method ? toRequest(await readBlocks(await inside(root, item.path))) : null
-      if (r) have.add(key(r))
-    }
-    let created = 0
-    for (const { folder, request } of spec.requests) {
-      if (have.has(key(request))) continue
-      const path = await freePath(root, folder ? requestName(folder) : '', request.name)
-      await writeText(await inside(root, path), print(fromRequest(request)))
-      created += 1
-    }
-    if (!info.envs.length) {
-      const env = [{ name: 'baseUrl', value: spec.baseUrl, enabled: true }]
-      const used = JSON.stringify(spec.requests)
-      const secrets = ['token', 'username', 'password', 'apiKey'].filter((n) => used.includes(`{{${n}}}`))
-      const blocks = withBlock([{ name: 'vars', kind: 'pairs', pairs: env }], {
-        name: 'vars:secret',
-        kind: 'list',
-        items: secrets,
-      })
-      await writeText(await envFile(root, 'Default'), print(blocks))
-    }
-    return { coll: id, created, skipped: spec.requests.length - created }
-  }
-
   async function findSpecs(project: string): Promise<string[]> {
     const out: string[] = []
     await walk(project, (dir, files) => {
@@ -274,100 +178,84 @@ export function activate(ctx: PluginContext): void {
   async function handle(groupId: string | null, req: Request): Promise<unknown> {
     switch (req.type) {
       case 'init':
-        return { texts, collections: await findCollections(await projectDir(groupId)) } satisfies InitResponse
-      case 'load': {
-        const root = await rootOf(groupId, req.coll)
-        return loadCollection(root, { id: req.coll, name: '' })
-      }
+        return { texts, collections: await collections(await projectDir(groupId)) } satisfies InitResponse
+      case 'load':
+        return (await backend(groupId, req.coll)).load(req.fresh === true)
       case 'newCollection':
-        return newCollection(await projectDir(groupId), req.name)
-      case 'open': {
-        const text = await readFile(await inside(await rootOf(groupId, req.coll), req.path), 'utf8')
-        const request = toRequest(parseBru(text))
-        if (!request) throw new Error(ctx.t('error.notHttp'))
-        return { request, hash: hashOf(text) }
+        return local.create(await projectDir(groupId), req.name)
+      case 'removeCollection': {
+        const project = await projectDir(groupId)
+        const { name, key } = await local.backend(project, req.coll).then(async (b) => ({
+          name: (await b.settings()).name,
+          key: b.key,
+        }))
+        const message = ctx.t('coll.removeAsk', { name })
+        const detail = ctx.t('coll.removeDetail')
+        if (!(await ctx.ui.confirm({ message, detail, ok: ctx.t('coll.removeOk') }))) return false
+        for (const e of await local.remove(project, req.coll))
+          for (const s of e.secrets) await ctx.secrets.set(secretKey(key, e.name, s), null)
+        return true
       }
-      case 'save': {
-        const file = await inside(await rootOf(groupId, req.coll), req.path)
-        const text = await readFile(file, 'utf8')
-        // Zwischendurch von außen geändert (Claude, Git, Bruno): nie überschreiben.
-        if (hashOf(text) !== req.hash) return { ok: false, hash: hashOf(text) } satisfies Saved
-        const next = print(fromRequest(req.request, parseBru(text)))
-        await writeText(file, next)
-        return { ok: true, hash: hashOf(next) } satisfies Saved
-      }
-      case 'create': {
-        const root = await rootOf(groupId, req.coll)
-        const path = await freePath(root, req.folder, req.request.name)
-        await writeText(await inside(root, path), print(fromRequest(req.request)))
-        return path
-      }
+      case 'settings':
+        return (await backend(groupId, req.coll)).settings()
+      case 'saveSettings':
+        return (await backend(groupId, req.coll)).saveSettings(req.settings)
+      case 'open':
+        return (await backend(groupId, req.coll)).open(req.path)
+      case 'save':
+        return (await backend(groupId, req.coll)).save(req.path, req.request, req.hash)
+      case 'create':
+        return (await backend(groupId, req.coll)).create(req.folder, req.request)
       case 'remove': {
-        const file = await inside(await rootOf(groupId, req.coll), req.path)
-        if (!file.endsWith('.bru')) throw new Error(ctx.t('error.path'))
-        const message = ctx.t('remove.ask', { name: basename(req.path, '.bru') })
-        if (!(await ctx.ui.confirm({ message, detail: req.path, ok: ctx.t('remove.ok') }))) return false
-        await rm(file)
+        const b = await backend(groupId, req.coll)
+        const item = (await b.load(false)).items.find((x) => x.path === req.path)
+        if (!item) throw new UserError('error.gone')
+        const what = item.removable ? 'remove' : 'reset'
+        const message = ctx.t(`${what}.ask`, { name: item.name })
+        if (!(await ctx.ui.confirm({ message, ok: ctx.t(`${what}.ok`) }))) return false
+        await b.remove(req.path)
         return true
       }
       case 'env': {
-        const root = await rootOf(groupId, req.coll)
-        const names = await secretNames(root, req.name)
-        const text = await readFile(await envFile(root, req.name), 'utf8')
-        return {
-          name: req.name,
-          hash: hashOf(text),
-          vars: pairsOf(await readBlocks(await envFile(root, req.name)), 'vars'),
-          secrets: await Promise.all(
-            names.map(async (name) => ({
-              name,
-              isSet: (await ctx.secrets.get(secretKey(root, req.name, name))) !== null,
-              value: null,
-            })),
-          ),
-        } satisfies Env
+        const b = await backend(groupId, req.coll)
+        const e = await b.env(req.name)
+        const secrets = await Promise.all(
+          e.secrets.map(async (name) => ({
+            name,
+            isSet: (await ctx.secrets.get(secretKey(b.key, req.name, name))) !== null,
+            value: null,
+          })),
+        )
+        return { name: e.name, hash: e.hash, vars: e.vars, secrets } satisfies Env
       }
       case 'saveEnv': {
-        const root = await rootOf(groupId, req.coll)
-        const { vars, secrets, hash } = req.env
-        // Ein Name für Datei, geheime Werte und Auswahl.
-        const name = fileName(req.env.name)
-        const file = await envFile(root, name)
-        const there = await readFile(file, 'utf8').catch(() => null)
-        if (hash === null && there !== null) throw new Error(ctx.t('error.exists', { name }))
-        if (hash !== null && (there === null || hashOf(there) !== hash))
-          throw new Error(ctx.t('error.changed'))
-        let blocks = await readBlocks(file)
-        blocks = withBlock(blocks, { name: 'vars', kind: 'pairs', pairs: vars.filter((v) => v.name) })
-        const items = secrets.map((s) => s.name).filter((n) => /^[\w.-]+$/.test(n))
-        const old = blocks.find((b) => b.name === 'vars:secret')
-        const notes = old?.kind === 'list' ? old.notes : undefined
-        // Ausgeschaltete (`~name`) zeigt der Dialog nicht, sie bleiben stehen.
-        if (old?.kind === 'list') items.push(...old.items.filter((x) => x.startsWith('~')))
-        blocks = withBlock(blocks, { name: 'vars:secret', kind: 'list', items, notes })
-        await writeText(file, print(blocks.length ? blocks : [{ name: 'vars', kind: 'pairs', pairs: [] }]))
-        // Erst die Datei: scheitert sie, bleiben auch die geheimen Werte, wie sie waren.
-        for (const s of secrets)
+        const b = await backend(groupId, req.coll)
+        const gone = req.env.hash === null ? [] : (await b.env(req.env.name)).secrets
+        const name = await b.saveEnv(req.env)
+        // Erst die Umgebung: scheitert sie, bleiben auch die geheimen Werte, wie sie waren.
+        for (const s of req.env.secrets)
           if (s.name && s.value !== null)
-            await ctx.secrets.set(secretKey(root, name, s.name), s.value || null)
+            await ctx.secrets.set(secretKey(b.key, name, s.name), s.value || null)
+        for (const n of gone)
+          if (!req.env.secrets.some((s) => s.name === n))
+            await ctx.secrets.set(secretKey(b.key, name, n), null)
         return name
       }
       case 'send': {
-        const root = await rootOf(groupId, req.coll)
-        return exclusive(groupId, (signal) => execute(root, req.path, req.request, req.env, signal))
+        const b = await backend(groupId, req.coll)
+        return exclusive(groupId, (signal) => execute(b, req.path, req.request, req.env, signal))
       }
       case 'cancel':
         running.get(groupId)?.abort()
         return null
       case 'curl': {
-        const root = await rootOf(groupId, req.coll)
-        return toCurl((await build(root, req.path, req.request, req.env)).prepared)
+        const b = await backend(groupId, req.coll)
+        return toCurl((await build(b, req.path, req.request, req.env)).prepared)
       }
       case 'run': {
-        const root = await rootOf(groupId, req.coll)
-        const info = await loadCollection(root, { id: req.coll, name: '' })
-        const items = info.items
-          .filter((x) => x.method && (!req.folder || x.path.startsWith(`${req.folder}/`)))
+        const b = await backend(groupId, req.coll)
+        const items = (await b.load(false)).items
+          .filter((x) => x.method && (!req.folder || `${x.folder}/`.startsWith(`${req.folder}/`)))
           .sort(byPlace)
         if (!items.length) return 0
         const ok = await ctx.ui.confirm({
@@ -381,8 +269,7 @@ export function activate(ctx: PluginContext): void {
             if (signal.aborted) break
             let outcome: Outcome
             try {
-              const r = toRequest(parseBru(await readFile(await inside(root, item.path), 'utf8')))!
-              outcome = await execute(root, item.path, r, req.env, signal)
+              outcome = await execute(b, item.path, (await b.open(item.path)).request, req.env, signal)
               if (outcome.ok) outcome.sent.text = null
             } catch (e) {
               outcome = { ok: false, error: problem(e) }
@@ -398,7 +285,7 @@ export function activate(ctx: PluginContext): void {
       case 'specs':
         return findSpecs(await projectDir(groupId))
       case 'import':
-        return importSpec(await projectDir(groupId), req.coll, req.source.trim())
+        return local.import(await projectDir(groupId), req.source.trim()) satisfies Promise<ImportResponse>
     }
   }
 
@@ -413,7 +300,5 @@ export function activate(ctx: PluginContext): void {
 }
 
 /** Reihenfolge des Laufs: Ordner für Ordner, darin nach `seq` wie in Bruno. */
-function byPlace(a: { path: string; seq: number }, b: { path: string; seq: number }): number {
-  const dir = (p: string): string => p.slice(0, p.lastIndexOf('/') + 1)
-  return dir(a.path).localeCompare(dir(b.path)) || a.seq - b.seq || a.path.localeCompare(b.path)
-}
+const byPlace = (a: TreeItem, b: TreeItem): number =>
+  a.folder.localeCompare(b.folder) || a.seq - b.seq || a.path.localeCompare(b.path)

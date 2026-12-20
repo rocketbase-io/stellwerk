@@ -51,6 +51,7 @@ const ICONS: Record<string, string> = {
   fit: 'M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10',
   download: 'M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10',
   sidebar: 'M2.5 3h11v10h-11ZM10 3v10',
+  sliders: 'M2.5 5h5M11 5h2.5M9.25 3.25v3.5M2.5 11h2.5M8.5 11h5M6.75 9.25v3.5',
 }
 
 export function icon(name: keyof typeof ICONS | string, size = 14): SVGSVGElement {

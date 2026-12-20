@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -12,7 +13,17 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { CollectionInfo, Env, Opened, Outcome, Outgoing, Request } from '../plugins/rest/shared/protocol'
+import type {
+  CollectionInfo,
+  Env,
+  InitResponse,
+  Opened,
+  Outcome,
+  Outgoing,
+  Request,
+  Settings,
+  TreeItem,
+} from '../plugins/rest/shared/protocol'
 import { isBroad } from '../plugins/rest/src/files'
 import { activate } from '../plugins/rest/src/main'
 import type { PluginContext } from '../src/shared/plugin-api'
@@ -396,8 +407,10 @@ paths:
     const [get, put] = r.requests
     expect(get).toMatchObject({
       folder: 'items',
-      request: { name: 'Lesen', method: 'get', auth: 'bearer', seq: 1 },
+      request: { name: 'Lesen', method: 'get', auth: 'inherit', seq: 1 },
     })
+    expect(r.auth).toEqual({ auth: 'bearer', authFields: { token: '{{token}}' } })
+    expect(get.key).toBe('get /items/{item-id}')
     expect(get.request.url).toBe('{{baseUrl}}/items/:item-id')
     expect(get.request.query).toEqual([on('full', 'false', false)])
     expect(get.request.asserts).toEqual([on('res.status', 'eq 200')])
@@ -436,10 +449,17 @@ paths:
 
 describe('Plugin am Stück', () => {
   let dir = ''
+  let data = ''
   let server: Server
   let base = ''
   const secrets = new Map<string, string>()
-  const seen: { method?: string; url?: string; auth?: string; body: string }[] = []
+  const seen: {
+    method?: string
+    url?: string
+    auth?: string
+    headers: Record<string, unknown>
+    body: string
+  }[] = []
   let answer = true
   const posts: Outgoing[] = []
   let deliver: (m: { groupId: string | null; data: unknown }) => void = () => undefined
@@ -459,11 +479,18 @@ describe('Plugin am Stück', () => {
 
   beforeAll(async () => {
     dir = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-rest-')))
+    data = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-rest-data-')))
     server = createServer((req, res) => {
       let body = ''
       req.on('data', (d: Buffer) => (body += d.toString()))
       req.on('end', () => {
-        seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, body })
+        seen.push({
+          method: req.method,
+          url: req.url,
+          auth: req.headers.authorization,
+          headers: req.headers,
+          body,
+        })
         if (req.url === '/langsam') return
         res.setHeader('Content-Type', 'application/json')
         res.statusCode = req.method === 'POST' ? 201 : 200
@@ -473,6 +500,7 @@ describe('Plugin am Stück', () => {
     await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
     activate({
+      dataDir: data,
       t: (k: string, vars?: Record<string, string | number>) =>
         `${k} ${Object.values(vars ?? {}).join(' ')}`.trim(),
       projects: { get: async () => ({ folder: dir }) },
@@ -491,10 +519,14 @@ describe('Plugin am Stück', () => {
   afterAll(async () => {
     server.closeAllConnections()
     await new Promise((r) => server.close(r))
-    rmSync(dir, { recursive: true, force: true })
+    for (const d of [dir, data]) rmSync(d, { recursive: true, force: true })
   })
+  const stored = (): string =>
+    readdirSync(join(data, 'collections'))
+      .map((f) => readFileSync(join(data, 'collections', f), 'utf8'))
+      .join()
 
-  it('OpenAPI einlesen, Umgebung mit Geheimnis, senden, prüfen, Wert merken, laufen lassen', async () => {
+  it('OpenAPI öffnen, Umgebung mit Geheimnis, senden, prüfen, Wert merken, laufen lassen', async () => {
     mkdirSync(join(dir, 'docs'))
     const spec = {
       openapi: '3.0.0',
@@ -524,25 +556,27 @@ describe('Plugin am Stück', () => {
       files: ['openapi.json', 'petstore.YAML'],
     })
     await expect(call({ type: 'browse', dir: '../' })).rejects.toThrow()
-    const imported = { type: 'import', coll: null, source: 'docs/openapi.json' } as const
-    expect(await call(imported)).toEqual({ coll: 'bruno', created: 2, skipped: 0 })
-    expect(await call({ ...imported, coll: 'bruno' })).toEqual({ coll: 'bruno', created: 0, skipped: 2 })
-    const info = await call<CollectionInfo>({ type: 'load', coll: 'bruno' })
-    expect(info.envs).toEqual(['Default'])
-    expect(info.items.map((x) => [x.path, x.method])).toEqual([
-      ['items/Alle.bru', 'get'],
-      ['items/Neu.bru', 'post'],
-    ])
 
-    const env = await call<Env>({ type: 'env', coll: 'bruno', name: 'Default' })
+    const { coll, count } = await call<{ coll: string; count: number }>({
+      type: 'import',
+      source: 'docs/openapi.json',
+    })
+    expect(count).toBe(2)
+    expect(await call({ type: 'import', source: 'docs/openapi.json' })).toEqual({ coll, count })
+    const load = (): Promise<CollectionInfo> => call({ type: 'load', coll })
+    expect(await load()).toMatchObject({ name: 'Laden', folders: ['items'], envs: ['Default'], note: null })
+    const path = 'spec:post /items'
+    const env = await call<Env>({ type: 'env', coll, name: 'Default' })
     expect(env).toMatchObject({ vars: [on('baseUrl', base)], secrets: [{ name: 'token', isSet: false }] })
-    const path = 'items/Neu.bru'
-    const { request, hash } = await call<Opened>({ type: 'open', coll: 'bruno', path })
-    const send = { type: 'send', coll: 'bruno', path, request, env: 'Default' } as const
-    expect(await call(send)).toEqual({ ok: false, error: 'error.missing token' })
+    const { request, hash } = await call<Opened>({ type: 'open', coll, path })
+    const send = { type: 'send', coll, path, request, env: 'Default' } as const
+
+    // Ohne Token geht die Anfrage trotzdem raus, und die Antwort nennt, was fehlte.
+    expect(await call(send)).toMatchObject({ ok: true, sent: { status: 201, skipped: ['token'] } })
+    expect(seen.at(-1)).toMatchObject({ method: 'POST', url: '/items', auth: undefined })
     env.secrets[0].value = 'geheim!'
-    await call({ type: 'saveEnv', coll: 'bruno', env })
-    expect(readFileSync(join(dir, 'bruno/environments/Default.bru'), 'utf8')).not.toContain('geheim!')
+    await call({ type: 'saveEnv', coll, env })
+    expect(stored()).not.toContain('geheim!')
 
     request.varsAfter = [on('token', 'res.body.token')]
     request.asserts.push(on('res.body.id', 'eq x'))
@@ -551,6 +585,7 @@ describe('Plugin am Stück', () => {
       ok: true,
       sent: {
         status: 201,
+        skipped: [],
         vars: { token: 'aus-der-antwort' },
         asserts: [{ ok: true }, { ok: false, actual: 'n1' }],
       },
@@ -558,19 +593,161 @@ describe('Plugin am Stück', () => {
     expect(seen.at(-1)).toMatchObject({ method: 'POST', url: '/items', auth: 'Bearer geheim!' })
     expect(JSON.parse(seen.at(-1)!.body)).toEqual({ a: 1 })
 
-    await call({ type: 'save', coll: 'bruno', path, request, hash })
-    expect(await call({ type: 'save', coll: 'bruno', path, request, hash })).toMatchObject({ ok: false })
+    expect(await call({ type: 'save', coll, path, request, hash })).toMatchObject({ ok: true })
+    expect(await call({ type: 'save', coll, path, request, hash })).toMatchObject({ ok: false })
     answer = false
     const before = seen.length
-    expect(await call({ type: 'run', coll: 'bruno', folder: '', env: 'Default' })).toBeNull()
-    expect(await call({ type: 'remove', coll: 'bruno', path })).toBe(false)
+    expect(await call({ type: 'run', coll, folder: '', env: 'Default' })).toBeNull()
+    expect(await call({ type: 'remove', coll, path })).toBe(false)
     expect(seen).toHaveLength(before)
     answer = true
-    expect(await call({ type: 'run', coll: 'bruno', folder: 'items', env: 'Default' })).toBe(2)
+    expect(await call({ type: 'run', coll, folder: 'items', env: 'Default' })).toBe(2)
     const steps = posts.flatMap((m) => (m.type === 'step' ? [m.step] : []))
-    expect(steps.map((s) => s.path)).toEqual(['items/Alle.bru', 'items/Neu.bru'])
+    expect(steps.map((s) => s.path)).toEqual(['spec:get /items', path])
     // Der gemerkte Wert gilt für folgende Anfragen.
     expect(seen.at(-2)?.auth).toBe('Bearer aus-der-antwort')
+
+    // Alles liegt in den App-Daten: im Projekt steht nur, was der Test selbst angelegt hat.
+    expect(readdirSync(dir)).toEqual(['docs'])
+  })
+
+  it('folgt der Beschreibung, behält Angepasstes und lässt sich zurücksetzen', async () => {
+    const file = join(dir, 'docs/openapi.json')
+    const original = readFileSync(file, 'utf8')
+    const { collections } = await call<InitResponse>({ type: 'init' })
+    const coll = collections[0].id
+    const item = async (path: string): Promise<TreeItem | undefined> =>
+      (await call<CollectionInfo>({ type: 'load', coll })).items.find((x) => x.path === path)
+    const open = (path: string): Promise<Opened> => call({ type: 'open', coll, path })
+    const post = 'spec:post /items'
+    expect(await item(post)).toMatchObject({ changed: true, removable: false })
+
+    // Neue Beschreibung: unveränderte Felder folgen ihr, das Angepasste bleibt.
+    const spec = JSON.parse(original)
+    spec.paths['/items'].post.description = 'neu beschrieben'
+    spec.paths['/neu'] = { get: { responses: { 200: {} } } }
+    writeFileSync(file, JSON.stringify(spec))
+    const { request } = await open(post)
+    expect([request.docs, request.varsAfter]).toEqual(['neu beschrieben', [on('token', 'res.body.token')]])
+    expect(await item('spec:get /neu')).toMatchObject({ changed: false, removable: false })
+
+    // Verschwindet die Operation, bleibt die angepasste Anfrage erhalten; die unberührte geht mit.
+    delete spec.paths['/items']
+    writeFileSync(file, JSON.stringify(spec))
+    expect(await item('spec:get /items')).toBeUndefined()
+    expect(await item(post)).toMatchObject({ name: 'Neu', folder: 'items', removable: true })
+    expect((await open(post)).request).toMatchObject({ method: 'post', url: '{{baseUrl}}/items' })
+
+    // Kaputt oder weg: letzter Stand mit Hinweis.
+    writeFileSync(file, 'kaputt')
+    const broken = await call<CollectionInfo>({ type: 'load', coll })
+    expect([broken.note, broken.items.length]).toEqual(['source.old docs/openapi.json', 2])
+    writeFileSync(file, `${original}\n`)
+
+    expect(await call({ type: 'remove', coll, path: post })).toBe(true)
+    expect(await item(post)).toMatchObject({ changed: false, removable: false })
+    expect((await open(post)).request.varsAfter).toEqual([])
+  })
+
+  it('gemeinsame Header und Anmeldung, eigene Anfragen, Sammlung entfernen', async () => {
+    const coll = await call<string>({ type: 'newCollection', name: 'Eigene' })
+    const s = await call<Settings>({ type: 'settings', coll })
+    const next: Settings = {
+      ...s,
+      headers: [on('X-Mandant', '7'), on('X-Fehlt', '{{fehlt}}'), on('X-Aus', '1', false)],
+      auth: 'apikey',
+      authFields: { key: 'X-Api-Token', value: '{{apiKey}}', placement: 'header' },
+    }
+    await call({ type: 'saveSettings', coll, settings: next })
+    await expect(call({ type: 'saveSettings', coll, settings: next })).rejects.toThrow('error.changed')
+    const env: Env = {
+      name: 'Dev',
+      hash: null,
+      vars: [],
+      secrets: [{ name: 'apiKey', isSet: false, value: 'k1' }],
+    }
+    await call({ type: 'saveEnv', coll, env })
+    const request = { ...emptyRequest('Mein'), url: `${base}/mein` }
+    const path = await call<string>({ type: 'create', coll, folder: 'a/b', request })
+    expect((await call<CollectionInfo>({ type: 'load', coll })).folders).toEqual(['a', 'a/b'])
+    expect(await call({ type: 'send', coll, path, request, env: 'Dev' })).toMatchObject({
+      ok: true,
+      sent: { skipped: ['fehlt'] },
+    })
+    expect(seen.at(-1)!.headers).toMatchObject({ 'x-mandant': '7', 'x-api-token': 'k1' })
+    expect(Object.keys(seen.at(-1)!.headers)).not.toContain('x-aus')
+    // Fehlt etwas in der Anfrage selbst, wird nicht gesendet.
+    const bad = { ...request, url: `${base}/{{fehlt}}` }
+    expect(await call({ type: 'send', coll, path, request: bad, env: 'Dev' })).toEqual({
+      ok: false,
+      error: 'error.missing fehlt',
+    })
+    const mine = (): string[] => [...secrets].filter(([, v]) => v === 'k1').map(([k]) => k)
+    expect(mine()).toHaveLength(1)
+    expect(await call({ type: 'removeCollection', coll })).toBe(true)
+    expect(mine()).toEqual([])
+    await expect(call({ type: 'load', coll })).rejects.toThrow('error.gone')
+  })
+
+  it('Beschreibung aus dem Netz: ohne Server gilt die gemerkte Fassung', async () => {
+    const text = readFileSync(join(dir, 'docs/openapi.json'), 'utf8')
+    const api = createServer((_req, res) => void res.end(text))
+    await new Promise<void>((r) => api.listen(0, '127.0.0.1', r))
+    const source = `http://127.0.0.1:${(api.address() as AddressInfo).port}/v3/api-docs`
+    const { coll } = await call<{ coll: string }>({ type: 'import', source })
+    api.closeAllConnections()
+    await new Promise((r) => api.close(r))
+    const info = (fresh: boolean): Promise<CollectionInfo> => call({ type: 'load', coll, fresh })
+    expect([(await info(false)).items.length, (await info(false)).note]).toEqual([2, null])
+    expect(await info(true)).toMatchObject({ note: `source.old ${source}`, items: [{}, {}] })
+    await expect(call({ type: 'import', source: 'http://127.0.0.1:9/x' })).rejects.toThrow()
+    await call({ type: 'removeCollection', coll })
+  })
+
+  it('überschreibt unlesbare Daten nie', async () => {
+    const file = join(data, 'collections', readdirSync(join(data, 'collections'))[0])
+    const before = readFileSync(file, 'utf8')
+    writeFileSync(file, before.slice(0, 40))
+    await expect(call({ type: 'newCollection', name: 'x' })).rejects.toThrow('error.data')
+    expect(readFileSync(file, 'utf8')).toBe(before.slice(0, 40))
+    writeFileSync(file, before)
+  })
+
+  it('arbeitet mit einer vorhandenen Bruno-Sammlung weiter', async () => {
+    mkdirSync(join(dir, 'bruno/environments'), { recursive: true })
+    writeFileSync(join(dir, 'bruno/bruno.json'), '{"version":"1","name":"Alt","type":"collection"}')
+    writeFileSync(
+      join(dir, 'bruno/environments/Default.bru'),
+      `vars {\n  baseUrl: ${base}\n}\n\nvars:secret [\n  token\n]\n`,
+    )
+    const { collections } = await call<InitResponse>({ type: 'init' })
+    expect(collections.at(-1)).toEqual({ id: 'bruno', name: 'Alt (Bruno)' })
+    const coll = 'bruno'
+    const path = await call<string>({
+      type: 'create',
+      coll,
+      folder: 'items',
+      request: { ...emptyRequest('Alle'), url: '{{baseUrl}}/alle' },
+    })
+    expect(path).toBe('items/Alle.bru')
+    const s = await call<Settings>({ type: 'settings', coll })
+    const next: Settings = {
+      ...s,
+      headers: [on('X-Mandant', '7')],
+      auth: 'bearer',
+      authFields: { token: '{{token}}' },
+    }
+    await call({ type: 'saveSettings', coll, settings: next })
+    expect(readFileSync(join(dir, 'bruno/collection.bru'), 'utf8')).toBe(
+      'headers {\n  X-Mandant: 7\n}\n\nauth {\n  mode: bearer\n}\n\nauth:bearer {\n  token: {{token}}\n}\n',
+    )
+    const env = await call<Env>({ type: 'env', coll, name: 'Default' })
+    env.secrets[0].value = 'alt!'
+    await call({ type: 'saveEnv', coll, env })
+    expect(readFileSync(join(dir, 'bruno/environments/Default.bru'), 'utf8')).not.toContain('alt!')
+    const { request } = await call<Opened>({ type: 'open', coll, path })
+    await call({ type: 'send', coll, path, request, env: 'Default' })
+    expect(seen.at(-1)).toMatchObject({ auth: 'Bearer alt!', headers: { 'x-mandant': '7' } })
   })
 
   it('Umgebungen erben voneinander, auch im Kreis', async () => {

@@ -318,6 +318,8 @@ export interface Prepared {
   body: string | Field[] | null
   /** `multipart`: `body` sind Felder eines Formulars. */
   multipart: boolean
+  /** Variablen ohne Wert, deretwegen Anmeldung oder gemeinsame Header fehlen. */
+  skipped: string[]
 }
 
 export interface Defaults {
@@ -360,7 +362,16 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
   let url = f(path + (search ? `?${search}` : '') + hash)
   const headers = new Map<string, [string, string]>()
   const set = (k: string, v: string): void => void headers.set(k.toLowerCase(), [k, v])
-  for (const [k, v] of active(defaults.headers)) set(k, v)
+  // Fehlt ein Wert für Anmeldung oder gemeinsame Header, geht die Anfrage ohne sie raus und die Antwort sagt es dazu.
+  const skipped = new Set<string>()
+  const optional = (texts: string[], use: (values: string[]) => void): void => {
+    const gaps = new Set<string>()
+    const values = texts.map((s) => fill(s, vars, gaps))
+    if (gaps.size) for (const n of gaps) skipped.add(n)
+    else use(values)
+  }
+  for (const p of defaults.headers)
+    if (p.enabled && p.name) optional([p.name, p.value], ([k, v]) => set(k, v))
   // Eigene überschreiben geerbte; derselbe Name mehrmals wird wie in HTTP üblich zusammengefasst.
   const own = new Set<string>()
   for (const [k, v] of active(r.headers)) {
@@ -376,17 +387,23 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
   const other = inherits ? defaults.otherAuth : r.otherAuth
   if (auth === 'none' && other) throw new PrepareError('unsupported', other)
   if (r.body === 'none' && r.otherBody) throw new PrepareError('unsupported', r.otherBody)
-  const field = (n: string): string => f(fields[n] ?? '')
-  if (auth === 'bearer') set('Authorization', `Bearer ${field('token')}`)
-  if (auth === 'basic') {
-    const bytes = new TextEncoder().encode(`${field('username')}:${field('password')}`)
-    set('Authorization', `Basic ${btoa(String.fromCharCode(...bytes))}`)
-  }
-  if (auth === 'apikey' && fields.key) {
-    if (fields.placement === 'queryparams')
-      url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(field('key'))}=${encodeURIComponent(field('value'))}`
-    else set(field('key'), field('value'))
-  }
+  const login = (names: string[], use: (values: string[]) => void): void =>
+    optional(
+      names.map((n) => fields[n] ?? ''),
+      use,
+    )
+  if (auth === 'bearer') login(['token'], ([token]) => set('Authorization', `Bearer ${token}`))
+  if (auth === 'basic')
+    login(['username', 'password'], ([user, password]) => {
+      const bytes = new TextEncoder().encode(`${user}:${password}`)
+      set('Authorization', `Basic ${btoa(String.fromCharCode(...bytes))}`)
+    })
+  if (auth === 'apikey' && fields.key)
+    login(['key', 'value'], ([key, value]) => {
+      if (fields.placement === 'queryparams')
+        url += `${url.includes('?') ? '&' : '?'}${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+      else set(key, value)
+    })
 
   let body: Prepared['body'] = null
   const type = (v: string): void => {
@@ -433,5 +450,6 @@ export function prepare(r: RestRequest, vars: Vars, defaults: Defaults): Prepare
     headers: [...headers.values()],
     body,
     multipart: r.body === 'multipartForm' && body !== null,
+    skipped: [...skipped],
   }
 }

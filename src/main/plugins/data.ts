@@ -30,6 +30,11 @@ export class PluginStorage {
     private crypto: Crypto,
   ) {}
 
+  /** Ordner für größere eigene Dateien; legt das Plugin bei Bedarf selbst an. */
+  get files(): string {
+    return join(this.dir, 'files')
+  }
+
   get(key: string): unknown {
     const all = readJson(join(this.dir, 'storage.json'))
     return Object.hasOwn(all, key) ? all[key] : undefined

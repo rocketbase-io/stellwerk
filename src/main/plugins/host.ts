@@ -36,6 +36,7 @@ function context(init: HostInit): PluginContext {
   return {
     id: init.id,
     lang: init.lang,
+    dataDir: init.dataDir,
     t: (key, vars) =>
       (init.texts[key] ?? key).replace(/\{(\w+)\}/g, (all, k: string) =>
         vars && k in vars ? String(vars[k]) : all,

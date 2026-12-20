@@ -453,6 +453,7 @@ export class PluginService {
         id: p.id,
         main: resolveInside(p.dir, manifest.main!),
         lang: this.deps.lang(),
+        dataDir: p.storage.files,
         texts: p.texts,
       }),
       onCall: api,

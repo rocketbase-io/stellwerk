@@ -191,7 +191,7 @@ describe('PluginProcess', () => {
           kill: () => void (f.killed = true),
         }
       },
-      init: () => ({ id: 'a.b', main: '/x', lang: 'de', texts: {} }),
+      init: () => ({ id: 'a.b', main: '/x', lang: 'de', dataDir: '/tmp/x', texts: {} }),
       onCall,
       onEvent: () => undefined,
       onLog: () => undefined,

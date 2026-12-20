@@ -5,6 +5,7 @@ export interface HostInit {
   /** Absoluter Pfad zum Code des Plugins. */
   main: string
   lang: string
+  dataDir: string
   texts: Record<string, string>
 }
 

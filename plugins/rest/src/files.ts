@@ -118,21 +118,30 @@ export async function loadCollection(root: string, c: Collection): Promise<Colle
         await visit(join(dir, e.name), path, depth + 1)
       } else if (e.isFile() && e.name.endsWith('.bru')) {
         if (prefix === 'environments') envs.push(e.name.slice(0, -4))
-        else if (!NOT_REQUESTS.has(e.name.toLowerCase())) items.push(await treeItem(join(dir, e.name), path))
+        else if (!NOT_REQUESTS.has(e.name.toLowerCase()))
+          items.push(await treeItem(join(dir, e.name), path, prefix))
       }
     }
   }
   await visit(root, '', 0)
-  return { ...c, folders: folders.sort(), items, envs: envs.sort() }
+  return { ...c, folders: folders.sort(), items, envs: envs.sort(), note: null }
 }
 
-async function treeItem(file: string, path: string): Promise<TreeItem> {
-  const fallback = { path, name: basename(path, '.bru'), method: null, seq: 0 }
+async function treeItem(file: string, path: string, folder: string): Promise<TreeItem> {
+  const fallback = {
+    path,
+    folder,
+    name: basename(path, '.bru'),
+    method: null,
+    seq: 0,
+    changed: false,
+    removable: true,
+  }
   try {
     const blocks = parseBru(await readFile(file, 'utf8'))
     const meta = pairsOf(blocks, 'meta')
     return {
-      path,
+      ...fallback,
       name: valueOf(meta, 'name') || fallback.name,
       method: methodOf(blocks),
       seq: Number(valueOf(meta, 'seq')) || 0,

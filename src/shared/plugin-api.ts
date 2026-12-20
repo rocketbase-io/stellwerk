@@ -184,6 +184,11 @@ export interface PluginContext {
     get(): Promise<Record<string, string | number | boolean>>
     onChange(listener: (values: Record<string, string | number | boolean>) => void): void
   }
+  /**
+   * Folder for your own larger files, outside the project. Create it when you need it; it is deleted together with the
+   * plugin.
+   */
+  readonly dataDir: string
   /** JSON values, at most 1 MB per plugin. */
   readonly storage: {
     get(key: string): Promise<unknown>
