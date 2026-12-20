@@ -29,6 +29,7 @@ import {
   type Vars,
 } from '../shared/request'
 import {
+  browse,
   defaultsFor,
   dotEnv,
   fileName,
@@ -392,6 +393,8 @@ export function activate(ctx: PluginContext): void {
           return items.length
         })
       }
+      case 'browse':
+        return browse(await inside(await projectDir(groupId), req.dir))
       case 'specs':
         return findSpecs(await projectDir(groupId))
       case 'import':

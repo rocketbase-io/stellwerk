@@ -114,6 +114,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Electrons `net.request` im Plugin-Prozess; Weiterleitungen folgt `send.ts` selbst und gibt fremden Hosts keine
   Zugangsdaten. JSON nie über `JSON.parse`/`stringify` umformen (rundet große Kennungen), sondern `shared/json.ts`.
   Geschrieben wird nur, was sich gleich wieder lesen lässt (`printSafely`). Skripte aus `.bru` laufen nie, Prüfungen sind nur Pfade und Vergleiche.
+  OpenAPI-Datei wählen: `ui-src/filePicker.ts` (Ordner einzeln über `browse`, vermutete Dateien obenan).
   Geheime Werte stehen in `ctx.secrets`, in der Datei nur ihr Name (`vars:secret`). Jeder Pfad läuft durch `inside()`.
   Installation aus GitHub-Releases (`install.ts`): `owner/repo` = neuestes Release, `owner/repo#name` = neuestes Release
   mit Tag `name-v…` (Mono-Repos). Private Repos: erst ohne Token, bei 401/403/404 erneut mit `gh auth token`; der Token

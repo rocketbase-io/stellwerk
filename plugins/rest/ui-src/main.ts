@@ -9,6 +9,7 @@ import type {
   CollectionInfo,
   Env,
   ImportResponse,
+  Listing,
   InitResponse,
   Opened,
   Outcome,
@@ -29,6 +30,7 @@ import {
   type RestRequest,
 } from '../shared/request'
 import { askName, choose, dialog, envDialog } from './dialog'
+import { filePicker } from './filePicker'
 import { pairTable } from './pairs'
 import { showOutcome, showRun } from './response'
 import { bridge, call, setStepListener } from './rpc'
@@ -359,23 +361,20 @@ async function start(): Promise<void> {
   function importDialog(): void {
     const source = h('input', {
       required: true,
-      list: 'specs',
+      spellcheck: 'false',
       placeholder: 'http://localhost:8080/v3/api-docs',
       'aria-label': t('import.source'),
     })
-    const specs = h('datalist', { id: 'specs' })
     const into = h('input', { type: 'checkbox', checked: coll !== null, disabled: coll === null })
-    void guard(call<string[]>({ type: 'specs' })).then((list) => {
-      specs.append(...(list ?? []).map((s) => h('option', { value: s })))
-      if (list?.length && !source.value) source.value = list[0]
-    })
+    const files = filePicker(source, (dir) => call<Listing>({ type: 'browse', dir }))
+    void guard(call<string[]>({ type: 'specs' })).then((list) => files.suggest(list ?? []))
     dialog(
       t('import.title'),
       t('import.ok'),
       [
         h('p', { class: 'muted' }, t('import.text')),
         source,
-        specs,
+        files.el,
         coll === null ? '' : h('label', { class: 'check' }, into, t('import.into')),
       ],
       async () => {

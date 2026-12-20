@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { pairsOf, parseBru, valueOf, type Block, type Pair } from '../shared/bru'
-import type { Collection, CollectionInfo, TreeItem } from '../shared/protocol'
+import type { Collection, CollectionInfo, Listing, TreeItem } from '../shared/protocol'
 import {
   AUTH_MODES,
   authFieldsOf,
@@ -46,6 +46,20 @@ export async function walk(
         if (e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)) next.push(join(dir, e.name))
     }
     level = next
+  }
+}
+
+/** Inhalt eines Ordners für die Dateiauswahl. Links fehlen, weil `inside()` sie ablehnt. */
+export async function browse(dir: string): Promise<Listing> {
+  const entries = await readdir(dir, { withFileTypes: true })
+  const names = (ok: (e: (typeof entries)[number]) => boolean): string[] =>
+    entries
+      .filter(ok)
+      .map((e) => e.name)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
+  return {
+    dirs: names((e) => e.isDirectory() && e.name !== '.git' && e.name !== 'node_modules'),
+    files: names((e) => e.isFile() && /\.(ya?ml|json)$/i.test(e.name)),
   }
 }
 

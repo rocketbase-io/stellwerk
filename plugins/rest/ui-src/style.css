@@ -506,3 +506,72 @@ textarea {
 .toast.bad {
   border-color: var(--red);
 }
+
+/* Dateiauswahl im Dialog „OpenAPI einlesen“ */
+.fp {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.fp-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+.fp-crumbs button,
+.fp-row {
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.fp-crumbs button {
+  height: auto;
+  padding: 2px 4px;
+}
+.fp-crumbs button:disabled {
+  opacity: 1;
+  color: var(--text);
+}
+.fp-list {
+  height: min(260px, 38vh);
+  padding: 4px;
+  overflow-y: auto;
+}
+.fp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: auto;
+  padding: 4px 8px 4px 24px;
+  border-radius: 4px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.fp-dir {
+  padding-left: 8px;
+}
+.fp-row:hover {
+  background: var(--bg-hover);
+}
+.fp-row[aria-pressed='true'] {
+  background: rgb(var(--accent-rgb) / 0.22);
+}
+.fp-title {
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.fp-list hr {
+  margin: 4px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.fp-list > p {
+  padding: 0 8px;
+}

@@ -67,11 +67,17 @@ export type Request =
   | { type: 'curl'; coll: string; path: string; request: RestRequest; env: string | null }
   | { type: 'run'; coll: string; folder: string; env: string | null }
   | { type: 'specs' }
+  | { type: 'browse'; dir: string }
   | { type: 'import'; coll: string | null; source: string }
 
 export interface InitResponse {
   texts: Record<string, string>
   collections: Collection[]
+}
+/** Ein Ordner des Projekts für die Dateiauswahl: Unterordner und mögliche Beschreibungen (YAML, JSON). */
+export interface Listing {
+  dirs: string[]
+  files: string[]
 }
 export interface ImportResponse {
   coll: string

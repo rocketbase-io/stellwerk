@@ -516,6 +516,14 @@ describe('Plugin am Stück', () => {
     }
     writeFileSync(join(dir, 'docs/openapi.json'), JSON.stringify(spec))
     expect(await call({ type: 'specs' })).toEqual(['docs/openapi.json'])
+    mkdirSync(join(dir, 'docs/v10'))
+    mkdirSync(join(dir, 'docs/v2'))
+    for (const f of ['petstore.YAML', 'notes.md']) writeFileSync(join(dir, 'docs', f), '')
+    expect(await call({ type: 'browse', dir: 'docs' })).toEqual({
+      dirs: ['v2', 'v10'],
+      files: ['openapi.json', 'petstore.YAML'],
+    })
+    await expect(call({ type: 'browse', dir: '../' })).rejects.toThrow()
     const imported = { type: 'import', coll: null, source: 'docs/openapi.json' } as const
     expect(await call(imported)).toEqual({ coll: 'bruno', created: 2, skipped: 0 })
     expect(await call({ ...imported, coll: 'bruno' })).toEqual({ coll: 'bruno', created: 0, skipped: 2 })
