@@ -1551,7 +1551,8 @@
       "sendToClaude": "Send selection to Claude",
       "editorSettings": "Editor settings…",
       "projectSettings": "Project settings",
-      "licenses": "Licenses"
+      "licenses": "Licenses",
+      "about": "About stellwerk"
     },
     "groupMenu": {
       "newTerminal": "New terminal in project",
@@ -1653,6 +1654,9 @@
       "detail": "At most once a week, exactly this goes to the stellwerk service: ranges instead of exact numbers, no names, no paths, no identifier. The service counts the values and does not store single reports.",
       "turnOn": "Turn on",
       "turnOff": "Turn off"
+    },
+    "about": {
+      "version": "Version {{version}}"
     }
   },
   "claude": {

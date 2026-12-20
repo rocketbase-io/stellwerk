@@ -16,6 +16,7 @@ import {
   nativeTheme,
   net,
   powerMonitor,
+  systemPreferences,
   shell,
   screen,
   type MenuItemConstructorOptions,
@@ -120,6 +121,9 @@ import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
 
 app.setName('stellwerk')
+// macOS ergänzt im Menü „Darstellung“ sonst selbst einen zweiten Eintrag für Vollbild.
+if (process.platform === 'darwin')
+  systemPreferences.setUserDefault('NSFullScreenMenuItemEverywhere', 'boolean', false)
 // Dev-Modus (und Tests per STELLWERK_USER_DATA) mit eigenen App-Daten, getrennt von der installierten App.
 const profile = resolveProfile(app.getPath('appData'), app.isPackaged, process.env)
 const migratedFrom = migrateLegacyData(app.getPath('appData'), profile.userData)
@@ -1314,7 +1318,7 @@ function appMenu(): MenuItemConstructorOptions {
   return {
     label: app.name,
     submenu: [
-      { role: 'about' },
+      { label: t('app:menu.about'), click: menuCmd({ type: 'open-about', version: app.getVersion() }) },
       { label: t('app:menu.licenses'), click: openLicenses },
       { label: t('app:update.check'), click: () => void checkForUpdates() },
       {
@@ -1689,9 +1693,10 @@ function buildMenu(): void {
           visible: false,
           click: menuCmd({ type: 'select-prev' }),
         },
-        { type: 'separator' },
+        // Nur die Kürzel: welcher Tab welche Nummer hat, zeigt die Seitenleiste.
         ...Array.from({ length: 9 }, (_, i) => ({
           label: t('app:menu.tabN', { n: i + 1 }),
+          visible: false,
           accelerator: isMac ? `Cmd+${i + 1}` : `Alt+${i + 1}`,
           click: menuCmd({ type: 'select-index', index: i === 8 ? -1 : i }),
         })),

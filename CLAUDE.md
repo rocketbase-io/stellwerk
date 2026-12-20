@@ -251,6 +251,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 
 ## Fallstricke
 
+- „Über stellwerk“ ist ein eigener Dialog (`dialogs/AboutDialog.tsx`), nicht `role: 'about'`: das Fenster von macOS kann
+  keine Links. Den zweiten Vollbild-Eintrag, den macOS selbst ergänzt, schaltet `NSFullScreenMenuItemEverywhere` ab.
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
 - Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`STELLWERK_DEV_DIR`, siehe README).

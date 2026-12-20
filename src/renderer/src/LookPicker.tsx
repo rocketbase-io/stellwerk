@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BrandMark } from './BrandMark'
 import { isDark } from './appearance'
 
 type Mode = 'dark' | 'light'
@@ -43,21 +44,7 @@ export function LookPicker({ onDone }: { onDone(): void }): React.JSX.Element {
     <div className="overlay look-picker">
       <div className="confirm look-dialog" onKeyDown={(e) => e.key === 'Enter' && done()}>
         <div className="look-head">
-          <svg className="look-mark" viewBox="18 2.5 28 59" aria-hidden="true">
-            <rect
-              x="19"
-              y="3.5"
-              width="26"
-              height="57"
-              rx="10"
-              fill="#18203a"
-              stroke="#131b2d"
-              strokeWidth="2"
-            />
-            <circle cx="32" cy="15.5" r="6.8" fill="#ff4b4b" />
-            <circle cx="32" cy="32" r="6.8" fill="#ffc531" />
-            <circle cx="32" cy="48.5" r="6.8" fill="#3ee06b" />
-          </svg>
+          <BrandMark className="look-mark" />
           <div>
             <div className="look-title">{t('lookPicker.welcome')}</div>
             <div className="confirm-sub">{t('lookPicker.hint')}</div>

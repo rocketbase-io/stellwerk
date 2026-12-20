@@ -1551,7 +1551,8 @@
       "sendToClaude": "Enviar la selección a Claude",
       "editorSettings": "Ajustes del editor…",
       "projectSettings": "Ajustes del proyecto",
-      "licenses": "Licencias"
+      "licenses": "Licencias",
+      "about": "Acerca de stellwerk"
     },
     "groupMenu": {
       "newTerminal": "Nuevo terminal en el proyecto",
@@ -1653,6 +1654,9 @@
       "detail": "Como máximo una vez por semana se envía exactamente esto al servicio de stellwerk: rangos en lugar de cifras exactas, sin nombres, sin rutas y sin identificador. El servicio cuenta los valores y no guarda ningún informe individual.",
       "turnOn": "Activar",
       "turnOff": "Desactivar"
+    },
+    "about": {
+      "version": "Versión {{version}}"
     }
   },
   "claude": {

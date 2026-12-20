@@ -1506,7 +1506,8 @@
       "sendToClaude": "選択範囲をClaudeに送信",
       "editorSettings": "エディタ設定…",
       "projectSettings": "プロジェクト設定",
-      "licenses": "ライセンス"
+      "licenses": "ライセンス",
+      "about": "stellwerkについて"
     },
     "groupMenu": {
       "newTerminal": "プロジェクトに新規ターミナル",
@@ -1605,6 +1606,9 @@
       "detail": "最大で週に 1 回、次の内容だけを stellwerkのサービスに送信します。正確な数ではなく範囲で、名前、パス、識別子は含みません。サービスは値を集計するだけで、個々のレポートは保存しません。",
       "turnOn": "オンにする",
       "turnOff": "オフにする"
+    },
+    "about": {
+      "version": "バージョン{{version}}"
     }
   },
   "claude": {

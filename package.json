@@ -14,7 +14,11 @@
   "description": "Vertikales Terminal, speziell für Claude",
   "private": true,
   "main": "./out/main/index.js",
-  "author": "Philipp Hiller",
+  "author": "rocketbase.io software productions GmbH",
+  "contributors": [
+    "Philipp Hiller",
+    "Marten Prieß"
+  ],
   "scripts": {
     "build:plugins": "node scripts/build-plugins.mjs",
     "build:native": "node scripts/build-native.mjs",

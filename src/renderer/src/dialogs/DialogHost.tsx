@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { AskOptions } from '@shared/dialogs'
+import { AboutDialog } from './AboutDialog'
 import { FolderPicker } from './FolderPicker'
 import { ProjectBarDialog } from './ProjectBarDialog'
 import { ImagePicker } from './ImagePicker'
@@ -58,6 +59,8 @@ function Frame({ item }: { item: DialogItem }): React.JSX.Element {
           <FolderPicker id={item.id} options={item.options} onDone={item.resolve} />
         ) : item.type === 'projectBar' ? (
           <ProjectBarDialog onDone={() => item.resolve(null)} />
+        ) : item.type === 'about' ? (
+          <AboutDialog version={item.version} onDone={() => item.resolve(null)} />
         ) : (
           <ImagePicker groupId={item.groupId} onDone={item.resolve} />
         )}

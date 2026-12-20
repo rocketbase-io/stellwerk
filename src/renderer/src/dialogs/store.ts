@@ -9,6 +9,7 @@ export type DialogItem = { key: number } & (
   | { type: 'folder'; id: number; options: FolderOptions; resolve(path: string | null): void }
   | { type: 'image'; groupId: string; resolve(path: string | null): void }
   | { type: 'projectBar'; resolve(v: null): void }
+  | { type: 'about'; version: string; resolve(v: null): void }
 )
 type Draft<T> = T extends unknown ? Omit<T, 'key'> : never
 
@@ -64,6 +65,9 @@ export const pickImage = (groupId: string): Promise<string | null> =>
 /** Symbole am Projekt auswählen, sortieren und anordnen (wirkt sofort). */
 export const customizeProjectBar = (): Promise<null> =>
   new Promise((resolve) => push({ type: 'projectBar', resolve }))
+
+export const showAbout = (version: string): Promise<null> =>
+  new Promise((resolve) => push({ type: 'about', version, resolve }))
 
 /** Der Host ist da und kann Anfragen aus Main zeigen. */
 export function setHostMounted(on: boolean): void {

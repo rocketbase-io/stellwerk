@@ -29,7 +29,8 @@ import { UpdateEntry } from './update/UpdateEntry'
 import { MenuHost } from './menu/MenuHost'
 import { closeMenu } from './menu/store'
 import { DialogHost } from './dialogs/DialogHost'
-import { cancelDialog, customizeProjectBar, dialogOpen } from './dialogs/store'
+import { BrandMark } from './BrandMark'
+import { cancelDialog, customizeProjectBar, dialogOpen, showAbout } from './dialogs/store'
 import { ContentHeader, type View } from './ContentHeader'
 import { EditorView } from './editor/EditorView'
 import { lastTimesTab, AllTimesView, ProjectView } from './project/ProjectView'
@@ -508,22 +509,7 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
       <aside className={`sidebar ${awayView ? 'view-away' : ''}`}>
         <header className="sidebar-header">
           <span className="brand">
-            {/* Ampel aus dem App-Icon (resources/icon.svg) – Logofarben, in jedem Stil gleich */}
-            <svg className="brand-mark" viewBox="18 2.5 28 59" aria-hidden="true">
-              <rect
-                x="19"
-                y="3.5"
-                width="26"
-                height="57"
-                rx="10"
-                fill="#18203a"
-                stroke="#131b2d"
-                strokeWidth="2"
-              />
-              <circle cx="32" cy="15.5" r="6.8" fill="#ff4b4b" />
-              <circle cx="32" cy="32" r="6.8" fill="#ffc531" />
-              <circle cx="32" cy="48.5" r="6.8" fill="#3ee06b" />
-            </svg>
+            <BrandMark className="brand-mark" />
             stellwerk
           </span>
           {import.meta.env.DEV && <span className="dev-badge">DEV</span>}
@@ -952,6 +938,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'customize-bar':
       void customizeProjectBar()
+      return
+    case 'open-about':
+      void showAbout(cmd.version)
       return
     case 'open-plugins':
       if (view === 'plugins') ctx.closeOverlay()

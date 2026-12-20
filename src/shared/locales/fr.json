@@ -1551,7 +1551,8 @@
       "sendToClaude": "Envoyer la sélection à Claude",
       "editorSettings": "Réglages de l’éditeur…",
       "projectSettings": "Réglages du projet",
-      "licenses": "Licences"
+      "licenses": "Licences",
+      "about": "À propos de stellwerk"
     },
     "groupMenu": {
       "newTerminal": "Nouveau terminal dans le projet",
@@ -1653,6 +1654,9 @@
       "detail": "Au plus une fois par semaine, exactement ceci est envoyé au service stellwerk : des plages au lieu de chiffres exacts, sans nom, sans chemin, sans identifiant. Le service compte les valeurs et ne conserve aucun rapport individuel.",
       "turnOn": "Activer",
       "turnOff": "Désactiver"
+    },
+    "about": {
+      "version": "Version {{version}}"
     }
   },
   "claude": {

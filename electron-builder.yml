@@ -1,5 +1,6 @@
 appId: io.rocketbase.stellwerk
 productName: stellwerk
+copyright: Copyright © 2026 rocketbase.io software productions GmbH
 directories:
   output: dist
   buildResources: resources

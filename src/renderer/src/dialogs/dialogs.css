@@ -485,3 +485,43 @@
   margin: 0;
   accent-color: var(--accent);
 }
+
+.dialog-about {
+  align-items: center;
+  width: min(380px, 92vw);
+  margin-top: 8vh;
+  padding: 28px 20px 20px;
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.6;
+  text-align: center;
+  user-select: text;
+}
+.about-mark {
+  width: 34px;
+  height: 72px;
+}
+.about-name {
+  margin-top: 12px;
+  color: var(--text-strong, var(--text));
+  font-size: 18px;
+  font-weight: 600;
+}
+.about-version {
+  color: var(--muted);
+}
+.about-company {
+  margin-top: 14px;
+}
+.about-link {
+  color: var(--accent-soft);
+  cursor: pointer;
+}
+.about-link:hover,
+.about-link:focus-visible {
+  text-decoration: underline;
+}
+.dialog-about .dialog-btn {
+  min-width: 96px;
+  margin-top: 18px;
+}

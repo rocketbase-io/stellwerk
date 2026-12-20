@@ -399,6 +399,7 @@ export type MenuCommand =
   | { type: 'show-terminal'; id: string }
   | { type: 'open-devices' }
   | { type: 'open-sync' }
+  | { type: 'open-about'; version: string }
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'cut' }

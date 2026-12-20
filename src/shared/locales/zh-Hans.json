@@ -1506,7 +1506,8 @@
       "sendToClaude": "将所选内容发送给 Claude",
       "editorSettings": "编辑器设置…",
       "projectSettings": "项目设置",
-      "licenses": "许可证"
+      "licenses": "许可证",
+      "about": "关于 stellwerk"
     },
     "groupMenu": {
       "newTerminal": "在项目中新建终端",
@@ -1605,6 +1606,9 @@
       "detail": "每周最多一次，仅将以下内容发送到 stellwerk 服务：使用范围而非精确数字，不含名称、路径或标识符。服务只做计数，不保存单份报告。",
       "turnOn": "开启",
       "turnOff": "关闭"
+    },
+    "about": {
+      "version": "版本 {{version}}"
     }
   },
   "claude": {

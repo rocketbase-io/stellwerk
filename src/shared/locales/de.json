@@ -1551,7 +1551,8 @@
       "sendToClaude": "Auswahl an Claude senden",
       "editorSettings": "Editor-Einstellungen…",
       "projectSettings": "Projekt-Einstellungen",
-      "licenses": "Lizenzen"
+      "licenses": "Lizenzen",
+      "about": "Über stellwerk"
     },
     "groupMenu": {
       "newTerminal": "Neues Terminal in der Gruppe",
@@ -1653,6 +1654,9 @@
       "detail": "Höchstens einmal pro Woche gehen genau diese Angaben an den stellwerk-Dienst: Bereiche statt genauer Zahlen, keine Namen, keine Pfade, keine Kennung. Der Dienst zählt sie und speichert keinen einzelnen Bericht.",
       "turnOn": "Einschalten",
       "turnOff": "Ausschalten"
+    },
+    "about": {
+      "version": "Version {{version}}"
     }
   },
   "claude": {
