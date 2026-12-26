@@ -356,6 +356,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   gelten nur für den ersten Block einer Session. Der Kalender bündelt parallele Sessions eines
   Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
   CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
+  Export (`shared/timeExport.ts`, Knopf in der Zeit-Ansicht): CSV oder JSON des gezeigten Zeitraums, nur Blöcke, die darin
+  beginnen; Trennzeichen folgt der Sprache (Semikolon bei Dezimalkomma), Texte gegen Formeln geschützt. Abfragen über
+  lange Zeiträume mit `quiet`, sonst fasst Claude alles Alte neu zusammen. `TimeBlock.transcript` sagt, ob das
+  Transcript noch liegt: fehlt es, ist „Session öffnen“ aus und ein Satz verweist auf die Aufbewahrung.
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.

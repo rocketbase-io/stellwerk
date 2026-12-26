@@ -1322,6 +1322,7 @@
       "pending": "要約待ち…",
       "commits": "コミット",
       "openSession": "セッションを開く",
+      "noTranscript": "Claudeがこのセッションの会話履歴を削除したため、再開できません。時間の記録は残ります。長く保存するには: メニュー「Shell」›「{{menu}}」。",
       "delete": "削除"
     },
     "draft": {
@@ -1362,7 +1363,11 @@
       "show": "表示",
       "hide": "隠す",
       "hintPlan": "計画は斜線",
-      "hintManual": "手動は破線"
+      "hintManual": "手動は破線",
+      "export": "エクスポート",
+      "exportTitle": "表示中の期間の時間をファイルに保存",
+      "exportCsv": "CSV（表計算用）",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "この期間の作業時間はまだありません",

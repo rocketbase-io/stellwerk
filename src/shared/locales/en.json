@@ -1364,6 +1364,7 @@
       "pending": "Summary pending …",
       "commits": "Commits",
       "openSession": "Open session",
+      "noTranscript": "Claude has deleted this session’s transcript, so it can no longer be resumed. The times stay. To keep transcripts longer: menu Shell › “{{menu}}”.",
       "delete": "Delete"
     },
     "draft": {
@@ -1404,7 +1405,11 @@
       "show": "Show",
       "hide": "Hide",
       "hintPlan": "planning hatched",
-      "hintManual": "manual dashed"
+      "hintManual": "manual dashed",
+      "export": "Export",
+      "exportTitle": "Save the times of the shown period as a file",
+      "exportCsv": "CSV for spreadsheets",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "No times in this period yet",

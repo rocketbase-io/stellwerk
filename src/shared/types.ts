@@ -689,6 +689,11 @@ export interface TimeBlock {
   prompts: number
   /** Letzte Aktivität vor weniger als 15 Min. – der Block kann noch wachsen. */
   open: boolean
+  /**
+   * Das Transcript der Session liegt hier. Fehlt es (Claude räumt nach `cleanupPeriodDays` auf), bleibt der Block,
+   * aber die Session lässt sich nicht mehr fortsetzen.
+   */
+  transcript: boolean
   /** Nur im Renderer: gebündelte Blöcke paralleler Sessions eines Projekts. */
   members?: TimeBlock[]
 }
@@ -698,6 +703,13 @@ export interface TimeQuery {
   to: number
   /** Weggelassen = alle Projekte. */
   groupId?: string
+}
+
+/** Was die Zeit-Ansicht gerade zeigt, als Datei. */
+export interface TimeExportQuery extends TimeQuery {
+  format: 'csv' | 'json'
+  /** Ausgeblendete Projekte. */
+  skip?: string[]
 }
 
 export interface TimeBlockEdit {
@@ -1253,6 +1265,8 @@ export interface StellwerkApi {
   timeEdit(id: string, edit: TimeBlockEdit): Promise<void>
   timeAddManual(entry: ManualEntryInput): Promise<string>
   timeRemoveManual(id: string): Promise<void>
+  /** Fragt nach dem Ordner und schreibt die Datei; liefert ihren Pfad, null = abgebrochen. */
+  timeExport(q: TimeExportQuery): Promise<string | null>
   /** Neue Aktivität oder Texte – sichtbare Zeiträume neu laden. */
   onTimeChanged(cb: () => void): () => void
 
@@ -1448,6 +1462,7 @@ export const IPC = {
   timeEdit: 'time:edit',
   timeAddManual: 'time:add-manual',
   timeRemoveManual: 'time:remove-manual',
+  timeExport: 'time:export',
   timeChanged: 'time:changed',
   pluginsState: 'plugins:state',
   pluginsChanged: 'plugins:changed',

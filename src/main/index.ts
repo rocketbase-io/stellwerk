@@ -2,6 +2,7 @@ import {
   availableLanguages,
   language,
   languageName,
+  locale,
   resolveLang,
   setLanguage,
   t,
@@ -37,6 +38,7 @@ import { BrowserViews, isWebUrl } from './browser/BrowserViews'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
 import { changeSettings, loadSettings } from './claude/settings'
+import { exportName, exportRows, timeCsv, timeJson } from '../shared/timeExport'
 import { CLAUDE_KEEP_DAYS, KEEP_CHOICES, keepDays, setKeepDays } from '../shared/retention'
 import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
 import { GroupContextWriter } from './groupContext'
@@ -67,6 +69,7 @@ import {
   type LspLang,
   type SearchOptions,
   type TimeBlockEdit,
+  type TimeExportQuery,
   type TimeQuery,
   type TestRun,
 } from '@shared/types'
@@ -499,6 +502,33 @@ const timeTracker = new TimeTracker(
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
 )
+
+/** Zeiten des gezeigten Zeitraums als Datei in einen gewählten Ordner; überschreibt nie. */
+async function exportTimes(q: TimeExportQuery): Promise<string | null> {
+  const format = q.format === 'json' ? 'json' : 'csv'
+  const from = Number(q.from)
+  const to = Number(q.to)
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null
+  const groups = new Map(tabs.groupList().map((g) => [g.id, g.name]))
+  const groupId = typeof q.groupId === 'string' && groups.has(q.groupId) ? q.groupId : undefined
+  const skip = new Set(Array.isArray(q.skip) ? q.skip : [])
+  const blocks = (await timeTracker.blocks({ from, to, groupId }, { quiet: true })).filter(
+    (b) => !skip.has(b.groupId),
+  )
+  const rows = exportRows(blocks, (id) => groups.get(id) ?? '', from, to)
+  const decimalComma = new Intl.NumberFormat(locale()).format(1.5).includes(',')
+  const text = format === 'json' ? timeJson(rows, from, to, Date.now()) : timeCsv(rows, decimalComma)
+  const name = exportName(groupId ? (groups.get(groupId) ?? null) : null, from, to, format)
+  const dir = await dialogs.folder({
+    title: t('plugins:dialog.saveIn', { name }),
+    ok: t('plugins:dialog.saveHere'),
+    start: app.getPath('downloads'),
+  })
+  if (!dir) return null
+  const path = await writeNew(dir, name, Buffer.from(text, 'utf8'))
+  shell.showItemInFolder(path)
+  return path
+}
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
@@ -1934,6 +1964,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.timeEdit, (_e, id: string, edit: TimeBlockEdit) => timeTracker.edit(id, edit))
   ipcMain.handle(IPC.timeAddManual, (_e, entry: ManualEntryInput) => timeTracker.addManual(entry))
   ipcMain.handle(IPC.timeRemoveManual, (_e, id: string) => timeTracker.removeManual(id))
+  ipcMain.handle(IPC.timeExport, (_e, q: TimeExportQuery) => exportTimes(q))
   ipcMain.on(IPC.tabMenu, (_e, id: string) => showTabMenu(id))
   ipcMain.on(IPC.groupMenu, (_e, id: string) => showGroupMenu(id))
   ipcMain.on(IPC.removeHistory, (_e, sid: string) => tabs.removeHistory(sid))

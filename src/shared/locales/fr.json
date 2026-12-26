@@ -1364,6 +1364,7 @@
       "pending": "Résumé à venir…",
       "commits": "Commits",
       "openSession": "Ouvrir la session",
+      "noTranscript": "Claude a supprimé la transcription de cette session, elle ne peut donc plus être reprise. Les temps restent. Pour les conserver plus longtemps : menu Shell › « {{menu}} ».",
       "delete": "Supprimer"
     },
     "draft": {
@@ -1404,7 +1405,11 @@
       "show": "Afficher",
       "hide": "Masquer",
       "hintPlan": "planification hachurée",
-      "hintManual": "manuel en pointillés"
+      "hintManual": "manuel en pointillés",
+      "export": "Exporter",
+      "exportTitle": "Enregistrer les temps de la période affichée dans un fichier",
+      "exportCsv": "CSV pour tableur",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "Aucun temps sur cette période",

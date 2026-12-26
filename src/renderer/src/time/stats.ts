@@ -271,6 +271,7 @@ function merge(list: TimeBlock[]): TimeBlock {
     files: list.reduce((s, b) => s + b.files, 0),
     prompts: list.reduce((s, b) => s + b.prompts, 0),
     open: list.some((b) => b.open),
+    transcript: list.some((b) => b.transcript),
     members: list,
   }
 }

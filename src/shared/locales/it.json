@@ -1364,6 +1364,7 @@
       "pending": "Riassunto in arrivo…",
       "commits": "Commit",
       "openSession": "Apri sessione",
+      "noTranscript": "Claude ha eliminato la trascrizione di questa sessione, quindi non si può più riprendere. I tempi restano. Per conservarle più a lungo: menu Shell › «{{menu}}».",
       "delete": "Elimina"
     },
     "draft": {
@@ -1404,7 +1405,11 @@
       "show": "Mostra",
       "hide": "Nascondi",
       "hintPlan": "pianificazione a righe",
-      "hintManual": "manuali tratteggiate"
+      "hintManual": "manuali tratteggiate",
+      "export": "Esporta",
+      "exportTitle": "Salva in un file i tempi del periodo mostrato",
+      "exportCsv": "CSV per fogli di calcolo",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "Ancora nessuna ora in questo periodo",

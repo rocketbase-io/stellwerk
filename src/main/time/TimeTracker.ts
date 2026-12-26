@@ -208,7 +208,8 @@ export class TimeTracker {
 
   // ---------- Abfrage ----------
 
-  async blocks(q: TimeQuery): Promise<TimeBlock[]> {
+  /** `quiet`: nur lesen, keine Zusammenfassungen anstoßen (Export über lange Zeiträume). */
+  async blocks(q: TimeQuery, opts: { quiet?: boolean } = {}): Promise<TimeBlock[]> {
     const from = q.from - BLOCK_GAP_MS
     const to = q.to + BLOCK_GAP_MS
     const spans = this.store.data.sessionSpans
@@ -218,10 +219,12 @@ export class TimeTracker {
         .map((s) => s.sessionId),
     )
     const activities = []
+    const found = new Set<string>()
     for (const sid of sids) {
       const r = this.reader(sid)
       if (await r.update()) await r.save()
       activities.push(r.activity)
+      if (r.found) found.add(sid)
     }
     /** Texte der Abschnitte 2+ geteilter Blöcke (eigene Änderungen in `texts` gehen vor). */
     const segText = new Map<string, TextOverride>()
@@ -260,6 +263,7 @@ export class TimeTracker {
         files: blockFiles(b.turns).length,
         prompts: b.turns.reduce((n, t) => n + turnPrompts(t).length, 0),
         open,
+        transcript: found.has(b.sessionId),
       })
       // Ältere Texte von Claude kannten nur die Prompts – neu schreiben, solange das Transcript das Ergebnis hergibt.
       const own = this.texts[b.id]
@@ -268,7 +272,7 @@ export class TimeTracker {
         (own.v ?? 1) < SUMMARY_VERSION &&
         !own.segments &&
         b.turns.some((turn) => turn.reply)
-      if (!open && (!text?.source || outdated) && this.store.data.timeSummaries)
+      if (!opts.quiet && !open && (!text?.source || outdated) && this.store.data.timeSummaries)
         this.summarizer.enqueue(b.id, this.summaryInput(b, group, commits, topic))
     }
     for (const m of this.manual) {
@@ -290,6 +294,7 @@ export class TimeTracker {
         files: 0,
         prompts: 0,
         open: false,
+        transcript: false,
       })
     }
     return result.sort((a, b) => a.start - b.start)
