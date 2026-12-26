@@ -924,6 +924,8 @@ export interface GitDiff {
   tooLarge: boolean
   /** Beide Stände, wenn die Datei ein Bild ist; eine Seite ist null, wenn es sie dort nicht gibt. */
   images: { original: ImageFile | null; modified: ImageFile | null } | null
+  /** Beide Stände, wenn die Datei eine PDF ist. */
+  pdfs: { original: Uint8Array | null; modified: Uint8Array | null } | null
 }
 
 export interface GitChanges {
@@ -1158,6 +1160,8 @@ export interface StellwerkApi {
   filesRead(groupId: string, rel: string): Promise<FileReadResult>
   /** Bilddatei zum Anzeigen (`head`: Stand des letzten Commits); null = kein Bildformat, nicht lesbar oder zu groß. */
   filesImage(groupId: string, rel: string, head?: boolean): Promise<ImageFile | null>
+  /** Bytes einer PDF-Datei zum Anzeigen; null = keine PDF, nicht lesbar oder zu groß. */
+  filesPdf(groupId: string, rel: string, head?: boolean): Promise<Uint8Array | null>
   /** Ganzes Projekt prüfen (TypeScript). */
   projectCheck(groupId: string): Promise<ProjectCheck>
   filesWrite(groupId: string, rel: string, content: string, opts: FileWriteOptions): Promise<FileWriteResult>
@@ -1378,6 +1382,7 @@ export const IPC = {
   filesList: 'files:list',
   filesRead: 'files:read',
   filesImage: 'files:image',
+  filesPdf: 'files:pdf',
   projectCheck: 'files:check',
   dialogOpen: 'dialog:open',
   dialogClose: 'dialog:close',

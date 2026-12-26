@@ -35,10 +35,11 @@ const TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
 }
 
-/** Vor `app.ready` aufrufen. */
-export function registerPluginScheme(): void {
+/** Vor `app.ready` aufrufen, mit allen weiteren Schemata der App: Electron nimmt die Liste nur einmal an. */
+export function registerPluginScheme(more: Electron.CustomScheme[] = []): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: PLUGIN_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    ...more,
   ])
 }
 

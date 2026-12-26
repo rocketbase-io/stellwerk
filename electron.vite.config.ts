@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
 import { collectLicenses } from './scripts/licenses.mjs'
+import { pdfAssets } from './scripts/pdf-assets.mjs'
 
 const shared = { '@shared': resolve(__dirname, 'src/shared') }
 
@@ -26,7 +27,7 @@ export default defineConfig({
   },
   renderer: {
     resolve: { alias: shared },
-    plugins: [react(), collectLicenses('renderer')],
+    plugins: [react(), collectLicenses('renderer'), pdfAssets()],
     worker: { plugins: () => [collectLicenses('worker')] },
     build: {
       rollupOptions: {

@@ -5,6 +5,7 @@ import { EDITOR_OPTIONS, monaco } from '../editor/monaco'
 import { getFontSize, onFontSize } from '../terminal/registry'
 import { attachReadOnlyMenu } from '../editor/editorMenu'
 import { ImageDiff } from '../editor/ImageView'
+import { PdfDiff } from '../editor/PdfView'
 import { errMsg } from './util'
 
 /** Monaco-Sprache aus Dateiname/Endung. */
@@ -123,12 +124,14 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
   }, [reveal])
 
   const images = spec && !error ? (info?.images ?? null) : null
+  const pdfs = spec && !error ? (info?.pdfs ?? null) : null
+  const pictures = images ?? pdfs
 
   const note = !spec
     ? t('diff.pickFile')
     : error
       ? error
-      : images
+      : pictures
         ? null
         : info?.binary
           ? t('diff.binary')
@@ -151,7 +154,7 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
         )}
         <span className="side-spacer" />
         <button
-          hidden={!!images}
+          hidden={!!pictures}
           className={`pill-btn ${inline ? 'on' : ''}`}
           onClick={() => setInline((v) => !v)}
           title={t('diff.inlineTitle')}
@@ -162,11 +165,21 @@ export function DiffPane({ groupId, spec, reloadKey, visible, reveal }: Props): 
       <div
         className="git-diff-host"
         ref={hostRef}
-        style={{ visibility: note || images ? 'hidden' : 'visible' }}
+        style={{ visibility: note || pictures ? 'hidden' : 'visible' }}
       />
       {images && info && (
         <div className="git-diff-images">
           <ImageDiff {...images} labels={[info.originalLabel, info.modifiedLabel]} />
+        </div>
+      )}
+      {pdfs && info && (
+        <div className="git-diff-images">
+          <PdfDiff
+            key={`${key}:${reloadKey}`}
+            original={pdfs.original && (() => Promise.resolve(pdfs.original))}
+            modified={pdfs.modified && (() => Promise.resolve(pdfs.modified))}
+            labels={[info.originalLabel, info.modifiedLabel]}
+          />
         </div>
       )}
       {note && <div className={`git-diff-note ${error ? 'error' : ''}`}>{note}</div>}

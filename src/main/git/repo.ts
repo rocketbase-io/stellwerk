@@ -25,8 +25,9 @@ import type {
   GitWorkdir,
 } from '@shared/types'
 import { t } from '@shared/i18n'
-import { isImagePath } from '@shared/images'
+import { isImagePath, isPdfPath } from '@shared/images'
 import { MAX_IMAGE_BYTES, toImage } from '../files/image'
+import { looksLikePdf, MAX_PDF_DIFF_BYTES } from '../files/pdf'
 import { isBroadRoot, isInside, resolveInside } from '../files/guard'
 import {
   LOG_FORMAT,
@@ -130,10 +131,17 @@ interface Side {
   tooLarge: boolean
   /** Bei binären Bildformaten (SVG bleibt Text). */
   image: ImageFile | null
+  /** Bei PDF-Dateien die Bytes. */
+  pdf: Uint8Array | null
 }
-const NO_SIDE: Side = { text: '', binary: false, tooLarge: false, image: null }
+const NO_SIDE: Side = { text: '', binary: false, tooLarge: false, image: null, pdf: null }
+
+/** Größte Datei, die als Seite eines Diffs gelesen wird: Bilder und PDF dürfen größer sein als Text. */
+const maxSide = (path: string): number =>
+  isImagePath(path) ? MAX_IMAGE_BYTES : isPdfPath(path) ? MAX_PDF_DIFF_BYTES : MAX_FILE
 
 function toSide(path: string, buf: Buffer): Side {
+  if (isPdfPath(path) && looksLikePdf(buf)) return { ...NO_SIDE, binary: true, pdf: buf }
   if (isBinary(buf)) return { ...NO_SIDE, binary: true, image: toImage(path, buf) }
   return buf.length > MAX_FILE ? { ...NO_SIDE, tooLarge: true } : { ...NO_SIDE, text: buf.toString('utf8') }
 }
@@ -636,7 +644,7 @@ export class GitService {
   private async blob(wd: string, spec: string): Promise<Side> {
     const size = await git(wd, ['cat-file', '-s', spec], { timeoutMs: 5000 })
     if (!size.ok) return NO_SIDE
-    const max = isImagePath(spec) ? MAX_IMAGE_BYTES : MAX_FILE
+    const max = maxSide(spec)
     if (Number(size.stdout.trim()) > max) return { ...NO_SIDE, tooLarge: true }
     const buf = await gitBuffer(wd, ['cat-file', 'blob', spec], max + 1024)
     return buf ? toSide(spec, buf) : NO_SIDE
@@ -650,7 +658,7 @@ export class GitService {
       const s = await lstat(abs)
       if (s.isSymbolicLink()) return { ...NO_SIDE, text: await readlink(abs) }
       if (!s.isFile()) return NO_SIDE
-      if (s.size > (isImagePath(rel) ? MAX_IMAGE_BYTES : MAX_FILE)) return { ...NO_SIDE, tooLarge: true }
+      if (s.size > maxSide(rel)) return { ...NO_SIDE, tooLarge: true }
       return toSide(rel, await readFile(abs))
     } catch {
       return NO_SIDE
@@ -697,6 +705,7 @@ export class GitService {
       binary: a.binary || b.binary,
       tooLarge: a.tooLarge || b.tooLarge,
       images: a.image || b.image ? { original: a.image, modified: b.image } : null,
+      pdfs: a.pdf || b.pdf ? { original: a.pdf, modified: b.pdf } : null,
     }
   }
 

@@ -3012,6 +3012,264 @@ button {
   color: var(--muted);
   font-size: 11px;
 }
+/* PDF im Editor: Seiten wie Papier (immer weiß), der Text liegt unsichtbar darüber und lässt sich markieren. */
+.pdf-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pdf-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+.pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  min-width: 100%;
+}
+.pdf-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-page .textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  color-scheme: only light;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-page .textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-page .textLayer > :not(.markedContent),
+.pdf-page .textLayer .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-page .textLayer .markedContent {
+  display: contents;
+}
+.pdf-page .textLayer ::selection {
+  background: rgb(var(--accent-rgb) / 0.35);
+  color: transparent;
+}
+/* HTML-Vorschau: Seiten ohne eigenen Grund rechnen mit Weiß, auch im dunklen Erscheinungsbild. */
+.html-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.html-view iframe {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  background: white;
+}
+/* CSV/TSV als Tabelle: Kopf und Zeilennummern bleiben stehen, Zeilen liegen an ihrer Stelle in der vollen Höhe. */
+.csv-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.csv-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.csv-inner {
+  position: relative;
+  min-width: 100%;
+  font-size: 12px;
+}
+.csv-row {
+  position: absolute;
+  left: 0;
+  display: grid;
+  height: 24px;
+  line-height: 24px;
+}
+.csv-row:hover .csv-cell,
+.csv-row:hover .csv-num {
+  background: var(--bg-hover);
+}
+.csv-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.csv-cell {
+  overflow: hidden;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.csv-num {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding: 0 8px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.csv-head .csv-cell,
+.csv-head .csv-num {
+  background: var(--bg);
+  font-family: var(--font);
+  font-weight: 600;
+}
+.csv-head .csv-cell {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 24px;
+  cursor: pointer;
+}
+.csv-head .csv-cell span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.csv-head .csv-cell i {
+  flex-shrink: 0;
+  color: var(--accent-soft);
+  font-size: 9px;
+  font-style: normal;
+}
+.csv-filter {
+  width: 200px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.csv-filter:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.pdf-find {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+.pdf-find input {
+  width: 240px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+.pdf-find input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.pdf-find-count {
+  min-width: 70px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-find .icon-btn:disabled {
+  opacity: 0.4;
+}
+/* Treffer der Suche: der Text selbst ist unsichtbar, die Fläche liegt über der gezeichneten Seite. */
+.pdf-page .textLayer .pdf-hit {
+  position: static;
+  border-radius: 2px;
+  background: rgb(var(--wait-rgb) / 0.4);
+}
+.pdf-page .textLayer .pdf-hit.current {
+  background: rgb(var(--amber-rgb) / 0.55);
+}
+/* In schmalen Hälften (Vergleich) brechen die Gruppen der Leiste als Ganze um. */
+.pdf-bar {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  overflow: hidden;
+}
+.pdf-bar span,
+.image-info .pdf-zoom {
+  display: flex;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+.pdf-page-input {
+  width: 44px;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: center;
+}
+.pdf-page-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.pdf-zoom-value {
+  justify-content: center;
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.pdf-zoom .icon-btn:disabled {
+  opacity: 0.4;
+}
 .editor-empty {
   position: absolute;
   inset: 0;

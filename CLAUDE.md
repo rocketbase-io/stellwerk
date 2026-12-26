@@ -48,7 +48,18 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (localStorage), Dateien aus dem Finder (Ziehen oder ⌘V auf den Baum) kopiert `files/import.ts`: überschreibt nie ohne
   Rückfrage, Ersetztes geht in den Papierkorb. Unter Linux liest Main im Dateimanager kopierte Dateien selbst aus der
   Zwischenablage (`files/copied.ts`), wenn das Einfügen sie nicht mitbringt. Bilder zeigt `ImageView.tsx` (`filesImage`,
-  data-URL bis 30 MB; SVG bleibt Text), reine
+  data-URL bis 30 MB; SVG bleibt Text; Zoom in Stufen aus `shared/zoom.ts`), PDF zeigt `PdfView.tsx` mit pdf.js
+  (`filesPdf`, bis 200 MB; `pdf.ts` zeichnet Seiten nur in Sichtweite, `pdfLib.ts` ist ein eigener Chunk; Schriften,
+  Zeichentabellen und Bilddecoder liegen als Dateien unter `pdfjs/` neben der Seite, `scripts/pdf-assets.mjs`). Eine PDF
+  gilt beim Lesen immer als Binärdatei. Suche in der PDF (⌘F): Treffer rechnet `shared/pdftext.ts` über den Text aller
+  Seiten, markiert wird in den Textstücken über der Seite. Vergleich zweier Stände (`PdfDiff`, im Editor gegen HEAD, in der
+  Git-Sicht über `GitDiff.pdfs`, je Stand bis 50 MB) blättert gemeinsam. Vorschau-Arten in `EditorPane.tsx`
+  (`previewKind`): Markdown, SVG, CSV/TSV als Tabelle (`CsvView.tsx`, Parser `shared/csv.ts`, nur sichtbare Zeilen) und
+  HTML (`HtmlView.tsx`): ein iframe unter `stellwerk-preview://<gruppe>/<pfad>` (`main/files/preview.ts`,
+  `shared/preview.ts`), der nur Dateien des Projekts lädt. Der CSP-Kopf sperrt das Netz, damit eine HTML-Datei aus einem
+  fremden Repo nichts aus dem Projekt hinausträgt; Links nach außen tun deshalb nichts (`guardLinks`). Nie
+  `allow-popups` oder ein Öffnen im Browser auf Wunsch der Seite ergänzen. Electron nimmt eigene Schemata nur in einem
+  Aufruf an (`registerPluginScheme([…])`). Reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 - Kontextmenüs zeichnet die App selbst (`renderer/menu/`, Typen und `tidyMenu` in `shared/menu.ts`): Renderer
   `showMenu(items)`, Main `openMenu()` (Einträge mit `click`, läuft über `dialogs.menu`, Systemmenü nur als Rückfall).

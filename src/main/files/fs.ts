@@ -1,3 +1,5 @@
+import { isPdfPath } from '@shared/images'
+import { looksLikePdf } from './pdf'
 import { lstat, mkdir, open, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import type { FileReadResult, FileWriteOptions, FileWriteResult } from '@shared/types'
@@ -43,7 +45,8 @@ export async function readTextFile(abs: string): Promise<FileReadResult> {
   try {
     const head = Buffer.alloc(Math.min(size, 8000))
     await fh.read(head, 0, head.length, 0)
-    if (looksBinary(head)) return { kind: 'binary', size }
+    // PDF gilt immer als Binärdatei, auch wenn sie nur aus Text besteht: der Editor zeigt sie als Seiten.
+    if (looksBinary(head) || (isPdfPath(abs) && looksLikePdf(head))) return { kind: 'binary', size }
   } finally {
     await fh.close()
   }
