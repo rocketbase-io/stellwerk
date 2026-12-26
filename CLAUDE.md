@@ -267,7 +267,8 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   ausrollen: er weist Berichte mit unbekannten Angaben ab (die App sendet dann noch einmal ohne `SYSTEM_KEYS`). Das Land
   nennt nie der Bericht: der Dienst leitet es aus der Adresse ab (`COUNTRY_DB`, `loadCountries`) und zählt nur es; der
   Zustimmungstext sagt das. Öffentlich sind die Zähler unter `/v1/stats/public` (`PUBLIC_STATS=1`), Werte unter fünf
-  Berichten je Woche heißen dort `other`; das Dashboard dazu liegt auf der Website, nicht im Dienst. Im
+  Berichten je Woche heißen dort `other`; das Dashboard dazu liegt auf der Website, nicht im Dienst. Sicherung: `BACKUP_DIR` schreibt täglich ein
+  Abbild der Datenbank (`backup()` aus `node:sqlite`); die laufende Datei zu kopieren ergäbe keinen sicheren Stand. Im
   Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main

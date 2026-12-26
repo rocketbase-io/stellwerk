@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
 import type { Server } from 'node:http'
 import { connect, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -328,6 +329,31 @@ describe('Nutzungsdaten', () => {
     expect(body.weeks[0].reports).toBe(PUBLIC_MIN + 1)
     expect(body.weeks[0].counts.lang).toEqual({ 'pt-BR': PUBLIC_MIN, other: 1 })
     expect((await fetch(`${base}/v1/stats/public`, { method: 'POST' })).status).toBe(405)
+  })
+
+  it('schreibt einmal am Tag ein Abbild der Datenbank und räumt alte weg', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stellwerk-backup-'))
+    try {
+      for (const day of ['01', '02', '03', '04']) writeFileSync(join(dir, `boxes-2026-12-${day}.db`), 'alt')
+      writeFileSync(join(dir, 'notizen.txt'), 'bleibt')
+      await start({ backupDir: dir, backupKeep: 3, now: () => Date.UTC(2026, 11, 20, 9) })
+      const today = join(dir, 'boxes-2026-12-20.db')
+      await vi.waitFor(() => expect(existsSync(today)).toBe(true), { timeout: 5000 })
+      await vi.waitFor(() =>
+        expect(readdirSync(dir).sort()).toEqual([
+          'boxes-2026-12-03.db',
+          'boxes-2026-12-04.db',
+          'boxes-2026-12-20.db',
+          'notizen.txt',
+        ]),
+      )
+      const copy = new DatabaseSync(today, { readOnly: true })
+      const tables = copy.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all()
+      copy.close()
+      expect(tables.map((t) => t.name)).toEqual(['blob', 'box', 'stat'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('zählt das Land aus der Adresse, nie aus dem Bericht', async () => {

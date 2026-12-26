@@ -2,11 +2,11 @@
 // Der Dienst kennt weder Konten noch Inhalte. Ein Briefkasten ist ein verschlüsselter Block unter einer zufälligen
 // Kennung, dazu weitere Blöcke für Großes; wer das Zugriffswort kennt, darf lesen und schreiben. Protokoll und Schlüssel: `docs/sync-protocol.md`.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { createReadStream, mkdirSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { backup, DatabaseSync, type StatementSync } from 'node:sqlite'
 import { createGunzip } from 'node:zlib'
 
 export interface SyncOptions {
@@ -39,6 +39,13 @@ export interface SyncOptions {
   countryOf?: (ip: string) => string | null
   /** Stattdessen ein Kopf des Proxys mit dem Land als zwei Buchstaben (z. B. `cf-ipcountry`); gilt nur mit `trustProxy`. */
   countryHeader?: string
+  /**
+   * Ordner für tägliche Schnappschüsse der Datenbank (`boxes-JJJJ-MM-TT.db`), die ein Datei-Backup mitnehmen kann.
+   * Die laufende Datenbank selbst zu kopieren ergäbe keinen sicheren Stand.
+   */
+  backupDir?: string
+  /** So viele Schnappschüsse bleiben liegen. */
+  backupKeep?: number
   /** Die Zähler öffentlich zeigen: `GET /v1/stats/public`, vergröbert (`publicStats`). */
   publicStats?: boolean
   /** Hinter einem Proxy: Adresse aus dem letzten Eintrag von `X-Forwarded-For`. */
@@ -284,6 +291,8 @@ export function createSyncServer(options: SyncOptions): Server {
     statsToken,
     countryOf,
     countryHeader,
+    backupDir,
+    backupKeep = 7,
     publicStats: showStats = false,
     now = Date.now,
   } = options
@@ -348,8 +357,39 @@ export function createSyncServer(options: SyncOptions): Server {
     total = Number((sum.get() as { total: number }).total)
     sweeping = false
   }
+  const SNAPSHOT = /^boxes-\d{4}-\d{2}-\d{2}\.db$/
+  let saving = false
+  /** Einmal am Tag ein Abbild der Datenbank; kopiert seitenweise, Anfragen laufen währenddessen weiter. */
+  async function snapshot(): Promise<void> {
+    if (!backupDir || saving) return
+    const target = join(backupDir, `boxes-${new Date(now()).toISOString().slice(0, 10)}.db`)
+    if (existsSync(target)) return
+    saving = true
+    try {
+      mkdirSync(backupDir, { recursive: true })
+      // Erst fertig schreiben, dann umbenennen: ein Backup soll nie ein halbes Abbild mitnehmen.
+      const part = `${target}.part`
+      rmSync(part, { force: true })
+      await backup(db, part)
+      renameSync(part, target)
+      const all = readdirSync(backupDir)
+        .filter((f) => SNAPSHOT.test(f))
+        .sort()
+      for (const old of all.slice(0, Math.max(0, all.length - backupKeep)))
+        rmSync(join(backupDir, old), { force: true })
+    } catch (e) {
+      if (db.isOpen) console.error('snapshot failed:', e instanceof Error ? e.message : e)
+    } finally {
+      saving = false
+    }
+  }
+
   void sweep()
-  const timer = setInterval(() => void sweep(), 60 * MINUTE)
+  void snapshot()
+  const timer = setInterval(() => {
+    void sweep()
+    void snapshot()
+  }, 60 * MINUTE)
   timer.unref()
 
   /** Bytes im Speicher: angekommene Uploads und Antworten, die der Empfänger noch nicht abgeholt hat. */
@@ -610,6 +650,8 @@ if (import.meta.main) {
     trustProxy: env.TRUST_PROXY === '1',
     statsToken: env.STATS_TOKEN || undefined,
     publicStats: env.PUBLIC_STATS === '1',
+    backupDir: env.BACKUP_DIR || undefined,
+    backupKeep: number('BACKUP_KEEP'),
   })
   const port = number('PORT') ?? 8787
   server.listen(port, () => console.log(`stellwerk sync on port ${port}`))

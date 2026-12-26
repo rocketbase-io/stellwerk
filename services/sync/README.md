@@ -43,6 +43,8 @@ Run exactly one instance. The data is a single SQLite database in `DATA_DIR`.
 | `REQUESTS_PER_MINUTE` | `240`    | per client address                                                       |
 | `CREATES_PER_DAY`     | `5`      | new mailboxes per client address                                         |
 | `STATS_TOKEN`         | –        | turns on reading the usage counts                                        |
+| `BACKUP_DIR`          | –        | folder for a daily snapshot of the database, e.g. `/data/backup`         |
+| `BACKUP_KEEP`         | `7`      | snapshots to keep                                                        |
 | `PUBLIC_STATS`        | –        | `1` publishes the coarsened usage counts at `/v1/stats/public`           |
 | `COUNTRY_DB`          | –        | file with address ranges per country, to count where reports come from   |
 | `COUNTRY_HEADER`      | –        | instead: header of the proxy that names the country, e.g. `cf-ipcountry` |
@@ -50,6 +52,14 @@ Run exactly one instance. The data is a single SQLite database in `DATA_DIR`.
 Without `TRUST_PROXY=1` behind a proxy, all clients share one limit. Set it only behind a proxy, otherwise clients can
 invent their address. Addresses are kept in memory for the limits and never logged or stored by this service; check what
 your proxy logs.
+
+## Backup
+
+Copying the database file while the service runs does not give a safe copy. With `BACKUP_DIR` the service writes a
+snapshot once a day, `boxes-YYYY-MM-DD.db`, and keeps the last `BACKUP_KEEP`. Point your file backup at that folder. A
+snapshot is a complete SQLite database: to restore, stop the service and put it in place of `boxes.db` in `DATA_DIR`.
+
+Mailboxes are copies of what the devices hold and come back on their own; the usage counts exist only here.
 
 ## Usage counts
 
