@@ -52,9 +52,41 @@ mac:
 dmg:
   artifactName: stellwerk-${version}-${arch}.${ext}
 linux:
+  # AppImage aktualisiert sich selbst (src/main/update/), .deb über den Paketmanager. Architektur wählt der Aufruf
+  # (`--x64`/`--arm64`); node-pty hat keine Linux-Prebuilds und wird beim Installieren auf Linux gebaut.
   target: [AppImage, deb]
+  artifactName: stellwerk-${version}-linux-${arch}.${ext}
+  executableName: stellwerk
+  # WM_CLASS = desktopName aus package.json: sonst ordnen Docks das laufende Fenster dem Starter nicht zu.
+  syncDesktopName: true
   category: Development
   icon: resources/icon.png
+  synopsis: Terminal mit vertikalen Tabs, gebaut für Claude Code
+  # Pflichtfeld der .deb (package.json hat beim Autor keine E-Mail).
+  maintainer: rocketbase.io software productions GmbH <info@rocketbase.io>
+  # Wie bei mac: nur build/Release (für Linux gebaut) mitnehmen, keine Binaries anderer Systeme.
+  files:
+    - out/**
+    - '!out/native/**'
+    - '!out/licenses/**'
+    - package.json
+    - '!node_modules/node-pty/bin/**'
+    - '!node_modules/node-pty/prebuilds/**'
+deb:
+  # Standardliste von electron-builder plus ALSA: ohne startet Electron nicht. Zuerst libasound2t64 (Ubuntu 24.04,
+  # Debian 13), sonst libasound2; nur `libasound2` erfüllt apt auch mit liboss4-salsa-asound2, dem Symbole fehlen.
+  # Die Liste ersetzt die Standardliste, daher vollständig.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libasound2t64 | libasound2
 win:
   target: nsis
   icon: resources/icon.png

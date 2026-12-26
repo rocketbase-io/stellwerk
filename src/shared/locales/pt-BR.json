@@ -369,7 +369,28 @@
       "svgBroken": "Este SVG não pode ser exibido como está.",
       "imageMissing": "{{label}}: não existe",
       "imageCommitted": "Último commit",
-      "imageCurrent": "Agora"
+      "imageCurrent": "Agora",
+      "pdfPage": "Página",
+      "pdfOf": "de {{pages}}",
+      "zoomIn": "Ampliar",
+      "zoomOut": "Reduzir",
+      "pdfFit": "Ajustar à largura",
+      "pdfLocked": "Este PDF é protegido por senha e não pode ser aberto aqui.",
+      "pdfBroken": "Não é possível exibir este PDF.",
+      "fit": "Ajustar",
+      "csvInfo": "Linhas: {{rows}} · Colunas: {{cols}}",
+      "csvFilter": "Filtrar …",
+      "csvShown": "{{shown}} de {{rows}}",
+      "csvEmpty": "Sem dados.",
+      "csvRow": "Linha",
+      "htmlReload": "Recarregar",
+      "htmlOffline": "Prévia do arquivo salvo, sem rede: só é carregado o que está no projeto.",
+      "pdfFind": "Buscar no PDF",
+      "pdfHits": "{{hit}} de {{hits}}",
+      "pdfNoHits": "Nenhum resultado",
+      "pdfPrev": "Resultado anterior",
+      "pdfNext": "Próximo resultado",
+      "pdfCloseFind": "Fechar a busca"
     },
     "confirmClose": {
       "title": "“{{name}}” tem alterações não salvas",
@@ -1496,6 +1517,7 @@
     }
   },
   "app": {
+    "keychainLinux": "No Linux, isso requer o GNOME Keyring ou o KWallet; reinicie o stellwerk depois de configurar.",
     "menu": {
       "splitEditor": "Dividir editor",
       "language": "Idioma",

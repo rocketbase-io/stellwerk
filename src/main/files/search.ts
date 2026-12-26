@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { t } from '@shared/i18n'
 import { expandGlobs } from '@shared/globs'
@@ -172,7 +173,14 @@ const RG_CANDIDATES = ['/opt/homebrew/bin/rg', '/usr/local/bin/rg', '/usr/bin/rg
 let rgPath: string | null | undefined
 
 function findRg(): string | null {
-  if (rgPath === undefined) rgPath = RG_CANDIDATES.find((p) => existsSync(p)) ?? null
+  if (rgPath === undefined) {
+    // Feste Orte zuerst (aus dem Finder gestartet fehlt Homebrew im PATH), dann der PATH (Linux: ~/.cargo/bin, snap).
+    const inPath = (process.env.PATH ?? '')
+      .split(delimiter)
+      .filter(Boolean)
+      .map((d) => join(d, 'rg'))
+    rgPath = [...RG_CANDIDATES, ...inPath].find((p) => existsSync(p)) ?? null
+  }
   return rgPath
 }
 

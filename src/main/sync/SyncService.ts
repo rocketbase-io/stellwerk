@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { t } from '@shared/i18n'
+import { keychainMessage } from '../keychainHint'
 import type { Keychain } from '../remote/RemoteService'
 import {
   cleanLocal,
@@ -201,7 +202,7 @@ export class SyncService {
       this.open(key, this.deps.settings().server)
       await this.checkMachine()
     } catch {
-      this.set({ status: 'error', error: t('sync:errors.keychain') })
+      this.set({ status: 'error', error: keychainMessage(t('sync:errors.keychain')) })
       return
     }
     await this.run()
@@ -216,7 +217,7 @@ export class SyncService {
     this.uploadedAt.clear()
   }
 
-  /** App-Daten auf einen zweiten Mac kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
+  /** App-Daten auf einen zweiten Rechner kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
   private async checkMachine(): Promise<void> {
     const machine = await this.deps.machine()
     if (!machine) return

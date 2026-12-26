@@ -1,7 +1,8 @@
+import { realpathSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { detectTool } from '../src/main/inspect/detectTool'
 import { descendants, findTool, parsePs } from '../src/main/inspect/ProcessTree'
-import { parseLsofCwd } from '../src/main/inspect/cwd'
+import { parseLsofCwd, readCwds } from '../src/main/inspect/cwd'
 
 describe('detectTool', () => {
   it.each([
@@ -54,6 +55,15 @@ describe('ProcessTree', () => {
     expect(findTool(table, 400)).toEqual({ tool: 'none', pid: null })
     expect(findTool(table, 500)).toEqual({ tool: 'codex', pid: 501 })
   })
+})
+
+describe('readCwds', () => {
+  it.runIf(process.platform === 'darwin' || process.platform === 'linux')(
+    'liest das Arbeitsverzeichnis des eigenen Prozesses',
+    async () => {
+      expect((await readCwds([process.pid])).get(process.pid)).toBe(realpathSync(process.cwd()))
+    },
+  )
 })
 
 describe('parseLsofCwd', () => {

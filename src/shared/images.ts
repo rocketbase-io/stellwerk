@@ -11,6 +11,9 @@ export const IMAGE_MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 }
 
+/** PDF-Dateien zeigt der Editor seitenweise (`editor/PdfView.tsx`). */
+export const isPdfPath = (path: string): boolean => /[^/]\.pdf$/i.test(path)
+
 export const isImagePath = (path: string): boolean => {
   const ext = /\.[^./]+$/.exec(path)?.[0].toLowerCase()
   return !!ext && ext in IMAGE_MIME

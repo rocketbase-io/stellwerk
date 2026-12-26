@@ -5,12 +5,16 @@ import electronUpdater from 'electron-updater'
 import type { UpdateDriver } from './UpdateService'
 
 /**
- * electron-updater (Squirrel.Mac). Nur in Builds der CI: `app-update.yml` schreibt allein `electron-builder.signed.yml`
- * hinein. Selbst gebaute Apps haben eine andere Signatur – macOS lehnte den Austausch ab. Squirrel prüft, dass die neue
- * Version mit derselben Developer ID signiert ist, electron-updater zusätzlich die SHA-512 aus `latest-mac.yml`.
+ * electron-updater, nur in Builds der CI: `app-update.yml` schreibt allein `electron-builder.signed.yml` hinein.
+ * macOS (Squirrel.Mac): selbst gebaute Apps haben eine andere Signatur – macOS lehnte den Austausch ab. Squirrel prüft,
+ * dass die neue Version mit derselben Developer ID signiert ist, electron-updater zusätzlich die SHA-512 aus
+ * `latest-mac.yml`. Linux: nur das AppImage ersetzt sich selbst (`APPIMAGE` = Pfad der Datei, prüft `latest-linux.yml`);
+ * Pakete wie .deb aktualisiert der Paketmanager.
  */
 export function createDriver(): UpdateDriver | null {
-  if (process.platform !== 'darwin' || !app.isPackaged) return null
+  if (!app.isPackaged) return null
+  const mac = process.platform === 'darwin'
+  if (!mac && !(process.platform === 'linux' && process.env.APPIMAGE)) return null
   if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) return null
   const { autoUpdater } = electronUpdater
   // Selbst anstoßen: eine schon bereitgelegte Version nicht alle paar Stunden neu laden.
@@ -24,7 +28,7 @@ export function createDriver(): UpdateDriver | null {
   }
   // Fehler kommen auch als abgelehntes Promise; ohne Hörer würfe das Ereignis.
   autoUpdater.on('error', () => undefined)
-  /** Von macOS geprüft und bereitgelegt. */
+  /** Geladen und (macOS) von Squirrel geprüft und bereitgelegt. */
   let staged: string | null = null
   let events: Parameters<UpdateDriver['on']>[0] | null = null
 
@@ -60,12 +64,13 @@ export function createDriver(): UpdateDriver | null {
       const { version } = r.updateInfo
       if (version === staged) return true
       events?.available(version)
-      const native = stage()
+      // Linux hat keinen Squirrel: geladen und geprüft ist die Version, wenn electron-updater fertig ist.
+      const native = mac ? stage() : null
       try {
         await autoUpdater.downloadUpdate()
-        await native.done
+        await native?.done
       } finally {
-        native.cancel()
+        native?.cancel()
       }
       staged = version
       events?.downloaded(version)

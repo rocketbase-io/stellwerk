@@ -1,21 +1,31 @@
-# Baut die macOS-DMG und veröffentlicht sie als GitHub-Release – nur per Hand:
+# Baut macOS (DMG) und Linux (AppImage, deb) und veröffentlicht alles als ein GitHub-Release – nur per Hand:
 # GitHub → Actions → Release → „Run workflow“, Branch und Kanal wählen.
 #
 #   develop-latest → Vorabversion „develop-latest“ (wird bei jedem Lauf ersetzt), normalerweise vom Branch develop
 #   latest         → neue Version vX.Y.Z, als „Latest“ markiert, nur vom Branch main.
 #                    Ohne Versionsnummer wird der Patch automatisch hochgezählt.
 #
-# Feste Download-Links (siehe README):
+# Ablauf: `version` bestimmt die Nummer, `mac` und `linux` (x64 und arm64) bauen parallel, `release` sammelt die
+# Dateien ein und veröffentlicht. Scheitert ein Build, wird nichts veröffentlicht.
+#
+# Probelauf („Nur Linux bauen“, `dry_run`): baut nur die Linux-Pakete und legt sie als Artefakte ab, ohne macOS und
+# ohne Release. Geht von jedem Branch; die Signier-Secrets für macOS bekommen ohnehin nur main und develop.
+#
+# Feste Download-Links (siehe README; die Website hängt daran, also nicht umbenennen):
 #   releases/latest/download/stellwerk-macos-arm64.dmg
+#   releases/latest/download/stellwerk-linux-x64.AppImage    (ebenso -arm64, und .deb)
 #   releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg
+#   releases/download/develop-latest/stellwerk-develop-linux-x64.AppImage    (ebenso -arm64, und .deb)
 #
-# Updates der App (src/main/update/): jedes Release enthält latest-mac.yml und ein ZIP. Der Kanal „Vorab“ liest
-# develop-latest, „Stabil“ das neueste vX.Y.Z. Nummern vergibt scripts/release-version.mjs.
+# Updates der App (src/main/update/): jedes Release enthält latest-mac.yml mit ZIP sowie latest-linux.yml und
+# latest-linux-arm64.yml mit dem AppImage unter seinem Originalnamen. Der Kanal „Vorab“ liest develop-latest, „Stabil“
+# das neueste vX.Y.Z. Nummern vergibt scripts/release-version.mjs. Die .deb aktualisiert sich nicht selbst.
 #
-# Signiert mit Developer ID und notarisiert (electron-builder.signed.yml). Die Secrets liegen im
+# macOS ist mit Developer ID signiert und notarisiert (electron-builder.signed.yml). Die Secrets liegen im
 # Environment „signing“, das nur main und develop nutzen dürfen:
 #   MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD           – Zertifikat „Developer ID Application“ als .p12 (base64)
 #   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER – App-Store-Connect-API-Key für die Notarisierung
+# Linux wird nicht signiert; electron-builder.signed.yml liefert dort nur die Update-Adresse (app-update.yml).
 name: Release
 
 on:
@@ -34,7 +44,7 @@ on:
         required: false
         type: string
       runner:
-        description: 'Build-Maschine (die DMG ist immer für Apple Silicon; Intel-Runner gibt es bei GitHub bis Herbst 2027)'
+        description: 'Build-Maschine für macOS (die DMG ist immer für Apple Silicon; Intel-Runner gibt es bei GitHub bis Herbst 2027)'
         required: true
         type: choice
         default: macos-15-intel
@@ -42,34 +52,34 @@ on:
           - macos-15-intel
           - macos-15
           - macos-latest
+      dry_run:
+        description: 'Nur Linux bauen, nichts veröffentlichen (Probelauf, auch von Feature-Branches)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ inputs.channel }}
+  group: release-${{ inputs.channel }}-${{ inputs.dry_run }}
   cancel-in-progress: false
 
 jobs:
-  mac:
-    name: macOS (arm64)
-    runs-on: ${{ inputs.runner }}
-    environment: signing
-    env:
-      GH_TOKEN: ${{ github.token }}
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.v.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # Tags für die Versionsnummer
 
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 11
-
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
 
       - name: Version bestimmen
         id: v
@@ -89,6 +99,27 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "### stellwerk $version ($channel)" >> "$GITHUB_STEP_SUMMARY"
+
+  mac:
+    name: macOS (arm64)
+    needs: version
+    if: ${{ !inputs.dry_run }}
+    runs-on: ${{ inputs.runner }}
+    environment: signing
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
 
       - name: Abhängigkeiten
         run: pnpm install --frozen-lockfile
@@ -130,7 +161,7 @@ jobs:
           pnpm build:licenses
           pnpm exec electron-builder --mac --arm64 --publish never \
             --config electron-builder.signed.yml \
-            -c.extraMetadata.version=${{ steps.v.outputs.version }}
+            -c.extraMetadata.version="$VERSION"
 
       - name: Signatur prüfen
         run: |
@@ -141,11 +172,10 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8"
 
       - name: Dateien benennen
-        id: files
         run: |
-          v=${{ steps.v.outputs.version }}
+          v=$VERSION
           mkdir -p upload
-          if [ "${{ steps.v.outputs.channel }}" = "develop" ]; then
+          if [ "$CHANNEL" = "develop" ]; then
             cp "dist/stellwerk-$v-arm64.dmg" upload/stellwerk-develop-macos-arm64.dmg
           else
             cp "dist/stellwerk-$v-arm64.dmg" upload/stellwerk-macos-arm64.dmg
@@ -154,31 +184,120 @@ jobs:
           # Für die Updates: ZIP, Prüfsummen der Blöcke (lädt nur Geändertes) und die Beschreibung der Version.
           cp "dist/stellwerk-$v-mac-arm64.zip" "dist/stellwerk-$v-mac-arm64.zip.blockmap" dist/latest-mac.yml upload/
           grep -q "stellwerk-$v-mac-arm64.zip" upload/latest-mac.yml
-          (cd upload && shasum -a 256 *.dmg *.zip > SHA256SUMS.txt)
           ls -la upload
 
       - uses: actions/upload-artifact@v7
         with:
-          name: stellwerk-${{ steps.v.outputs.version }}-macos-arm64
-          path: upload/*.dmg
+          name: release-macos-arm64
+          path: upload/*
           retention-days: 30
 
+  linux:
+    name: Linux (${{ matrix.arch }})
+    needs: version
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Mit Install-Skripten: node-pty hat keine Linux-Prebuilds und wird hier für Electron gebaut.
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile
+
+      # Geprüft wird im macOS-Job; hier nur die Tests, die unter Linux anders laufen (/proc statt lsof).
+      - name: Tests
+        run: pnpm test
+
+      - name: AppImage und deb bauen
+        run: |
+          pnpm exec electron-vite build
+          pnpm build:plugins
+          pnpm build:licenses
+          pnpm exec electron-builder --linux "--$ARCH" --publish never \
+            --config electron-builder.signed.yml \
+            -c.extraMetadata.version="$VERSION"
+
+      - name: Dateien benennen
+        run: |
+          v=$VERSION
+          mkdir -p upload
+          appimage=$(ls "dist/stellwerk-$v-linux-"*.AppImage)
+          deb=$(ls "dist/stellwerk-$v-linux-"*.deb)
+          prefix=stellwerk-linux
+          [ "$CHANNEL" = "develop" ] && prefix=stellwerk-develop-linux
+          cp "$appimage" "upload/$prefix-$ARCH.AppImage"
+          cp "$deb" "upload/$prefix-$ARCH.deb"
+          [ "$CHANNEL" = "release" ] && cp "$deb" "upload/stellwerk-$v-linux-$ARCH.deb"
+          # Für die Updates: das AppImage unter dem Namen, den die yml nennt (x64: latest-linux.yml).
+          yml=latest-linux.yml
+          [ "$ARCH" = "arm64" ] && yml=latest-linux-arm64.yml
+          cp "$appimage" "dist/$yml" upload/
+          grep -q "$(basename "$appimage")" "upload/$yml"
+          ls -la upload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: upload/*
+          retention-days: 30
+
+  release:
+    name: Veröffentlichen
+    needs: [version, mac, linux]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: upload
+          merge-multiple: true
+
+      - name: Prüfsummen
+        run: |
+          cd upload
+          sha256sum *.dmg *.zip *.AppImage *.deb > SHA256SUMS.txt
+          ls -la
+
       - name: Release develop-latest
-        if: steps.v.outputs.channel == 'develop'
+        if: needs.version.outputs.channel == 'develop'
         run: |
           gh release delete develop-latest --yes --cleanup-tag || true
           gh release create develop-latest upload/* \
             --prerelease \
             --target "$GITHUB_SHA" \
             --title "develop · latest" \
-            --notes "Build vom Branch \`$GITHUB_REF_NAME\` – Version \`${{ steps.v.outputs.version }}\`, Commit ${GITHUB_SHA::7}.
+            --notes "Build vom Branch \`$GITHUB_REF_NAME\` – Version \`$VERSION\`, Commit ${GITHUB_SHA::7}.
           Wird bei jedem neuen develop-latest-Lauf ersetzt. Kann instabil sein."
 
       - name: Release vX.Y.Z
-        if: steps.v.outputs.channel == 'release'
+        if: needs.version.outputs.channel == 'release'
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" upload/* \
+          gh release create "v$VERSION" upload/* \
             --target "$GITHUB_SHA" \
-            --title "stellwerk ${{ steps.v.outputs.version }}" \
+            --title "stellwerk $VERSION" \
             --generate-notes \
             --latest

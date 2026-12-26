@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProcTable } from '../src/main/inspect/ProcessTree'
 import { readBuilders } from '../src/main/files/builders'
 import { normalizeStore } from '../src/main/store'
-import { listeningPorts, parsePorts, portOf, probe, urlsIn } from '../src/main/run/detect'
+import { listeningPorts, parsePorts, parseProcNetTcp, portOf, probe, urlsIn } from '../src/main/run/detect'
 import { buildReport, collect, plain, tailOf, type ConsoleEntry } from '../src/main/run/report'
 import { RunManager, type RunDeps } from '../src/main/run/RunManager'
 import { suggestRuns } from '../src/main/run/suggest'
@@ -115,6 +115,21 @@ describe('Oberfläche erkennen', () => {
     expect(parsePorts('p1\nn*:5173\nn[::1]:5173\nn127.0.0.1:80\np2\n')).toEqual([80, 5173])
   })
 
+  it('lauschende Ports aus /proc/net/tcp (Linux), nur LISTEN', () => {
+    const tcp = [
+      '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode',
+      '   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4711 1 0 100 0 0 10 0',
+      '   1: 0100007F:1F90 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1000        0 4712 1 0 20 4 30 10 -1',
+      '   2: 00000000000000000000000000000000:1435 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 99 1 0 100 0 0 10 0',
+    ].join('\n')
+    expect(parseProcNetTcp(tcp)).toEqual(
+      new Map([
+        [4711, 8080],
+        [99, 5173],
+      ]),
+    )
+  })
+
   it('unterscheidet Seite, API und nichts', async () => {
     const server = createServer((req, res) => {
       if (req.url === '/login') res.writeHead(302, { location: '/x' })
@@ -129,7 +144,7 @@ describe('Oberfläche erkennen', () => {
     expect(await probe(`${base}/`)).toBe('page')
     expect(await probe(`${base}/login`)).toBe('redirect')
     expect(await probe(`${base}/api`)).toBe('other')
-    if (process.platform === 'darwin')
+    if (process.platform === 'darwin' || process.platform === 'linux')
       expect(await listeningPorts([process.pid])).toContain((server.address() as AddressInfo).port)
     await new Promise((r) => server.close(r))
     expect(await probe(`${base}/`)).toBeNull()

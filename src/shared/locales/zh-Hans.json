@@ -363,7 +363,28 @@
       "svgBroken": "此 SVG 目前无法显示。",
       "imageMissing": "{{label}}：不存在",
       "imageCommitted": "上次提交",
-      "imageCurrent": "当前"
+      "imageCurrent": "当前",
+      "pdfPage": "第",
+      "pdfOf": "/ {{pages}} 页",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "pdfFit": "适合宽度",
+      "pdfLocked": "此 PDF 受密码保护，无法在此打开。",
+      "pdfBroken": "无法显示此 PDF。",
+      "fit": "适合窗口",
+      "csvInfo": "行：{{rows}} · 列：{{cols}}",
+      "csvFilter": "筛选 …",
+      "csvShown": "{{shown}} / {{rows}}",
+      "csvEmpty": "没有数据。",
+      "csvRow": "行",
+      "htmlReload": "重新加载",
+      "htmlOffline": "已保存文件的预览，离线显示：只加载项目中的文件。",
+      "pdfFind": "在 PDF 中查找",
+      "pdfHits": "{{hit}} / {{hits}}",
+      "pdfNoHits": "无匹配项",
+      "pdfPrev": "上一个匹配项",
+      "pdfNext": "下一个匹配项",
+      "pdfCloseFind": "关闭查找"
     },
     "confirmClose": {
       "title": "“{{name}}”有未保存的更改",
@@ -1450,6 +1471,7 @@
     }
   },
   "app": {
+    "keychainLinux": "在 Linux 上需要 GNOME Keyring 或 KWallet；设置好后请重新启动 stellwerk。",
     "menu": {
       "splitEditor": "拆分编辑器",
       "language": "语言",

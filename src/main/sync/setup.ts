@@ -1,7 +1,8 @@
 import { ipcMain, safeStorage } from 'electron'
+import { keychainAvailable } from '../keychain'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { t } from '@shared/i18n'
@@ -38,11 +39,23 @@ export type SyncHost = Pick<
   send(channel: string, ...args: unknown[]): void
 }
 
-/** Kennzeichen dieses Macs, nur als Prüfsumme gemerkt und nie übertragen. */
+/** Kennung des Rechners: macOS aus ioreg, Linux aus `/etc/machine-id` (systemd, bei D-Bus als Ausweichdatei). */
+async function machineId(): Promise<string | null> {
+  if (process.platform === 'darwin') {
+    const out = await run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'])
+    return /"IOPlatformUUID" = "([^"]+)"/.exec(out ?? '')?.[1] ?? null
+  }
+  if (process.platform === 'linux')
+    for (const file of ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
+      const id = (await readFile(file, 'utf8').catch(() => '')).trim()
+      if (id) return id
+    }
+  return null
+}
+
+/** Kennzeichen dieses Rechners, nur als Prüfsumme gemerkt und nie übertragen. */
 async function machine(): Promise<string | null> {
-  if (process.platform !== 'darwin') return null
-  const out = await run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'])
-  const id = /"IOPlatformUUID" = "([^"]+)"/.exec(out ?? '')?.[1]
+  const id = await machineId()
   return id ? createHash('sha256').update(id).digest('hex').slice(0, 16) : null
 }
 
@@ -67,7 +80,7 @@ export function setupSync(host: SyncHost): Sync {
     ...host,
     // Immer die Async-Aufrufe: synchron stünde die App, solange macOS nach dem Schlüsselbund fragt.
     keychain: {
-      available: () => safeStorage.isAsyncEncryptionAvailable(),
+      available: keychainAvailable,
       encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
       decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },

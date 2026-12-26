@@ -54,7 +54,7 @@ const subdirs = (dir: string): string[] => {
   }
 }
 
-/** Sucht ein JDK ≥ 21: JAVA_HOME der Login-Shell, java_home, SDKMAN, Homebrew, übliche JVM-Ordner. */
+/** Sucht ein JDK ≥ 21: JAVA_HOME der Login-Shell, java_home, SDKMAN, Homebrew, übliche JVM-Ordner (macOS, Linux, IntelliJ). */
 export async function findJava(shell: string): Promise<JavaHome | null> {
   const home = homedir()
   const candidates: string[] = []
@@ -69,6 +69,9 @@ export async function findJava(shell: string): Promise<JavaHome | null> {
       if (/\/openjdk(@\d+)?$/.test(d)) candidates.push(join(d, 'libexec/openjdk.jdk/Contents/Home'))
   for (const dir of [join(home, 'Library/Java/JavaVirtualMachines'), '/Library/Java/JavaVirtualMachines'])
     for (const d of subdirs(dir)) candidates.push(join(d, 'Contents/Home'))
+  // Linux: Pakete der Distribution; überall: von IntelliJ geladene JDKs.
+  for (const dir of ['/usr/lib/jvm', '/usr/lib64/jvm', '/usr/java', join(home, '.jdks')])
+    candidates.push(...subdirs(dir))
   return pickJava(candidates.map(readHome).filter((j): j is JavaHome => !!j))
 }
 

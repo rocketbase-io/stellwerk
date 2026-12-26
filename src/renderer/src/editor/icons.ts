@@ -51,6 +51,7 @@ const BY_EXT: Record<string, FileIcon> = {
   swift: { glyph: 'sw', color: C.orange },
   sql: { glyph: 'db', color: C.amber },
   svg: { glyph: '◇', color: C.amber },
+  pdf: { glyph: '▤', color: C.red },
   png: { glyph: '▣', color: C.magenta },
   jpg: { glyph: '▣', color: C.magenta },
   jpeg: { glyph: '▣', color: C.magenta },

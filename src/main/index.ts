@@ -10,6 +10,7 @@ import {
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -73,6 +74,10 @@ import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { importEntries } from './files/import'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
+import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from './files/pdf'
+import { clipboardText, copiedFiles } from './files/copied'
+import { handlePreviewScheme, PREVIEW_PRIVILEGES } from './files/preview'
+import { isPdfPath } from '@shared/images'
 import { browseCreate, browseDir, browseStart } from './files/browse'
 import { checkProject, stopCheck } from './files/check'
 import { Dialogs } from './dialogs'
@@ -136,7 +141,7 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
   process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
 }
-registerPluginScheme()
+registerPluginScheme([PREVIEW_PRIVILEGES])
 if (profile.syncFrom) {
   const ok = syncProfile(profile.syncFrom, profile.userData)
   console.log(
@@ -771,6 +776,13 @@ function registerFileIpc(): void {
     const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
     return data && toImage(rel, data)
   })
+  ipcMain.handle(IPC.filesPdf, async (_e, g: string, rel: string, head?: boolean) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    if (head !== true) return readPdf(abs)
+    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_PDF_DIFF_BYTES)
+    return data && isPdfPath(rel) && looksLikePdf(data) ? data : null
+  })
   ipcMain.handle(IPC.projectCheck, (_e, g: string) =>
     checkProject(groupRoot(g), join(profile.userData, 'check')),
   )
@@ -832,6 +844,15 @@ function registerFileIpc(): void {
     return importEntries(
       resolveInside(groupRoot(g), dir),
       paths,
+      mode === 'both' || mode === 'replace' ? mode : null,
+      (abs) => shell.trashItem(abs),
+    )
+  })
+  ipcMain.handle(IPC.filesImportCopied, async (_e, g: string, dir: string, mode: unknown) => {
+    const items = await clipboard.read().catch(() => [])
+    return importEntries(
+      resolveInside(groupRoot(g), dir),
+      await copiedFiles((format) => clipboardText(items, format)),
       mode === 'both' || mode === 'replace' ? mode : null,
       (abs) => shell.trashItem(abs),
     )
@@ -1478,11 +1499,16 @@ function buildMenu(): void {
           registerAccelerator: false,
           click: menuCmd({ type: 'clear' }),
         },
-        {
-          label: t('app:menu.dictate'),
-          accelerator: isMac ? 'Cmd+Shift+D' : 'Ctrl+Shift+D',
-          click: menuCmd({ type: 'dictate' }),
-        },
+        // Diktat nur auf macOS (Apples Spracherkennung).
+        ...(isMac
+          ? [
+              {
+                label: t('app:menu.dictate'),
+                accelerator: 'Cmd+Shift+D',
+                click: menuCmd({ type: 'dictate' }),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -2032,6 +2058,10 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  handlePreviewScheme((id) => {
+    const g = tabs.state().groups.find((x) => x.id.toLowerCase() === id)
+    return g ? g.cwd : null
+  })
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
   // Im Dev-Modus läuft das Electron-Binary – ohne das hier zeigt das Dock dessen Atom-Icon.

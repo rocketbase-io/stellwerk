@@ -1,5 +1,5 @@
 import type { PluginContext } from '../../../src/shared/plugin-api'
-import { formatBytes, parsePs, usageByTab, type TabUsage } from './usage'
+import { formatBytes, parsePs, psColumns, usageByTab, type TabUsage } from './usage'
 
 /** Verlauf für die letzten 15 Minuten (bei 2 s höchstens so viele Punkte). */
 const KEEP_MS = 15 * 60_000
@@ -19,10 +19,10 @@ export function activate(ctx: PluginContext): void {
   const measure = async (): Promise<void> => {
     const [list, ps] = await Promise.all([
       ctx.tabs.list(),
-      ctx.exec('ps', ['-A', '-o', 'pid=,ppid=,rss=,pcpu=,comm=']),
+      ctx.exec('ps', ['-A', '-o', psColumns(process.platform)]),
     ])
     if (ps.code !== 0) throw new Error(ps.stderr || 'ps failed')
-    tabs = usageByTab(list, parsePs(ps.stdout))
+    tabs = usageByTab(list, parsePs(ps.stdout, process.platform))
     const now = Date.now()
     const memory = tabs.reduce((n, x) => n + x.memory, 0)
     const cpu = tabs.reduce((n, x) => n + x.cpu, 0)

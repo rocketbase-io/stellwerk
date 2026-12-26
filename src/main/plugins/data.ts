@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
+import { keychainMessage } from '../keychainHint'
 
 /**
  * Verschlüsselung über den Schlüsselbund (Electrons `safeStorage`, in Tests ersetzbar). Immer asynchron: Die App ist nur
@@ -68,7 +69,7 @@ export class PluginStorage {
     let data: string | null = null
     if (value !== null) {
       // Lieber gar nicht speichern als im Klartext.
-      if (!(await this.crypto.available())) throw new Error(t('plugins:errors.noKeychain'))
+      if (!(await this.crypto.available())) throw new Error(keychainMessage(t('plugins:errors.noKeychain')))
       data = await this.crypto.encrypt(value)
     }
     // Erst jetzt lesen: während der Verschlüsselung kann ein anderer Wert dazugekommen sein.

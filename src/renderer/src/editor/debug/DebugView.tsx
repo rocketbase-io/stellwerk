@@ -2,6 +2,7 @@
 // Aufrufstapel, Variablen, Konsole mit Auswertung.
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { IS_MAC } from '../../format'
 import {
   closeDebug,
   debugAction,
@@ -76,10 +77,10 @@ export function DebugView({ groupId }: { groupId: string }): React.JSX.Element |
             {btn('pause', t('debug.pause'), '', '⏸', running && st.state !== 'starting')}
             {btn('next', t('debug.stepOver'), 'F8', '↷', stopped)}
             {btn('stepIn', t('debug.stepInto'), 'F7', '↓', stopped)}
-            {btn('stepOut', t('debug.stepOut'), '⇧F8', '↑', stopped)}
+            {btn('stepOut', t('debug.stepOut'), IS_MAC ? '⇧F8' : 'Shift+F8', '↑', stopped)}
           </>
         )}
-        {btn('stop', t('debug.stop'), '⌘F2', '■', live)}
+        {btn('stop', t('debug.stop'), IS_MAC ? '⌘F2' : 'Ctrl+F2', '■', live)}
         <span className="hier-spacer" />
         {!live && (
           <button className="icon-btn" title={t('debug.close')} onClick={() => closeDebug(groupId)}>
