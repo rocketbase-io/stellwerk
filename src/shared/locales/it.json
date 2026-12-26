@@ -1496,6 +1496,7 @@
     }
   },
   "app": {
+    "keychainLinux": "Su Linux serve GNOME Keyring o KWallet; riavvia stellwerk dopo averlo configurato.",
     "menu": {
       "splitEditor": "Dividi editor",
       "language": "Lingua",

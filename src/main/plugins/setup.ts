@@ -1,4 +1,5 @@
 import { app, ipcMain, net, safeStorage, utilityProcess, type BrowserWindow } from 'electron'
+import { keychainAvailable } from '../keychain'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -132,7 +133,7 @@ export function setupPlugins(deps: PluginsDeps): Plugins {
     },
     fork,
     crypto: {
-      available: () => safeStorage.isAsyncEncryptionAvailable(),
+      available: keychainAvailable,
       encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
       decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },

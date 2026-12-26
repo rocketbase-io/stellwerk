@@ -182,5 +182,12 @@ Developed and tested on macOS (Apple Silicon).
 `lsof`, and the sync recognises the machine by `/etc/machine-id`. Dictation is macOS only, so its button and menu
 entry are hidden. Built and started in Ubuntu 24.04 containers so far, not yet tested on a real desktop.
 
+Three things differ from macOS at runtime. Under Wayland an app may neither place its windows nor keep them above
+others, so notifications go through the system (`src/main/notify/wayland.ts`); start with `--ozone-platform=x11` to get
+stellwerk's own toasts back. Plugin credentials, the sync key and device keys are stored only when GNOME Keyring or
+KWallet is running, because Electron's fallback without them uses a fixed password. And where the system restricts user
+namespaces, as Ubuntu 24.04 does, the AppImage starts without the Chromium sandbox, while the `.deb` installs an
+AppArmor profile and keeps it.
+
 **Windows** (`pnpm build:win`) is prepared but untested. Folder and tool detection is missing because it uses `ps` and
 `lsof`, and releases need a code signing certificate.

@@ -1,4 +1,5 @@
 import { ipcMain, safeStorage } from 'electron'
+import { keychainAvailable } from '../keychain'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
@@ -79,7 +80,7 @@ export function setupSync(host: SyncHost): Sync {
     ...host,
     // Immer die Async-Aufrufe: synchron stünde die App, solange macOS nach dem Schlüsselbund fragt.
     keychain: {
-      available: () => safeStorage.isAsyncEncryptionAvailable(),
+      available: keychainAvailable,
       encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
       decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },

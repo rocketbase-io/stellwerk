@@ -1496,6 +1496,7 @@
     }
   },
   "app": {
+    "keychainLinux": "Unter Linux braucht es dafür GNOME Keyring oder KWallet; nach dem Einrichten stellwerk neu starten.",
     "menu": {
       "splitEditor": "Editor teilen",
       "language": "Sprache",

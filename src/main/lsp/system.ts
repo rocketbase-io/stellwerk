@@ -75,6 +75,16 @@ export const SPECS: Record<SystemLang, Spec> = {
           sha256: '558f50537c3852ca9f911c08fbc9252def05aedfa45f9c0ad641e93b4eab04db',
           gz: true,
         },
+        'linux-x64': {
+          url: `https://github.com/rust-lang/rust-analyzer/releases/download/${RA}/rust-analyzer-x86_64-unknown-linux-gnu.gz`,
+          sha256: '44c2436c03cc11c5d937bcb6724f7af28ee82912bc8dfd40d93d552b4f683584',
+          gz: true,
+        },
+        'linux-arm64': {
+          url: `https://github.com/rust-lang/rust-analyzer/releases/download/${RA}/rust-analyzer-aarch64-unknown-linux-gnu.gz`,
+          sha256: 'f09f3e77c07f928b9dc8d56589fb33104f8fe0a4c2a7ea8cf3984d33f3f34058',
+          gz: true,
+        },
       },
     },
   },
@@ -96,15 +106,25 @@ export const SPECS: Record<SystemLang, Spec> = {
     args: ['server'],
     download: {
       version: MARKSMAN,
-      files: Object.fromEntries(
-        ['darwin-arm64', 'darwin-x64'].map((k) => [
-          k,
-          {
-            url: `https://github.com/artempyanykh/marksman/releases/download/${MARKSMAN}/marksman-macos`,
-            sha256: '6a801c17b5ac0dba69787c5282b3b3bd416e66c96253fae098d311c6bbd1833b',
-          },
-        ]),
-      ),
+      files: {
+        ...Object.fromEntries(
+          ['darwin-arm64', 'darwin-x64'].map((k) => [
+            k,
+            {
+              url: `https://github.com/artempyanykh/marksman/releases/download/${MARKSMAN}/marksman-macos`,
+              sha256: '6a801c17b5ac0dba69787c5282b3b3bd416e66c96253fae098d311c6bbd1833b',
+            },
+          ]),
+        ),
+        'linux-x64': {
+          url: `https://github.com/artempyanykh/marksman/releases/download/${MARKSMAN}/marksman-linux-x64`,
+          sha256: 'be5098e8213219269c47fc0d916a66fa31ce0602ec967475c722260aabf26087',
+        },
+        'linux-arm64': {
+          url: `https://github.com/artempyanykh/marksman/releases/download/${MARKSMAN}/marksman-linux-arm64`,
+          sha256: 'db8e124527f7f8048e3e6c91821b9c52ef173d92c01e47d221bf1337afd962fb',
+        },
+      },
     },
   },
   // PHP: Phpactor (MIT) – braucht PHP ≥ 8.1; das Phar lädt stellwerk, wenn `php` da ist.
@@ -213,6 +233,15 @@ export async function findSystem(
   if (!spec.runner) return { command: dl, args: spec.args }
   const runner = inPath(path, spec.runner)
   return runner ? { command: runner, args: [dl, ...spec.args] } : null
+}
+
+/**
+ * Hinweis zur Installation, wenn ein Server fehlt. Homebrew und Xcode gibt es nur unter macOS; woanders bleibt der
+ * Name des Programms (Paketnamen unterscheiden sich je Distribution).
+ */
+export const installHint = (lang: SystemLang, platform: string = process.platform): string => {
+  const { hint, bin } = SPECS[lang]
+  return hint && (platform === 'darwin' || !/^(brew|xcode-select) /.test(hint)) ? hint : bin
 }
 
 /** Fehlt der Interpreter für einen Download (PHP ohne `php`), lohnt der Download nicht. */

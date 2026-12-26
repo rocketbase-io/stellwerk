@@ -1496,6 +1496,7 @@
     }
   },
   "app": {
+    "keychainLinux": "On Linux this needs GNOME Keyring or KWallet; restart stellwerk after setting one up.",
     "menu": {
       "splitEditor": "Split editor",
       "language": "Language",

@@ -1496,6 +1496,7 @@
     }
   },
   "app": {
+    "keychainLinux": "En Linux hace falta GNOME Keyring o KWallet; reinicia stellwerk después de configurarlo.",
     "menu": {
       "splitEditor": "Dividir editor",
       "language": "Idioma",

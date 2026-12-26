@@ -1165,6 +1165,8 @@ export interface StellwerkApi {
   filesCreate(groupId: string, rel: string, kind: 'file' | 'dir'): Promise<void>
   /** Dateien und Ordner von außen (Finder) nach `dir` kopieren; ohne `mode` nur, wenn kein Name vergeben ist. */
   filesImport(groupId: string, dir: string, files: File[], mode?: FileImportMode): Promise<FileImportResult>
+  /** Wie `filesImport`, mit den im Dateimanager kopierten Dateien (Linux; Main liest die Zwischenablage selbst). */
+  filesImportCopied(groupId: string, dir: string, mode?: FileImportMode): Promise<FileImportResult>
   /** Umbenennen/Verschieben innerhalb des Projekts (wirft, wenn das Ziel existiert). */
   filesRename(groupId: string, from: string, to: string): Promise<void>
   /** In den Papierkorb. */
@@ -1388,6 +1390,7 @@ export const IPC = {
   filesWrite: 'files:write',
   filesCreate: 'files:create',
   filesImport: 'files:import',
+  filesImportCopied: 'files:import-copied',
   filesRename: 'files:rename',
   filesTrash: 'files:trash',
   filesFormat: 'files:format',

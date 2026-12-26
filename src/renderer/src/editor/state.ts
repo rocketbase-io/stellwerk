@@ -956,18 +956,24 @@ export async function createPath(groupId: string, rel: string, kind: 'file' | 'd
 export async function importFiles(
   groupId: string,
   dir: string,
-  files: File[],
+  files: File[] | 'copied',
   ask: (names: string[]) => Promise<FileImportMode | null>,
 ): Promise<string[]> {
   let added: FileImportResult['added'] = []
+  // 'copied' = im Dateimanager kopierte Dateien, die das Einfügen nicht mitbrachte (Linux).
+  const run = (mode?: FileImportMode): Promise<FileImportResult> =>
+    files === 'copied'
+      ? window.stellwerk.filesImportCopied(groupId, dir, mode)
+      : window.stellwerk.filesImport(groupId, dir, files, mode)
   try {
-    let r = await window.stellwerk.filesImport(groupId, dir, files)
+    let r = await run()
     if (r.exists.length) {
       const mode = await ask(r.exists)
       if (!mode) return []
-      r = await window.stellwerk.filesImport(groupId, dir, files, mode)
+      r = await run(mode)
     }
     added = r.added
+    if (files === 'copied' && !added.length) return []
   } catch (err) {
     notify(groupId, errText(err), true)
   }

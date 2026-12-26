@@ -10,6 +10,7 @@ import {
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -73,6 +74,7 @@ import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { importEntries } from './files/import'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
+import { clipboardText, copiedFiles } from './files/copied'
 import { browseCreate, browseDir, browseStart } from './files/browse'
 import { checkProject, stopCheck } from './files/check'
 import { Dialogs } from './dialogs'
@@ -832,6 +834,15 @@ function registerFileIpc(): void {
     return importEntries(
       resolveInside(groupRoot(g), dir),
       paths,
+      mode === 'both' || mode === 'replace' ? mode : null,
+      (abs) => shell.trashItem(abs),
+    )
+  })
+  ipcMain.handle(IPC.filesImportCopied, async (_e, g: string, dir: string, mode: unknown) => {
+    const items = await clipboard.read().catch(() => [])
+    return importEntries(
+      resolveInside(groupRoot(g), dir),
+      await copiedFiles((format) => clipboardText(items, format)),
       mode === 'both' || mode === 'replace' ? mode : null,
       (abs) => shell.trashItem(abs),
     )

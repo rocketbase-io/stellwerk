@@ -7,10 +7,12 @@ export { shQuote }
 export function userShell(): string {
   if (process.platform === 'win32') return 'powershell.exe'
   if (process.env.SHELL) return process.env.SHELL
+  // zsh gehört nur bei macOS zum System.
+  const fallback = process.platform === 'darwin' ? '/bin/zsh' : '/bin/bash'
   try {
-    return userInfo().shell ?? '/bin/zsh'
+    return userInfo().shell ?? fallback
   } catch {
-    return '/bin/zsh'
+    return fallback
   }
 }
 

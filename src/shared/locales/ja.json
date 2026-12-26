@@ -1450,6 +1450,7 @@
     }
   },
   "app": {
+    "keychainLinux": "Linux では GNOME Keyring または KWallet が必要です。設定後に stellwerk を再起動してください。",
     "menu": {
       "splitEditor": "エディタを分割",
       "language": "言語",

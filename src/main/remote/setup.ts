@@ -1,4 +1,5 @@
 import { ipcMain, safeStorage } from 'electron'
+import { keychainAvailable } from '../keychain'
 import { hostname, networkInterfaces } from 'node:os'
 import { folderName, tabName } from '@shared/names'
 import {
@@ -91,7 +92,7 @@ export function setupRemote(host: RemoteHost): Remote {
     save: host.save,
     // Immer die Async-Aufrufe: synchron stünde die App, solange macOS nach dem Schlüsselbund fragt.
     keychain: {
-      available: () => safeStorage.isAsyncEncryptionAvailable(),
+      available: keychainAvailable,
       encrypt: async (text) => (await safeStorage.encryptStringAsync(text)).toString('base64'),
       decrypt: async (data) => (await safeStorage.decryptStringAsync(Buffer.from(data, 'base64'))).result,
     },

@@ -105,6 +105,7 @@ const api: StellwerkApi = {
       files.map((f) => webUtils.getPathForFile(f)).filter(Boolean),
       mode,
     ),
+  filesImportCopied: (g, dir, mode) => ipcRenderer.invoke(IPC.filesImportCopied, g, dir, mode),
   filesRename: (g, from, to) => ipcRenderer.invoke(IPC.filesRename, g, from, to),
   filesTrash: (g, rel) => ipcRenderer.invoke(IPC.filesTrash, g, rel),
   filesFormat: (g, rel, content) => ipcRenderer.invoke(IPC.filesFormat, g, rel, content),

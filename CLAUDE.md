@@ -46,7 +46,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), Dateien aus dem Finder (Ziehen oder ⌘V auf den Baum) kopiert `files/import.ts`: überschreibt nie ohne
-  Rückfrage, Ersetztes geht in den Papierkorb. Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
+  Rückfrage, Ersetztes geht in den Papierkorb. Unter Linux liest Main im Dateimanager kopierte Dateien selbst aus der
+  Zwischenablage (`files/copied.ts`), wenn das Einfügen sie nicht mitbringt. Bilder zeigt `ImageView.tsx` (`filesImage`,
+  data-URL bis 30 MB; SVG bleibt Text), reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 - Kontextmenüs zeichnet die App selbst (`renderer/menu/`, Typen und `tidyMenu` in `shared/menu.ts`): Renderer
   `showMenu(items)`, Main `openMenu()` (Einträge mit `click`, läuft über `dialogs.menu`, Systemmenü nur als Rückfall).
@@ -418,7 +420,11 @@ Jobs: `version` → `mac` und `linux` (x64, arm64; AppImage + deb) parallel, nur
 zusammen. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
 Vorab mit `stellwerk-develop-…`) – Download-Links hängen daran, also nicht umbenennen. Linux: node-pty ohne Prebuilds
 (baut beim Install), `/proc` statt lsof, Updates nur fürs AppImage (`APPIMAGE`), `deb.depends` vollständig pflegen
-(ersetzt die Standardliste). Die CI baut mit
+(ersetzt die Standardliste). Unter Wayland kommen Meldungen als Benachrichtigungen des Systems (`notify/wayland.ts`:
+dort darf eine App Fenster weder platzieren noch über andere legen). Der Schlüsselbund gilt nur mit GNOME Keyring oder
+KWallet als verfügbar (`main/keychain.ts`; Electrons Ersatz `basic_text` wäre Klartext). Sperrt das System
+User-Namespaces (Ubuntu 24.04), startet das AppImage ohne Chromium-Sandbox (AppRun von electron-builder), das `.deb`
+bringt ein AppArmor-Profil mit. Die CI baut mit
 `electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
 Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
 notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).

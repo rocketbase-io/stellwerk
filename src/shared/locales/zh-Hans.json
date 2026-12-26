@@ -1450,6 +1450,7 @@
     }
   },
   "app": {
+    "keychainLinux": "在 Linux 上需要 GNOME Keyring 或 KWallet；设置好后请重新启动 stellwerk。",
     "menu": {
       "splitEditor": "拆分编辑器",
       "language": "语言",

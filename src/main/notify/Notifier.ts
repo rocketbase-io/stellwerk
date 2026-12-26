@@ -1,7 +1,8 @@
-import { app, BrowserWindow, screen } from 'electron'
+import { app, BrowserWindow, Notification, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { IPC, type Toast, type ToastKind } from '@shared/types'
+import { isWayland } from './wayland'
 
 const WIDTH = 340
 const CARD_H = 68
@@ -12,13 +13,21 @@ const LIFETIME: Record<ToastKind, number> = { done: 7000, question: 20000 }
 
 /**
  * Eigene, kleine Toasts oben rechts (gleich auf macOS, Windows und Linux):
- * grün = fertig, blau = Nachfrage. Klick springt zur Session.
+ * grün = fertig, blau = Nachfrage. Klick springt zur Session. Unter Wayland stattdessen Benachrichtigungen des
+ * Systems (`wayland.ts`): gleiche Meldungen, gleiche Dauer, Klick ebenso.
  */
 export class Notifier {
   private win: BrowserWindow | null = null
   private ready = false
   private toasts: Toast[] = []
   private timers = new Map<string, NodeJS.Timeout>()
+  /** Erst beim ersten Gebrauch: vor `app.ready` weiß Electron es noch nicht. */
+  private systemMode: boolean | null = null
+  private native = new Map<string, Notification>()
+
+  private get system(): boolean {
+    return (this.systemMode ??= isWayland() && Notification.isSupported())
+  }
 
   constructor(
     private getMainWin: () => BrowserWindow | null,
@@ -36,7 +45,9 @@ export class Notifier {
     // Pro Tab nur eine Meldung je Art – die neue ersetzt die alte.
     for (const t of this.toasts.filter((t) => t.tabId === tabId)) this.remove(t.id, false)
     const toast: Toast = { id: randomUUID(), kind, tabId, title, detail, where, color }
-    this.toasts = [toast, ...this.toasts].slice(0, MAX_TOASTS)
+    for (const old of [toast, ...this.toasts].slice(MAX_TOASTS)) this.remove(old.id, false)
+    this.toasts = [toast, ...this.toasts]
+    if (this.system) this.notify(toast)
     this.timers.set(
       toast.id,
       setTimeout(() => this.remove(toast.id), LIFETIME[kind]),
@@ -79,6 +90,9 @@ export class Notifier {
     if (timer) clearTimeout(timer)
     this.timers.delete(id)
     this.toasts = this.toasts.filter((t) => t.id !== id)
+    const n = this.native.get(id)
+    this.native.delete(id)
+    n?.close()
     if (render) this.render()
   }
 
@@ -94,6 +108,8 @@ export class Notifier {
 
   destroy(): void {
     for (const t of this.timers.values()) clearTimeout(t)
+    for (const n of this.native.values()) n.close()
+    this.native.clear()
     this.win?.destroy()
     this.win = null
   }
@@ -138,7 +154,23 @@ export class Notifier {
     return win
   }
 
+  /** Benachrichtigung des Systems; die Dauer bestimmt weiter der eigene Timer (`remove` schließt sie). */
+  private notify(toast: Toast): void {
+    const n = new Notification({
+      title: toast.title,
+      body: [toast.detail, toast.where].filter(Boolean).join('\n'),
+      urgency: toast.kind === 'question' ? 'critical' : 'normal',
+      timeoutType: 'never',
+    })
+    n.on('click', () => this.click(toast.id))
+    // Vom Nutzer weggeklickt: nur unsere Liste nachziehen.
+    n.on('close', () => this.native.get(toast.id) === n && this.remove(toast.id, false))
+    this.native.set(toast.id, n)
+    n.show()
+  }
+
   private render(): void {
+    if (this.system) return
     if (this.toasts.length === 0) {
       // Nicht verstecken, nur leeren und klick-durchlässig machen: jedes erneute Einblenden lässt macOS
       // zum Space des Fensters springen, falls es dort festhängt – man flog aus dem Vollbild auf den Schreibtisch.

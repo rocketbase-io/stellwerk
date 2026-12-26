@@ -168,6 +168,19 @@ describe('Kotlin Language Server', () => {
   })
 })
 
+describe('Eigenständige Server', () => {
+  it('Hinweise mit Homebrew oder Xcode nur unter macOS, Downloads auch für Linux', async () => {
+    const { installHint, SPECS } = await import('../src/main/lsp/system')
+    expect(installHint('lua', 'darwin')).toBe('brew install lua-language-server')
+    expect(installHint('lua', 'linux')).toBe('lua-language-server')
+    expect(installHint('cpp', 'linux')).toBe('clangd')
+    expect(installHint('go', 'linux')).toBe('go install golang.org/x/tools/gopls@latest')
+    for (const lang of ['rust', 'markdown'] as const)
+      for (const key of ['darwin-arm64', 'darwin-x64', 'linux-x64', 'linux-arm64'])
+        expect(SPECS[lang].download?.files[key]?.sha256).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
 describe('ESLint im Monorepo', () => {
   it('nimmt den Ordner der nächsten ESLint-Konfiguration als Arbeitsordner', async () => {
     const { eslintWorkingDirectory } = await import('../src/renderer/src/editor/lsp/eslint')
