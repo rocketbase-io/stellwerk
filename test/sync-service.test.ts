@@ -6,7 +6,7 @@ import { connect, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { bucket, normalizeStats, statsReport } from '@shared/stats'
+import { bucket, normalizeStats, statsReport, systemInfo, withoutSystem } from '@shared/stats'
 import { createSyncServer, type SyncOptions } from '../services/sync/server'
 
 let server: Server | null = null
@@ -236,6 +236,50 @@ describe('Nutzungsdaten', () => {
     expect([0, 1, 3, 4, 8, 16, 32].map(bucket)).toEqual(['0', '1-3', '1-3', '4-7', '8-15', '16-31', '32+'])
     expect(normalizeStats(undefined).enabled).toBe(false)
     expect(normalizeStats({ enabled: 'ja' }).enabled).toBe(false)
+  })
+
+  it('nennt das System nur grob: Plattform, Hauptversion, Paketart, Anzeigedienst', async () => {
+    const linux = { platform: 'linux', systemVersion: '6.8.0-51-generic', wayland: true, appImage: true }
+    const ubuntu = 'NAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nID_LIKE=debian\n'
+    expect(systemInfo({ ...linux, osRelease: ubuntu })).toEqual({
+      platform: 'linux',
+      os: 'ubuntu-24',
+      pkg: 'appimage',
+      display: 'wayland',
+    })
+    expect(systemInfo({ ...linux, osRelease: 'ID=arch\n', wayland: false, appImage: false })).toEqual({
+      platform: 'linux',
+      os: 'arch',
+      pkg: 'deb',
+      display: 'x11',
+    })
+    expect(systemInfo({ ...linux, osRelease: 'ID="opensuse-tumbleweed"\nVERSION_ID="20261220"' }).os).toBe(
+      'opensuse',
+    )
+    expect(systemInfo({ ...linux, osRelease: 'ID=meine-firma-distro\nVERSION_ID=7' }).os).toBe('other')
+    expect(systemInfo({ ...linux, osRelease: '' }).os).toBe('other')
+    const mac = {
+      platform: 'darwin',
+      systemVersion: '15.2.0',
+      osRelease: '',
+      wayland: false,
+      appImage: false,
+    }
+    expect(systemInfo(mac)).toEqual({ platform: 'macos', os: 'macos-15', pkg: 'dmg' })
+    expect(systemInfo({ ...mac, platform: 'freebsd' })).toEqual({})
+
+    const full = { ...report, ...systemInfo({ ...linux, osRelease: ubuntu }) }
+    expect(withoutSystem(full)).toEqual(report)
+    await start({ statsToken: 'lesen', now: () => Date.UTC(2026, 11, 20) })
+    expect((await post(full)).status).toBe(204)
+    expect((await post({ ...report, ...systemInfo(mac) })).status).toBe(204)
+    for (const bad of [
+      { os: 'Ubuntu 24.04.1 LTS' },
+      { platform: 'darwin' },
+      { pkg: 'snap' },
+      { display: ':0' },
+    ])
+      expect((await post({ ...report, ...bad })).status, JSON.stringify(bad)).toBe(400)
   })
 
   it('der Dienst zählt je Woche, weist Fremdes ab und zeigt nur mit Zugriffswort', async () => {

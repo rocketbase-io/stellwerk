@@ -24,7 +24,7 @@ import {
 } from 'electron'
 import { PROJECT_BAR_LAYOUTS, normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
@@ -121,7 +121,8 @@ import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 import { setupRemote } from './remote/setup'
 import { setupSync } from './sync/setup'
-import { statsReport, STATS_EVERY_MS, type StatsReport } from '@shared/stats'
+import { statsReport, STATS_EVERY_MS, withoutSystem, type StatsReport } from '@shared/stats'
+import { isWayland } from './notify/wayland'
 import { DEFAULT_SYNC_SERVER } from '@shared/sync'
 import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
@@ -321,11 +322,33 @@ function applySyncedSettings(values: Partial<Record<keyof SyncedSettings, unknow
 const statsServer = (): string | null =>
   process.env.STELLWERK_STATS_URL || (app.isPackaged ? DEFAULT_SYNC_SERVER : null)
 
+/** `/etc/os-release` nennt unter Linux die Distribution; einmal gelesen. */
+let osReleaseText: string | undefined
+function osRelease(): string {
+  if (osReleaseText === undefined) {
+    osReleaseText = ''
+    if (process.platform === 'linux')
+      try {
+        osReleaseText = readFileSync('/etc/os-release', 'utf8')
+      } catch {
+        // ohne die Datei heißt das System „other“
+      }
+  }
+  return osReleaseText
+}
+
 function currentStats(): StatsReport {
   const d = store.data
   return statsReport({
     version: app.getVersion(),
     arch: process.arch,
+    system: {
+      platform: process.platform,
+      systemVersion: process.getSystemVersion(),
+      osRelease: osRelease(),
+      wayland: isWayland(),
+      appImage: !!process.env.APPIMAGE,
+    },
     lang: language(),
     projects: d.groups.length,
     peakTabs: d.stats.peakTabs,
@@ -349,14 +372,19 @@ async function sendStats(): Promise<void> {
   const url = statsServer()
   const { enabled, sentAt } = store.data.stats
   if (!url || !enabled || Date.now() - sentAt < STATS_EVERY_MS) return
-  const res = await net
-    .fetch(`${url}/v1/stats`, {
-      method: 'POST',
-      body: JSON.stringify(currentStats()),
-      credentials: 'omit',
-      signal: AbortSignal.timeout(15_000),
-    })
-    .catch(() => null)
+  const post = (report: StatsReport): Promise<Response | null> =>
+    net
+      .fetch(`${url}/v1/stats`, {
+        method: 'POST',
+        body: JSON.stringify(report),
+        credentials: 'omit',
+        signal: AbortSignal.timeout(15_000),
+      })
+      .catch(() => null)
+  const report = currentStats()
+  let res = await post(report)
+  // Ein älterer Dienst kennt die Angaben zum System nicht und weist dann alles ab: ohne sie noch einmal.
+  if (res?.status === 400) res = await post(withoutSystem(report))
   // Nicht erreichbar: morgen wieder, ohne Meldung.
   if (res?.status === 204)
     store.update((d) => {

@@ -50,10 +50,21 @@ your proxy logs.
 
 ## Usage counts
 
-The app can send anonymous usage data once a week, if the person turned it on. `POST /v1/stats` takes ranges and switches
-(`src/shared/stats.ts`), adds one to a counter per week and value, and drops the report, so values cannot be traced back
-to each other. Read the counters with the token:
+The app can send anonymous usage data once a week, if the person turned it on. `POST /v1/stats` takes ranges, switches
+and the system (`src/shared/stats.ts`: platform, operating system with its major version such as `macos-15` or
+`ubuntu-24`, package type, and on Linux Wayland or X11), adds one to a counter per week and value, and drops the report,
+so values cannot be traced back to each other. The counters live in the table `stat` of the service's database. Read
+them with the token:
 
 ```sh
 curl -H "Authorization: Bearer $STATS_TOKEN" https://sync.example.com/v1/stats
 ```
+
+The answer is a list of `{ week, name, value, n }`, newest week first. For the share of each system in the last week:
+
+```sh
+curl -s -H "Authorization: Bearer $STATS_TOKEN" https://sync.example.com/v1/stats |
+  jq -r 'map(select(.week == .[0].week and (.name == "os" or .name == "reports"))) | .[] | "\(.n)\t\(.name)\t\(.value)"'
+```
+
+Deploy the service before an app version that sends new values: it rejects reports with names it does not know.

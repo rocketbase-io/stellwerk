@@ -45,6 +45,11 @@ const RANGE = /^(0|1-3|4-7|8-15|16-31|32\+)$/
 const STATS: Record<string, RegExp> = {
   version: /^\d{1,3}\.\d{1,3}$/,
   arch: /^(arm64|x64)$/,
+  platform: /^(macos|linux|windows)$/,
+  // Betriebssystem mit Hauptversion: `macos-15`, `ubuntu-24`, `arch`, `other`.
+  os: /^[a-z]{2,16}(-\d{1,3})?$/,
+  pkg: /^(dmg|appimage|deb|other)$/,
+  display: /^(wayland|x11)$/,
   lang: /^[a-z]{2}(-[A-Z][A-Za-z]{1,3})?$/,
   appearance: /^(system|light|dark)$/,
   projects: RANGE,

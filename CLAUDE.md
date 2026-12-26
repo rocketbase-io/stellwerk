@@ -260,8 +260,11 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   nach `store.flush()` (`remember`), und ein angemeldeter Wechsel steht bis zum Öffnen der Tabs als `pending` fest. Testen: zwei
   Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
 - Anonyme Nutzungsdaten (`shared/stats.ts`, Store `stats`, aus bis zur Zustimmung, Menü Shell): höchstens wöchentlich an
-  `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter und mitgelieferte Plugins, nie Namen, Pfade oder Kennungen. Der
-  Dialog zeigt genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen. Im
+  `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter, mitgelieferte Plugins und das System (`systemInfo`: Plattform,
+  Betriebssystem mit Hauptversion, Paketart, unter Linux Wayland/X11; unbekannte Distributionen heißen `other`), nie
+  Namen, Pfade oder Kennungen. Gezählt wird in der Tabelle `stat` des Dienstes, lesen mit `STATS_TOKEN`. Der Dialog zeigt
+  genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen und den Dienst zuerst
+  ausrollen: er weist Berichte mit unbekannten Angaben ab (die App sendet dann noch einmal ohne `SYSTEM_KEYS`). Im
   Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
