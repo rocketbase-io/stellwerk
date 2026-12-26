@@ -36,6 +36,8 @@ import { TabManager } from './TabManager'
 import { BrowserViews, isWebUrl } from './browser/BrowserViews'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
+import { changeSettings, loadSettings } from './claude/settings'
+import { CLAUDE_KEEP_DAYS, KEEP_CHOICES, keepDays, setKeepDays } from '../shared/retention'
 import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
@@ -975,6 +977,53 @@ async function applyGroupSync(on: boolean): Promise<void> {
   updateGroupContext(tabs.state())
 }
 
+/** Tage, die Claude seine Transcripts behält; gelesen aus Claudes Einstellungen, für das Menü. */
+let transcriptDays = CLAUDE_KEEP_DAYS
+
+async function readTranscriptDays(): Promise<void> {
+  const days = keepDays(await loadSettings())
+  if (days === transcriptDays) return
+  transcriptDays = days
+  buildMenu()
+}
+
+async function setTranscriptDays(days: number): Promise<void> {
+  try {
+    if (profile.ownsClaudeSettings) await changeSettings((data) => setKeepDays(data, days))
+  } catch (e) {
+    console.error('[stellwerk] Aufbewahrung der Transcripts einstellen fehlgeschlagen', e)
+  }
+  transcriptDays = keepDays(await loadSettings())
+  buildMenu()
+}
+
+function keepLabel(days: number): string {
+  if (days === CLAUDE_KEEP_DAYS) return t('app:menu.keepDefault', { days })
+  if (days === 365) return t('app:menu.keepYear')
+  if (days === 1825) return t('app:menu.keepYears', { years: 5 })
+  return t('app:menu.keepDays', { days })
+}
+
+/** Stufen der Aufbewahrung; ein von Hand gesetzter Wert steht als eigene Zeile dabei. */
+function keepMenu(): MenuItemConstructorOptions[] {
+  const choices: number[] = [...KEEP_CHOICES]
+  const custom = !choices.includes(transcriptDays)
+  const items: MenuItemConstructorOptions[] = choices.map((days) => ({
+    label: keepLabel(days),
+    type: 'radio',
+    checked: days === transcriptDays,
+    enabled: profile.ownsClaudeSettings,
+    click: () => void setTranscriptDays(days),
+  }))
+  if (custom)
+    items.push({
+      label: t('app:menu.keepCustom', { days: transcriptDays }),
+      type: 'radio',
+      checked: true,
+    })
+  return items
+}
+
 async function applyLiveLimits(on: boolean): Promise<void> {
   const dir = profile.claudeData
   try {
@@ -1466,6 +1515,7 @@ function buildMenu(): void {
             timeTracker.setSummaries(item.checked)
           },
         },
+        { label: t('app:menu.keepTranscripts'), submenu: keepMenu() },
         { type: 'separator' },
         { label: t('app:stats.menu'), click: () => void askStats() },
         { label: t('sync:menu'), click: menuCmd({ type: 'open-sync' }) },
@@ -2077,6 +2127,7 @@ app.whenReady().then(async () => {
   await timeTracker.start()
   void applyLiveLimits(store.data.liveLimits)
   void applyGroupSync(store.data.groupSync)
+  void readTranscriptDays()
   tabs.restore()
   createWindow()
   autoFetch.start()
@@ -2218,4 +2269,6 @@ function showMainWindow(): void {
 }
 // Klick aufs Dock-Icon oder ein zweiter Start holt das Hauptfenster immer zurück.
 app.on('activate', showMainWindow)
+// Der Wert kann sich auch außerhalb von stellwerk ändern (Claude, Editor).
+app.on('browser-window-focus', () => void readTranscriptDays())
 app.on('second-instance', showMainWindow)

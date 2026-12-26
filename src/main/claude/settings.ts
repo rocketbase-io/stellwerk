@@ -35,6 +35,19 @@ let queue: Promise<unknown> = Promise.resolve()
  * Alle Änderungen laufen nacheinander, sonst überschreiben sich Statusline und Hook gegenseitig.
  * Eine unlesbare Datei wird nie angefasst (`fn` wird dann nicht aufgerufen).
  */
+/** Liest `settings.json` für Anzeigen; null, wenn sie fehlt oder unlesbar ist. */
+export async function loadSettings(): Promise<Obj | null> {
+  const current = await readSettings()
+  return current === 'invalid' ? null : current
+}
+
+/** Wie `updateSettings`, meldet aber, ob geschrieben wurde. */
+export async function changeSettings(fn: (data: Obj) => boolean): Promise<boolean> {
+  let written = false
+  await updateSettings((data) => (written = fn(data)))
+  return written
+}
+
 export function updateSettings(
   fn: (data: Obj, existed: boolean) => boolean | Promise<boolean>,
 ): Promise<void> {

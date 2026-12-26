@@ -290,6 +290,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
   Der Hook findet die Daten der richtigen Instanz über `STELLWERK_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
+- Aufbewahrung der Transcripts (Menü Shell › „Claude-Verläufe behalten“, `shared/retention.ts`): setzt Claudes
+  `cleanupPeriodDays`; die Wahrheit steht in Claudes `settings.json`, nicht im Store. Claudes Standard (30 Tage)
+  entfernt den Eintrag. stellwerks Zeiten überleben das Löschen, Fortsetzen und neues Zusammenfassen einer Session nicht.
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
