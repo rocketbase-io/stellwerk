@@ -1681,7 +1681,7 @@
       "menu": "Anonyme Nutzungsdaten…",
       "ask": "Anonyme Nutzungsdaten senden?",
       "on": "Du sendest anonyme Nutzungsdaten.",
-      "detail": "Höchstens einmal pro Woche gehen genau diese Angaben an den stellwerk-Dienst: Bereiche statt genauer Zahlen, keine Namen, keine Pfade, keine Kennung. Der Dienst zählt sie und speichert keinen einzelnen Bericht.",
+      "detail": "Höchstens einmal pro Woche gehen genau diese Angaben an den stellwerk-Dienst: Bereiche statt genauer Zahlen, keine Namen, keine Pfade, keine Kennung. Der Dienst zählt sie und speichert keinen einzelnen Bericht. Der Dienst zählt dazu das Land, aus dem der Bericht kommt; die Adresse speichert er nicht.",
       "turnOn": "Einschalten",
       "turnOff": "Ausschalten"
     },

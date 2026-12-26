@@ -264,7 +264,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   Betriebssystem mit Hauptversion, Paketart, unter Linux Wayland/X11; unbekannte Distributionen heißen `other`), nie
   Namen, Pfade oder Kennungen. Gezählt wird in der Tabelle `stat` des Dienstes, lesen mit `STATS_TOKEN`. Der Dialog zeigt
   genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen und den Dienst zuerst
-  ausrollen: er weist Berichte mit unbekannten Angaben ab (die App sendet dann noch einmal ohne `SYSTEM_KEYS`). Im
+  ausrollen: er weist Berichte mit unbekannten Angaben ab (die App sendet dann noch einmal ohne `SYSTEM_KEYS`). Das Land
+  nennt nie der Bericht: der Dienst leitet es aus der Adresse ab (`COUNTRY_DB`, `loadCountries`) und zählt nur es; der
+  Zustimmungstext sagt das. Öffentlich sind die Zähler unter `/v1/stats/public` (`PUBLIC_STATS=1`), Werte unter fünf
+  Berichten je Woche heißen dort `other`; das Dashboard dazu liegt auf der Website, nicht im Dienst. Im
   Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main

@@ -8,6 +8,9 @@ services:
     environment:
       TRUST_PROXY: '1'
       STATS_TOKEN: ${STATS_TOKEN:-}
+      PUBLIC_STATS: ${PUBLIC_STATS:-}
+      # Liste der Adressbereiche je Land, z. B. /data/countries.csv.gz (siehe README, „Country“).
+      COUNTRY_DB: ${COUNTRY_DB:-}
     volumes:
       - data:/data
     read_only: true

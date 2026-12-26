@@ -2,10 +2,12 @@
 // Der Dienst kennt weder Konten noch Inhalte. Ein Briefkasten ist ein verschlüsselter Block unter einer zufälligen
 // Kennung, dazu weitere Blöcke für Großes; wer das Zugriffswort kennt, darf lesen und schreiben. Protokoll und Schlüssel: `docs/sync-protocol.md`.
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { createReadStream, mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { createGunzip } from 'node:zlib'
 
 export interface SyncOptions {
   /** Datei der Datenbank oder `:memory:`. */
@@ -30,6 +32,15 @@ export interface SyncOptions {
   createsPerDay?: number
   /** Damit liest man die gezählten Nutzungsdaten (`GET /v1/stats`); ohne gibt es sie nicht abzurufen. */
   statsToken?: string
+  /**
+   * Land zu einer Adresse (`loadCountries`), für die Nutzungsdaten: gezählt wird nur das Land, die Adresse wird dafür
+   * weder gespeichert noch protokolliert. Ohne beides zählt der Dienst kein Land.
+   */
+  countryOf?: (ip: string) => string | null
+  /** Stattdessen ein Kopf des Proxys mit dem Land als zwei Buchstaben (z. B. `cf-ipcountry`); gilt nur mit `trustProxy`. */
+  countryHeader?: string
+  /** Die Zähler öffentlich zeigen: `GET /v1/stats/public`, vergröbert (`publicStats`). */
+  publicStats?: boolean
   /** Hinter einem Proxy: Adresse aus dem letzten Eintrag von `X-Forwarded-For`. */
   trustProxy?: boolean
   now?: () => number
@@ -59,6 +70,43 @@ const STATS: Record<string, RegExp> = {
   on: /^(notifications|liveLimits|groupSync|timeSummaries|devices|sync|runs)$/,
 }
 const LISTS = new Set(['plugins', 'on'])
+/** Öffentlich steht ein Wert erst, wenn ihn so viele Berichte einer Woche nennen; darunter zählt er als `other`. */
+export const PUBLIC_MIN = 5
+const PUBLIC_WEEKS = 104
+
+export interface PublicWeek {
+  /** Montag der Woche. */
+  week: string
+  /** Die laufende Woche wird noch gezählt. */
+  complete: boolean
+  reports: number
+  /** Angabe → Wert → Anzahl der Berichte. */
+  counts: Record<string, Record<string, number>>
+}
+
+/**
+ * Zähler für die Öffentlichkeit: je Woche und Angabe nur Werte, die mindestens `PUBLIC_MIN` Berichte nennen. Seltenere
+ * gehen in `other` auf (bei Listen fallen sie weg, dort hat ein Bericht mehrere Werte) – eine einzelne Installation mit
+ * seltener Kombination soll in der Auswertung nicht wiederzufinden sein.
+ */
+export function publicStats(
+  rows: readonly { week: string; name: string; value: string; n: number }[],
+  currentWeek: string,
+): PublicWeek[] {
+  const weeks = new Map<string, PublicWeek>()
+  for (const r of rows) {
+    let w = weeks.get(r.week)
+    if (!w) weeks.set(r.week, (w = { week: r.week, complete: r.week < currentWeek, reports: 0, counts: {} }))
+    if (r.name === 'reports') {
+      w.reports = r.n
+      continue
+    }
+    const values = (w.counts[r.name] ??= {})
+    if (r.n >= PUBLIC_MIN) values[r.value] = (values[r.value] ?? 0) + r.n
+    else if (!LISTS.has(r.name)) values.other = (values.other ?? 0) + r.n
+  }
+  return [...weeks.values()].sort((a, b) => a.week.localeCompare(b.week)).slice(-PUBLIC_WEEKS)
+}
 
 interface Box {
   auth: Uint8Array
@@ -119,16 +167,104 @@ function statValues(body: Buffer): [string, string][] | null {
   return out
 }
 
-/** IPv6 nach /64: ein Anschluss hat darin beliebig viele Adressen. */
-export function clientKey(req: IncomingMessage, trustProxy: boolean): string {
+/** Adresse des Clients; hinter einem Proxy der letzte Eintrag von `X-Forwarded-For`. */
+export function clientIp(req: IncomingMessage, trustProxy: boolean): string {
   const forwarded = trustProxy
     ? String(req.headers['x-forwarded-for'] ?? '')
         .split(',')
         .at(-1)
         ?.trim()
     : ''
-  const ip = (forwarded || req.socket.remoteAddress || '').replace(/^::ffff:/, '')
+  return (forwarded || req.socket.remoteAddress || '').replace(/^::ffff:/, '')
+}
+
+/** IPv6 nach /64: ein Anschluss hat darin beliebig viele Adressen. */
+export function clientKey(req: IncomingMessage, trustProxy: boolean): string {
+  const ip = clientIp(req, trustProxy)
   return ip.includes(':') ? ip.split('::')[0].split(':').slice(0, 4).join(':') : ip
+}
+
+/** IPv4 als Zahl; null = keine. */
+export function ipv4Number(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4) return null
+  let n = 0
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p) || Number(p) > 255) return null
+    n = n * 256 + Number(p)
+  }
+  return n
+}
+
+/** Die vorderen 64 Bit einer IPv6-Adresse (das Netz; dahinter liegt das Gerät); null = keine. */
+export function ipv6Net(ip: string): bigint | null {
+  const [head, tail, more] = ip.split('::')
+  if (more !== undefined || !ip.includes(':')) return null
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  if (tail === undefined ? left.length !== 8 : left.length + right.length > 7) return null
+  const groups = [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right]
+  let n = 0n
+  for (const g of groups.slice(0, 4)) {
+    if (!/^[0-9a-f]{1,4}$/i.test(g)) return null
+    n = (n << 16n) | BigInt(Number.parseInt(g, 16))
+  }
+  return n
+}
+
+const COUNTRY = /^[A-Z]{2}$/
+
+/**
+ * Lädt Adressbereiche mit ihrem Land und gibt die Suche zurück. Die Datei hat je Zeile `Anfang,Ende,Land` (so liefert
+ * DB-IP die freie Liste „IP to Country Lite“), IPv4 und IPv6 gemischt, aufsteigend sortiert, auch als `.gz`.
+ */
+export async function loadCountries(file: string): Promise<(ip: string) => string | null> {
+  const v4: [number, number, string][] = []
+  const v6: [bigint, bigint, string][] = []
+  const raw = createReadStream(file)
+  const lines = createInterface({ input: file.endsWith('.gz') ? raw.pipe(createGunzip()) : raw })
+  for await (const line of lines) {
+    const [from, to, country] = line.replace(/"/g, '').split(',')
+    if (!COUNTRY.test(country ?? '') || country === 'ZZ') continue
+    const a = ipv4Number(from)
+    const b = ipv4Number(to)
+    if (a !== null && b !== null) v4.push([a, b, country])
+    else {
+      const x = ipv6Net(from)
+      const y = ipv6Net(to)
+      if (x !== null && y !== null) v6.push([x, y, country])
+    }
+  }
+  v4.sort((p, q) => p[0] - q[0])
+  v6.sort((p, q) => (p[0] < q[0] ? -1 : p[0] > q[0] ? 1 : 0))
+  // Kompakt halten: die Liste hat einige hunderttausend Zeilen.
+  const starts4 = Uint32Array.from(v4, (r) => r[0])
+  const ends4 = Uint32Array.from(v4, (r) => r[1])
+  const starts6 = BigUint64Array.from(v6, (r) => r[0])
+  const ends6 = BigUint64Array.from(v6, (r) => r[1])
+  const names4 = v4.map((r) => r[2])
+  const names6 = v6.map((r) => r[2])
+  const find = <T extends number | bigint>(
+    starts: ArrayLike<T>,
+    ends: ArrayLike<T>,
+    names: string[],
+    x: T,
+  ): string | null => {
+    let lo = 0
+    let hi = starts.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (starts[mid] <= x) lo = mid
+      else hi = mid - 1
+    }
+    return starts.length && starts[lo] <= x && x <= ends[lo] ? names[lo] : null
+  }
+  return (ip) => {
+    const n = ipv4Number(ip)
+    if (n !== null) return find(starts4, ends4, names4, n)
+    const net = ipv6Net(ip)
+    return net === null ? null : find(starts6, ends6, names6, net)
+  }
 }
 
 export function createSyncServer(options: SyncOptions): Server {
@@ -146,6 +282,9 @@ export function createSyncServer(options: SyncOptions): Server {
     createsPerDay = 5,
     trustProxy = false,
     statsToken,
+    countryOf,
+    countryHeader,
+    publicStats: showStats = false,
     now = Date.now,
   } = options
 
@@ -243,6 +382,19 @@ export function createSyncServer(options: SyncOptions): Server {
     status: number
     version?: number
     body?: Uint8Array
+    /** `Content-Type`; ohne Angabe sind es Bytes. */
+    type?: string
+    /** Öffentlich und für alle gleich: darf zwischengespeichert werden (Sekunden). */
+    cache?: number
+  }
+
+  /** Zähler für alle: was die Website als Diagramme zeigt. */
+  function publicAnswer(req: IncomingMessage): Answer {
+    if (!showStats) return { status: 404 }
+    if (req.method !== 'GET') return { status: 405 }
+    const rows = allStats.all() as { week: string; name: string; value: string; n: number }[]
+    const body = JSON.stringify({ minimum: PUBLIC_MIN, weeks: publicStats(rows, weekOf(now())) })
+    return { status: 200, body: Buffer.from(body), type: 'application/json; charset=utf-8', cache: 600 }
   }
 
   const sizeOf = (box: string): number => Number((boxSum.get(box) as { total: number }).total)
@@ -296,6 +448,10 @@ export function createSyncServer(options: SyncOptions): Server {
     if (typeof body === 'string') return { status: body === 'busy' ? 503 : 413 }
     const values = statValues(body)
     if (!values) return { status: 400 }
+    // Das Land nennt nie der Bericht selbst: es kommt aus der Adresse und nur es wird gezählt.
+    const header = countryHeader && trustProxy ? req.headers[countryHeader.toLowerCase()] : undefined
+    const country = typeof header === 'string' ? header.toUpperCase() : countryOf?.(clientIp(req, trustProxy))
+    if (country && COUNTRY.test(country) && country !== 'XX') values.push(['country', country])
     const week = weekOf(now())
     let left = MAX_VALUES - Number((distinct.get(week) as { n: number }).n)
     for (const [name, value] of values) {
@@ -311,6 +467,7 @@ export function createSyncServer(options: SyncOptions): Server {
     if (!requests.take(client, now())) return { status: 429 }
 
     if (req.url === '/v1/stats') return handleStats(req, client)
+    if (req.url === '/v1/stats/public') return publicAnswer(req)
 
     const path = /^\/v1\/box\/([a-f0-9]{32})(\/blobs|\/blob\/([a-f0-9]{32}))?$/.exec(req.url ?? '')
     if (!path) return { status: 404 }
@@ -396,16 +553,19 @@ export function createSyncServer(options: SyncOptions): Server {
         if (!req.destroyed) console.error('request failed:', e instanceof Error ? e.message : e)
         return { status: 500 }
       })
-      .then(({ status, version, body }) => {
+      .then(({ status, version, body, type, cache }) => {
         if (res.destroyed) return
-        res.setHeader('Cache-Control', 'no-store')
+        res.setHeader('Cache-Control', cache && status === 200 ? `public, max-age=${cache}` : 'no-store')
+        // Die öffentlichen Zahlen ruft die Website von ihrer eigenen Adresse aus ab.
+        if (type) res.setHeader('Access-Control-Allow-Origin', '*')
+        res.setHeader('X-Content-Type-Options', 'nosniff')
         // Daran erkennt die App, dass wirklich der Dienst antwortet und keine Fehlerseite dazwischen.
         res.setHeader('X-Stellwerk-Sync', '1')
         if (version) res.setHeader('ETag', `"${version}"`)
         if (status === 429 || status === 503) res.setHeader('Retry-After', '60')
         // Nicht gelesener Rest (zu groß, abgewiesen): Verbindung schließen statt ihn abzuwarten.
         if (!req.complete) res.setHeader('Connection', 'close')
-        if (body) res.setHeader('Content-Type', 'application/octet-stream')
+        if (body) res.setHeader('Content-Type', type ?? 'application/octet-stream')
         // Zählt mit, bis die Antwort ganz abgeholt ist.
         held = body?.length ?? 0
         flying += held
@@ -436,8 +596,11 @@ if (import.meta.main) {
   const boxMegabytes = number('MAX_BOX_MB')
   const dir = env.DATA_DIR ?? './data'
   mkdirSync(dir, { recursive: true })
+  const countries = env.COUNTRY_DB ? await loadCountries(env.COUNTRY_DB) : undefined
   const server = createSyncServer({
     file: join(dir, 'boxes.db'),
+    countryOf: countries,
+    countryHeader: env.COUNTRY_HEADER || undefined,
     maxTotalBytes: megabytes && megabytes * 1024 * 1024,
     maxBoxBytes: boxMegabytes && boxMegabytes * 1024 * 1024,
     keepDays: number('KEEP_DAYS'),
@@ -446,6 +609,7 @@ if (import.meta.main) {
     createsPerDay: number('CREATES_PER_DAY'),
     trustProxy: env.TRUST_PROXY === '1',
     statsToken: env.STATS_TOKEN || undefined,
+    publicStats: env.PUBLIC_STATS === '1',
   })
   const port = number('PORT') ?? 8787
   server.listen(port, () => console.log(`stellwerk sync on port ${port}`))
