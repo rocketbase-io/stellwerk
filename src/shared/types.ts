@@ -694,6 +694,8 @@ export interface TimeBlock {
    * aber die Session lässt sich nicht mehr fortsetzen.
    */
   transcript: boolean
+  /** Name des anderen eigenen Geräts, auf dem der Block entstand (über den Sync); fehlt bei Blöcken von hier. */
+  device?: string
   /** Nur im Renderer: gebündelte Blöcke paralleler Sessions eines Projekts. */
   members?: TimeBlock[]
 }

@@ -54,6 +54,7 @@ state are ignored, so a server that returns old content can delay changes but no
 | `p:<id>`  | a project: name, look, subgroups, run profiles, where it was created and its repository |
 | `order`   | project ids in display order                                                            |
 | `tabs`    | the **active device** with its open tabs and their Claude sessions                      |
+| `t:<dev>` | the tracked time of one device: its name and, per part, the ids of the blocks           |
 
 `null` means a project was deleted. Everything is checked on receipt like data from disk.
 
@@ -68,4 +69,13 @@ project has no folder here and sessions without a file travel on unchanged.
 **Sessions** are cut into blocks of 2 MB. Transcripts only grow at the end, so usually just the last block is new. Side
 files follow as one packed stream. If both devices continued the same session, each keeps its own version.
 
-Never included: files and commits, terminal output, passwords, plugin permissions, tracked time.
+**Tracked time** travels from every device, active or not. A device publishes the work blocks it recorded itself, one
+part per month (`2026-12`, by the start of the block in UTC), as JSON `{ "v": 1, "blocks": […] }`. A block names its
+project by the mailbox id, its session, start and end, title, description, topic and commits. Changes a device makes to
+a block of another device go into the part `edits`: `{ "v": 1, "edits": [{ "id", "at", … }] }`. For each block the
+newest change wins, also against the owner's own state, and the owner publishes the result. Parts are stored as blocks
+like sessions; an unchanged month keeps its ids and is not sent again. A device removes its own replaced blocks, the
+active device everything that no entry names. Versions before this one delete time blocks while cleaning up, so each
+device checks once an hour that its own are still there.
+
+Never included: files and commits, terminal output, passwords, plugin permissions.

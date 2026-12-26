@@ -1365,6 +1365,8 @@
       "commits": "Commits",
       "openSession": "Open session",
       "noTranscript": "Claude has deleted this session’s transcript, so it can no longer be resumed. The times stay. To keep transcripts longer: menu Shell › “{{menu}}”.",
+      "device": "Device",
+      "otherDevice": "This session ran on “{{device}}”; its transcript is not on this device. “Continue here” in Sync brings it along.",
       "delete": "Delete"
     },
     "draft": {
@@ -2001,8 +2003,8 @@
     },
     "what": {
       "title": "What is synced",
-      "included": "All projects with color, icon, subgroups and run profiles including their environment variables, all settings, and from the active device its open tabs and their Claude sessions.",
-      "excluded": "Not included: your files and commits (that is what Git is for), terminal output, running programs, passwords, sign-ins, installed plugins and tracked time.",
+      "included": "All projects with color, icon, subgroups and run profiles including their environment variables, all settings, and from the active device its open tabs and their Claude sessions. The time tracked on each device shows up on all of them.",
+      "excluded": "Not included: your files and commits (that is what Git is for), terminal output, running programs, passwords, sign-ins and installed plugins.",
       "encrypted": "Everything is encrypted on your device. The service sees only size and time; only your devices have the key."
     },
     "create": {

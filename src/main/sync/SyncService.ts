@@ -27,19 +27,22 @@ import {
   ORDER,
   parseDoc,
   parseProject,
+  parseTime,
   parseWorkspace,
   same,
   shareFolder,
   shareProject,
   tabFolder,
   TABS,
+  TIME,
+  timeBlobs,
   type Entries,
   type SharedProject,
   type SharedSession,
   type SharedTab,
   type Workspace,
 } from './doc'
-import { fromBlocks, toBlocks } from './sessions'
+import { fromBlocks, split, toBlocks } from './sessions'
 
 // Hält Projekte und Einstellungen aller eigenen Geräte gleich und reicht die Arbeit weiter: immer ein Gerät ist aktiv,
 // nur dessen Tabs und Claude-Sessions stehen im Briefkasten. „Hier weitermachen“ macht dieses Gerät zum aktiven. Kennt
@@ -97,6 +100,13 @@ export interface SyncDeps {
     cwd: string,
     files: SessionFile[],
   ): Promise<'ok' | 'updated' | 'exists' | 'invalid'>
+  /**
+   * Zeiten dieses Geräts für die anderen: Inhalt je Teil (Monat `2026-12` oder `edits`). Fehlt das, bleiben die Zeiten
+   * beim Gerät.
+   */
+  timeOut?(box: string): Promise<Record<string, Buffer>>
+  /** Teile eines anderen Geräts; null = dort entfernt. Ungeprüft. */
+  timeIn?(box: string, device: string, name: string, parts: Record<string, Buffer | null>): Promise<void>
   /** Merkt sich den letzten Abgleich; null löscht ihn. */
   readMemory(): unknown
   writeMemory(memory: Memory | null): void
@@ -105,6 +115,7 @@ export interface SyncDeps {
   /** Abstände in ms (Tests setzen sie klein bzw. schalten das Nachsehen ab). */
   pollMs?: number
   sessionEveryMs?: number
+  timeEveryMs?: number
 }
 
 /** Was sich dieses Gerät zum Briefkasten merkt. */
@@ -125,6 +136,8 @@ export interface Memory {
   pending: boolean
   /** Rechner, auf dem das entstand: nach einem Umzug auf einen neuen Mac braucht der eine eigene Kennung. */
   machine: string | null
+  /** Zeiten: was dieses Gerät zuletzt abgelegt hat (`own`) und was es von den anderen schon geholt hat (`seen`). */
+  time: { own: Record<string, string[]>; seen: Record<string, Record<string, string[]>> }
 }
 
 const MAX_SESSION_BYTES = 100 * 1024 * 1024
@@ -141,7 +154,14 @@ const emptyMemory = (box: string): Memory => ({
   stale: [],
   pending: false,
   machine: null,
+  time: { own: {}, seen: {} },
 })
+
+const TIME_EVERY_MS = 10 * 60_000
+/** So oft prüft ein Gerät, ob seine Zeiten noch im Briefkasten liegen (ein älteres stellwerk räumt sie dort weg). */
+const TIME_CHECK_MS = 60 * 60_000
+/** Fehlt ein Block eines anderen Geräts, erst nach dieser Zeit wieder fragen. */
+const TIME_RETRY_MS = 5 * 60_000
 
 export class SyncService {
   private keys: SyncKeys | null = null
@@ -159,6 +179,10 @@ export class SyncService {
   private uploadedAt = new Map<string, number>()
   /** Nach dem Start einmal prüfen, ob die Blöcke noch im Briefkasten liegen. */
   private checkBlocks = true
+  private timeAt = 0
+  private timeCheckedAt = 0
+  /** Teile anderer Geräte, deren Blöcke fehlten: Stand → frühester nächster Versuch. */
+  private timeGone = new Map<string, number>()
   private current: Omit<SyncState, 'server'> = {
     status: 'off',
     error: null,
@@ -215,6 +239,9 @@ export class SyncService {
     this.memory = this.load(this.keys.box)
     this.checkBlocks = true
     this.uploadedAt.clear()
+    this.timeAt = 0
+    this.timeCheckedAt = 0
+    this.timeGone.clear()
   }
 
   /** App-Daten auf einen zweiten Rechner kopiert: zwei Geräte mit derselben Kennung überschrieben sich gegenseitig. */
@@ -237,7 +264,8 @@ export class SyncService {
     const m = this.deps.readMemory() as Partial<Memory> | null
     const base = m && m.box === box ? parseDoc({ v: 1, entries: m.base }) : null
     if (!m || !base) return emptyMemory(box)
-    return { ...emptyMemory(box), ...m, base: base.entries }
+    const time = { ...emptyMemory(box).time, ...m.time }
+    return { ...emptyMemory(box), ...m, base: base.entries, time }
   }
 
   /** Neuen Sync anlegen; danach zeigt `code()` den Schlüssel für das zweite Gerät. */
@@ -330,9 +358,11 @@ export class SyncService {
   /** Sofort abgleichen, auch Sessions, die sonst noch warten müssten (Beenden, Ruhezustand). */
   flush(): Promise<void> {
     this.uploadedAt.clear()
+    this.timeAt = 0
     return this.exclusive(async () => {
       await this.cycle()
       await this.uploadSessions()
+      await this.syncTime()
     }).catch(() => undefined)
   }
 
@@ -372,6 +402,7 @@ export class SyncService {
         await this.cycle()
         if (this.memory.pending) await this.finish(true)
         await this.uploadSessions()
+        await this.syncTime()
       })
       if (this.client) this.set({ status: 'ok', error: null, at: this.now() })
     } catch (e) {
@@ -542,6 +573,9 @@ export class SyncService {
         : // Zugeordnet, aber nicht mehr da: hier gelöscht.
           null
     }
+    // Auch ein leerer Stand zählt, wenn schon einer im Briefkasten steht: sonst blieben dort alte Zeiten stehen.
+    if (Object.keys(this.memory.time.own).length || (remote[TIME + this.me] ?? base[TIME + this.me]))
+      out[TIME + this.me] = { name: this.deps.deviceName(), parts: this.memory.time.own }
     const shared = this.sharedIds()
     const order = data.groups.flatMap((g) => shared.get(g.id) ?? [])
     out[ORDER] = mergeOrder(this.ids(base[ORDER]?.value ?? remote[ORDER]?.value), order)
@@ -550,6 +584,17 @@ export class SyncService {
 
   private ids(v: unknown): string[] {
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  }
+
+  /** Projekt im Briefkasten zu einer Gruppe hier; null = keins (Sync aus oder noch nicht zugeordnet). */
+  projectOf(groupId: string): string | null {
+    if (!this.keys) return null
+    return Object.entries(this.memory.groups).find(([, local]) => local === groupId)?.[0] ?? null
+  }
+
+  /** Gruppe hier zu einem Projekt im Briefkasten. */
+  groupOf(project: string): string | null {
+    return (this.keys && this.memory.groups[project]) || null
   }
 
   /** Gruppe hier → Projekt im Briefkasten. */
@@ -739,7 +784,130 @@ export class SyncService {
     if (!this.current.active?.here) return
     const ws = parseWorkspace(m.base[TABS]?.value)
     const used = new Set(Object.values(ws?.sessions ?? {}).flatMap((s) => [...s.main, ...s.side]))
+    for (const blob of timeBlobs(m.base)) used.add(blob)
     for (const blob of have ?? []) if (!used.has(blob)) await client.deleteBlob(blob)
+  }
+
+  // ---------- Zeiten ----------
+
+  /**
+   * Zeiten: jedes Gerät legt seine eigenen als Blöcke ab und nennt sie unter `t:<gerät>`; die anderen holen, was sich
+   * geändert hat. Der Sync kennt den Inhalt nicht, er reicht nur Teile durch.
+   */
+  private async syncTime(): Promise<void> {
+    const { client, keys, memory: m } = this
+    const { timeOut, timeIn } = this.deps
+    if (!client || !keys || !timeOut || !timeIn || m.pending) return
+    const now = this.now()
+    if (now - this.timeAt >= (this.deps.timeEveryMs ?? TIME_EVERY_MS)) {
+      this.timeAt = now
+      await this.publishTime(client, keys, await timeOut(keys.box))
+      if (this.client !== client) return
+    }
+    await this.fetchTime(client, keys, timeIn)
+  }
+
+  private async publishTime(
+    client: SyncClient,
+    keys: SyncKeys,
+    parts: Record<string, Buffer>,
+  ): Promise<void> {
+    const m = this.memory
+    const blocks = new Map<string, Buffer>()
+    const own: Record<string, string[]> = {}
+    for (const [name, data] of Object.entries(parts)) {
+      const ids = split(data).map((b) => {
+        const id = keys.blobId(b)
+        blocks.set(id, b)
+        return id
+      })
+      if (ids.length) own[name] = ids
+    }
+    const changed = !same(own, m.time.own)
+    const check = !this.timeCheckedAt || this.now() - this.timeCheckedAt >= TIME_CHECK_MS
+    if (!changed && !check) return
+    const have = new Set(await client.blobs())
+    this.timeCheckedAt = this.now()
+    try {
+      for (const [id, data] of blocks) {
+        if (have.has(id)) continue
+        await client.writeBlob(id, await keys.seal(data, id))
+        if (this.client !== client) return
+      }
+    } catch (e) {
+      // Kein Platz: Projekte und Tabs gehen vor, die Zeiten warten.
+      if (e instanceof SyncError && (e.code === 'full' || e.code === 'tooLarge')) return
+      throw e
+    }
+    if (!changed) return
+    const old = Object.values(m.time.own).flat()
+    m.time.own = own
+    await this.cycle()
+    if (this.client !== client) return
+    // Eigene abgelöste Blöcke gleich wegräumen: sonst wüchse der Briefkasten, solange kein aktives Gerät aufräumt.
+    const used = new Set(timeBlobs(m.base))
+    for (const id of old) if (!used.has(id)) await client.deleteBlob(id).catch(() => undefined)
+  }
+
+  private async fetchTime(
+    client: SyncClient,
+    keys: SyncKeys,
+    timeIn: NonNullable<SyncDeps['timeIn']>,
+  ): Promise<void> {
+    const m = this.memory
+    const there = new Map<string, NonNullable<ReturnType<typeof parseTime>>>()
+    for (const [k, e] of Object.entries(m.base)) {
+      const device = k.startsWith(TIME) ? k.slice(TIME.length) : ''
+      const time = device && device !== this.me && isDevice(device) ? parseTime(e.value) : null
+      if (time) there.set(device, time)
+    }
+    let changed = false
+    for (const device of Object.keys(m.time.seen))
+      if (!there.has(device)) {
+        await timeIn(
+          keys.box,
+          device,
+          '',
+          Object.fromEntries(Object.keys(m.time.seen[device]).map((p) => [p, null])),
+        )
+        delete m.time.seen[device]
+        changed = true
+      }
+    for (const [device, time] of there) {
+      const seen = (m.time.seen[device] ??= {})
+      const parts: Record<string, Buffer | null> = {}
+      const next: Record<string, string[]> = {}
+      for (const name of Object.keys(seen)) if (!time.parts[name]) parts[name] = null
+      for (const [name, ids] of Object.entries(time.parts)) {
+        if (same(seen[name], ids)) continue
+        const key = `${device}/${name}/${ids.join()}`
+        if ((this.timeGone.get(key) ?? 0) > this.now()) continue
+        try {
+          const chunks: Buffer[] = []
+          for (const id of ids) {
+            const data = await keys.open(await client.readBlob(id), id)
+            if (keys.blobId(data) !== id) throw new SyncError('server')
+            chunks.push(data)
+          }
+          parts[name] = Buffer.concat(chunks)
+          next[name] = ids
+          this.timeGone.delete(key)
+        } catch (e) {
+          // Der Block ist schon ersetzt oder weggeräumt: mit dem nächsten Stand des Geräts kommt er wieder.
+          if (!(e instanceof SyncError && e.code === 'gone')) throw e
+          this.timeGone.set(key, this.now() + TIME_RETRY_MS)
+        }
+        if (this.client !== client) return
+      }
+      if (!Object.keys(parts).length) continue
+      await timeIn(keys.box, device, time.name, parts)
+      for (const [name, data] of Object.entries(parts)) {
+        if (data) seen[name] = next[name]
+        else delete seen[name]
+      }
+      changed = true
+    }
+    if (changed) this.remember()
   }
 
   /** Holt eine Session; was hier schon liegt, wird nicht noch einmal geladen. */
@@ -933,6 +1101,8 @@ export class SyncService {
     })
   }
 }
+
+const isDevice = (id: string): boolean => /^[\w-]{1,64}$/.test(id)
 
 /** Angaben für die Gruppe hier, ohne die Hinweise auf den Ordner. */
 const groupFields = (p: SharedProject): SyncedGroup => ({

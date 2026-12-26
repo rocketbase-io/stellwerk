@@ -102,7 +102,7 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
   const openTab = b.sessionId
     ? app.tabs.find((t) => t.claude?.sessionId === b.sessionId || t.pendingResume === b.sessionId)
     : undefined
-  /** Claude hat das Transcript aufgeräumt: fortsetzen ginge ins Leere. */
+  /** Das Transcript liegt hier nicht (aufgeräumt oder auf einem anderen Gerät): fortsetzen ginge ins Leere. */
   const gone = Boolean(b.sessionId) && !b.transcript && !openTab
   const openSession = (): void => {
     if (!b.sessionId) return
@@ -173,6 +173,12 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
             ))}
           </datalist>
         </dd>
+        {b.device && (
+          <>
+            <dt>{t('detail.device')}</dt>
+            <dd>{b.device}</dd>
+          </>
+        )}
         {b.kind !== 'manual' && (
           <>
             <dt>Claude</dt>
@@ -196,7 +202,7 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
       {b.kind !== 'manual' && (
         <div className="td-source">
           <span>{t(`source.${b.source}`)}</span>
-          {b.source !== 'auto' ? (
+          {b.device ? null : b.source !== 'auto' ? (
             <button className="link" onClick={() => save({ reset: true })}>
               {t('detail.resummarize')}
             </button>
@@ -219,7 +225,11 @@ function SingleDetail({ block: b, app, topics, onClose, onBack, onOpenProject }:
       )}
 
       {gone && (
-        <p className="td-note">{t('detail.noTranscript', { menu: tr('app:menu.keepTranscripts') })}</p>
+        <p className="td-note">
+          {b.device
+            ? t('detail.otherDevice', { device: b.device })
+            : t('detail.noTranscript', { menu: tr('app:menu.keepTranscripts') })}
+        </p>
       )}
       <footer className="td-actions">
         {b.sessionId && (

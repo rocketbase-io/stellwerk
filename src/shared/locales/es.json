@@ -1365,6 +1365,8 @@
       "commits": "Commits",
       "openSession": "Abrir sesión",
       "noTranscript": "Claude ha borrado la transcripción de esta sesión, por eso ya no se puede reanudar. Los tiempos se conservan. Para guardarlas más tiempo: menú Shell › «{{menu}}».",
+      "device": "Dispositivo",
+      "otherDevice": "Esta sesión se ejecutó en «{{device}}» y su transcripción no está en este dispositivo. Con «Continuar aquí» en Sync la traes.",
       "delete": "Eliminar"
     },
     "draft": {
@@ -2001,8 +2003,8 @@
     },
     "what": {
       "title": "Qué se sincroniza",
-      "included": "Todos los proyectos con color, icono, subgrupos y perfiles de ejecución con sus variables de entorno, todos los ajustes y, del dispositivo activo, las pestañas abiertas y sus sesiones de Claude.",
-      "excluded": "No se incluyen: tus archivos y commits (para eso está Git), la salida del terminal, los programas en ejecución, las contraseñas, los inicios de sesión, los plugins instalados ni los tiempos.",
+      "included": "Todos los proyectos con color, icono, subgrupos y perfiles de ejecución con sus variables de entorno, todos los ajustes y, del dispositivo activo, las pestañas abiertas y sus sesiones de Claude. Los tiempos registrados en cada dispositivo aparecen en todos.",
+      "excluded": "No se incluyen: tus archivos y commits (para eso está Git), la salida del terminal, los programas en ejecución, las contraseñas, los inicios de sesión ni los plugins instalados.",
       "encrypted": "Todo se cifra en tu dispositivo. El servicio solo ve el tamaño y la hora; la clave solo la tienen tus dispositivos."
     },
     "create": {
