@@ -8,6 +8,9 @@
 # Ablauf: `version` bestimmt die Nummer, `mac` und `linux` (x64 und arm64) bauen parallel, `release` sammelt die
 # Dateien ein und veröffentlicht. Scheitert ein Build, wird nichts veröffentlicht.
 #
+# Probelauf („Nur Linux bauen“, `dry_run`): baut nur die Linux-Pakete und legt sie als Artefakte ab, ohne macOS und
+# ohne Release. Geht von jedem Branch; die Signier-Secrets für macOS bekommen ohnehin nur main und develop.
+#
 # Feste Download-Links (siehe README; die Website hängt daran, also nicht umbenennen):
 #   releases/latest/download/stellwerk-macos-arm64.dmg
 #   releases/latest/download/stellwerk-linux-x64.AppImage    (ebenso -arm64, und .deb)
@@ -49,12 +52,17 @@ on:
           - macos-15-intel
           - macos-15
           - macos-latest
+      dry_run:
+        description: 'Nur Linux bauen, nichts veröffentlichen (Probelauf, auch von Feature-Branches)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-${{ inputs.channel }}
+  group: release-${{ inputs.channel }}-${{ inputs.dry_run }}
   cancel-in-progress: false
 
 jobs:
@@ -95,6 +103,7 @@ jobs:
   mac:
     name: macOS (arm64)
     needs: version
+    if: ${{ !inputs.dry_run }}
     runs-on: ${{ inputs.runner }}
     environment: signing
     env:
@@ -254,6 +263,7 @@ jobs:
   release:
     name: Veröffentlichen
     needs: [version, mac, linux]
+    if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

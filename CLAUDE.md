@@ -428,7 +428,7 @@ Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version).
 Jobs: `version` → `mac` und `linux` (x64, arm64; AppImage + deb) parallel, nur Artefakte → `release` veröffentlicht alles
-zusammen. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
+zusammen. Probelauf `dry_run` (auch von Feature-Branches): nur `linux`, Pakete bleiben Artefakte des Laufs. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
 Vorab mit `stellwerk-develop-…`) – Download-Links hängen daran, also nicht umbenennen. Linux: node-pty ohne Prebuilds
 (baut beim Install), `/proc` statt lsof, Updates nur fürs AppImage (`APPIMAGE`), `deb.depends` vollständig pflegen
 (ersetzt die Standardliste). Unter Wayland kommen Meldungen als Benachrichtigungen des Systems (`notify/wayland.ts`:

@@ -129,6 +129,8 @@ runs typecheck, lint and tests; the Linux jobs run the tests. If any build fails
 hand: _Actions › Release › Run workflow_.
 
 - **`develop-latest`** (usually from `develop`) → pre-release `develop-latest`, replaced on every run.
+- **Only build Linux** (`dry_run`, from any branch) → builds the Linux packages and keeps them as run artifacts; no
+  macOS build, no release. For trying out changes to packaging before they reach `develop`.
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
 **Licenses.** Every build collects the license texts of the packages inside the app into `LICENSES.txt`
