@@ -1364,6 +1364,7 @@
       "pending": "Resumen pendiente…",
       "commits": "Commits",
       "openSession": "Abrir sesión",
+      "noTranscript": "Claude ha borrado la transcripción de esta sesión, por eso ya no se puede reanudar. Los tiempos se conservan. Para guardarlas más tiempo: menú Shell › «{{menu}}».",
       "delete": "Eliminar"
     },
     "draft": {
@@ -1404,7 +1405,11 @@
       "show": "Mostrar",
       "hide": "Ocultar",
       "hintPlan": "planificación rayada",
-      "hintManual": "manual con línea discontinua"
+      "hintManual": "manual con línea discontinua",
+      "export": "Exportar",
+      "exportTitle": "Guardar los tiempos del periodo mostrado en un archivo",
+      "exportCsv": "CSV para hojas de cálculo",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "Aún no hay tiempos en este periodo",
@@ -1532,6 +1537,12 @@
       "autoFetch": "Hacer fetch de los remotos de Git en segundo plano",
       "groupSync": "Coordinar las sesiones de un proyecto (hook de Claude)",
       "timeSummaries": "Resumir los bloques de trabajo con Claude",
+      "keepTranscripts": "Conservar las transcripciones de Claude",
+      "keepDefault": "{{days}} días (valor de Claude)",
+      "keepDays": "{{days}} días",
+      "keepYear": "1 año",
+      "keepYears": "{{years}} años",
+      "keepCustom": "Valor propio de los ajustes de Claude: {{days}}",
       "testNotification": "Notificación de prueba",
       "edit": "Edición",
       "copy": "Copiar",

@@ -297,6 +297,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
   Der Hook findet die Daten der richtigen Instanz über `STELLWERK_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
+- Aufbewahrung der Transcripts (Menü Shell › „Claude-Verläufe behalten“, `shared/retention.ts`): setzt Claudes
+  `cleanupPeriodDays`; die Wahrheit steht in Claudes `settings.json`, nicht im Store. Claudes Standard (30 Tage)
+  entfernt den Eintrag. stellwerks Zeiten überleben das Löschen, Fortsetzen und neues Zusammenfassen einer Session nicht.
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
@@ -360,6 +363,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   gelten nur für den ersten Block einer Session. Der Kalender bündelt parallele Sessions eines
   Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
   CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
+  Export (`shared/timeExport.ts`, Knopf in der Zeit-Ansicht): CSV oder JSON des gezeigten Zeitraums, nur Blöcke, die darin
+  beginnen; Trennzeichen folgt der Sprache (Semikolon bei Dezimalkomma), Texte gegen Formeln geschützt. Abfragen über
+  lange Zeiträume mit `quiet`, sonst fasst Claude alles Alte neu zusammen. `TimeBlock.transcript` sagt, ob das
+  Transcript noch liegt: fehlt es, ist „Session öffnen“ aus und ein Satz verweist auf die Aufbewahrung.
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.

@@ -159,6 +159,7 @@ const api: StellwerkApi = {
   timeEdit: (id, edit) => ipcRenderer.invoke(IPC.timeEdit, id, edit),
   timeAddManual: (entry) => ipcRenderer.invoke(IPC.timeAddManual, entry),
   timeRemoveManual: (id) => ipcRenderer.invoke(IPC.timeRemoveManual, id),
+  timeExport: (q) => ipcRenderer.invoke(IPC.timeExport, q),
   onTimeChanged: (cb) => listen(IPC.timeChanged, cb),
   onLook: (cb) => listen(IPC.look, cb),
   getLook: () => ipcRenderer.invoke(IPC.getLook),

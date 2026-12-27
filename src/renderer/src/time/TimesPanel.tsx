@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { locale, t } from '@shared/i18n'
 import { addDays, dayStart, formatHours, isoWeek, weekStart } from '@shared/time'
 import type { AppState, TimeKind } from '@shared/types'
+import { showMenu } from '../menu/store'
 import { BlockDetail, DraftForm } from './BlockDetail'
 import { Report } from './Report'
 import { bundle, kindLabel, summarize } from './stats'
@@ -124,6 +125,15 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
       .filter((x) => x.ms > 0)
   }, [all, loaded, app.groups, r.from, r.to])
 
+  const exportTimes = async (): Promise<void> => {
+    const format = await showMenu([
+      { id: 'csv', label: t('panel.exportCsv') },
+      { id: 'json', label: t('panel.exportJson') },
+    ])
+    if (format !== 'csv' && format !== 'json') return
+    await window.stellwerk.timeExport({ from: r.from, to: r.to, groupId, format, skip: [...hidden] })
+  }
+
   const toggleHidden = (id: string): void =>
     setHidden((cur) => {
       const next = new Set(cur)
@@ -170,6 +180,14 @@ export function TimesPanel({ app, groupId, mode, onOpenProject }: Props): React.
             </button>
           </div>
         )}
+        <button
+          className="tt-btn tt-export"
+          title={t('panel.exportTitle')}
+          disabled={current.length === 0}
+          onClick={() => void exportTimes()}
+        >
+          {t('panel.export')}
+        </button>
         {mode === 'calendar' && (
           <div className="tt-sums">
             <span className="tt-sum strong" title={t('panel.totalTitle')}>

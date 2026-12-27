@@ -1322,6 +1322,7 @@
       "pending": "等待总结…",
       "commits": "提交",
       "openSession": "打开会话",
+      "noTranscript": "Claude 已删除此会话的记录，因此无法继续该会话。工时仍会保留。如需保留更久：菜单 Shell ›“{{menu}}”。",
       "delete": "删除"
     },
     "draft": {
@@ -1362,7 +1363,11 @@
       "show": "显示",
       "hide": "隐藏",
       "hintPlan": "斜线为规划",
-      "hintManual": "虚线为手动"
+      "hintManual": "虚线为手动",
+      "export": "导出",
+      "exportTitle": "将所示时间段的工时保存为文件",
+      "exportCsv": "CSV（用于电子表格）",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "此时间段内尚无记录",
@@ -1486,6 +1491,12 @@
       "autoFetch": "在后台获取 Git 远程更新",
       "groupSync": "协调项目中的会话（Claude hook）",
       "timeSummaries": "使用 Claude 总结工作时段",
+      "keepTranscripts": "保留 Claude 会话记录",
+      "keepDefault": "{{days}} 天（Claude 默认）",
+      "keepDays": "{{days}} 天",
+      "keepYear": "1 年",
+      "keepYears": "{{years}} 年",
+      "keepCustom": "Claude 设置中的自定义值：{{days}}",
       "testNotification": "测试通知",
       "edit": "编辑",
       "copy": "拷贝",
