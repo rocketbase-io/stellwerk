@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -9,6 +11,7 @@ import {
   hostKey,
   hostLabel,
   normalizeHost,
+  runScript,
   sameHost,
   splitSshTarget,
   sshConfigHosts,
@@ -127,6 +130,19 @@ describe('host description', () => {
     const out = execFileSync('sh', ['-c', script], { env: { ...process.env, SHELL: '/bin/sh' } }).toString()
     expect(out.trim().split('\n').at(-1)).toBe('tab-1 stellwerk')
     expect(out).toContain(`it's here`)
+    rmSync(dir, { recursive: true })
+  })
+
+  it('runs a command in the folder with the profile environment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-run-'))
+    const script = runScript('run:g:p', dir, 'echo "$STELLWERK_TAB_ID|$A|$B"; pwd', {
+      A: "it's",
+      B: '1 2',
+      'BAD KEY': 'x',
+    })
+    const out = execFileSync('sh', ['-c', script], { env: { ...process.env, SHELL: '/bin/sh' } }).toString()
+    expect(out).toContain("run:g:p|it's|1 2")
+    expect(script).not.toContain('BAD KEY')
     rmSync(dir, { recursive: true })
   })
 
@@ -322,6 +338,43 @@ describe('host manager', () => {
       expect(confirmed).toBe(before + 1)
       expect(r.ok).toBe(true)
       expect(existsSync(join(project, 'src/a.txt'))).toBe(false)
+    })
+
+    it('forwards a local port to a port on the host, on both loopback addresses', async () => {
+      const server = createServer((q, r) => r.end(`hallo ${q.url}`))
+      await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+      const remote = (server.address() as AddressInfo).port
+      const first = await manager.forward(host, remote)
+      // Der Port ist hier schon belegt (vom Server selbst): die Weiterleitung weicht aus.
+      expect(first.port).not.toBe(remote)
+      expect(await (await fetch(`http://127.0.0.1:${first.port}/a`)).text()).toBe('hallo /a')
+      expect(await (await fetch(`http://localhost:${first.port}/b`)).text()).toBe('hallo /b')
+      // Zweiter Nutzer desselben Ports teilt sich die Weiterleitung; sie endet erst mit dem letzten.
+      const second = await manager.forward(host, remote)
+      expect(second.port).toBe(first.port)
+      first.close()
+      expect(await (await fetch(`http://127.0.0.1:${first.port}/c`)).text()).toBe('hallo /c')
+      second.close()
+      await expect(fetch(`http://127.0.0.1:${first.port}/d`)).rejects.toThrow()
+      server.close()
+      const dead = await manager.forward(host, remote)
+      await expect(fetch(`http://127.0.0.1:${dead.port}/`)).rejects.toThrow()
+      dead.close()
+    })
+
+    it('serves what start profiles and the time view need', async () => {
+      const api = manager.api(host)
+      expect(await api.run.folder(project, '')).toBe(project)
+      await expect(api.run.folder(project, 'nope')).rejects.toThrow()
+      await expect(api.run.folder(project, '../home')).rejects.toThrow()
+      expect(await api.run.procs()).toBeInstanceOf(Map)
+      expect(await api.project.suggestRuns(project, [])).toEqual([])
+      const none = await api.time.activity('3f2a1b4c-0000-4000-8000-000000000001')
+      expect(none).toMatchObject({ found: false, activity: { turns: [] } })
+      await expect(api.time.activity('../x')).rejects.toThrow()
+      const commits = await api.time.commits(project, Date.now() - 3_600_000, Date.now() + 60_000)
+      expect(commits.map((c) => c.commit.subject)).toEqual(['init'])
+      expect(await api.lsp.start('g1', home, 'typescript', 'c')).toEqual({ ok: false, code: 'home' })
     })
 
     it('does not reinstall an agent that is already there and reconnects after the line drops', async () => {

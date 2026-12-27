@@ -712,8 +712,7 @@
         "install": "{{name}}: Installation fehlgeschlagen",
         "crash": "{{name}}: Sprachserver abgestürzt",
         "missing": "{{name}}: Sprachserver nicht installiert",
-        "home": "{{name}}: startet nicht im Home-Ordner (Gruppe in einen Projektordner legen)",
-        "remote": "{{name}}: Sprachserver laufen bei Projekten auf einem anderen Rechner noch nicht"
+        "home": "{{name}}: startet nicht im Home-Ordner (Gruppe in einen Projektordner legen)"
       },
       "start": "{{name}}-Sprachserver starten",
       "restart": "{{name}}-Sprachserver neu starten",

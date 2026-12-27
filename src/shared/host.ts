@@ -136,6 +136,22 @@ export function terminalScript(tabId: string, cwd: string): string {
   ].join('; ')
 }
 
+/**
+ * Skript für einen Befehl im Ordner `cwd` (Startprofil): interaktiv über die Login-Shell, damit nvm, mise usw. gelten.
+ * `id` steht wie beim Terminal in der Umgebung, daran findet der Agent den Prozess.
+ */
+export function runScript(id: string, cwd: string, command: string, env: Record<string, string>): string {
+  const vars = Object.entries(env)
+    .filter(([k]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(k))
+    .map(([k, v]) => `${k}=${shQuote(v)}`)
+  return [
+    `cd -- ${shQuote(cwd)} || exit 1`,
+    `export STELLWERK_TAB_ID=${shQuote(id)} TERM=xterm-256color COLORTERM=truecolor ${vars.join(' ')}`.trim(),
+    's="${SHELL:-}"; [ -x "$s" ] || s="$(command -v bash || command -v sh)"',
+    `exec "$s" -l -i -c ${shQuote(command)}`,
+  ].join('; ')
+}
+
 /** Ziele aus `~/.ssh/config` (nur benannte, ohne Muster), in der Reihenfolge der Datei. */
 export function sshConfigHosts(text: string): string[] {
   const out: string[] = []

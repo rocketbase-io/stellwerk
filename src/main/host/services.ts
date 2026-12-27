@@ -2,6 +2,8 @@
 // Hauptprozess (Projekt auf diesem Rechner) und im Agent (`src/agent/`, Projekt auf einem Host). Deshalb hier kein
 // Electron, und jeder Aufruf nimmt und liefert nur, was sich als JSON übertragen lässt (dazu Bytes, Map und Set).
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { connect, type Socket } from 'node:net'
 import { homedir, hostname, userInfo } from 'node:os'
 import { basename, join } from 'node:path'
 import type {
@@ -10,6 +12,8 @@ import type {
   GitAction,
   GitDiffSpec,
   GitLogOptions,
+  LspLang,
+  LspStatus,
   SearchOptions,
   TestRun,
 } from '@shared/types'
@@ -19,7 +23,9 @@ import { listFiles } from '../files/list'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from '../files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from '../files/image'
 import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from '../files/pdf'
-import { isInside, resolveInside } from '../files/guard'
+import { isBroadRoot, isInside, resolveInside } from '../files/guard'
+import { suggestRuns } from '../run/suggest'
+import { cleanRuns } from '@shared/run'
 import { LocalHistory } from '../files/history'
 import { checkProject, stopCheck } from '../files/check'
 import { formatProject } from '../files/format'
@@ -36,10 +42,17 @@ import {
   readFileAt,
   readHeadFile,
   readRepoFileAt,
+  readGit,
   readStatusMarks,
 } from '../inspect/git'
 import { Inspector, type TabProbe } from '../inspect/Inspector'
+import { readProcTable } from '../inspect/ProcessTree'
+import { listeningPorts, probe } from '../run/detect'
+import { killTree } from '../proc/program'
 import { GitService } from '../git/repo'
+import { LspManager } from '../lsp/LspManager'
+import { ActivityReader } from '../claude/activity'
+import { readCommits } from '../time/commits'
 import { gitBuffer } from '../git/run'
 import { CONTEXT_DIR_NAME, installGroupHook } from '../claude/hooks'
 
@@ -52,10 +65,18 @@ export interface ServiceCtx {
   /** Ereignis an stellwerk. */
   emit(event: HostEvent): void
   confirm(o: { message: string; detail: string; ok: string }): Promise<boolean>
+  /** Startbefehl eines Sprachservers aus einem Plugin (nur auf diesem Rechner). */
+  pluginServer?(key: string): { command: string; args: string[]; extensions: string[] } | null
 }
 
 export type HostEvent =
-  { type: 'files'; change: FilesChanged } | { type: 'open-terminal'; groupId: string; cwd: string }
+  | { type: 'files'; change: FilesChanged }
+  | { type: 'open-terminal'; groupId: string; cwd: string }
+  | { type: 'lsp-message'; groupId: string; lang: LspLang; msg: unknown }
+  | { type: 'lsp-status'; status: LspStatus }
+  /** Daten bzw. Ende einer weitergeleiteten Verbindung (`net`). */
+  | { type: 'net-data'; id: number; data: Uint8Array }
+  | { type: 'net-end'; id: number }
 
 /** Stand einer Gruppe, den die Git-Sicht braucht; reist mit jedem Aufruf mit. */
 export interface GitSnapshot {
@@ -82,7 +103,17 @@ export type GitViewMethod = (typeof GIT_VIEW)[number]
 export function createServices(ctx: ServiceCtx) {
   const history = new LocalHistory(join(ctx.dataDir, 'history'))
   void history.prune().catch(() => {})
-  const watcher = new ProjectWatcher((change) => ctx.emit({ type: 'files', change }))
+  const lsp = new LspManager({
+    dataDir: join(ctx.dataDir, 'lsp'),
+    message: (groupId, lang, msg) => ctx.emit({ type: 'lsp-message', groupId, lang, msg }),
+    status: (status) => ctx.emit({ type: 'lsp-status', status }),
+    pluginServer: (key) => ctx.pluginServer?.(key) ?? null,
+  })
+  const watcher = new ProjectWatcher((change) => {
+    ctx.emit({ type: 'files', change })
+    // Sprachserver erfahren von Änderungen auf der Platte dort, wo sie laufen.
+    if (change.paths.length) lsp.filesChanged(change.groupId, change.paths)
+  })
   const inspector = new Inspector()
   const snapshots = new Map<string, GitSnapshot>()
   const snap = (g: string): GitSnapshot => {
@@ -99,6 +130,8 @@ export function createServices(ctx: ServiceCtx) {
     openTerminal: (groupId, cwd) => ctx.emit({ type: 'open-terminal', groupId, cwd }),
   })
   let contexts = new Map<string, string>()
+  const sockets = new Map<number, Socket>()
+  const activities = new Map<string, ActivityReader>()
   /** Prüft `rel` und liefert den Projektordner zurück. */
   const checked = (root: string, rel: string): string => {
     resolveInside(root, rel)
@@ -179,6 +212,9 @@ export function createServices(ctx: ServiceCtx) {
 
     project: {
       builders: (root: string) => readBuilders(root),
+      /** Vorschläge für Startprofile aus dem, was im Projekt liegt. */
+      suggestRuns: (root: string, have: unknown) =>
+        isBroadRoot(root) ? [] : suggestRuns(root, readBuilders(root), cleanRuns(have)),
       /** Befehl für einen Build-Schritt; null, wenn es ihn nicht gibt. */
       task(root: string, toolId: string, task: string) {
         const tool = readBuilders(root).find((b) => b.id === toolId)
@@ -218,6 +254,80 @@ export function createServices(ctx: ServiceCtx) {
       refreshGit: () => inspector.refreshGit(),
       dirtyIn: (cwd: string) => inspector.dirtyIn(cwd),
       lastCommitAt: (root: string, file: string) => inspector.lastCommitAt(root, file),
+    },
+
+    /** Sprachserver laufen dort, wo das Projekt liegt (`lsp/LspManager.ts`); JSON-RPC wird nur durchgereicht. */
+    lsp: {
+      start: (groupId: string, root: string, lang: LspLang, client: string) =>
+        isBroadRoot(root)
+          ? ({ ok: false, code: 'home' } as const)
+          : lsp.start(String(groupId), root, lang, String(client)),
+      send: (groupId: string, lang: LspLang, msg: unknown) => lsp.send(groupId, lang, msg),
+      stop: (groupId: string, lang?: LspLang) => lsp.stop(groupId, lang),
+      stopAll: () => lsp.stopAll(),
+      installed: (lang: LspLang) => lsp.isInstalled(lang),
+    },
+
+    /** Zeiterfassung: Transcripts und Commits liegen dort, wo die Sessions liefen (`time/TimeTracker.ts`). */
+    time: {
+      async activity(sessionId: string) {
+        if (!/^[\w-]{1,64}$/.test(String(sessionId))) throw new Error('invalid session')
+        let r = activities.get(sessionId)
+        if (!r) {
+          r = new ActivityReader(sessionId, join(ctx.dataDir, 'time', 'turns'))
+          activities.set(sessionId, r)
+          if (activities.size > 500) activities.delete(activities.keys().next().value!)
+        }
+        if (await r.update()) await r.save()
+        return { activity: r.activity, found: r.found }
+      },
+      commits: (cwd: string, from: number, to: number) => readCommits(String(cwd), Number(from), Number(to)),
+    },
+
+    /** Was Startprofile über ihre Prozesse wissen müssen (`run/RunManager.ts`). */
+    run: {
+      shell: (id: string) => inspector.shellOf(String(id)),
+      procs: () => readProcTable(),
+      ports: (pids: number[]) => listeningPorts(pids.map(Number)),
+      probe: (url: string) => probe(String(url)),
+      kill: (pid: number, signal: 'SIGTERM' | 'SIGKILL') =>
+        killTree(Number(pid), signal === 'SIGKILL' ? 'SIGKILL' : 'SIGTERM'),
+      branch: async (cwd: string) => (await readGit(cwd))?.branch ?? null,
+      folder(root: string, dir: string) {
+        const abs = resolveInside(root, dir || '.')
+        if (!existsSync(abs)) throw new Error(t('shell:run.noFolder', { dir }))
+        return abs
+      },
+    },
+
+    /**
+     * Verbindungen zu Ports dieser Seite, für weitergeleitete Ports: stellwerk nimmt lokal an und reicht die Bytes
+     * hierher. Nur 127.0.0.1 – der Agent ist kein Weg ins Netz des Hosts.
+     */
+    net: {
+      open(id: number, port: number): Promise<void> {
+        return new Promise((resolve, reject) => {
+          const socket = connect({ host: '127.0.0.1', port: Number(port) })
+          socket.once('connect', () => {
+            sockets.set(id, socket)
+            resolve()
+          })
+          socket.once('error', (e) => reject(e))
+          socket.on('data', (data) => ctx.emit({ type: 'net-data', id, data }))
+          socket.on('close', () => {
+            if (sockets.delete(id)) ctx.emit({ type: 'net-end', id })
+          })
+          socket.on('error', () => {})
+        })
+      },
+      write(id: number, data: Uint8Array) {
+        sockets.get(id)?.write(data)
+      },
+      close(id: number) {
+        const s = sockets.get(id)
+        sockets.delete(id)
+        s?.destroy()
+      },
     },
 
     claude: {

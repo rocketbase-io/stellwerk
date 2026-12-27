@@ -712,8 +712,7 @@
         "install": "{{name}}: installation failed",
         "crash": "{{name}}: language server crashed",
         "missing": "{{name}}: language server not installed",
-        "home": "{{name}}: doesn’t start in the home folder (put the group in a project folder)",
-        "remote": "{{name}}: language servers do not run yet for projects on another machine"
+        "home": "{{name}}: doesn’t start in the home folder (put the group in a project folder)"
       },
       "start": "Start {{name}} language server",
       "restart": "Restart {{name}} language server",

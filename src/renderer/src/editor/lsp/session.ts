@@ -471,7 +471,7 @@ function startOrOffer(groupId: string, root: string, cfg: ServerConfig): Session
   if (checking.has(k)) return null
   checking.add(k)
   void window.stellwerk
-    .lspInstalled(cfg.id)
+    .lspInstalled(cfg.id, groupId)
     .then((installed) => {
       if (sessions.has(k)) return
       if (installed) startSession(groupId, root, cfg)

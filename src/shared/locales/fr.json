@@ -712,8 +712,7 @@
         "install": "{{name}} : échec de l’installation",
         "crash": "{{name}} : le serveur de langage a planté",
         "missing": "{{name}} : serveur de langage non installé",
-        "home": "{{name}} : ne démarre pas dans le dossier de départ (placez le groupe dans un dossier de projet)",
-        "remote": "{{name}} : les serveurs de langage ne fonctionnent pas encore pour les projets sur une autre machine"
+        "home": "{{name}} : ne démarre pas dans le dossier de départ (placez le groupe dans un dossier de projet)"
       },
       "start": "Démarrer le serveur de langage {{name}}",
       "restart": "Redémarrer le serveur de langage {{name}}",

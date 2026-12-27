@@ -712,8 +712,7 @@
         "install": "{{name}}: installazione non riuscita",
         "crash": "{{name}}: arresto anomalo del language server",
         "missing": "{{name}}: language server non installato",
-        "home": "{{name}}: non si avvia nella cartella Home (assegna al gruppo la cartella di un progetto)",
-        "remote": "{{name}}: i server di linguaggio non funzionano ancora con i progetti su un altro computer"
+        "home": "{{name}}: non si avvia nella cartella Home (assegna al gruppo la cartella di un progetto)"
       },
       "start": "Avvia language server {{name}}",
       "restart": "Riavvia language server {{name}}",

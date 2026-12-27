@@ -1,6 +1,7 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync } from 'node:fs'
+import { createServer, type Server, type Socket } from 'node:net'
 import { readFile } from 'node:fs/promises'
 import { AGENT_DIR, hostCommand, hostKey, type HostCommand, type HostRef, type HostState } from '@shared/host'
 import { shQuote } from '@shared/shell'
@@ -62,6 +63,16 @@ interface Conn {
   /** Nachfrage nach Node schon gestellt (nicht bei jedem Versuch erneut). */
   askedNode: boolean
   home: string | null
+  /** Offene weitergeleitete Verbindungen dieser Leitung. */
+  sockets: Map<number, Socket>
+  /** Lauschende lokale Ports → Port auf dem Host. */
+  forwards: Map<number, { servers: Server[]; remote: number; users: number }>
+}
+
+/** Ein lokaler Port, der zu einem Port auf dem Host führt. */
+export interface Forward {
+  port: number
+  close(): void
 }
 
 /** Ordner für `ControlPath`: kurz (Unix-Sockets sind auf ~100 Zeichen begrenzt) und nur für diesen Nutzer. */
@@ -203,6 +214,8 @@ export class HostManager {
         retryMs: RETRY_MIN,
         askedNode: false,
         home: null,
+        sockets: new Map(),
+        forwards: new Map(),
       }
       this.conns.set(key, c)
     }
@@ -248,12 +261,105 @@ export class HostManager {
     this.conns.delete(key)
     c.peer?.close(new Error('closed'))
     c.child?.kill()
+    for (const f of c.forwards.values()) for (const server of f.servers) server.close()
+    for (const s of c.sockets.values()) s.destroy()
     this.deps.onState(this.states())
   }
 
   closeAll(): void {
     this.closing = true
     for (const key of [...this.conns.keys()]) this.drop(key)
+  }
+
+  /**
+   * Lokalen Port öffnen, der zu `remote` auf dem Host führt. Die Bytes reisen über die Leitung des Agents: das geht
+   * mit ssh, Containern und WSL gleich. Möglichst dieselbe Nummer wie drüben (Seiten nennen sich oft selbst).
+   * Mehrere Nutzer desselben Ports teilen sich die Weiterleitung.
+   */
+  async forward(host: HostRef, remote: number): Promise<Forward> {
+    await this.ensure(host)
+    const c = this.conns.get(hostKey(host))
+    if (!c) throw new Error('closed')
+    for (const [port, f] of c.forwards)
+      if (f.remote === remote) {
+        f.users++
+        return { port, close: () => this.unforward(c, port) }
+      }
+    const { port, servers } = await this.listen(remote, (socket) => void this.tunnel(c, socket, remote))
+    c.forwards.set(port, { servers, remote, users: 1 })
+    return { port, close: () => this.unforward(c, port) }
+  }
+
+  /**
+   * Lauscht auf 127.0.0.1 und ::1 unter derselben Nummer: `localhost` meint je nach System das eine oder das andere,
+   * und auf dem jeweils anderen dürfte sonst ein fremdes Programm antworten. Ist `wanted` auf einem der beiden
+   * belegt, gilt eine freie Nummer.
+   */
+  private async listen(
+    wanted: number,
+    onSocket: (socket: Socket) => void,
+  ): Promise<{ port: number; servers: Server[] }> {
+    const open = (port: number, address: string): Promise<Server> =>
+      new Promise((resolve, reject) => {
+        const server = createServer(onSocket)
+        server.once('error', reject)
+        server.listen(port, address, () => {
+          server.off('error', reject)
+          server.on('error', () => {})
+          resolve(server)
+        })
+      })
+    const portOf = (server: Server): number => {
+      const a = server.address()
+      return typeof a === 'object' && a ? a.port : 0
+    }
+    let last: unknown = null
+    for (const port of [wanted, 0, 0, 0, 0]) {
+      let v4: Server
+      try {
+        v4 = await open(port, '127.0.0.1')
+      } catch (e) {
+        last = e
+        continue
+      }
+      try {
+        return { port: portOf(v4), servers: [v4, await open(portOf(v4), '::1')] }
+      } catch (e) {
+        // Ohne IPv6 auf diesem Rechner reicht die eine Adresse.
+        if ((e as NodeJS.ErrnoException).code !== 'EADDRINUSE') return { port: portOf(v4), servers: [v4] }
+        last = e
+        v4.close()
+      }
+    }
+    throw last instanceof Error ? last : new Error('no free port')
+  }
+
+  private unforward(c: Conn, port: number): void {
+    const f = c.forwards.get(port)
+    if (!f || --f.users > 0) return
+    c.forwards.delete(port)
+    for (const server of f.servers) server.close()
+  }
+
+  private nextSocket = 1
+
+  private async tunnel(c: Conn, socket: Socket, remote: number): Promise<void> {
+    const id = this.nextSocket++
+    socket.on('error', () => {})
+    // Bis die Gegenseite steht, sammelt der Socket selbst.
+    socket.pause()
+    try {
+      const peer = await this.ensure(c.host)
+      await peer.call('net.open', [id, remote])
+      c.sockets.set(id, socket)
+      socket.on('data', (data) => void peer.call('net.write', [id, data]).catch(() => socket.destroy()))
+      socket.on('close', () => {
+        if (c.sockets.delete(id)) void peer.call('net.close', [id]).catch(() => {})
+      })
+      socket.resume()
+    } catch {
+      socket.destroy()
+    }
   }
 
   private set(c: Conn, status: HostState['status'], message = ''): void {
@@ -373,7 +479,14 @@ export class HostManager {
       true,
     )
     peer.onEvent = (name, payload) => {
-      if (name === 'host') this.deps.onEvent(c.host, payload as HostEvent)
+      if (name !== 'host') return
+      const e = payload as HostEvent
+      if (e.type === 'net-data') c.sockets.get(e.id)?.write(e.data)
+      else if (e.type === 'net-end') {
+        const s = c.sockets.get(e.id)
+        c.sockets.delete(e.id)
+        s?.end()
+      } else this.deps.onEvent(c.host, e)
     }
     child.stdin.on('error', () => {})
     child.stdout.setEncoding('utf8').on('data', (d: string) => peer.feed(d))
@@ -385,6 +498,9 @@ export class HostManager {
         clearTimeout(timer)
         const message = lastLines(stderr) || why
         peer.close(new Error(message))
+        // Weitergeleitete Verbindungen hingen an dieser Leitung; die lokalen Ports lauschen weiter.
+        for (const s of c.sockets.values()) s.destroy()
+        c.sockets.clear()
         if (c.child === child) {
           c.child = null
           c.peer = null

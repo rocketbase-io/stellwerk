@@ -712,8 +712,7 @@
         "install": "{{name}}: falha na instalação",
         "crash": "{{name}}: o servidor de linguagem falhou",
         "missing": "{{name}}: servidor de linguagem não instalado",
-        "home": "{{name}}: não inicia na pasta pessoal (coloque o grupo em uma pasta de projeto)",
-        "remote": "{{name}}: os servidores de linguagem ainda não funcionam com projetos em outra máquina"
+        "home": "{{name}}: não inicia na pasta pessoal (coloque o grupo em uma pasta de projeto)"
       },
       "start": "Iniciar servidor de linguagem {{name}}",
       "restart": "Reiniciar servidor de linguagem {{name}}",

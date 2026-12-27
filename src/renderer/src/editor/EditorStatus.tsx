@@ -128,8 +128,7 @@ export function languageName(id: string): string {
 function ServerItem(p: { groupId: string; root: string; lang: LspLang | null }): React.JSX.Element | null {
   const { t } = useTranslation('editor')
   const s: LspUiStatus | null = useLspStatus(p.groupId, p.lang)
-  // Projekt auf einem Host: dort laufen noch keine Sprachserver, das ist kein Fehler der Datei.
-  if (!p.lang || !s || s.code === 'remote') return null
+  if (!p.lang || !s) return null
   const lang = p.lang
   const name = serverById(lang).name
   const size = serverById(lang).askBeforeInstall ?? ''

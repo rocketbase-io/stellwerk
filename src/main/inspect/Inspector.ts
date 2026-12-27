@@ -124,7 +124,8 @@ export class Inspector {
       if (pid !== undefined && table.has(pid)) found.set(id, pid)
       else missing.add(id)
     }
-    for (const id of [...this.shells.keys()]) if (!ids.includes(id)) this.shells.delete(id)
+    // Tabs und Startprofile fragen getrennt: vergessen wird nur, was nicht mehr läuft.
+    for (const [id, pid] of [...this.shells]) if (!table.has(pid)) this.shells.delete(id)
     if (!missing.size) return found
     const owners = new Map<string, number[]>()
     let entries: string[]
@@ -161,6 +162,12 @@ export class Inspector {
       }
     }
     return found
+  }
+
+  /** Shell zu einer Kennung in der Umgebung (Tab oder Startprofil); null, solange sie nicht läuft. */
+  async shellOf(id: string): Promise<number | null> {
+    const table = await readProcTable()
+    return table ? ((await this.findShells([id], table)).get(id) ?? null) : null
   }
 
   refreshGit(): void {

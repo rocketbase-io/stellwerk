@@ -30,7 +30,6 @@ import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
 import { writeNew } from './plugins/saveFile'
-import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { normalizeStore, Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
@@ -47,7 +46,7 @@ import { Notifier, formatDuration } from './notify/Notifier'
 import { IMAGE_MIME } from '@shared/images'
 import { cleanLogoPath } from '@shared/project'
 import { toPosix } from '@shared/paths'
-import { cleanRuns, isRunId, runId, type RunAction } from '@shared/run'
+import { isRunId, runId, type RunAction } from '@shared/run'
 import type { ViewBounds } from '@shared/plugins'
 import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
@@ -83,7 +82,7 @@ import { handlePreviewScheme, PREVIEW_PRIVILEGES } from './files/preview'
 import { Dialogs } from './dialogs'
 import { tidyMenu, type MenuAction, type MenuItem } from '@shared/menu'
 import { loginPath } from './git/run'
-import { HostManager, NODE_VERSION, sshControlDir } from './host/HostManager'
+import { HostManager, NODE_VERSION, sshControlDir, type Forward } from './host/HostManager'
 import { hostChoices } from './host/discover'
 import { dispatch, remoteProxy, type Remote } from './host/rpc'
 import {
@@ -100,6 +99,7 @@ import {
   hostKey,
   hostLabel,
   normalizeHost,
+  runScript,
   sameHost,
   terminalScript,
   type HostRef,
@@ -107,7 +107,7 @@ import {
 import { userShell } from './pty/env'
 import { readBuilders } from './files/builders'
 import { readGit } from './inspect/git'
-import { PtyManager } from './pty/PtyManager'
+import { PtyManager, type PtyLaunch } from './pty/PtyManager'
 import { readProcTable } from './inspect/ProcessTree'
 import { findProgram, killTree, withPath } from './proc/program'
 import { createDriver } from './update/driver'
@@ -237,6 +237,7 @@ const localServices = createServices({
   trash: (abs) => shell.trashItem(abs),
   emit: (e) => hostEvent(e),
   confirm: (o) => confirm(o),
+  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
 })
 const local: Remote<HostApi> = remoteProxy<HostApi>(async (method, args) =>
   dispatch(localServices, method, args),
@@ -244,8 +245,9 @@ const local: Remote<HostApi> = remoteProxy<HostApi>(async (method, args) =>
 
 function hostEvent(e: HostEvent): void {
   if (e.type === 'open-terminal') return void tabs.create({ groupId: e.groupId, cwd: e.cwd })
-  send(IPC.filesChanged, e.change)
-  if (e.change.paths.length) lsp.filesChanged(e.change.groupId, e.change.paths)
+  if (e.type === 'lsp-message') return send(IPC.lspMessage, e.groupId, e.lang, e.msg)
+  if (e.type === 'lsp-status') return send(IPC.lspStatus, e.status)
+  if (e.type === 'files') send(IPC.filesChanged, e.change)
 }
 
 /** Gruppen, deren Ordner gerade beobachtet wird (nach einem Neuverbinden erneut anmelden). */
@@ -326,15 +328,23 @@ const tabs = new TabManager(
     ready: (host) => hosts.ready(host),
     connect: (host) => void hosts.ensure(host).catch(() => {}),
     states: () => hosts.states(),
-    terminal: (host, tabId, cwd) => {
-      const c = hostCommand(host, terminalScript(tabId, cwd), { tty: true, controlDir })
-      // Über die Login-Shell: aus dem Finder gestartet liegt `docker` sonst nicht im PATH.
-      return process.platform === 'win32'
-        ? { ...c, file: findProgram(c.file) ?? c.file }
-        : { file: userShell(), args: ['-l', '-c', `exec ${commandLine(c)}`], env: c.env }
-    },
+    terminal: (host, tabId, cwd) => hostLaunch(host, terminalScript(tabId, cwd)),
   },
 )
+
+/** Host des Projekts, zu dem ein Startprofil gehört (`run:<gruppe>:<profil>`). */
+function runHost(id: string): HostRef | null {
+  return tabs.groupInfo(id.split(':')[1] ?? '')?.group.host ?? null
+}
+
+/** Programm für ein pty, das `script` mit Terminal auf dem Host ausführt. */
+function hostLaunch(host: HostRef, script: string): PtyLaunch {
+  const c = hostCommand(host, script, { tty: true, controlDir })
+  // Über die Login-Shell: aus dem Finder gestartet liegt `docker` sonst nicht im PATH.
+  return process.platform === 'win32'
+    ? { ...c, file: findProgram(c.file) ?? c.file }
+    : { file: userShell(), args: ['-l', '-c', `exec ${commandLine(c)}`], env: c.env }
+}
 
 /** Verbindungen zu Hosts beenden, auf denen kein Projekt mehr liegt. */
 function dropUnusedHosts(s: AppState): void {
@@ -544,7 +554,18 @@ const runs = new RunManager({
   pty: (events) => {
     const pty = new PtyManager(events, profile.userData)
     return {
-      spawn: (id, cwd, run) => pty.spawn(id, cwd, undefined, run),
+      spawn: (id, cwd, run) => {
+        const host = runHost(id)
+        if (!host) return pty.spawn(id, cwd, undefined, run)
+        // Auf einem Host: das pty ist ssh/docker/wsl, der Befehl läuft drüben.
+        pty.spawn(
+          id,
+          homedir(),
+          undefined,
+          undefined,
+          hostLaunch(host, runScript(id, cwd, run.command, run.env)),
+        )
+      },
       write: (id, data) => pty.write(id, data),
       resize: (id, cols, rows) => pty.resize(id, cols, rows),
       pid: (id) => pty.pid(id),
@@ -563,6 +584,21 @@ const runs = new RunManager({
   branch: async (cwd) => (await readGit(cwd))?.branch ?? null,
   // Windows: samt Kindern (`taskkill /T`) – ein Dev-Server unter PowerShell oder cmd hielte sonst den Port.
   kill: (pid, signal) => killTree(pid, signal),
+  remote: (groupId) => {
+    const host = tabs.groupInfo(groupId)?.group.host
+    if (!host) return null
+    const api = hosts.api(host)
+    return {
+      folder: (root, dir) => api.run.folder(root, dir),
+      shell: (id) => api.run.shell(id),
+      procs: () => api.run.procs(),
+      ports: (pids) => api.run.ports(pids),
+      probe: (url) => api.run.probe(url),
+      branch: (cwd) => api.run.branch(cwd),
+      kill: (pid, signal) => api.run.kill(pid, signal),
+      forward: (port) => hosts.forward(host, port),
+    }
+  },
   onData: ptyData,
   onReset: (id) => {
     replay.delete(id)
@@ -602,14 +638,12 @@ function registerRunIpc(): void {
   ipcMain.handle(IPC.runs, () => runs.states())
   ipcMain.on(IPC.runAction, (_e, g: string, p: string | null, action: RunAction) => {
     if (action !== 'start' && action !== 'stop' && action !== 'restart') return
-    // Startprofile laufen noch nicht auf einem Host.
-    if (action !== 'stop' && tabs.groupInfo(String(g))?.group.host) return
     void runs.action(String(g), p === null ? null : String(p), action)
   })
   ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
-    const group = tabs.groupInfo(g)?.group
-    if (!group || group.host || isBroadRoot(group.cwd)) return []
-    return suggestRuns(group.cwd, readBuilders(group.cwd), cleanRuns(have))
+    if (!tabs.groupInfo(g)) return []
+    const { api, root } = svc(g)
+    return api.project.suggestRuns(root, have)
   })
   ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
     const found = what?.problems ? previews.problems(g, p) : null
@@ -644,6 +678,15 @@ const timeTracker = new TimeTracker(
   join(profile.userData, TIME_DIR_NAME),
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
+  (groupId) => {
+    const host = tabs.groupInfo(groupId)?.group.host
+    if (!host) return null
+    const api = hosts.api(host)
+    return {
+      activity: (sid) => api.time.activity(sid),
+      commits: (cwd, from, to) => api.time.commits(cwd, from, to),
+    }
+  },
 )
 
 timeTracker.setShared({
@@ -680,12 +723,8 @@ async function exportTimes(q: TimeExportQuery): Promise<string | null> {
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
-const lsp = new LspManager({
-  dataDir: join(profile.userData, 'lsp'),
-  message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
-  status: (st) => send(IPC.lspStatus, st),
-  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
-})
+/** Weitergeleitete Ports laufender Debug-Sitzungen auf einem Host. */
+const debugForwards = new Map<string, Forward>()
 const debug = new DebugManager({
   message: (id, msg) => send(IPC.debugMessage, id, msg),
   closed: (id) => send(IPC.debugClosed, id),
@@ -1061,30 +1100,54 @@ function registerFileIpc(): void {
   })
   ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
     watched.delete(g)
-    lsp.stop(g)
     const info = tabs.groupInfo(g)
-    if (!info) return void local.files.unwatch(g)
+    if (!info) {
+      void local.lsp.stop(g)
+      return void local.files.unwatch(g)
+    }
     const { api, root, host } = svc(g)
     // Ohne Verbindung gibt es dort auch keinen Beobachter mehr.
     const target = host ? hosts.ready(host) : api
     void target?.files.unwatch(g).catch(() => {})
+    void target?.lsp.stop(g).catch(() => {})
     void target?.files.stopCheck(root).catch(() => {})
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
     if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
       return { ok: false, code: 'crash', message: `unknown language ${lang}` }
-    const { root, host } = svc(g)
-    // Sprachserver laufen noch nicht auf einem Host.
-    if (host) return { ok: false, code: 'remote' }
-    if (isBroadRoot(root)) return { ok: false, code: 'home' }
-    return lsp.start(g, root, lang, String(client))
+    const { api, root } = svc(g)
+    return api.lsp.start(g, root, lang, String(client))
   })
-  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
-  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
-  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
-  ipcMain.handle(IPC.debugConnect, (_e, id: string, port: number) => debug.connect(String(id), Number(port)))
+  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => {
+    if (tabs.groupInfo(g))
+      void svc(g)
+        .api.lsp.send(g, lang, msg)
+        .catch(() => {})
+  })
+  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => {
+    // Die Gruppe kann schon weg sein: dann gab es den Server nur hier.
+    const api = tabs.groupInfo(g) ? svc(g).api : local
+    void api.lsp.stop(g, lang).catch(() => {})
+  })
+  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang, g?: string) =>
+    (typeof g === 'string' && tabs.groupInfo(g) ? svc(g).api : local).lsp.installed(lang),
+  )
+  ipcMain.handle(IPC.debugConnect, async (_e, id: string, port: number, g?: string) => {
+    const host = typeof g === 'string' ? (tabs.groupInfo(g)?.group.host ?? null) : null
+    if (!host) return debug.connect(String(id), Number(port))
+    // Der Debug-Server lauscht auf dem Host: sein Port kommt über die Leitung des Agents hierher.
+    const forward = await hosts.forward(host, Number(port))
+    const ok = await debug.connect(String(id), forward.port)
+    if (ok) debugForwards.set(String(id), forward)
+    else forward.close()
+    return ok
+  })
   ipcMain.on(IPC.debugSend, (_e, id: string, msg: unknown) => debug.send(String(id), msg))
-  ipcMain.on(IPC.debugClose, (_e, id: string) => debug.close(String(id)))
+  ipcMain.on(IPC.debugClose, (_e, id: string) => {
+    debug.close(String(id))
+    debugForwards.get(String(id))?.close()
+    debugForwards.delete(String(id))
+  })
   ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => {
     const { api, root } = svc(g)
     return api.files.search(root, o)
@@ -1493,7 +1556,8 @@ function showGroupMenu(id: string): void {
   // Noch kein Startprofil: den Start aus dem Projektordner (`pnpm run dev`) gleich anbieten.
   const { cwd } = info.group
   const start =
-    info.group.runs.length || isBroadRoot(cwd)
+    // Auf einem Host kennt nur dessen Seite das Projekt: dort kommen die Vorschläge über die Einstellungen.
+    info.group.runs.length || info.group.host || isBroadRoot(cwd)
       ? null
       : (suggestRuns(cwd, readBuilders(cwd, process.platform, 0), []).find((r) => r.main) ?? null)
   const running = runs.states().some((r) => r.groupId === id && r.status === 'running')
@@ -2580,7 +2644,7 @@ async function shutDown(): Promise<void> {
   localServices.files.closeWatchers()
   hosts.closeAll()
   dictation.cancel()
-  lsp.stopAll()
+  localServices.lsp.stopAll()
   localServices.files.stopCheck()
   debug.closeAll()
   account.stop()

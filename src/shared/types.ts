@@ -626,9 +626,7 @@ export type BuiltinLsp = (typeof LSP_SERVERS)[number]
 export type LspLang = BuiltinLsp | PluginLspKey
 
 /** `home`: Gruppenordner ist das Home oder liegt darüber – dort startet kein Server (er ginge durch alle Ordner). */
-/** `remote`: das Projekt liegt auf einem anderen Rechner, dort laufen Sprachserver noch nicht. */
-export type LspErrorCode =
-  'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home' | 'remote'
+export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home'
 
 export type LspStartResult =
   | {
@@ -1217,11 +1215,11 @@ export interface StellwerkApi {
   lspSend(groupId: string, lang: LspLang, msg: unknown): void
   lspStop(groupId: string, lang: LspLang): void
   /** Ist der Server schon heruntergeladen/installiert (dann startet er ohne Rückfrage)? */
-  lspInstalled(lang: LspLang): Promise<boolean>
+  lspInstalled(lang: LspLang, groupId?: string): Promise<boolean>
   onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
   onLspStatus(cb: (s: LspStatus) => void): () => void
   /** Debugger: mit dem Debug-Server des Sprachservers verbinden (nur 127.0.0.1). */
-  debugConnect(id: string, port: number): Promise<boolean>
+  debugConnect(id: string, port: number, groupId?: string): Promise<boolean>
   debugSend(id: string, msg: unknown): void
   debugClose(id: string): void
   onDebugMessage(cb: (id: string, msg: unknown) => void): () => void

@@ -712,8 +712,7 @@
         "install": "{{name}}: error en la instalación",
         "crash": "{{name}}: el servidor de lenguaje falló",
         "missing": "{{name}}: servidor de lenguaje no instalado",
-        "home": "{{name}}: no se inicia en la carpeta de inicio (asigna el grupo a una carpeta de proyecto)",
-        "remote": "{{name}}: los servidores de lenguaje aún no funcionan con proyectos en otro equipo"
+        "home": "{{name}}: no se inicia en la carpeta de inicio (asigna el grupo a una carpeta de proyecto)"
       },
       "start": "Iniciar el servidor de lenguaje de {{name}}",
       "restart": "Reiniciar el servidor de lenguaje de {{name}}",
