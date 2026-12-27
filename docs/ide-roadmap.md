@@ -48,7 +48,7 @@ Go and Composer, also in subfolders of a monorepo, and runs them in a terminal o
   covers open files only.
 - Run profiles per project: start, stop, output, and a preview of the interface with Chrome's DevTools. Console and
   network errors, a picture or the output go to a Claude session on request.
-- Split editor, search limited to certain files, preview of Markdown, SVG and images, image diff.
+- Split editor, search limited to certain files, preview of Markdown, SVG, HTML, CSV/TSV as a table, images and PDF (with search), image and PDF diff.
 
 **Git in the editor.**
 

@@ -369,7 +369,28 @@
       "svgBroken": "Impossibile visualizzare questo SVG così com'è.",
       "imageMissing": "{{label}}: non esiste",
       "imageCommitted": "Ultimo commit",
-      "imageCurrent": "Ora"
+      "imageCurrent": "Ora",
+      "pdfPage": "Pagina",
+      "pdfOf": "di {{pages}}",
+      "zoomIn": "Ingrandisci",
+      "zoomOut": "Riduci",
+      "pdfFit": "Adatta alla larghezza",
+      "pdfLocked": "Questo PDF è protetto da password e non può essere aperto qui.",
+      "pdfBroken": "Impossibile visualizzare questo PDF.",
+      "fit": "Adatta",
+      "csvInfo": "Righe: {{rows}} · Colonne: {{cols}}",
+      "csvFilter": "Filtra …",
+      "csvShown": "{{shown}} di {{rows}}",
+      "csvEmpty": "Nessun dato.",
+      "csvRow": "Riga",
+      "htmlReload": "Ricarica",
+      "htmlOffline": "Anteprima del file salvato, senza rete: viene caricato solo ciò che si trova nel progetto.",
+      "pdfFind": "Cerca nel PDF",
+      "pdfHits": "{{hit}} di {{hits}}",
+      "pdfNoHits": "Nessun risultato",
+      "pdfPrev": "Risultato precedente",
+      "pdfNext": "Risultato successivo",
+      "pdfCloseFind": "Chiudi la ricerca"
     },
     "confirmClose": {
       "title": "“{{name}}” ha modifiche non salvate",
@@ -1343,6 +1364,9 @@
       "pending": "Riassunto in arrivo…",
       "commits": "Commit",
       "openSession": "Apri sessione",
+      "noTranscript": "Claude ha eliminato la trascrizione di questa sessione, quindi non si può più riprendere. I tempi restano. Per conservarle più a lungo: menu Shell › «{{menu}}».",
+      "device": "Dispositivo",
+      "otherDevice": "Questa sessione è stata eseguita su «{{device}}» e la sua trascrizione non è su questo dispositivo. Con «Continua qui» in Sync arriva anche lei.",
       "delete": "Elimina"
     },
     "draft": {
@@ -1383,7 +1407,11 @@
       "show": "Mostra",
       "hide": "Nascondi",
       "hintPlan": "pianificazione a righe",
-      "hintManual": "manuali tratteggiate"
+      "hintManual": "manuali tratteggiate",
+      "export": "Esporta",
+      "exportTitle": "Salva in un file i tempi del periodo mostrato",
+      "exportCsv": "CSV per fogli di calcolo",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "Ancora nessuna ora in questo periodo",
@@ -1496,6 +1524,7 @@
     }
   },
   "app": {
+    "keychainLinux": "Su Linux serve GNOME Keyring o KWallet; riavvia stellwerk dopo averlo configurato.",
     "menu": {
       "splitEditor": "Dividi editor",
       "language": "Lingua",
@@ -1510,6 +1539,12 @@
       "autoFetch": "Esegui il fetch dei remote Git in background",
       "groupSync": "Coordina le sessioni di un progetto (hook di Claude)",
       "timeSummaries": "Riassumi i blocchi di lavoro con Claude",
+      "keepTranscripts": "Conserva le trascrizioni di Claude",
+      "keepDefault": "{{days}} giorni (valore di Claude)",
+      "keepDays": "{{days}} giorni",
+      "keepYear": "1 anno",
+      "keepYears": "{{years}} anni",
+      "keepCustom": "Valore personalizzato dalle impostazioni di Claude: {{days}}",
       "testNotification": "Notifica di prova",
       "edit": "Modifica",
       "copy": "Copia",
@@ -1659,7 +1694,7 @@
       "menu": "Dati di utilizzo anonimi…",
       "ask": "Inviare dati di utilizzo anonimi?",
       "on": "Stai inviando dati di utilizzo anonimi.",
-      "detail": "Al massimo una volta a settimana viene inviato al servizio stellwerk esattamente questo: intervalli invece di numeri esatti, nessun nome, nessun percorso, nessun identificativo. Il servizio conta i valori e non salva i singoli rapporti.",
+      "detail": "Al massimo una volta a settimana viene inviato al servizio stellwerk esattamente questo: intervalli invece di numeri esatti, nessun nome, nessun percorso, nessun identificativo. Il servizio conta i valori e non salva i singoli rapporti. Il servizio conta inoltre il paese da cui arriva il rapporto; non salva l’indirizzo.",
       "turnOn": "Attiva",
       "turnOff": "Disattiva"
     },
@@ -1968,8 +2003,8 @@
     },
     "what": {
       "title": "Cosa viene sincronizzato",
-      "included": "Tutti i progetti con colore, icona, sottogruppi e profili di avvio comprese le variabili d’ambiente, tutte le impostazioni e, dal dispositivo attivo, le schede aperte e le loro sessioni Claude.",
-      "excluded": "Non compresi: i tuoi file e commit (per quelli c’è Git), l’output del terminale, i programmi in esecuzione, le password, gli accessi, i plugin installati e i tempi.",
+      "included": "Tutti i progetti con colore, icona, sottogruppi e profili di avvio comprese le variabili d’ambiente, tutte le impostazioni e, dal dispositivo attivo, le schede aperte e le loro sessioni Claude. I tempi registrati su ogni dispositivo compaiono su tutti.",
+      "excluded": "Non compresi: i tuoi file e commit (per quelli c’è Git), l’output del terminale, i programmi in esecuzione, le password, gli accessi e i plugin installati.",
       "encrypted": "Tutto viene cifrato sul tuo dispositivo. Il servizio vede solo dimensione e orario; la chiave è solo sui tuoi dispositivi."
     },
     "create": {

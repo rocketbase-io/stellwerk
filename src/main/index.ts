@@ -2,6 +2,7 @@ import {
   availableLanguages,
   language,
   languageName,
+  locale,
   resolveLang,
   setLanguage,
   t,
@@ -10,6 +11,7 @@ import {
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -23,7 +25,7 @@ import {
 } from 'electron'
 import { PROJECT_BAR_LAYOUTS, normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
@@ -35,6 +37,9 @@ import { TabManager } from './TabManager'
 import { BrowserViews, isWebUrl } from './browser/BrowserViews'
 import { AccountWatcher } from './claude/account'
 import { installStatusLine, liveLimitsFile, uninstallStatusLine } from './claude/statusline'
+import { changeSettings, loadSettings } from './claude/settings'
+import { exportName, exportRows, timeCsv, timeJson } from '../shared/timeExport'
+import { CLAUDE_KEEP_DAYS, KEEP_CHOICES, keepDays, setKeepDays } from '../shared/retention'
 import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
 import { GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
@@ -64,6 +69,7 @@ import {
   type LspLang,
   type SearchOptions,
   type TimeBlockEdit,
+  type TimeExportQuery,
   type TimeQuery,
   type TestRun,
 } from '@shared/types'
@@ -73,6 +79,10 @@ import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { importEntries } from './files/import'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
+import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from './files/pdf'
+import { clipboardText, copiedFiles } from './files/copied'
+import { handlePreviewScheme, PREVIEW_PRIVILEGES } from './files/preview'
+import { isPdfPath } from '@shared/images'
 import { browseCreate, browseDir, browseStart } from './files/browse'
 import { checkProject, stopCheck } from './files/check'
 import { Dialogs } from './dialogs'
@@ -116,7 +126,8 @@ import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 import { setupRemote } from './remote/setup'
 import { setupSync } from './sync/setup'
-import { statsReport, STATS_EVERY_MS, type StatsReport } from '@shared/stats'
+import { statsReport, STATS_EVERY_MS, withoutSystem, type StatsReport } from '@shared/stats'
+import { isWayland } from './notify/wayland'
 import { DEFAULT_SYNC_SERVER } from '@shared/sync'
 import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
@@ -136,7 +147,7 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0)
   process.exit(0) // app.exit() kehrt zurück – der Rest der Datei darf den Stand nicht mehr anfassen
 }
-registerPluginScheme()
+registerPluginScheme([PREVIEW_PRIVILEGES])
 if (profile.syncFrom) {
   const ok = syncProfile(profile.syncFrom, profile.userData)
   console.log(
@@ -286,6 +297,8 @@ const sync = setupSync({
           !keep?.includes(r.profileId),
       ),
   flushStore: () => store.flush(),
+  timeOut: (box) => timeTracker.journal(box),
+  timeIn: (box, device, name, parts) => timeTracker.applyRemote(box, device, name, parts),
   pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
   send,
 })
@@ -316,11 +329,33 @@ function applySyncedSettings(values: Partial<Record<keyof SyncedSettings, unknow
 const statsServer = (): string | null =>
   process.env.STELLWERK_STATS_URL || (app.isPackaged ? DEFAULT_SYNC_SERVER : null)
 
+/** `/etc/os-release` nennt unter Linux die Distribution; einmal gelesen. */
+let osReleaseText: string | undefined
+function osRelease(): string {
+  if (osReleaseText === undefined) {
+    osReleaseText = ''
+    if (process.platform === 'linux')
+      try {
+        osReleaseText = readFileSync('/etc/os-release', 'utf8')
+      } catch {
+        // ohne die Datei heißt das System „other“
+      }
+  }
+  return osReleaseText
+}
+
 function currentStats(): StatsReport {
   const d = store.data
   return statsReport({
     version: app.getVersion(),
     arch: process.arch,
+    system: {
+      platform: process.platform,
+      systemVersion: process.getSystemVersion(),
+      osRelease: osRelease(),
+      wayland: isWayland(),
+      appImage: !!process.env.APPIMAGE,
+    },
     lang: language(),
     projects: d.groups.length,
     peakTabs: d.stats.peakTabs,
@@ -344,14 +379,19 @@ async function sendStats(): Promise<void> {
   const url = statsServer()
   const { enabled, sentAt } = store.data.stats
   if (!url || !enabled || Date.now() - sentAt < STATS_EVERY_MS) return
-  const res = await net
-    .fetch(`${url}/v1/stats`, {
-      method: 'POST',
-      body: JSON.stringify(currentStats()),
-      credentials: 'omit',
-      signal: AbortSignal.timeout(15_000),
-    })
-    .catch(() => null)
+  const post = (report: StatsReport): Promise<Response | null> =>
+    net
+      .fetch(`${url}/v1/stats`, {
+        method: 'POST',
+        body: JSON.stringify(report),
+        credentials: 'omit',
+        signal: AbortSignal.timeout(15_000),
+      })
+      .catch(() => null)
+  const report = currentStats()
+  let res = await post(report)
+  // Ein älterer Dienst kennt die Angaben zum System nicht und weist dann alles ab: ohne sie noch einmal.
+  if (res?.status === 400) res = await post(withoutSystem(report))
   // Nicht erreichbar: morgen wieder, ohne Meldung.
   if (res?.status === 204)
     store.update((d) => {
@@ -492,6 +532,38 @@ const timeTracker = new TimeTracker(
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
 )
+
+timeTracker.setShared({
+  project: (groupId) => sync.service.projectOf(groupId),
+  group: (project) => sync.service.groupOf(project),
+})
+
+/** Zeiten des gezeigten Zeitraums als Datei in einen gewählten Ordner; überschreibt nie. */
+async function exportTimes(q: TimeExportQuery): Promise<string | null> {
+  const format = q.format === 'json' ? 'json' : 'csv'
+  const from = Number(q.from)
+  const to = Number(q.to)
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null
+  const groups = new Map(tabs.groupList().map((g) => [g.id, g.name]))
+  const groupId = typeof q.groupId === 'string' && groups.has(q.groupId) ? q.groupId : undefined
+  const skip = new Set(Array.isArray(q.skip) ? q.skip : [])
+  const blocks = (await timeTracker.blocks({ from, to, groupId }, { quiet: true })).filter(
+    (b) => !skip.has(b.groupId),
+  )
+  const rows = exportRows(blocks, (id) => groups.get(id) ?? '', from, to)
+  const decimalComma = new Intl.NumberFormat(locale()).format(1.5).includes(',')
+  const text = format === 'json' ? timeJson(rows, from, to, Date.now()) : timeCsv(rows, decimalComma)
+  const name = exportName(groupId ? (groups.get(groupId) ?? null) : null, from, to, format)
+  const dir = await dialogs.folder({
+    title: t('plugins:dialog.saveIn', { name }),
+    ok: t('plugins:dialog.saveHere'),
+    start: app.getPath('downloads'),
+  })
+  if (!dir) return null
+  const path = await writeNew(dir, name, Buffer.from(text, 'utf8'))
+  shell.showItemInFolder(path)
+  return path
+}
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
@@ -771,6 +843,13 @@ function registerFileIpc(): void {
     const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
     return data && toImage(rel, data)
   })
+  ipcMain.handle(IPC.filesPdf, async (_e, g: string, rel: string, head?: boolean) => {
+    const root = groupRoot(g)
+    const abs = resolveInside(root, rel)
+    if (head !== true) return readPdf(abs)
+    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_PDF_DIFF_BYTES)
+    return data && isPdfPath(rel) && looksLikePdf(data) ? data : null
+  })
   ipcMain.handle(IPC.projectCheck, (_e, g: string) =>
     checkProject(groupRoot(g), join(profile.userData, 'check')),
   )
@@ -832,6 +911,15 @@ function registerFileIpc(): void {
     return importEntries(
       resolveInside(groupRoot(g), dir),
       paths,
+      mode === 'both' || mode === 'replace' ? mode : null,
+      (abs) => shell.trashItem(abs),
+    )
+  })
+  ipcMain.handle(IPC.filesImportCopied, async (_e, g: string, dir: string, mode: unknown) => {
+    const items = await clipboard.read().catch(() => [])
+    return importEntries(
+      resolveInside(groupRoot(g), dir),
+      await copiedFiles((format) => clipboardText(items, format)),
       mode === 'both' || mode === 'replace' ? mode : null,
       (abs) => shell.trashItem(abs),
     )
@@ -952,6 +1040,53 @@ async function applyGroupSync(on: boolean): Promise<void> {
     console.error('[stellwerk] Gruppen-Hook einrichten fehlgeschlagen', e)
   }
   updateGroupContext(tabs.state())
+}
+
+/** Tage, die Claude seine Transcripts behält; gelesen aus Claudes Einstellungen, für das Menü. */
+let transcriptDays = CLAUDE_KEEP_DAYS
+
+async function readTranscriptDays(): Promise<void> {
+  const days = keepDays(await loadSettings())
+  if (days === transcriptDays) return
+  transcriptDays = days
+  buildMenu()
+}
+
+async function setTranscriptDays(days: number): Promise<void> {
+  try {
+    if (profile.ownsClaudeSettings) await changeSettings((data) => setKeepDays(data, days))
+  } catch (e) {
+    console.error('[stellwerk] Aufbewahrung der Transcripts einstellen fehlgeschlagen', e)
+  }
+  transcriptDays = keepDays(await loadSettings())
+  buildMenu()
+}
+
+function keepLabel(days: number): string {
+  if (days === CLAUDE_KEEP_DAYS) return t('app:menu.keepDefault', { days })
+  if (days === 365) return t('app:menu.keepYear')
+  if (days === 1825) return t('app:menu.keepYears', { years: 5 })
+  return t('app:menu.keepDays', { days })
+}
+
+/** Stufen der Aufbewahrung; ein von Hand gesetzter Wert steht als eigene Zeile dabei. */
+function keepMenu(): MenuItemConstructorOptions[] {
+  const choices: number[] = [...KEEP_CHOICES]
+  const custom = !choices.includes(transcriptDays)
+  const items: MenuItemConstructorOptions[] = choices.map((days) => ({
+    label: keepLabel(days),
+    type: 'radio',
+    checked: days === transcriptDays,
+    enabled: profile.ownsClaudeSettings,
+    click: () => void setTranscriptDays(days),
+  }))
+  if (custom)
+    items.push({
+      label: t('app:menu.keepCustom', { days: transcriptDays }),
+      type: 'radio',
+      checked: true,
+    })
+  return items
 }
 
 async function applyLiveLimits(on: boolean): Promise<void> {
@@ -1445,6 +1580,7 @@ function buildMenu(): void {
             timeTracker.setSummaries(item.checked)
           },
         },
+        { label: t('app:menu.keepTranscripts'), submenu: keepMenu() },
         { type: 'separator' },
         { label: t('app:stats.menu'), click: () => void askStats() },
         { label: t('sync:menu'), click: menuCmd({ type: 'open-sync' }) },
@@ -1863,6 +1999,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.timeEdit, (_e, id: string, edit: TimeBlockEdit) => timeTracker.edit(id, edit))
   ipcMain.handle(IPC.timeAddManual, (_e, entry: ManualEntryInput) => timeTracker.addManual(entry))
   ipcMain.handle(IPC.timeRemoveManual, (_e, id: string) => timeTracker.removeManual(id))
+  ipcMain.handle(IPC.timeExport, (_e, q: TimeExportQuery) => exportTimes(q))
   ipcMain.on(IPC.tabMenu, (_e, id: string) => showTabMenu(id))
   ipcMain.on(IPC.groupMenu, (_e, id: string) => showGroupMenu(id))
   ipcMain.on(IPC.removeHistory, (_e, sid: string) => tabs.removeHistory(sid))
@@ -2037,6 +2174,10 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  handlePreviewScheme((id) => {
+    const g = tabs.state().groups.find((x) => x.id.toLowerCase() === id)
+    return g ? g.cwd : null
+  })
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
   // Im Dev-Modus läuft das Electron-Binary – ohne das hier zeigt das Dock dessen Atom-Icon.
@@ -2052,6 +2193,7 @@ app.whenReady().then(async () => {
   await timeTracker.start()
   void applyLiveLimits(store.data.liveLimits)
   void applyGroupSync(store.data.groupSync)
+  void readTranscriptDays()
   tabs.restore()
   createWindow()
   autoFetch.start()
@@ -2193,4 +2335,6 @@ function showMainWindow(): void {
 }
 // Klick aufs Dock-Icon oder ein zweiter Start holt das Hauptfenster immer zurück.
 app.on('activate', showMainWindow)
+// Der Wert kann sich auch außerhalb von stellwerk ändern (Claude, Editor).
+app.on('browser-window-focus', () => void readTranscriptDays())
 app.on('second-instance', showMainWindow)

@@ -113,12 +113,18 @@ const licenseOf = (pkg) => {
 
 const TEXT = /^(licen[cs]e|copying|notice|third.?party.?notices?)([-_.].*)?$/i
 
+/** Unterordner mit eigenen Lizenztexten für Beigaben, die mit in die App kommen (`scripts/pdf-assets.mjs`). */
+const EXTRA_DIRS = { 'pdfjs-dist': ['cmaps', 'standard_fonts', 'wasm', 'iccs'] }
+
 /** Name, Version, Lizenz und alle beiliegenden Texte. */
 export function describe(dir) {
   const pkg = readPackage(dir)
-  const texts = readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && TEXT.test(e.name) && !/\.(js|ts|json)$/.test(e.name))
-    .map((e) => readFileSync(join(dir, e.name), 'utf8').trim())
+  const texts = [dir, ...(EXTRA_DIRS[pkg.name] ?? []).map((d) => join(dir, d))]
+    .flatMap((d) =>
+      readdirSync(d, { withFileTypes: true })
+        .filter((e) => e.isFile() && TEXT.test(e.name) && !/\.(js|ts|json|wasm)$/.test(e.name))
+        .map((e) => readFileSync(join(d, e.name), 'utf8').trim()),
+    )
     .filter(Boolean)
   const author = typeof pkg.author === 'object' && pkg.author ? pkg.author.name : pkg.author
   const repository =

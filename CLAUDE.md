@@ -46,7 +46,20 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   `editor/`: Zustand + Monaco-Modelle in `state.ts` außerhalb von React, eine `EditorView` je geöffneter Gruppe
   (versteckt, nicht zerstört). Eigene Editor-Styles in `editor/editor.css`, Einstellungen in `editor/settings.ts`
   (localStorage), Dateien aus dem Finder (Ziehen oder ⌘V auf den Baum) kopiert `files/import.ts`: überschreibt nie ohne
-  Rückfrage, Ersetztes geht in den Papierkorb. Bilder zeigt `ImageView.tsx` (`filesImage`, data-URL bis 30 MB; SVG bleibt Text), reine
+  Rückfrage, Ersetztes geht in den Papierkorb. Unter Linux liest Main im Dateimanager kopierte Dateien selbst aus der
+  Zwischenablage (`files/copied.ts`), wenn das Einfügen sie nicht mitbringt. Bilder zeigt `ImageView.tsx` (`filesImage`,
+  data-URL bis 30 MB; SVG bleibt Text; Zoom in Stufen aus `shared/zoom.ts`), PDF zeigt `PdfView.tsx` mit pdf.js
+  (`filesPdf`, bis 200 MB; `pdf.ts` zeichnet Seiten nur in Sichtweite, `pdfLib.ts` ist ein eigener Chunk; Schriften,
+  Zeichentabellen und Bilddecoder liegen als Dateien unter `pdfjs/` neben der Seite, `scripts/pdf-assets.mjs`). Eine PDF
+  gilt beim Lesen immer als Binärdatei. Suche in der PDF (⌘F): Treffer rechnet `shared/pdftext.ts` über den Text aller
+  Seiten, markiert wird in den Textstücken über der Seite. Vergleich zweier Stände (`PdfDiff`, im Editor gegen HEAD, in der
+  Git-Sicht über `GitDiff.pdfs`, je Stand bis 50 MB) blättert gemeinsam. Vorschau-Arten in `EditorPane.tsx`
+  (`previewKind`): Markdown, SVG, CSV/TSV als Tabelle (`CsvView.tsx`, Parser `shared/csv.ts`, nur sichtbare Zeilen) und
+  HTML (`HtmlView.tsx`): ein iframe unter `stellwerk-preview://<gruppe>/<pfad>` (`main/files/preview.ts`,
+  `shared/preview.ts`), der nur Dateien des Projekts lädt. Der CSP-Kopf sperrt das Netz, damit eine HTML-Datei aus einem
+  fremden Repo nichts aus dem Projekt hinausträgt; Links nach außen tun deshalb nichts (`guardLinks`). Nie
+  `allow-popups` oder ein Öffnen im Browser auf Wunsch der Seite ergänzen. Electron nimmt eigene Schemata nur in einem
+  Aufruf an (`registerPluginScheme([…])`). Reine
   Helfer (testbar) in `shared/textdiff.ts`, `editor/replaceText.ts`, `terminal/fileLinks.ts`.
 - Kontextmenüs zeichnet die App selbst (`renderer/menu/`, Typen und `tidyMenu` in `shared/menu.ts`): Renderer
   `showMenu(items)`, Main `openMenu()` (Einträge mit `click`, läuft über `dialogs.menu`, Systemmenü nur als Rückfall).
@@ -246,9 +259,24 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`Memory.groups`). Terminals, in denen etwas läuft (`idleTabs`), schließt oder ersetzt `TabManager.takeTabs` nie. Gemerkt wird immer erst
   nach `store.flush()` (`remember`), und ein angemeldeter Wechsel steht bis zum Öffnen der Tabs als `pending` fest. Testen: zwei
   Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
+  Zeiten gehen von jedem Gerät mit, auch vom nicht aktiven (`SyncService.syncTime`, Eintrag `t:<gerät>`): der Sync
+  reicht nur Teile durch (`timeOut`/`timeIn`), den Inhalt kennt allein die Zeiterfassung (`time/journal.ts`). Ein Gerät
+  veröffentlicht seine eigenen fertigen Blöcke je Monat (UTC), Änderungen an fremden Blöcken als Teil `edits`; je Block
+  gewinnt die jüngste Änderung (`at`), der Eigentümer veröffentlicht das Ergebnis. Unveränderte Monate müssen Byte für
+  Byte gleich bleiben (sonst lädt der Sync sie neu hoch) – deshalb liegt das Veröffentlichte unter `time/journal/<box>/`
+  und nur der laufende und der vorige Monat sowie Berührtes (`touch`, `touchId`) werden neu gerechnet. Zeiten anderer
+  Geräte liegen in `time/remote.json`; ein anderer Briefkasten verwirft beides. Beim Aufräumen der Blöcke zählen die
+  Zeiten aller Geräte als benutzt (`timeBlobs`).
 - Anonyme Nutzungsdaten (`shared/stats.ts`, Store `stats`, aus bis zur Zustimmung, Menü Shell): höchstens wöchentlich an
-  `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter und mitgelieferte Plugins, nie Namen, Pfade oder Kennungen. Der
-  Dialog zeigt genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen. Im
+  `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter, mitgelieferte Plugins und das System (`systemInfo`: Plattform,
+  Betriebssystem mit Hauptversion, Paketart, unter Linux Wayland/X11; unbekannte Distributionen heißen `other`), nie
+  Namen, Pfade oder Kennungen. Gezählt wird in der Tabelle `stat` des Dienstes, lesen mit `STATS_TOKEN`. Der Dialog zeigt
+  genau, was gesendet wird. Neue Angaben auch in `STATS` (`services/sync/server.ts`) eintragen und den Dienst zuerst
+  ausrollen: er weist Berichte mit unbekannten Angaben ab (die App sendet dann noch einmal ohne `SYSTEM_KEYS`). Das Land
+  nennt nie der Bericht: der Dienst leitet es aus der Adresse ab (`COUNTRY_DB`, `loadCountries`) und zählt nur es; der
+  Zustimmungstext sagt das. Öffentlich sind die Zähler unter `/v1/stats/public` (`PUBLIC_STATS=1`), Werte unter fünf
+  Berichten je Woche heißen dort `other`; das Dashboard dazu liegt auf der Website, nicht im Dienst. Sicherung: `BACKUP_DIR` schreibt täglich ein
+  Abbild der Datenbank (`backup()` aus `node:sqlite`); die laufende Datei zu kopieren ergäbe keinen sicheren Stand. Im
   Entwicklungsmodus nur mit `STELLWERK_STATS_URL`. Der Sync nimmt die Zustimmung nie mit.
 - Diktat (`⌘⇧D`, Mikrofon unten rechts im Terminal): nativer Helfer `native/speech/main.swift` (Apples
   Spracherkennung), gebaut von `scripts/build-native.mjs` nach `out/native/`, im Paket als `extraResources`; Main
@@ -277,6 +305,9 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`ownsClaudeSettings`); Änderungen an Hook/Statusline daher mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` testen.
   Der Hook findet die Daten der richtigen Instanz über `STELLWERK_DATA_DIR` in der Tab-Shell.
 - Claudes `settings.json` nur über `updateSettings()` ändern (Warteschlange, sonst überschreiben sich Einträge).
+- Aufbewahrung der Transcripts (Menü Shell › „Claude-Verläufe behalten“, `shared/retention.ts`): setzt Claudes
+  `cleanupPeriodDays`; die Wahrheit steht in Claudes `settings.json`, nicht im Store. Claudes Standard (30 Tage)
+  entfernt den Eintrag. stellwerks Zeiten überleben das Löschen, Fortsetzen und neues Zusammenfassen einer Session nicht.
 - Editor: Sicht gilt nur, solange der Tab aktiv ist, bei dem sie geöffnet wurde (Tab-Wechsel = Terminal sehen).
   Ein xterm-Host hängt nur an einer Stelle: das Terminal-Panel der Editor-Sicht hängt ihn um (`attachOnly`),
   `TerminalView` holt ihn beim Einblenden zurück. `⌘W` geht über den Renderer (Editor schließt die Datei,
@@ -340,6 +371,10 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   gelten nur für den ersten Block einer Session. Der Kalender bündelt parallele Sessions eines
   Projekts nur in der Anzeige (`stats.bundle`). Farben gegen den dunklen Hintergrund validiert (`useTimeBlocks.ts`).
   CSS-Klassen nicht wie View-Namen nennen (`.times`, `.editor` …) – der Umschalter trägt sie.
+  Export (`shared/timeExport.ts`, Knopf in der Zeit-Ansicht): CSV oder JSON des gezeigten Zeitraums, nur Blöcke, die darin
+  beginnen; Trennzeichen folgt der Sprache (Semikolon bei Dezimalkomma), Texte gegen Formeln geschützt. Abfragen über
+  lange Zeiträume mit `quiet`, sonst fasst Claude alles Alte neu zusammen. `TimeBlock.transcript` sagt, ob das
+  Transcript noch liegt: fehlt es, ist „Session öffnen“ aus und ein Satz verweist auf die Aufbewahrung.
 - Hell/Dunkel: Main setzt `nativeTheme.themeSource` (Store `appearance`, Menü Darstellung › Erscheinungsbild), CSS
   folgt per `prefers-color-scheme`, xterm/Monaco über `appearance.ts`. Farben nur als Variablen aus `theme.css`
   (Tönungen `rgb(var(--green-rgb) / a)`, Diagramme `--viz-*` je Modus validiert) – keine festen Hex-Werte in CSS.
@@ -415,10 +450,14 @@ Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version).
 Jobs: `version` → `mac` und `linux` (x64, arm64; AppImage + deb) parallel, nur Artefakte → `release` veröffentlicht alles
-zusammen. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
+zusammen. Probelauf `dry_run` (auch von Feature-Branches): nur `linux`, Pakete bleiben Artefakte des Laufs. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
 Vorab mit `stellwerk-develop-…`) – Download-Links hängen daran, also nicht umbenennen. Linux: node-pty ohne Prebuilds
 (baut beim Install), `/proc` statt lsof, Updates nur fürs AppImage (`APPIMAGE`), `deb.depends` vollständig pflegen
-(ersetzt die Standardliste). Die CI baut mit
+(ersetzt die Standardliste). Unter Wayland kommen Meldungen als Benachrichtigungen des Systems (`notify/wayland.ts`:
+dort darf eine App Fenster weder platzieren noch über andere legen). Der Schlüsselbund gilt nur mit GNOME Keyring oder
+KWallet als verfügbar (`main/keychain.ts`; Electrons Ersatz `basic_text` wäre Klartext). Sperrt das System
+User-Namespaces (Ubuntu 24.04), startet das AppImage ohne Chromium-Sandbox (AppRun von electron-builder), das `.deb`
+bringt ein AppArmor-Profil mit. Die CI baut mit
 `electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
 Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
 notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).

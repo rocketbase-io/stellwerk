@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { t } from '@shared/i18n'
+import { keychainMessage } from '../keychainHint'
 import {
   cleanDeviceName,
   cleanSize,
@@ -243,7 +244,7 @@ export class RemoteService {
         secret = Buffer.from(await this.deps.keychain.decrypt(s.secret), 'base64')
       } catch {
         // Schlüsselbund verweigert: nicht still einen neuen Schlüssel erzeugen, sonst wären alle Kopplungen weg.
-        throw new Error(t('remote:errors.keychain'))
+        throw new Error(keychainMessage(t('remote:errors.keychain')))
       }
       if (secret.length === KEY_LEN) {
         const keys = generateKeyPair(secret)

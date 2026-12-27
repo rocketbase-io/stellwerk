@@ -369,7 +369,28 @@
       "svgBroken": "This SVG can't be displayed as it is.",
       "imageMissing": "{{label}}: doesn't exist",
       "imageCommitted": "Last commit",
-      "imageCurrent": "Now"
+      "imageCurrent": "Now",
+      "pdfPage": "Page",
+      "pdfOf": "of {{pages}}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "pdfFit": "Fit width",
+      "pdfLocked": "This PDF is password-protected and can't be opened here.",
+      "pdfBroken": "This PDF can't be displayed.",
+      "fit": "Fit",
+      "csvInfo": "Rows: {{rows}} · Columns: {{cols}}",
+      "csvFilter": "Filter …",
+      "csvShown": "{{shown}} of {{rows}}",
+      "csvEmpty": "No data.",
+      "csvRow": "Row",
+      "htmlReload": "Reload",
+      "htmlOffline": "Preview of the saved file, offline: only files from the project are loaded.",
+      "pdfFind": "Find in PDF",
+      "pdfHits": "{{hit}} of {{hits}}",
+      "pdfNoHits": "No matches",
+      "pdfPrev": "Previous match",
+      "pdfNext": "Next match",
+      "pdfCloseFind": "Close search"
     },
     "confirmClose": {
       "title": "“{{name}}” has unsaved changes",
@@ -1343,6 +1364,9 @@
       "pending": "Summary pending …",
       "commits": "Commits",
       "openSession": "Open session",
+      "noTranscript": "Claude has deleted this session’s transcript, so it can no longer be resumed. The times stay. To keep transcripts longer: menu Shell › “{{menu}}”.",
+      "device": "Device",
+      "otherDevice": "This session ran on “{{device}}”; its transcript is not on this device. “Continue here” in Sync brings it along.",
       "delete": "Delete"
     },
     "draft": {
@@ -1383,7 +1407,11 @@
       "show": "Show",
       "hide": "Hide",
       "hintPlan": "planning hatched",
-      "hintManual": "manual dashed"
+      "hintManual": "manual dashed",
+      "export": "Export",
+      "exportTitle": "Save the times of the shown period as a file",
+      "exportCsv": "CSV for spreadsheets",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "No times in this period yet",
@@ -1496,6 +1524,7 @@
     }
   },
   "app": {
+    "keychainLinux": "On Linux this needs GNOME Keyring or KWallet; restart stellwerk after setting one up.",
     "menu": {
       "splitEditor": "Split editor",
       "language": "Language",
@@ -1510,6 +1539,12 @@
       "autoFetch": "Fetch Git remotes in the background",
       "groupSync": "Coordinate sessions in a project (Claude hook)",
       "timeSummaries": "Summarize work blocks with Claude",
+      "keepTranscripts": "Keep Claude transcripts",
+      "keepDefault": "{{days}} days (Claude’s default)",
+      "keepDays": "{{days}} days",
+      "keepYear": "1 year",
+      "keepYears": "{{years}} years",
+      "keepCustom": "Custom value from Claude’s settings: {{days}}",
       "testNotification": "Test notification",
       "edit": "Edit",
       "copy": "Copy",
@@ -1659,7 +1694,7 @@
       "menu": "Anonymous Usage Data…",
       "ask": "Send anonymous usage data?",
       "on": "You are sending anonymous usage data.",
-      "detail": "At most once a week, exactly this goes to the stellwerk service: ranges instead of exact numbers, no names, no paths, no identifier. The service counts the values and does not store single reports.",
+      "detail": "At most once a week, exactly this goes to the stellwerk service: ranges instead of exact numbers, no names, no paths, no identifier. The service counts the values and does not store single reports. The service also counts the country the report comes from; it does not store the address.",
       "turnOn": "Turn on",
       "turnOff": "Turn off"
     },
@@ -1968,8 +2003,8 @@
     },
     "what": {
       "title": "What is synced",
-      "included": "All projects with color, icon, subgroups and run profiles including their environment variables, all settings, and from the active device its open tabs and their Claude sessions.",
-      "excluded": "Not included: your files and commits (that is what Git is for), terminal output, running programs, passwords, sign-ins, installed plugins and tracked time.",
+      "included": "All projects with color, icon, subgroups and run profiles including their environment variables, all settings, and from the active device its open tabs and their Claude sessions. The time tracked on each device shows up on all of them.",
+      "excluded": "Not included: your files and commits (that is what Git is for), terminal output, running programs, passwords, sign-ins and installed plugins.",
       "encrypted": "Everything is encrypted on your device. The service sees only size and time; only your devices have the key."
     },
     "create": {

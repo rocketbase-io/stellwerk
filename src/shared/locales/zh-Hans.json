@@ -363,7 +363,28 @@
       "svgBroken": "此 SVG 目前无法显示。",
       "imageMissing": "{{label}}：不存在",
       "imageCommitted": "上次提交",
-      "imageCurrent": "当前"
+      "imageCurrent": "当前",
+      "pdfPage": "第",
+      "pdfOf": "/ {{pages}} 页",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "pdfFit": "适合宽度",
+      "pdfLocked": "此 PDF 受密码保护，无法在此打开。",
+      "pdfBroken": "无法显示此 PDF。",
+      "fit": "适合窗口",
+      "csvInfo": "行：{{rows}} · 列：{{cols}}",
+      "csvFilter": "筛选 …",
+      "csvShown": "{{shown}} / {{rows}}",
+      "csvEmpty": "没有数据。",
+      "csvRow": "行",
+      "htmlReload": "重新加载",
+      "htmlOffline": "已保存文件的预览，离线显示：只加载项目中的文件。",
+      "pdfFind": "在 PDF 中查找",
+      "pdfHits": "{{hit}} / {{hits}}",
+      "pdfNoHits": "无匹配项",
+      "pdfPrev": "上一个匹配项",
+      "pdfNext": "下一个匹配项",
+      "pdfCloseFind": "关闭查找"
     },
     "confirmClose": {
       "title": "“{{name}}”有未保存的更改",
@@ -1301,6 +1322,9 @@
       "pending": "等待总结…",
       "commits": "提交",
       "openSession": "打开会话",
+      "noTranscript": "Claude 已删除此会话的记录，因此无法继续该会话。工时仍会保留。如需保留更久：菜单 Shell ›“{{menu}}”。",
+      "device": "设备",
+      "otherDevice": "此会话在“{{device}}”上运行，其记录不在这台设备上。使用同步中的“在此继续”可将其带过来。",
       "delete": "删除"
     },
     "draft": {
@@ -1341,7 +1365,11 @@
       "show": "显示",
       "hide": "隐藏",
       "hintPlan": "斜线为规划",
-      "hintManual": "虚线为手动"
+      "hintManual": "虚线为手动",
+      "export": "导出",
+      "exportTitle": "将所示时间段的工时保存为文件",
+      "exportCsv": "CSV（用于电子表格）",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "此时间段内尚无记录",
@@ -1450,6 +1478,7 @@
     }
   },
   "app": {
+    "keychainLinux": "在 Linux 上需要 GNOME Keyring 或 KWallet；设置好后请重新启动 stellwerk。",
     "menu": {
       "splitEditor": "拆分编辑器",
       "language": "语言",
@@ -1464,6 +1493,12 @@
       "autoFetch": "在后台获取 Git 远程更新",
       "groupSync": "协调项目中的会话（Claude hook）",
       "timeSummaries": "使用 Claude 总结工作时段",
+      "keepTranscripts": "保留 Claude 会话记录",
+      "keepDefault": "{{days}} 天（Claude 默认）",
+      "keepDays": "{{days}} 天",
+      "keepYear": "1 年",
+      "keepYears": "{{years}} 年",
+      "keepCustom": "Claude 设置中的自定义值：{{days}}",
       "testNotification": "测试通知",
       "edit": "编辑",
       "copy": "拷贝",
@@ -1610,7 +1645,7 @@
       "menu": "匿名使用数据…",
       "ask": "发送匿名使用数据？",
       "on": "你正在发送匿名使用数据。",
-      "detail": "每周最多一次，仅将以下内容发送到 stellwerk 服务：使用范围而非精确数字，不含名称、路径或标识符。服务只做计数，不保存单份报告。",
+      "detail": "每周最多一次，仅将以下内容发送到 stellwerk 服务：使用范围而非精确数字，不含名称、路径或标识符。服务只做计数，不保存单份报告。服务还会统计报告来自的国家/地区，但不会保存地址。",
       "turnOn": "开启",
       "turnOff": "关闭"
     },
@@ -1916,8 +1951,8 @@
     },
     "what": {
       "title": "同步的内容",
-      "included": "所有项目（颜色、图标、子分组、含环境变量的运行配置）、所有设置，以及当前工作设备上打开的标签页及其 Claude 会话。",
-      "excluded": "不包括：你的文件和提交（由 Git 负责）、终端输出、正在运行的程序、密码、登录信息、已安装的插件和工时。",
+      "included": "所有项目（颜色、图标、子分组、含环境变量的运行配置）、所有设置，以及当前工作设备上打开的标签页及其 Claude 会话。每台设备记录的工时会显示在所有设备上。",
+      "excluded": "不包括：你的文件和提交（由 Git 负责）、终端输出、正在运行的程序、密码、登录信息、已安装的插件。",
       "encrypted": "所有内容都在你的设备上加密。服务只能看到大小和时间，只有你的设备持有密钥。"
     },
     "create": {

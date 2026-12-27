@@ -363,7 +363,28 @@
       "svgBroken": "このSVGは現在の状態では表示できません。",
       "imageMissing": "{{label}}: 存在しません",
       "imageCommitted": "最後のコミット",
-      "imageCurrent": "現在"
+      "imageCurrent": "現在",
+      "pdfPage": "ページ",
+      "pdfOf": "/ {{pages}}",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "pdfFit": "幅に合わせる",
+      "pdfLocked": "この PDF はパスワードで保護されているため、ここでは開けません。",
+      "pdfBroken": "この PDF は表示できません。",
+      "fit": "全体を表示",
+      "csvInfo": "行: {{rows}} · 列: {{cols}}",
+      "csvFilter": "絞り込み …",
+      "csvShown": "{{rows}} 件中 {{shown}} 件",
+      "csvEmpty": "データがありません。",
+      "csvRow": "行",
+      "htmlReload": "再読み込み",
+      "htmlOffline": "保存済みファイルのプレビューです。オフラインで、プロジェクト内のファイルだけを読み込みます。",
+      "pdfFind": "PDF 内を検索",
+      "pdfHits": "{{hit}} / {{hits}}",
+      "pdfNoHits": "一致なし",
+      "pdfPrev": "前の一致",
+      "pdfNext": "次の一致",
+      "pdfCloseFind": "検索を閉じる"
     },
     "confirmClose": {
       "title": "「{{name}}」に未保存の変更があります",
@@ -1301,6 +1322,9 @@
       "pending": "要約待ち…",
       "commits": "コミット",
       "openSession": "セッションを開く",
+      "noTranscript": "Claudeがこのセッションの会話履歴を削除したため、再開できません。時間の記録は残ります。長く保存するには: メニュー「Shell」›「{{menu}}」。",
+      "device": "デバイス",
+      "otherDevice": "このセッションは「{{device}}」で実行され、会話履歴はこのデバイスにありません。同期の「ここで続ける」で一緒に移せます。",
       "delete": "削除"
     },
     "draft": {
@@ -1341,7 +1365,11 @@
       "show": "表示",
       "hide": "隠す",
       "hintPlan": "計画は斜線",
-      "hintManual": "手動は破線"
+      "hintManual": "手動は破線",
+      "export": "エクスポート",
+      "exportTitle": "表示中の期間の時間をファイルに保存",
+      "exportCsv": "CSV（表計算用）",
+      "exportJson": "JSON"
     },
     "report": {
       "emptyTitle": "この期間の作業時間はまだありません",
@@ -1450,6 +1478,7 @@
     }
   },
   "app": {
+    "keychainLinux": "Linux では GNOME Keyring または KWallet が必要です。設定後に stellwerk を再起動してください。",
     "menu": {
       "splitEditor": "エディタを分割",
       "language": "言語",
@@ -1464,6 +1493,12 @@
       "autoFetch": "Gitリモートをバックグラウンドでフェッチ",
       "groupSync": "プロジェクト内のセッションを連携（Claudeのフック）",
       "timeSummaries": "作業ブロックをClaudeで要約",
+      "keepTranscripts": "Claudeの会話履歴の保存期間",
+      "keepDefault": "{{days}}日（Claudeの標準）",
+      "keepDays": "{{days}}日",
+      "keepYear": "1年",
+      "keepYears": "{{years}}年",
+      "keepCustom": "Claudeの設定にある独自の値: {{days}}",
       "testNotification": "テスト通知",
       "edit": "編集",
       "copy": "コピー",
@@ -1610,7 +1645,7 @@
       "menu": "匿名の利用データ…",
       "ask": "匿名の利用データを送信しますか？",
       "on": "匿名の利用データを送信しています。",
-      "detail": "最大で週に 1 回、次の内容だけを stellwerkのサービスに送信します。正確な数ではなく範囲で、名前、パス、識別子は含みません。サービスは値を集計するだけで、個々のレポートは保存しません。",
+      "detail": "最大で週に 1 回、次の内容だけを stellwerkのサービスに送信します。正確な数ではなく範囲で、名前、パス、識別子は含みません。サービスは値を集計するだけで、個々のレポートは保存しません。サービスはレポートの送信元の国も数えますが、アドレスは保存しません。",
       "turnOn": "オンにする",
       "turnOff": "オフにする"
     },
@@ -1916,8 +1951,8 @@
     },
     "what": {
       "title": "同期される内容",
-      "included": "すべてのプロジェクト（色、アイコン、サブグループ、環境変数を含む実行プロファイル）とすべての設定、さらに作業中のデバイスで開いているタブとその Claude セッション。",
-      "excluded": "含まれないもの：ファイルとコミット（Git の役割です）、ターミナルの出力、実行中のプログラム、パスワード、ログイン情報、インストール済みプラグイン、作業時間。",
+      "included": "すべてのプロジェクト（色、アイコン、サブグループ、環境変数を含む実行プロファイル）とすべての設定、さらに作業中のデバイスで開いているタブとその Claude セッション。各デバイスで記録した作業時間は、すべてのデバイスに表示されます。",
+      "excluded": "含まれないもの：ファイルとコミット（Git の役割です）、ターミナルの出力、実行中のプログラム、パスワード、ログイン情報、インストール済みプラグイン。",
       "encrypted": "すべてデバイス上で暗号化されます。サービスから見えるのはサイズと時刻だけで、キーを持つのは自分のデバイスだけです。"
     },
     "create": {

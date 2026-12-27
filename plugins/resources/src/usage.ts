@@ -19,8 +19,16 @@ export interface TabUsage {
   top: { name: string; memory: number } | null
 }
 
-/** Ausgabe von `ps -A -o pid=,ppid=,rss=,pcpu=,comm=` (rss in KB, je nach Sprache mit Dezimalkomma). */
-export function parsePs(text: string): Proc[] {
+/**
+ * Spalten für `ps -A -o …`. macOS nennt unter `comm` den ganzen Pfad des Programms; Linux kürzt dort auf 15 Zeichen
+ * und zeigt bei Node „MainThread“, deshalb dort die Befehlszeile (`args`), von der nur das Programm zählt.
+ */
+export const psColumns = (platform: string): string =>
+  `pid=,ppid=,rss=,pcpu=,${platform === 'linux' ? 'args' : 'comm'}=`
+
+/** Ausgabe von `ps -A -o` mit `psColumns` (rss in KB, je nach Sprache mit Dezimalkomma). */
+export function parsePs(text: string, platform = 'darwin'): Proc[] {
+  const program = (cmd: string): string => (platform === 'linux' ? cmd.trim().split(/\s+/)[0] : cmd.trim())
   return text.split('\n').flatMap((line) => {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.,]+)\s+(.+)$/.exec(line)
     return m
@@ -30,7 +38,7 @@ export function parsePs(text: string): Proc[] {
             ppid: Number(m[2]),
             rss: Number(m[3]) * 1024,
             cpu: Number(m[4].replace(',', '.')) || 0,
-            name: m[5].trim().split('/').pop()!.replace(/^-/, ''),
+            name: program(m[5]).split('/').pop()!.replace(/^-/, '').replace(/:$/, ''),
           },
         ]
       : []

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { locale } from '@shared/i18n'
 import type { ImageFile } from '@shared/types'
+import { IMAGE_ZOOM_STEPS, zoomStep } from '@shared/zoom'
 import { IS_MAC } from '../format'
 import type { monaco } from './monaco'
 import { baseName } from './tree'
@@ -13,8 +14,8 @@ const sizeLabel = (bytes: number): string => {
 }
 
 /**
- * Bild eingepasst auf Schachbrett (Transparenz), Klick wechselt zur Originalgröße. Darunter Beschriftung, Maße und
- * Dateigröße.
+ * Bild eingepasst auf Schachbrett (Transparenz). Klick wechselt zwischen eingepasst und Originalgröße, ⌘/Strg + Rad,
+ * die Zwei-Finger-Geste und die Knöpfe zoomen in Stufen. Darunter Beschriftung, Maße und Dateigröße.
  */
 export function ImageStage({
   image,
@@ -29,16 +30,48 @@ export function ImageStage({
 }): React.JSX.Element {
   const { t } = useTranslation('editor')
   const [dim, setDim] = useState<{ w: number; h: number } | null>(null)
-  const [full, setFull] = useState(false)
+  /** Prozent der Originalgröße; null = eingepasst. */
+  const [zoom, setZoom] = useState<number | null>(null)
+  const stage = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+
+  /** Eingepasst hat keinen festen Wert: gezählt wird ab dem, was gerade zu sehen ist. */
+  const step = (dir: 1 | -1): void => {
+    const shown = zoom ?? (dim && img.current ? (img.current.clientWidth / dim.w) * 100 : 100)
+    setZoom(zoomStep(shown, dir, IMAGE_ZOOM_STEPS))
+  }
+  const wheelStep = useEffectEvent(step)
+
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    let sum = 0
+    const onWheel = (e: WheelEvent): void => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      sum += e.deltaY
+      if (Math.abs(sum) < 40) return
+      wheelStep(sum < 0 ? 1 : -1)
+      sum = 0
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [])
+
+  const size =
+    zoom !== null && dim ? { width: (dim.w * zoom) / 100, height: (dim.h * zoom) / 100 } : undefined
   return (
     <div className="image-view">
-      <div className={`image-stage ${full ? 'full' : ''}`}>
+      <div className={`image-stage ${zoom !== null ? 'full' : ''}`} ref={stage}>
         <img
+          ref={img}
           src={image.src}
           alt=""
-          title={full ? t('view.imageFit') : t('view.imageFull')}
+          title={zoom !== null ? t('view.imageFit') : t('view.imageFull')}
           draggable={false}
-          onClick={() => setFull(!full)}
+          // Stark vergrößert Pixel statt Weichzeichner: bei Icons will man die Kanten sehen.
+          style={{ ...size, imageRendering: zoom !== null && zoom >= 400 ? 'pixelated' : undefined }}
+          onClick={() => setZoom(zoom === null ? 100 : null)}
           onLoad={(e) => setDim({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={onError}
         />
@@ -48,6 +81,18 @@ export function ImageStage({
           {label && <b>{label}</b>}
           {dim && `${dim.w} × ${dim.h} px · `}
           {sizeLabel(image.size)}
+        </span>
+        <span className="pdf-zoom">
+          <button className="icon-btn" title={t('view.zoomOut')} onClick={() => step(-1)}>
+            −
+          </button>
+          <span className="pdf-zoom-value">{zoom !== null ? `${zoom} %` : ''}</span>
+          <button className="icon-btn" title={t('view.zoomIn')} onClick={() => step(1)}>
+            +
+          </button>
+          <button className={`pill-btn ${zoom === null ? 'on' : ''}`} onClick={() => setZoom(null)}>
+            {t('view.fit')}
+          </button>
         </span>
         {children}
       </div>

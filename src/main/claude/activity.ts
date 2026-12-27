@@ -297,6 +297,11 @@ export class ActivityReader {
     return this.parser.activity
   }
 
+  /** Das Transcript lag beim letzten Lesen noch da. */
+  get found(): boolean {
+    return this.path !== null
+  }
+
   private get cacheFile(): string {
     return join(this.cacheDir, `${this.sessionId}.json`)
   }

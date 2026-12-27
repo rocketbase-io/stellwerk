@@ -19,10 +19,10 @@ import { installXml, installedXml, xmlArgs } from './xml'
 import {
   canDownload,
   findSystem,
+  installHint,
   installSystem,
   isSystemLang,
   runnerMissing,
-  SPECS,
   type SystemLang,
 } from './system'
 import {
@@ -285,7 +285,7 @@ export class LspManager {
       }
     }
     if (!found) {
-      const message = SPECS[lang].hint ?? SPECS[lang].bin
+      const message = installHint(lang)
       status('error', { code: 'missing', message })
       return { ok: false, code: 'missing', message }
     }

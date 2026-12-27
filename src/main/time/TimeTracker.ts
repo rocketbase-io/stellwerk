@@ -1,11 +1,26 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { ActivityReader } from '../claude/activity'
+import { findTranscript } from '../claude/transcript'
 import { isObj, parseJson } from '../claude/util'
 import { run } from '../inspect/exec'
 import type { SessionSpan, Store } from '../store'
 import { autoText, blockFiles, buildBlocks, isNoise, pickTopic, turnPrompts, type RawBlock } from './blocks'
+import {
+  EDITS_PART,
+  monthKey,
+  monthRange,
+  newestEdits,
+  packBlocks,
+  packEdits,
+  parseBlocks,
+  parseEdits,
+  PART_RE,
+  withEdit,
+  type SharedBlock,
+  type SharedEdit,
+} from './journal'
 import { Summarizer, normalizeSegments, runClaude, type Segment, type SummaryInput } from './summarize'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import { t } from '@shared/i18n'
@@ -42,6 +57,8 @@ interface TextOverride {
   segments?: Segment[]
   /** Stand der Zusammenfassung (`SUMMARY_VERSION`); ältere Texte von Claude werden einmal neu geschrieben. */
   v?: number
+  /** Letzte Änderung von Hand: entscheidet gegen Änderungen anderer Geräte, die jüngere gewinnt. */
+  at?: number
 }
 
 /** 2: Zusammenfassung kennt Claudes Ergebnisse, nicht nur die Prompts. */
@@ -49,13 +66,36 @@ const SUMMARY_VERSION = 2
 
 interface ManualEntry extends ManualEntryInput {
   id: string
+  at?: number
 }
 
 interface TimeFile {
   v: 1
   texts: Record<string, TextOverride>
   manual: ManualEntry[]
+  /** Eigene Änderungen an Blöcken anderer Geräte. */
+  edits?: SharedEdit[]
+  /** Monate und Blöcke, die für den Sync neu zu rechnen sind. */
+  dirty?: string[]
+  dirtyIds?: string[]
 }
+
+/** Projekte, wie der Sync sie kennt: Gruppe hier ⇄ Projekt im Briefkasten. */
+export interface SharedIds {
+  project(groupId: string): string | null
+  group(project: string): string | null
+}
+
+/** Zeiten eines anderen eigenen Geräts, wie sie zuletzt aus dem Briefkasten kamen. */
+interface RemoteDevice {
+  name: string
+  months: Record<string, SharedBlock[]>
+  edits: SharedEdit[]
+}
+
+const DEVICE_RE = /^[\w-]{1,64}$/
+const BOX_RE = /^[0-9a-f]{8,64}$/
+const TRANSCRIPT_CACHE_MS = 60_000
 
 /**
  * Zeiterfassung: merkt sich, wann welche Claude-Session in welcher Gruppe lief (Spans im Store), liest die
@@ -75,6 +115,22 @@ export class TimeTracker {
   private repoCache = new Map<string, { email: string | null; root: string }>()
   private summarizer: Summarizer
   private changeTimer: NodeJS.Timeout | null = null
+  private shared: SharedIds | null = null
+  /** Eigene Änderungen an Blöcken anderer Geräte, je Block. */
+  private foreign: Record<string, SharedEdit> = {}
+  private remote = new Map<string, RemoteDevice>()
+  /** Briefkasten, zu dem `remote` und das Veröffentlichte gehören. */
+  private box: string | null = null
+  /** Veröffentlichte Teile (Monat → Inhalt), wie sie zuletzt an den Sync gingen. */
+  private parts: Record<string, Buffer> | null = null
+  /** Block → Monat, in dem er veröffentlicht steht. */
+  private published = new Map<string, string>()
+  /** Monate und Blöcke, deren veröffentlichter Stand nicht mehr stimmt; steht mit in `time.json`. */
+  private dirty = new Set<string>()
+  private dirtyIds = new Set<string>()
+  /** Alles neu rechnen: erstes Mal oder anderer Briefkasten. */
+  private full = false
+  private transcripts = new Map<string, { at: number; found: boolean }>()
 
   constructor(
     private store: Store,
@@ -96,10 +152,16 @@ export class TimeTracker {
           v: SUMMARY_VERSION,
           ...(segments ? { segments } : {}),
         }
+        this.touchId(id)
         void this.saveFile()
         this.changed()
       },
     )
+  }
+
+  /** Verbindet die Zeiterfassung mit dem Sync; ohne ihn bleibt alles beim Gerät. */
+  setShared(ids: SharedIds): void {
+    this.shared = ids
   }
 
   private get file(): string {
@@ -112,7 +174,14 @@ export class TimeTracker {
       if (isObj(raw.texts)) this.texts = raw.texts as Record<string, TextOverride>
       if (Array.isArray(raw.manual))
         this.manual = (raw.manual as ManualEntry[]).filter((m) => isObj(m) && m.id)
+      for (const e of parseEdits(Buffer.from(JSON.stringify({ v: 1, edits: raw.edits ?? [] }))))
+        this.foreign[e.id] = e
+      const strings = (v: unknown): string[] =>
+        Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, 5000) : []
+      this.dirty = new Set(strings(raw.dirty).filter((m) => PART_RE.test(m)))
+      this.dirtyIds = new Set(strings(raw.dirtyIds))
     }
+    await this.loadRemote()
     this.timer = setInterval(() => void this.tick(), TICK_MS)
   }
 
@@ -208,7 +277,96 @@ export class TimeTracker {
 
   // ---------- Abfrage ----------
 
-  async blocks(q: TimeQuery): Promise<TimeBlock[]> {
+  /**
+   * Blöcke dieses Geräts und, mit Sync, die der anderen eigenen Geräte. `quiet`: nur lesen, keine
+   * Zusammenfassungen anstoßen (Export über lange Zeiträume).
+   */
+  async blocks(q: TimeQuery, opts: { quiet?: boolean } = {}): Promise<TimeBlock[]> {
+    const edits = this.edits()
+    const out: TimeBlock[] = []
+    const taken = new Set<string>()
+    for (const b of await this.ownBlocks(q, opts)) {
+      taken.add(b.id)
+      const next = withEdit(b, this.ownAt(b.id), edits.get(b.id))
+      if (next) out.push(next)
+    }
+    out.push(...(await this.remoteBlocks(q, taken, edits)))
+    return out.filter((b) => b.end >= q.from && b.start < q.to).sort((a, b) => a.start - b.start)
+  }
+
+  /** Jüngste Änderung je Block, von hier und von den anderen Geräten. */
+  private edits(): Map<string, SharedEdit> {
+    return newestEdits([Object.values(this.foreign), ...[...this.remote.values()].map((d) => d.edits)])
+  }
+
+  /** Wann der eigene Stand eines Blocks zuletzt von Hand geändert wurde. */
+  private ownAt(id: string): number {
+    return (this.manual.find((m) => m.id === id) ?? this.texts[id])?.at ?? 0
+  }
+
+  private async hasTranscript(sid: string): Promise<boolean> {
+    const hit = this.transcripts.get(sid)
+    if (hit && Date.now() - hit.at < TRANSCRIPT_CACHE_MS) return hit.found
+    const found = (await findTranscript(sid)) !== null
+    this.transcripts.set(sid, { at: Date.now(), found })
+    if (this.transcripts.size > 2000) this.transcripts.delete(this.transcripts.keys().next().value!)
+    return found
+  }
+
+  /** Blöcke anderer Geräte im Zeitraum, deren Projekt es hier gibt. Was schon in `taken` steht, kommt nicht doppelt. */
+  private async remoteBlocks(
+    q: TimeQuery,
+    taken: Set<string>,
+    edits: Map<string, SharedEdit>,
+  ): Promise<TimeBlock[]> {
+    const shared = this.shared
+    if (!shared || !this.remote.size) return []
+    const groups = new Set(this.groups().map((g) => g.id))
+    // Ein Block steht im Monat seines Beginns und kann in den nächsten reichen.
+    const first = monthKey(q.from - 40 * 24 * 60 * MIN)
+    const last = monthKey(q.to)
+    const now = Date.now()
+    const out: TimeBlock[] = []
+    for (const dev of this.remote.values())
+      for (const [month, list] of Object.entries(dev.months)) {
+        if (month < first || month > last) continue
+        for (const b of list) {
+          if (taken.has(b.id)) continue
+          const groupId = shared.group(b.project)
+          if (!groupId || !groups.has(groupId) || (q.groupId && groupId !== q.groupId)) continue
+          const block = withEdit(
+            {
+              id: b.id,
+              groupId,
+              sessionId: b.session,
+              kind: b.kind,
+              topic: b.topic,
+              start: b.start,
+              end: b.end,
+              agentMs: b.agentMs,
+              title: b.title,
+              description: b.description,
+              source: b.source,
+              commits: b.commits,
+              files: b.files,
+              prompts: b.prompts,
+              open: b.open && now - b.end < 2 * BLOCK_GAP_MS,
+              transcript: false,
+              device: dev.name,
+            },
+            b.at,
+            edits.get(b.id),
+          )
+          if (!block || block.end < q.from || block.start >= q.to) continue
+          taken.add(b.id)
+          if (block.sessionId) block.transcript = await this.hasTranscript(block.sessionId)
+          out.push(block)
+        }
+      }
+    return out
+  }
+
+  private async ownBlocks(q: TimeQuery, opts: { quiet?: boolean } = {}): Promise<TimeBlock[]> {
     const from = q.from - BLOCK_GAP_MS
     const to = q.to + BLOCK_GAP_MS
     const spans = this.store.data.sessionSpans
@@ -218,10 +376,12 @@ export class TimeTracker {
         .map((s) => s.sessionId),
     )
     const activities = []
+    const found = new Set<string>()
     for (const sid of sids) {
       const r = this.reader(sid)
       if (await r.update()) await r.save()
       activities.push(r.activity)
+      if (r.found) found.add(sid)
     }
     /** Texte der Abschnitte 2+ geteilter Blöcke (eigene Änderungen in `texts` gehen vor). */
     const segText = new Map<string, TextOverride>()
@@ -260,6 +420,7 @@ export class TimeTracker {
         files: blockFiles(b.turns).length,
         prompts: b.turns.reduce((n, t) => n + turnPrompts(t).length, 0),
         open,
+        transcript: found.has(b.sessionId),
       })
       // Ältere Texte von Claude kannten nur die Prompts – neu schreiben, solange das Transcript das Ergebnis hergibt.
       const own = this.texts[b.id]
@@ -268,7 +429,7 @@ export class TimeTracker {
         (own.v ?? 1) < SUMMARY_VERSION &&
         !own.segments &&
         b.turns.some((turn) => turn.reply)
-      if (!open && (!text?.source || outdated) && this.store.data.timeSummaries)
+      if (!opts.quiet && !open && (!text?.source || outdated) && this.store.data.timeSummaries)
         this.summarizer.enqueue(b.id, this.summaryInput(b, group, commits, topic))
     }
     for (const m of this.manual) {
@@ -290,6 +451,7 @@ export class TimeTracker {
         files: 0,
         prompts: 0,
         open: false,
+        transcript: false,
       })
     }
     return result.sort((a, b) => a.start - b.start)
@@ -426,8 +588,21 @@ export class TimeTracker {
   // ---------- Bearbeiten ----------
 
   async edit(id: string, e: TimeBlockEdit): Promise<void> {
+    const now = Date.now()
+    const win = this.edits().get(id)
     const m = this.manual.find((x) => x.id === id)
     if (m) {
+      // Eine jüngere Änderung eines anderen Geräts gilt schon: von ihr aus weiter, sonst ginge sie hier verloren.
+      if (win && win.at > (m.at ?? 0) && !win.deleted) {
+        if (win.title) m.title = win.title
+        if (win.description !== undefined) m.description = win.description
+        if (win.topic !== undefined) m.topic = win.topic
+        if (win.start !== undefined && win.end !== undefined) {
+          m.start = win.start
+          m.end = win.end
+        }
+      }
+      this.touch(m.start)
       if (e.title !== undefined) m.title = e.title.trim() || m.title
       if (e.description !== undefined) m.description = e.description
       if (e.topic !== undefined) m.topic = e.topic?.trim() || null
@@ -435,21 +610,51 @@ export class TimeTracker {
         m.start = e.start
         m.end = e.end
       }
+      m.at = now
+      this.touch(m.start)
+    } else if (this.isRemote(id)) {
+      // Der Block gehört einem anderen Gerät: die Änderung geht als eigener Eintrag mit, dort gewinnt die jüngste.
+      const next: SharedEdit = { ...win, id, at: now }
+      delete next.deleted
+      if (e.title?.trim()) next.title = e.title.trim()
+      if (e.description !== undefined) next.description = e.description
+      if (e.topic !== undefined) next.topic = e.topic?.trim() || null
+      if (e.start !== undefined && e.end !== undefined && e.end > e.start) {
+        next.start = e.start
+        next.end = e.end
+      }
+      this.foreign[id] = next
     } else {
       const cur = this.texts[id] ?? {}
       const next: TextOverride = e.reset ? { topic: cur.topic } : { ...cur }
+      if (win && win.at > (cur.at ?? 0) && !e.reset) {
+        const shown = await this.findBlock(id)
+        if (shown && (win.title !== undefined || win.description !== undefined)) {
+          next.title = shown.title
+          next.description = shown.description
+          next.source = 'manual'
+        }
+        if (win.topic !== undefined) next.topic = win.topic
+      }
       if (e.title !== undefined || e.description !== undefined) {
-        const base = cur.source ? cur : await this.findBlock(id)
+        const base = next.source ? next : await this.findBlock(id)
         next.title = e.title?.trim() || base?.title || ''
         next.description = e.description ?? base?.description ?? ''
         next.source = 'manual'
       }
       if (e.topic !== undefined) next.topic = e.topic?.trim() || null
-      if (Object.keys(next).length) this.texts[id] = next
-      else delete this.texts[id]
+      next.at = now
+      this.texts[id] = next
+      this.touchId(id)
     }
     await this.saveFile()
     this.changed()
+  }
+
+  private isRemote(id: string): boolean {
+    for (const dev of this.remote.values())
+      for (const list of Object.values(dev.months)) if (list.some((b) => b.id === id)) return true
+    return false
   }
 
   /** Aktuellen Block suchen (für die Übernahme der automatischen Texte beim ersten Bearbeiten). */
@@ -472,22 +677,235 @@ export class TimeTracker {
       title: input.title.trim() || t('time:manual.defaultTitle'),
       description: input.description,
       topic: input.topic?.trim() || null,
+      at: Date.now(),
     })
+    this.touch(Math.min(input.start, input.end))
     await this.saveFile()
     this.changed()
     return id
   }
 
   async removeManual(id: string): Promise<void> {
+    const own = this.manual.find((m) => m.id === id)
+    if (own) this.touch(own.start)
+    else if (this.isRemote(id)) this.foreign[id] = { id, at: Date.now(), deleted: true }
     this.manual = this.manual.filter((m) => m.id !== id)
     await this.saveFile()
     this.changed()
   }
 
+  // ---------- Sync mit den eigenen anderen Geräten ----------
+
+  private touch(start: number): void {
+    this.dirty.add(monthKey(start))
+  }
+
+  /** Der Monat eines Blocks steht erst fest, wenn das Veröffentlichte geladen ist. */
+  private touchId(id: string): void {
+    this.dirtyIds.add(id)
+  }
+
+  private journalDir(box: string): string {
+    return join(this.dir, 'journal', box)
+  }
+
+  /**
+   * Gehört das Gemerkte zu einem anderen Briefkasten (Sync neu eingerichtet), gilt nichts davon mehr: die Projekte
+   * heißen dort anders.
+   */
+  private async useBox(box: string): Promise<void> {
+    if (this.box !== box) {
+      this.box = box
+      this.remote.clear()
+      this.foreign = {}
+      this.parts = null
+      await rm(join(this.dir, 'journal'), { recursive: true, force: true }).catch(() => undefined)
+      await this.saveRemote()
+      await this.saveFile()
+    }
+    if (this.parts) return
+    // Zuletzt Veröffentlichtes von der Platte: so wird nach einem Neustart nur der jüngste Zeitraum neu gerechnet.
+    this.parts = {}
+    this.published.clear()
+    this.full = true
+    const names = await readdir(this.journalDir(box)).catch(() => [] as string[])
+    for (const name of names) {
+      const part = name.replace(/\.json$/, '')
+      if (!PART_RE.test(part) || part === EDITS_PART) continue
+      const data = await readFile(join(this.journalDir(box), name)).catch(() => null)
+      if (!data) continue
+      this.parts[part] = data
+      for (const b of parseBlocks(data)) this.published.set(b.id, part)
+      this.full = false
+    }
+  }
+
+  /**
+   * Was die anderen Geräte von hier bekommen: eigene Blöcke je Monat (UTC) und eigene Änderungen an fremden Blöcken.
+   * Neu gerechnet werden der laufende und der vorige Monat und was sich sonst geändert hat; der Rest bleibt Byte für
+   * Byte gleich, damit der Sync ihn nicht erneut überträgt.
+   */
+  async journal(box: string): Promise<Record<string, Buffer>> {
+    const shared = this.shared
+    if (!shared || !BOX_RE.test(box)) return {}
+    await this.useBox(box)
+    const parts = this.parts!
+    const now = Date.now()
+    const recent = [monthKey(now), monthKey(monthRange(monthKey(now)).from - 1)]
+    let months: string[]
+    const pending = this.dirty.size + this.dirtyIds.size > 0
+    for (const id of this.dirtyIds) {
+      const month = this.published.get(id)
+      if (month) this.dirty.add(month)
+    }
+    if (this.full) {
+      let first = now
+      for (const span of this.store.data.sessionSpans) first = Math.min(first, span.from)
+      for (const m of this.manual) first = Math.min(first, m.start)
+      months = []
+      for (let t = first; monthKey(t) <= recent[0]; t = monthRange(monthKey(t)).to) months.push(monthKey(t))
+      for (const k of Object.keys(parts)) delete parts[k]
+      this.published.clear()
+    } else months = [...new Set([...this.dirty, ...recent])]
+    this.dirty = new Set()
+    this.dirtyIds = new Set()
+    this.full = false
+    const edits = this.edits()
+    const dir = this.journalDir(box)
+    await mkdir(dir, { recursive: true }).catch(() => undefined)
+    for (const month of months) {
+      const { from, to } = monthRange(month)
+      const before = new Set(this.readers.keys())
+      const list: SharedBlock[] = []
+      for (const b of await this.ownBlocks({ from, to }, { quiet: true })) {
+        // Ein Block steht im Monat seines Beginns, auch wenn er in den nächsten reicht.
+        if (b.start < from || b.start >= to) continue
+        const project = shared.project(b.groupId)
+        if (!project) continue
+        const at = this.ownAt(b.id)
+        const e = edits.get(b.id)
+        const r = withEdit(b, at, e)
+        if (!r) continue
+        list.push({
+          id: r.id,
+          project,
+          session: r.sessionId,
+          kind: r.kind,
+          topic: r.topic,
+          start: r.start,
+          end: r.end,
+          agentMs: r.agentMs,
+          title: r.title,
+          description: r.description,
+          source: r.source,
+          commits: r.commits,
+          files: r.files,
+          prompts: r.prompts,
+          open: r.open,
+          at: e && e.at > at ? e.at : at,
+        })
+        this.published.set(b.id, month)
+      }
+      // Alte Monate laden viele Sessions; nur behalten, was ohnehin gebraucht wird.
+      for (const sid of this.readers.keys())
+        if (!before.has(sid) && !this.live.has(sid)) this.readers.delete(sid)
+      const file = join(dir, `${month}.json`)
+      if (!list.length) {
+        delete parts[month]
+        await rm(file, { force: true }).catch(() => undefined)
+        continue
+      }
+      const data = packBlocks(list)
+      if (parts[month]?.equals(data)) continue
+      parts[month] = data
+      await writeFile(`${file}.tmp`, data)
+        .then(() => rename(`${file}.tmp`, file))
+        .catch((err) => console.error('[stellwerk] Zeiterfassung: Stand für den Sync speichern', err))
+    }
+    if (pending) await this.saveFile()
+    const mine = Object.values(this.foreign)
+    const out = { ...parts }
+    if (mine.length) out[EDITS_PART] = packEdits(mine)
+    return out
+  }
+
+  /** Teile eines anderen Geräts aus dem Briefkasten; null = der Teil ist dort weg. Alles wird geprüft. */
+  async applyRemote(
+    box: string,
+    device: string,
+    name: string,
+    parts: Record<string, Buffer | null>,
+  ): Promise<void> {
+    if (!BOX_RE.test(box) || !DEVICE_RE.test(device)) return
+    await this.useBox(box)
+    const dev = this.remote.get(device) ?? { name: '', months: {}, edits: [] }
+    dev.name = name.slice(0, 60) || '?'
+    for (const [part, data] of Object.entries(parts)) {
+      if (!PART_RE.test(part)) continue
+      if (part === EDITS_PART) {
+        for (const e of dev.edits) this.touchId(e.id)
+        dev.edits = data ? parseEdits(data) : []
+        for (const e of dev.edits) this.touchId(e.id)
+      } else if (data) dev.months[part] = parseBlocks(data)
+      else delete dev.months[part]
+    }
+    if (Object.keys(dev.months).length || dev.edits.length) this.remote.set(device, dev)
+    else this.remote.delete(device)
+    await this.saveRemote()
+    this.changed()
+  }
+
+  private get remoteFile(): string {
+    return join(this.dir, 'remote.json')
+  }
+
+  private async loadRemote(): Promise<void> {
+    const raw = parseJson(await readFile(this.remoteFile, 'utf8').catch(() => ''))
+    if (!isObj(raw) || typeof raw.box !== 'string' || !isObj(raw.devices)) return
+    this.box = raw.box
+    for (const [id, d] of Object.entries(raw.devices)) {
+      if (!DEVICE_RE.test(id) || !isObj(d)) continue
+      const months: RemoteDevice['months'] = {}
+      for (const [month, blocks] of Object.entries(isObj(d.months) ? d.months : {}))
+        if (PART_RE.test(month) && month !== EDITS_PART)
+          months[month] = parseBlocks(Buffer.from(JSON.stringify({ v: 1, blocks })))
+      this.remote.set(id, {
+        name: typeof d.name === 'string' ? d.name.slice(0, 60) : '?',
+        months,
+        edits: parseEdits(Buffer.from(JSON.stringify({ v: 1, edits: d.edits ?? [] }))),
+      })
+    }
+  }
+
+  private savingRemote = Promise.resolve()
+  private saveRemote(): Promise<void> {
+    this.savingRemote = this.savingRemote.then(async () => {
+      try {
+        await mkdir(this.dir, { recursive: true })
+        const tmp = `${this.remoteFile}.tmp`
+        await writeFile(
+          tmp,
+          JSON.stringify({ v: 1, box: this.box, devices: Object.fromEntries(this.remote) }),
+        )
+        await rename(tmp, this.remoteFile)
+      } catch (e) {
+        console.error('[stellwerk] Zeiterfassung: Zeiten anderer Geräte speichern', e)
+      }
+    })
+    return this.savingRemote
+  }
+
   private saving = Promise.resolve()
   private saveFile(): Promise<void> {
     this.saving = this.saving.then(async () => {
-      const data: TimeFile = { v: 1, texts: this.texts, manual: this.manual }
+      const data: TimeFile = {
+        v: 1,
+        texts: this.texts,
+        manual: this.manual,
+        edits: Object.values(this.foreign),
+        dirty: [...this.dirty],
+        dirtyIds: [...this.dirtyIds],
+      }
       try {
         await mkdir(this.dir, { recursive: true })
         const tmp = `${this.file}.tmp`

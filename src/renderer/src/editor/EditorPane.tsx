@@ -1,10 +1,13 @@
 import { useTranslation } from 'react-i18next'
-import { isImagePath } from '@shared/images'
+import { isImagePath, isPdfPath } from '@shared/images'
 import { IS_MAC } from '../format'
 import { CodeEditor } from './CodeEditor'
+import { CsvView } from './CsvView'
 import { EditorPath } from './EditorPath'
+import { HtmlView } from './HtmlView'
 import { ImageView, SvgPreview } from './ImageView'
 import { MarkdownView } from './MarkdownView'
+import { PdfView } from './PdfView'
 import type { monaco } from './monaco'
 import type { SessionEdit } from './sessions'
 import {
@@ -24,8 +27,14 @@ import {
 } from './state'
 import { baseName } from './tree'
 
-const previewKind = (path: string): 'markdown' | 'svg' | null =>
-  /\.(md|markdown|mdx)$/i.test(path) ? 'markdown' : /\.svg$/i.test(path) ? 'svg' : null
+const KINDS: [RegExp, 'markdown' | 'svg' | 'table' | 'html'][] = [
+  [/\.(md|markdown|mdx)$/i, 'markdown'],
+  [/\.svg$/i, 'svg'],
+  [/\.(csv|tsv)$/i, 'table'],
+  [/\.x?html?$/i, 'html'],
+]
+const previewKind = (path: string): 'markdown' | 'svg' | 'table' | 'html' | null =>
+  KINDS.find(([re]) => re.test(path))?.[1] ?? null
 
 interface Props {
   g: GroupEditor
@@ -195,6 +204,10 @@ export function EditorPane({
           <div className="pane-preview">
             {kind === 'markdown' ? (
               <MarkdownView key={model.id} groupId={g.groupId} path={path} model={model} />
+            ) : kind === 'table' ? (
+              <CsvView key={model.id} model={model} path={path} />
+            ) : kind === 'html' ? (
+              <HtmlView key={path} groupId={g.groupId} path={path} />
             ) : (
               <SvgPreview key={model.id} model={model} path={path} />
             )}
@@ -209,6 +222,8 @@ export function EditorPane({
               diff={file.diff === 'head'}
               fallback={note}
             />
+          ) : isPdfPath(path) ? (
+            <PdfView key={path} groupId={g.groupId} path={path} diff={file.diff === 'head'} fallback={note} />
           ) : (
             note
           ))}

@@ -147,8 +147,8 @@ export function FileTree({
     if (await renamePath(g.groupId, from, to)) if (toDir) toggleDir(g.groupId, toDir, true)
   }
 
-  const addFiles = async (files: FileList, dir: string): Promise<void> => {
-    const dirs = await importFiles(g.groupId, dir, [...files], async (names) => {
+  const addFiles = async (files: FileList | 'copied', dir: string): Promise<void> => {
+    const dirs = await importFiles(g.groupId, dir, files === 'copied' ? files : [...files], async (names) => {
       const r = await askDialog({
         kind: 'question',
         message: t('import.title', { count: names.length, name: names[0] }),
@@ -482,9 +482,14 @@ export function FileTree({
         }}
         onPaste={(e) => {
           // ⌘V mit im Finder kopierten Dateien; im Eingabefeld gehört es dem Namen.
-          if (edit || !e.clipboardData.files.length) return
+          if (edit) return
+          // Linux: nicht jeder Dateimanager gibt die Dateien an die Seite weiter, dann liest Main die Zwischenablage.
+          if (!e.clipboardData.files.length && IS_MAC) return
           e.preventDefault()
-          void addFiles(e.clipboardData.files, cursorDir(cursor, rows))
+          void addFiles(
+            e.clipboardData.files.length ? e.clipboardData.files : 'copied',
+            cursorDir(cursor, rows),
+          )
         }}
         onDrop={(e) => {
           const from = e.dataTransfer.getData(DRAG)
