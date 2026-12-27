@@ -32,6 +32,7 @@ fi
 `
 
 /** Mit dieser Variable in der Umgebung nennt das PowerShell-Skript Fehler und den gewählten Weg auf stderr (Tests). */
+// Wert `no-bash`: Git Bash übergehen (Test des Wegs über PowerShell auf einem Rechner, der Git hat).
 export const DEBUG_ENV = 'STELLWERK_STATUSLINE_DEBUG'
 
 /**
@@ -80,6 +81,7 @@ try {
     if ($env:LOCALAPPDATA) { $cands += [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs\\Git\\bin\\bash.exe') }
     $bash = $null
     foreach ($c in $cands) { if ($c -and [IO.File]::Exists($c)) { $bash = $c; break } }
+    if ($env:${DEBUG_ENV} -eq 'no-bash') { $bash = $null }
     $psi = [Diagnostics.ProcessStartInfo]::new()
     if ($bash) {
       $psi.FileName = $bash

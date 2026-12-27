@@ -267,17 +267,9 @@ describe('install/uninstallStatusLine', () => {
         expect(found.stdout.trim(), found.report).toBe('hallo x')
         expect(stored(), found.report).toBe(data(23.5).toString('utf8'))
 
-        // 2. Ohne Git: weder in PATH noch an den üblichen Orten. Dann läuft `statusline-next.ps1` in PowerShell.
-        const empty = join(root, 'leer')
-        mkdirSync(empty)
-        const sys = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
-        const bare = envWith({
-          [DEBUG_ENV]: '1',
-          PATH: path(sys, join(sys, 'WindowsPowerShell', 'v1.0')),
-          ProgramFiles: empty,
-          LOCALAPPDATA: empty,
-          CLAUDE_CODE_GIT_BASH_PATH: undefined,
-        })
+        // 2. Ohne Git Bash: dann läuft `statusline-next.ps1` in PowerShell. Git lässt sich auf dem Rechner nicht
+        // verstecken (Windows setzt `ProgramFiles` für jeden Prozess neu), deshalb übergeht das Skript es auf Wunsch.
+        const bare = envWith({ [DEBUG_ENV]: 'no-bash', PATH: path(process.env.PATH ?? '') })
         const plain = run(data(50), bare)
         expect(plain.stderr, plain.report).toContain('next: powershell.exe')
         expect(plain.stdout.trim(), plain.report).toBe('hallo x')
