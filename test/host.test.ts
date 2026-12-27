@@ -413,11 +413,11 @@ describe('host manager', () => {
       // Offene Verbindungen enden mit, neue kommen nicht mehr an.
       await ended
       expect(await ask(first.port, '127.0.0.1', 'd')).toBe('closed')
-      // Lauscht auf dem Host niemand mehr, endet die Verbindung, statt zu hängen.
+      // Lauscht auf dem Host niemand mehr, scheitert die Verbindung dort, statt zu hängen. Direkt am Agent geprüft:
+      // Host und Rechner sind in diesem Test derselbe, eine Weiterleitung nähme sonst die frei gewordene Nummer
+      // und verbände sich mit sich selbst.
       await new Promise<void>((done) => server.close(() => done()))
-      const dead = await manager.forward(host, remote)
-      expect(await ask(dead.port, '127.0.0.1', 'e')).toBe('closed')
-      dead.close()
+      await expect(manager.api(host).net.open(1_000_000, remote)).rejects.toThrow()
     })
 
     it('serves what start profiles and the time view need', async () => {
