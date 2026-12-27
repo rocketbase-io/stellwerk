@@ -1694,7 +1694,7 @@
       "menu": "Données d’utilisation anonymes…",
       "ask": "Envoyer des données d’utilisation anonymes ?",
       "on": "Vous envoyez des données d’utilisation anonymes.",
-      "detail": "Au plus une fois par semaine, exactement ceci est envoyé au service stellwerk : des plages au lieu de chiffres exacts, sans nom, sans chemin, sans identifiant. Le service compte les valeurs et ne conserve aucun rapport individuel.",
+      "detail": "Au plus une fois par semaine, exactement ceci est envoyé au service stellwerk : des plages au lieu de chiffres exacts, sans nom, sans chemin, sans identifiant. Le service compte les valeurs et ne conserve aucun rapport individuel. Le service compte aussi le pays d’où vient le rapport ; il n’enregistre pas l’adresse.",
       "turnOn": "Activer",
       "turnOff": "Désactiver"
     },

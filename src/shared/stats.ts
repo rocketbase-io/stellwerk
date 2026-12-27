@@ -15,9 +15,77 @@ export function normalizeStats(raw: unknown): StatsSettings {
   return { enabled: r.enabled === true, sentAt: n(r.sentAt), peakTabs: n(r.peakTabs) }
 }
 
+/** System, auf dem die App läuft; `systemInfo` macht daraus die Angaben im Bericht. */
+export interface SystemInput {
+  /** `process.platform`. */
+  platform: string
+  /** `process.getSystemVersion()`: macOS „15.2.0“, Windows „10.0.26100“, Linux die Kernel-Version. */
+  systemVersion: string
+  /** Inhalt von `/etc/os-release` (Linux); '' = gibt es nicht. */
+  osRelease: string
+  wayland: boolean
+  /** Läuft aus einem AppImage (`APPIMAGE` gesetzt). */
+  appImage: boolean
+}
+
+/** Distributionen, die der Bericht beim Namen nennt; alle anderen heißen `other` (eine seltene fiele sonst auf). */
+const DISTROS = [
+  'ubuntu',
+  'debian',
+  'fedora',
+  'arch',
+  'manjaro',
+  'linuxmint',
+  'pop',
+  'opensuse',
+  'nixos',
+  'endeavouros',
+  'rhel',
+  'centos',
+  'rocky',
+  'almalinux',
+  'zorin',
+  'elementary',
+  'kali',
+  'gentoo',
+  'void',
+]
+
+/** Hauptversion; laufende Ausgaben nennen stattdessen ein Datum (`20261220`), das zählt nicht. */
+const major = (version: string): string => /^(\d{1,3})(\.|$)/.exec(version.trim())?.[1] ?? ''
+
+/** Wert einer Zeile aus `/etc/os-release`, ohne Anführungszeichen. */
+const osField = (text: string, key: string): string =>
+  new RegExp(`^${key}=["']?([^"'\\n]*)`, 'm').exec(text)?.[1].trim().toLowerCase() ?? ''
+
+/**
+ * Angaben zum System: Plattform, Betriebssystem mit Hauptversion (`macos-15`, `ubuntu-24`, `arch`), Paketart und unter
+ * Linux der Anzeigedienst. Nie genauer als die Hauptversion.
+ */
+export function systemInfo(i: SystemInput): Record<string, string> {
+  const withMajor = (name: string, version: string): string =>
+    major(version) ? `${name}-${major(version)}` : name
+  if (i.platform === 'darwin')
+    return { platform: 'macos', os: withMajor('macos', i.systemVersion), pkg: 'dmg' }
+  if (i.platform === 'win32')
+    return { platform: 'windows', os: withMajor('windows', i.systemVersion), pkg: 'other' }
+  if (i.platform !== 'linux') return {}
+  // openSUSE nennt sich je Ausgabe anders (`opensuse-leap`, `opensuse-tumbleweed`).
+  const id = osField(i.osRelease, 'ID').replace(/^opensuse.*/, 'opensuse')
+  const distro = DISTROS.includes(id) ? id : 'other'
+  return {
+    platform: 'linux',
+    os: distro === 'other' ? 'other' : withMajor(distro, osField(i.osRelease, 'VERSION_ID')),
+    pkg: i.appImage ? 'appimage' : 'deb',
+    display: i.wayland ? 'wayland' : 'x11',
+  }
+}
+
 export interface StatsInput {
   version: string
   arch: string
+  /** Fehlt in Tests und älteren Aufrufen: dann ohne Angaben zum System. */
+  system?: SystemInput
   lang: string
   projects: number
   peakTabs: number
@@ -30,6 +98,12 @@ export interface StatsInput {
 /** Jeder Wert steht für sich; so kommt er auch beim Dienst an. */
 export type StatsReport = Record<string, string | string[]>
 
+/** Angaben zum System; ein älterer Dienst kennt sie nicht und wiese den ganzen Bericht ab (`withoutSystem`). */
+export const SYSTEM_KEYS = ['platform', 'os', 'pkg', 'display']
+
+export const withoutSystem = (report: StatsReport): StatsReport =>
+  Object.fromEntries(Object.entries(report).filter(([k]) => !SYSTEM_KEYS.includes(k)))
+
 export const STATS_EVERY_MS = 7 * 86_400_000
 
 /** Bereich statt genauer Zahl: wer sehr viele Projekte hat, fiele sonst auf. */
@@ -41,6 +115,7 @@ export function statsReport(i: StatsInput): StatsReport {
     // Nur Haupt- und Nebenversion.
     version: /^\d+\.\d+/.exec(i.version)?.[0] ?? '0.0',
     arch: i.arch,
+    ...(i.system ? systemInfo(i.system) : {}),
     lang: i.lang,
     appearance: i.appearance,
     projects: bucket(i.projects),

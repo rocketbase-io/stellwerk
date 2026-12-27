@@ -1694,7 +1694,7 @@
       "menu": "Dati di utilizzo anonimi…",
       "ask": "Inviare dati di utilizzo anonimi?",
       "on": "Stai inviando dati di utilizzo anonimi.",
-      "detail": "Al massimo una volta a settimana viene inviato al servizio stellwerk esattamente questo: intervalli invece di numeri esatti, nessun nome, nessun percorso, nessun identificativo. Il servizio conta i valori e non salva i singoli rapporti.",
+      "detail": "Al massimo una volta a settimana viene inviato al servizio stellwerk esattamente questo: intervalli invece di numeri esatti, nessun nome, nessun percorso, nessun identificativo. Il servizio conta i valori e non salva i singoli rapporti. Il servizio conta inoltre il paese da cui arriva il rapporto; non salva l’indirizzo.",
       "turnOn": "Attiva",
       "turnOff": "Disattiva"
     },
