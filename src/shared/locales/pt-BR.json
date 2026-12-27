@@ -347,7 +347,14 @@
         "auth": "é preciso entrar",
         "no-node": "Node.js ausente",
         "error": "sem conexão"
-      }
+      },
+      "containersOn": "Contêineres em {{host}}",
+      "filter": "Buscar contêineres",
+      "loading": "Consultando o servidor …",
+      "containersFailed": "Não é possível acessar {{host}} assim, ou o Docker não está em execução lá. Se o servidor pedir senha, abra primeiro um projeto diretamente nele.",
+      "noContainers": "Nenhum contêiner está em execução lá agora.",
+      "back": "Voltar",
+      "containersOnThis": "Contêineres nesta máquina …"
     }
   },
   "editor": {
@@ -1730,7 +1737,6 @@
     },
     "hosts": {
       "disconnected": "Conexão com {{host}} perdida. Pressione ↩ para reconectar.",
-      "unsupported": "Isso ainda não funciona com projetos em outra máquina ({{host}}).",
       "pickTitle": "Abrir projeto em outra máquina",
       "folderTitle": "Pasta do projeto em {{host}}",
       "offerNode": "Falta o Node.js em {{host}}",
@@ -1741,7 +1747,11 @@
       "loginOk": "Abrir terminal",
       "noNode": "Falta o Node.js em {{host}}",
       "noNodeDetail": "O stellwerk precisa lá do Node.js 20 ou mais recente. Instale-o na máquina e tente de novo. {{detail}}",
-      "failed": "Não foi possível conectar a {{host}}"
+      "failed": "Não foi possível conectar a {{host}}",
+      "uploadTooMany": "Arquivos demais de uma vez (mais de {{max}}). Use scp ou git para isso.",
+      "uploadTooLarge": "Grande demais para copiar (mais de {{max}} MB). Use scp ou git para isso.",
+      "detached": "Conexão com {{host}} perdida. O terminal continua em execução lá; o stellwerk se reconecta assim que a conexão voltar (↩ tenta agora).",
+      "connecting": "Conectando a {{host}} … (↩ tenta agora)"
     }
   },
   "claude": {

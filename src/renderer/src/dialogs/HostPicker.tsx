@@ -15,9 +15,11 @@ interface Row {
  * jedes andere SSH-Ziel lässt sich eintippen. ↑↓ wählt, ↩ verbindet.
  */
 export function HostPicker({
+  id,
   options,
   onDone,
 }: {
+  id: number
   options: HostPickOptions
   onDone(host: HostRef | null): void
 }): React.JSX.Element {
@@ -25,26 +27,56 @@ export function HostPicker({
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  /** Container auf einem SSH-Server: `list` null = wird gefragt, `failed` = nicht erreichbar oder kein Docker. */
+  const [remote, setRemote] = useState<{
+    via: string
+    list: { name: string; image: string }[] | null
+    failed: boolean
+  } | null>(null)
+
+  const loadContainers = (via: string): void => {
+    setRemote({ via, list: null, failed: false })
+    setQuery('')
+    setPicked(null)
+    void window.stellwerk
+      .hostContainers(id, via)
+      .catch(() => null)
+      .then((list) =>
+        setRemote((r) => (r?.via === via ? { via, list: list ?? [], failed: list === null } : r)),
+      )
+  }
 
   const rows = useMemo(() => {
     const { ssh, containers, wsl } = options.choices
-    const all: Row[] = [
-      ...wsl.map((distro): Row => ({ host: { kind: 'wsl', distro }, kind: 'wsl', name: distro, detail: '' })),
-      ...ssh.map((host): Row => ({ host: { kind: 'ssh', host }, kind: 'ssh', name: host, detail: '' })),
-      ...containers.map((c): Row => ({
-        host: { kind: 'container', name: c.name },
-        kind: 'containers',
-        name: c.name,
-        detail: c.image,
-      })),
-    ]
+    const all: Row[] = remote
+      ? (remote.list ?? []).map((c): Row => ({
+          host: { kind: 'container', name: c.name, via: remote.via },
+          kind: 'containers',
+          name: c.name,
+          detail: c.image,
+        }))
+      : [
+          ...wsl.map((distro): Row => ({
+            host: { kind: 'wsl', distro },
+            kind: 'wsl',
+            name: distro,
+            detail: '',
+          })),
+          ...ssh.map((host): Row => ({ host: { kind: 'ssh', host }, kind: 'ssh', name: host, detail: '' })),
+          ...containers.map((c): Row => ({
+            host: { kind: 'container', name: c.name },
+            kind: 'containers',
+            name: c.name,
+            detail: c.image,
+          })),
+        ]
     const q = query.trim()
     const hits = q ? all.filter((r) => `${r.name} ${r.detail}`.toLowerCase().includes(q.toLowerCase())) : all
     // Getipptes, das kein bekannter Name ist: als eigenes SSH-Ziel anbieten.
-    if (q && isSshTarget(q) && !ssh.includes(q))
+    if (!remote && q && isSshTarget(q) && !ssh.includes(q))
       hits.unshift({ host: { kind: 'ssh', host: q }, kind: 'ssh', name: q, detail: '' })
     return hits
-  }, [options.choices, query])
+  }, [options.choices, query, remote])
 
   const row = rows.find((r) => hostKey(r.host) === picked) ?? rows[0]
   useEffect(() => {
@@ -65,12 +97,14 @@ export function HostPicker({
 
   return (
     <>
-      <div className="dialog-title">{options.title}</div>
+      <div className="dialog-title">
+        {remote ? t('hosts.containersOn', { host: remote.via }) : options.title}
+      </div>
       <input
         data-autofocus
         className="folder-input"
         value={query}
-        placeholder={t('hosts.placeholder')}
+        placeholder={remote ? t('hosts.filter') : t('hosts.placeholder')}
         aria-label={options.title}
         spellCheck={false}
         autoCapitalize="off"
@@ -96,10 +130,34 @@ export function HostPicker({
             </div>
           </div>
         ))}
-        {!rows.length && <div className="folder-empty">{t('hosts.none')}</div>}
+        {!rows.length && (
+          <div className="folder-empty">
+            {!remote
+              ? t('hosts.none')
+              : remote.list === null
+                ? t('hosts.loading')
+                : remote.failed
+                  ? t('hosts.containersFailed', { host: remote.via })
+                  : t('hosts.noContainers')}
+          </div>
+        )}
       </div>
       <div className="folder-hint">{t('hosts.hint')}</div>
       <div className="dialog-actions">
+        {remote ? (
+          <button className="dialog-btn plain" onClick={() => setRemote(null)}>
+            {t('hosts.back')}
+          </button>
+        ) : (
+          row?.host.kind === 'ssh' && (
+            <button
+              className="dialog-btn plain"
+              onClick={() => loadContainers((row.host as { host: string }).host)}
+            >
+              {t('hosts.containersOnThis')}
+            </button>
+          )
+        )}
         <span className="side-spacer" />
         <button className="dialog-btn" onClick={() => onDone(null)}>
           {t('hosts.cancel')}

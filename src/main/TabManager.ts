@@ -14,7 +14,7 @@ import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
 import { isAbsPath, isUnder, pathKey } from '@shared/paths'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
-import { isProjectMarkKind } from '@shared/types'
+import { INITIAL_PTY_SIZE, isProjectMarkKind } from '@shared/types'
 import { cleanRuns } from '@shared/run'
 import type {
   AppState,
@@ -54,6 +54,22 @@ export interface TabHosts {
   connect(host: HostRef): void
   /** Befehl, der ein Terminal im Ordner `cwd` des Hosts öffnet. */
   terminal(host: HostRef, tabId: string, cwd: string): PtyLaunch
+  /**
+   * Terminal, das auf dem Host weiterläuft (`agent/keeper.ts`): öffnen oder, gibt es `id` dort schon, wieder
+   * anhängen. null = der Host kann das nicht, dann nimmt der Tab `terminal()`.
+   */
+  openPty(
+    host: HostRef,
+    id: string,
+    cwd: string,
+    cols: number,
+    rows: number,
+  ): Promise<{ fresh: boolean; replay: string } | null>
+  writePty(host: HostRef, id: string, data: string): void
+  resizePty(host: HostRef, id: string, cols: number, rows: number): void
+  killPty(host: HostRef, id: string): void
+  /** Der Nutzer will verbinden (↩ im Tab): Anmeldung anbieten, wenn der Host eine braucht. */
+  login(host: HostRef): void
   states(): HostState[]
 }
 
@@ -63,6 +79,11 @@ const NO_HOSTS: TabHosts = {
   terminal: () => {
     throw new Error('no hosts')
   },
+  openPty: async () => null,
+  writePty: () => {},
+  resizePty: () => {},
+  killPty: () => {},
+  login: () => {},
   states: () => [],
 }
 
@@ -93,6 +114,16 @@ interface RuntimeTab {
   transcript: TabInspection['claude']
   /** Terminal eines Hosts ist weg (Verbindung getrennt): ↩ verbindet neu. */
   disconnected: boolean
+  /** Das Terminal führt der Host (`openPty`), nicht ein lokales pty. */
+  hostPty: boolean
+  /** Wartet auf die Verbindung zum Host, um sein Terminal zu öffnen. */
+  waiting: boolean
+  opening: boolean
+  /** Befehl, der nach dem Start der Shell auf dem Host getippt wird. */
+  start: string | null
+  startTimer: NodeJS.Timeout | null
+  cols: number
+  rows: number
 }
 
 export interface ClaudeEvent {
@@ -237,6 +268,10 @@ export class TabManager {
   close(id: string): void {
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab) return
+    const host = this.hostOf(tab)
+    // Auch ohne Verbindung: das Terminal läuft auf dem Host womöglich noch und soll dort enden.
+    if (host && (tab.hostPty || tab.waiting)) this.hosts.killPty(host, id)
+    tab.hostPty = false
     this.pty.kill(id)
     this.remove(tab)
   }
@@ -664,11 +699,106 @@ export class TabManager {
 
   write(id: string, data: string): void {
     const tab = this.tabs.find((t) => t.id === id)
-    if (tab?.disconnected) {
+    const host = tab ? this.hostOf(tab) : null
+    if (tab && host && tab.hostPty) return this.hosts.writePty(host, id, data)
+    if (tab && (tab.disconnected || tab.waiting)) {
       if (/[\r\n]/.test(data)) this.reconnect(tab)
       return
     }
     this.pty.write(id, data)
+  }
+
+  /** Ausgabe eines Terminals, das der Host führt. */
+  hostPtyData(id: string, data: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab?.hostPty) return
+    this.events.onPtyData(id, data)
+    // Startbefehl erst tippen, wenn die Shell fertig ist: Ausgabe 300 ms ruhig (wie `PtyManager`).
+    if (tab.start) this.typeSoon(tab, 300)
+  }
+
+  /** Das Terminal auf dem Host ist beendet (Shell verlassen): der Tab geht mit. */
+  hostPtyExit(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab?.hostPty || this.quitting) return
+    tab.hostPty = false
+    this.remove(tab)
+  }
+
+  /**
+   * Die Verbindung zu einem Host steht (wieder) oder ist weg. Terminals, die der Host führt, laufen dort weiter:
+   * ohne Verbindung zeigen sie das an, mit ihr hängen sie sich von selbst wieder an.
+   */
+  hostChanged(host: HostRef, ready: boolean): void {
+    for (const tab of this.tabs) {
+      if (!sameHost(this.hostOf(tab), host)) continue
+      if (ready) {
+        if (tab.waiting) void this.openRemote(tab)
+      } else if (tab.hostPty) {
+        tab.hostPty = false
+        tab.waiting = true
+        this.events.onPtyData(
+          tab.id,
+          `\r\n\x1b[33m${i18nT('app:hosts.detached', { host: hostLabel(host) })}\x1b[0m\r\n`,
+        )
+      }
+    }
+    this.emit()
+  }
+
+  private typeSoon(tab: RuntimeTab, ms: number): void {
+    if (tab.startTimer) clearTimeout(tab.startTimer)
+    tab.startTimer = setTimeout(() => {
+      tab.startTimer = null
+      const host = this.hostOf(tab)
+      const cmd = tab.start
+      tab.start = null
+      if (host && cmd && tab.hostPty) this.hosts.writePty(host, tab.id, `${cmd}\r`)
+    }, ms)
+  }
+
+  /** Terminal eines Tabs auf seinem Host öffnen; ohne Verbindung wartet der Tab, bis sie steht. */
+  private async openRemote(tab: RuntimeTab): Promise<void> {
+    const host = this.hostOf(tab)
+    if (!host || tab.opening || tab.hostPty) return
+    if (!this.hosts.ready(host)) {
+      if (!tab.waiting) {
+        tab.waiting = true
+        this.events.onPtyData(
+          tab.id,
+          `\x1b[2m${i18nT('app:hosts.connecting', { host: hostLabel(host) })}\x1b[0m\r\n`,
+        )
+      }
+      return this.hosts.connect(host)
+    }
+    tab.opening = true
+    try {
+      const opened = await this.hosts.openPty(host, tab.id, tab.cwd, tab.cols, tab.rows)
+      if (!this.tabs.includes(tab)) {
+        if (opened) this.hosts.killPty(host, tab.id)
+        return
+      }
+      tab.waiting = false
+      tab.disconnected = false
+      if (!opened) {
+        // Der Host kann keine eigenen Terminals halten: eines über ssh, das mit der Verbindung endet.
+        const start = tab.start ?? undefined
+        tab.start = null
+        this.pty.spawn(tab.id, homedir(), start, undefined, this.hosts.terminal(host, tab.id, tab.cwd))
+        return
+      }
+      tab.hostPty = true
+      // Bildschirm leeren und die bisherige Ausgabe zeigen: das Terminal lief vielleicht schon.
+      this.events.onPtyData(tab.id, `\x1bc${opened.replay}`)
+      // Lief es schon, läuft auch darin, was gestartet war (Claude): nichts erneut tippen.
+      if (!opened.fresh) tab.start = null
+      else if (tab.start) this.typeSoon(tab, 4000)
+    } catch {
+      tab.waiting = true
+    } finally {
+      tab.opening = false
+      this.emit()
+    }
   }
 
   /** Host eines Tabs: der seines Projekts. Tabs ohne Projekt laufen immer hier. */
@@ -694,14 +824,23 @@ export class TabManager {
 
   private reconnect(tab: RuntimeTab): void {
     const host = this.hostOf(tab)
+    if (!host) return
+    this.hosts.login(host)
+    if (tab.waiting) return void this.openRemote(tab)
     tab.disconnected = false
-    if (host) this.hosts.connect(host)
     this.events.onPtyData(tab.id, '\r\n')
     this.spawn(tab, tab.sessionId)
     this.changed()
   }
 
   resize(id: string, cols: number, rows: number): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    const host = tab ? this.hostOf(tab) : null
+    if (tab && host && cols >= 2 && rows >= 2) {
+      tab.cols = Math.floor(cols)
+      tab.rows = Math.floor(rows)
+      if (tab.hostPty) return this.hosts.resizePty(host, id, tab.cols, tab.rows)
+    }
     this.pty.resize(id, cols, rows)
   }
 
@@ -818,6 +957,13 @@ export class TabManager {
       pins: [],
       transcript: null,
       disconnected: false,
+      hostPty: false,
+      waiting: false,
+      opening: false,
+      start: null,
+      startTimer: null,
+      cols: INITIAL_PTY_SIZE.cols,
+      rows: INITIAL_PTY_SIZE.rows,
     }
   }
 
@@ -830,8 +976,8 @@ export class TabManager {
     const start = resumeId ? resumeCommand(resumeId, name, fork) : command
     const host = this.hostOf(tab)
     if (!host) return this.pty.spawn(tab.id, tab.cwd, start)
-    this.hosts.connect(host)
-    this.pty.spawn(tab.id, homedir(), start, undefined, this.hosts.terminal(host, tab.id, tab.cwd))
+    tab.start = start ?? null
+    void this.openRemote(tab)
   }
 
   private validCwd(cwd: string): string {
@@ -1042,7 +1188,7 @@ export class TabManager {
             storeDirty = true
           }
           local.push({ id: t.id, pid, cwd: t.cwd })
-        } else if (!t.disconnected) {
+        } else if (!t.disconnected && !t.waiting) {
           const entry = remote.get(hostKey(host)) ?? { host, probes: [] }
           entry.probes.push({ id: t.id, pid: null, cwd: t.cwd })
           remote.set(hostKey(host), entry)

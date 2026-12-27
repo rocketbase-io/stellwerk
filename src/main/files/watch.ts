@@ -5,7 +5,7 @@ import { isBroadRoot } from './guard'
 const DEBOUNCE_MS = 200
 /** node_modules und Caches von Build-Werkzeugen (sonst löst jeder Build ständig git-Abfragen aus). */
 const IGNORE =
-  /(^|\/)(node_modules|\.DS_Store|\.next|\.nuxt|\.svelte-kit|\.turbo|\.parcel-cache|\.cache|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle)(\/|$)|\.stellwerk-\d+-\d+\.tmp$/
+  /(^|\/)(node_modules|\.DS_Store|\.next|\.nuxt|\.svelte-kit|\.turbo|\.parcel-cache|\.cache|__pycache__|\.pytest_cache|\.mypy_cache|\.gradle)(\/|$)|\.stellwerk-\d+-\d+\.tmp$|(^|\/)\.stellwerk-upload-[0-9a-f-]+\.tmp(\/|$)/
 
 /** Einordnung eines Watcher-Pfads (relativ zum Projektordner). */
 export function classify(rel: string): 'ignore' | 'git' | 'file' {

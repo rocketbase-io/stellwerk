@@ -59,7 +59,7 @@ function Frame({ item }: { item: DialogItem }): React.JSX.Element {
         ) : item.type === 'folder' ? (
           <FolderPicker id={item.id} options={item.options} onDone={item.resolve} />
         ) : item.type === 'host' ? (
-          <HostPicker options={item.options} onDone={item.resolve} />
+          <HostPicker id={item.id} options={item.options} onDone={item.resolve} />
         ) : item.type === 'projectBar' ? (
           <ProjectBarDialog onDone={() => item.resolve(null)} />
         ) : item.type === 'about' ? (

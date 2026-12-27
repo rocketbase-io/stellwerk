@@ -100,6 +100,11 @@ export class Dialogs {
     return this.pending.get(id)?.type === 'folder'
   }
 
+  /** Läuft gerade diese Auswahl eines Hosts? Nur dann fragt der Renderer nach Containern auf einem Server. */
+  isPickingHost(id: number): boolean {
+    return this.pending.get(id)?.type === 'host'
+  }
+
   /** Host der laufenden Ordnerauswahl; null = dieser Rechner. */
   pickingHost(id: number): HostRef | null {
     return this.pending.get(id)?.host ?? null

@@ -347,7 +347,14 @@
         "auth": "Anmeldung nötig",
         "no-node": "Node.js fehlt",
         "error": "nicht verbunden"
-      }
+      },
+      "containersOn": "Container auf {{host}}",
+      "filter": "Container suchen",
+      "loading": "Frage den Server …",
+      "containersFailed": "{{host}} ist so nicht erreichbar, oder dort läuft kein Docker. Verlangt der Server ein Passwort, öffne zuerst ein Projekt direkt auf ihm.",
+      "noContainers": "Dort läuft gerade kein Container.",
+      "back": "Zurück",
+      "containersOnThis": "Container auf diesem Rechner …"
     }
   },
   "editor": {
@@ -1730,7 +1737,6 @@
     },
     "hosts": {
       "disconnected": "Verbindung zu {{host}} getrennt. ↩ verbindet neu.",
-      "unsupported": "Das geht bei Projekten auf einem anderen Rechner ({{host}}) noch nicht.",
       "pickTitle": "Projekt auf anderem Rechner öffnen",
       "folderTitle": "Projektordner auf {{host}}",
       "offerNode": "Auf {{host}} fehlt Node.js",
@@ -1741,7 +1747,11 @@
       "loginOk": "Terminal öffnen",
       "noNode": "Auf {{host}} fehlt Node.js",
       "noNodeDetail": "stellwerk braucht dort Node.js ab Version 20. Installiere es auf dem Rechner und versuch es erneut. {{detail}}",
-      "failed": "Verbindung zu {{host}} fehlgeschlagen"
+      "failed": "Verbindung zu {{host}} fehlgeschlagen",
+      "uploadTooMany": "Zu viele Dateien auf einmal (mehr als {{max}}). Nimm dafür scp oder git.",
+      "uploadTooLarge": "Zu groß zum Kopieren (mehr als {{max}} MB). Nimm dafür scp oder git.",
+      "detached": "Verbindung zu {{host}} getrennt. Das Terminal läuft dort weiter; stellwerk hängt sich wieder an, sobald die Verbindung steht (↩ versucht es sofort).",
+      "connecting": "Verbinde mit {{host}} … (↩ versucht es sofort)"
     }
   },
   "claude": {

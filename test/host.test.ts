@@ -22,6 +22,7 @@ import {
 import { decode, dispatch, encode, Peer, READY_MARK, remoteProxy } from '../src/main/host/rpc'
 import { classifyFailure, HostManager, parseProbe, type HostDeps } from '../src/main/host/HostManager'
 import type { HostEvent } from '../src/main/host/services'
+import { uploadEntries } from '../src/main/host/upload'
 
 const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 async function until(check: () => boolean, ms = 8000): Promise<void> {
@@ -375,6 +376,86 @@ describe('host manager', () => {
       const commits = await api.time.commits(project, Date.now() - 3_600_000, Date.now() + 60_000)
       expect(commits.map((c) => c.commit.subject)).toEqual(['init'])
       expect(await api.lsp.start('g1', home, 'typescript', 'c')).toEqual({ ok: false, code: 'home' })
+    })
+
+    it('copies files from this machine into the project, asks before replacing and keeps the old ones', async () => {
+      const api = manager.api(host)
+      const src = join(base, 'src-files')
+      mkdirSync(join(src, 'assets/deep'), { recursive: true })
+      writeFileSync(join(src, 'assets/deep/a.bin'), Buffer.alloc(5 * 1024 * 1024, 7))
+      writeFileSync(join(src, 'assets/empty.txt'), '')
+      writeFileSync(join(src, 'note.txt'), 'eins')
+      mkdirSync(join(project, 'docs'))
+      const first = await uploadEntries(
+        api,
+        project,
+        'docs',
+        [join(src, 'assets'), join(src, 'note.txt')],
+        null,
+      )
+      expect(first).toEqual({
+        added: [
+          { name: 'assets', isDir: true },
+          { name: 'note.txt', isDir: false },
+        ],
+        exists: [],
+      })
+      expect(
+        readFileSync(join(project, 'docs/assets/deep/a.bin')).equals(Buffer.alloc(5 * 1024 * 1024, 7)),
+      ).toBe(true)
+      expect(readFileSync(join(project, 'docs/assets/empty.txt'), 'utf8')).toBe('')
+      expect(readdirSync(join(project, 'docs')).sort()).toEqual(['assets', 'note.txt'])
+
+      writeFileSync(join(src, 'note.txt'), 'zwei')
+      expect(await uploadEntries(api, project, 'docs', [join(src, 'note.txt')], null)).toEqual({
+        added: [],
+        exists: ['note.txt'],
+      })
+      expect((await uploadEntries(api, project, 'docs', [join(src, 'note.txt')], 'both')).added[0].name).toBe(
+        'note 2.txt',
+      )
+      await uploadEntries(api, project, 'docs', [join(src, 'note.txt')], 'replace')
+      expect(readFileSync(join(project, 'docs/note.txt'), 'utf8')).toBe('zwei')
+      await expect(uploadEntries(api, project, '../home', [join(src, 'note.txt')], null)).rejects.toThrow()
+      const token = await api.files.uploadBegin(project, 'docs')
+      await expect(
+        api.files.uploadPut(project, 'docs', token, '../../escape.txt', Buffer.from('x')),
+      ).rejects.toThrow()
+      await api.files.uploadAbort(project, 'docs', token)
+      expect(readdirSync(join(project, 'docs')).filter((n) => n.startsWith('.stellwerk'))).toEqual([])
+    })
+
+    it('keeps a terminal running on the host across a dropped line', async () => {
+      let api = manager.api(host)
+      if (!(await api.pty.available())) return
+      const out = (): string =>
+        events.flatMap((e) => (e.type === 'pty-data' && e.id === 'tab-keep' ? [e.data] : [])).join('')
+      const opened = await api.pty.open('tab-keep', project, 100, 30)
+      expect(opened).toEqual({ fresh: true, replay: '' })
+      await api.pty.write('tab-keep', 'stty size; echo "id=$STELLWERK_TAB_ID"; pwd\n')
+      await until(() => out().includes('id=tab-keep') && out().includes('30 100'))
+      expect(out()).toContain(project)
+      await api.pty.resize('tab-keep', 90, 20)
+      await api.pty.write('tab-keep', 'stty size; sleep 300 &\n')
+      await until(() => out().includes('20 90'))
+
+      // Leitung weg: neuer Agent, dasselbe Terminal mit seiner bisherigen Ausgabe, das Programm darin läuft noch.
+      manager.closeAll()
+      manager = new HostManager(deps())
+      api = manager.api(host)
+      events.length = 0
+      const again = await api.pty.open('tab-keep', project, 90, 20)
+      expect(again.fresh).toBe(false)
+      expect(again.replay).toContain('id=tab-keep')
+      await api.pty.write('tab-keep', 'jobs; echo "noch da"\n')
+      await until(() => out().includes('noch da') && /sleep 300/.test(out()))
+      await api.pty.write('tab-keep', 'kill %1; exit 7\n')
+      await until(() => events.some((e) => e.type === 'pty-exit' && e.id === 'tab-keep'))
+      expect(events.find((e) => e.type === 'pty-exit')).toMatchObject({ code: 7 })
+      // Geschlossen von außen: das Programm bekommt SIGHUP.
+      await api.pty.open('tab-kill', project, 80, 24)
+      await api.pty.kill('tab-kill')
+      await until(() => events.some((e) => e.type === 'pty-exit' && e.id === 'tab-kill'))
     })
 
     it('does not reinstall an agent that is already there and reconnects after the line drops', async () => {

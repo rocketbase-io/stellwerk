@@ -341,7 +341,14 @@
         "auth": "需要登录",
         "no-node": "缺少 Node.js",
         "error": "未连接"
-      }
+      },
+      "containersOn": "{{host}} 上的容器",
+      "filter": "搜索容器",
+      "loading": "正在询问服务器…",
+      "containersFailed": "无法以这种方式连接 {{host}}，或那里没有运行 Docker。如果服务器要求输入密码，请先直接在它上面打开一个项目。",
+      "noContainers": "那里目前没有正在运行的容器。",
+      "back": "返回",
+      "containersOnThis": "这台机器上的容器…"
     }
   },
   "editor": {
@@ -1681,7 +1688,6 @@
     },
     "hosts": {
       "disconnected": "与 {{host}} 的连接已断开。按 ↩ 重新连接。",
-      "unsupported": "其他机器（{{host}}）上的项目暂不支持此操作。",
       "pickTitle": "打开其他机器上的项目",
       "folderTitle": "{{host}} 上的项目文件夹",
       "offerNode": "{{host}} 上缺少 Node.js",
@@ -1692,7 +1698,11 @@
       "loginOk": "打开终端",
       "noNode": "{{host}} 上缺少 Node.js",
       "noNodeDetail": "stellwerk 需要那里有 Node.js 20 或更高版本。请在那台机器上安装后重试。{{detail}}",
-      "failed": "无法连接到 {{host}}"
+      "failed": "无法连接到 {{host}}",
+      "uploadTooMany": "一次复制的文件太多（超过 {{max}} 个）。请改用 scp 或 git。",
+      "uploadTooLarge": "太大，无法复制（超过 {{max}} MB）。请改用 scp 或 git。",
+      "detached": "与 {{host}} 的连接已断开。终端仍在那边运行；连接恢复后 stellwerk 会重新接上（按 ↩ 立即重试）。",
+      "connecting": "正在连接 {{host}}…（按 ↩ 立即重试）"
     }
   },
   "claude": {

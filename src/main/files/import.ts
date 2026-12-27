@@ -9,7 +9,7 @@ import { isInside } from './guard'
 const stats = (p: string): Promise<{ isDirectory(): boolean } | null> => lstat(p).catch(() => null)
 
 /** Nächster freier Name wie im Finder: „bild.png“ → „bild 2.png“. */
-async function freePath(dest: string): Promise<string> {
+export async function freePath(dest: string): Promise<string> {
   const ext = extname(dest)
   const stem = join(dirname(dest), basename(dest, ext))
   for (let n = 2; ; n++) if (!(await stats(`${stem} ${n}${ext}`))) return `${stem} ${n}${ext}`

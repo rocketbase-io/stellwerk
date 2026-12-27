@@ -8,7 +8,8 @@ export type DialogItem = { key: number } & (
   | { type: 'ask'; options: AskOptions; resolve(id: string): void }
   /** `id` = Auswahl in Main; nur damit lassen sich Ordner auflisten. */
   | { type: 'folder'; id: number; options: FolderOptions; resolve(path: string | null): void }
-  | { type: 'host'; options: HostPickOptions; resolve(host: HostRef | null): void }
+  /** `id` = Auswahl in Main; nur damit lassen sich Container eines Servers abfragen. */
+  | { type: 'host'; id: number; options: HostPickOptions; resolve(host: HostRef | null): void }
   | { type: 'image'; groupId: string; resolve(path: string | null): void }
   | { type: 'projectBar'; resolve(v: null): void }
   | { type: 'about'; version: string; resolve(v: null): void }
@@ -90,7 +91,7 @@ window.stellwerk.onDialog((r) => {
     r.type === 'ask'
       ? push({ type: 'ask', options: r.options, resolve })
       : r.type === 'host'
-        ? push({ type: 'host', options: r.options, resolve })
+        ? push({ type: 'host', id: r.id, options: r.options, resolve })
         : push({ type: 'folder', id: r.id, options: r.options, resolve })
   fromMain.set(r.id, key)
 })

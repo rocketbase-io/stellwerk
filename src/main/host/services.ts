@@ -1,12 +1,14 @@
 // Alles, was stellwerk auf dem Rechner eines Projekts tut: Dateien, git, Prozesse. Dieselben Funktionen laufen im
 // Hauptprozess (Projekt auf diesem Rechner) und im Agent (`src/agent/`, Projekt auf einem Host). Deshalb hier kein
 // Electron, und jeder Aufruf nimmt und liefert nur, was sich als JSON übertragen lässt (dazu Bytes, Map und Set).
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { homedir, hostname, userInfo } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import type {
+  FileImportMode,
   FileWriteOptions,
   FilesChanged,
   GitAction,
@@ -20,11 +22,14 @@ import type {
 import { isPdfPath } from '@shared/images'
 import { t } from '@shared/i18n'
 import { listFiles } from '../files/list'
+import { freePath } from '../files/import'
 import { createEntry, readTextFile, renameEntry, writeTextFile } from '../files/fs'
 import { MAX_IMAGE_BYTES, readImage, toImage } from '../files/image'
 import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from '../files/pdf'
 import { isBroadRoot, isInside, resolveInside } from '../files/guard'
 import { suggestRuns } from '../run/suggest'
+import { projectLogo } from '../projectLogo'
+import { cleanLogoPath } from '@shared/project'
 import { cleanRuns } from '@shared/run'
 import { LocalHistory } from '../files/history'
 import { checkProject, stopCheck } from '../files/check'
@@ -53,6 +58,8 @@ import { GitService } from '../git/repo'
 import { LspManager } from '../lsp/LspManager'
 import { ActivityReader } from '../claude/activity'
 import { readCommits } from '../time/commits'
+import { KeeperClient, keeperSocket, startKeeper } from './terminals'
+import { KEEPER_SOCKET } from '../../agent/keeper'
 import { gitBuffer } from '../git/run'
 import { CONTEXT_DIR_NAME, installGroupHook } from '../claude/hooks'
 
@@ -65,6 +72,8 @@ export interface ServiceCtx {
   /** Ereignis an stellwerk. */
   emit(event: HostEvent): void
   confirm(o: { message: string; detail: string; ok: string }): Promise<boolean>
+  /** Nur im Agent: Node und Datei, mit denen sich der Halter der Terminals starten lässt (`agent/keeper.ts`). */
+  keeper?: { node: string; script: string }
   /** Startbefehl eines Sprachservers aus einem Plugin (nur auf diesem Rechner). */
   pluginServer?(key: string): { command: string; args: string[]; extensions: string[] } | null
 }
@@ -72,6 +81,9 @@ export interface ServiceCtx {
 export type HostEvent =
   | { type: 'files'; change: FilesChanged }
   | { type: 'open-terminal'; groupId: string; cwd: string }
+  /** Ausgabe bzw. Ende eines Terminals, das der Halter auf dem Host führt (`pty`). */
+  | { type: 'pty-data'; id: string; data: string }
+  | { type: 'pty-exit'; id: string; code: number }
   | { type: 'lsp-message'; groupId: string; lang: LspLang; msg: unknown }
   | { type: 'lsp-status'; status: LspStatus }
   /** Daten bzw. Ende einer weitergeleiteten Verbindung (`net`). */
@@ -99,6 +111,19 @@ const GIT_VIEW = [
   'action',
 ] as const
 export type GitViewMethod = (typeof GIT_VIEW)[number]
+
+/** Zwischenordner eines Uploads; der Name passt auf das Muster, das der Watcher übergeht. */
+const uploadDir = (token: string): string => {
+  if (!/^[0-9a-f-]{36}$/.test(token)) throw new Error('invalid upload')
+  return `.stellwerk-upload-${token}.tmp`
+}
+
+/** Ein Name ohne Ordneranteil. */
+const plainName = (name: string): string => {
+  if (typeof name !== 'string' || !name || name === '.' || name === '..' || /[/\\\0]/.test(name))
+    throw new Error(t('editor:errors.invalidPath'))
+  return name
+}
 
 export function createServices(ctx: ServiceCtx) {
   const history = new LocalHistory(join(ctx.dataDir, 'history'))
@@ -131,6 +156,16 @@ export function createServices(ctx: ServiceCtx) {
   })
   let contexts = new Map<string, string>()
   const sockets = new Map<number, Socket>()
+  const socketPath = ctx.keeper ? keeperSocket(ctx.dataDir, KEEPER_SOCKET) : null
+  const keeper =
+    ctx.keeper && socketPath
+      ? new KeeperClient({
+          socket: socketPath,
+          start: () => startKeeper(ctx.keeper!.node, ctx.keeper!.script, socketPath),
+          onData: (id, data) => ctx.emit({ type: 'pty-data', id, data }),
+          onExit: (id, code) => ctx.emit({ type: 'pty-exit', id, code }),
+        })
+      : null
   const activities = new Map<string, ActivityReader>()
   /** Prüft `rel` und liefert den Projektordner zurück. */
   const checked = (root: string, rel: string): string => {
@@ -203,6 +238,64 @@ export function createServices(ctx: ServiceCtx) {
       watch: (groupId: string, root: string) => watcher.watch(groupId, root),
       unwatch: (groupId: string) => watcher.unwatch(groupId),
       closeWatchers: () => watcher.closeAll(),
+      // Dateien von stellwerks Rechner hierher (`host/upload.ts`): erst alles in einen Zwischenordner neben dem Ziel.
+      async uploadExisting(root: string, dir: string, names: string[]) {
+        const target = resolveInside(root, dir)
+        const out: string[] = []
+        for (const name of names.map(plainName))
+          if (await lstat(join(target, name)).catch(() => null)) out.push(name)
+        return out
+      },
+      async uploadBegin(root: string, dir: string) {
+        const token = randomUUID()
+        await mkdir(join(resolveInside(root, dir), uploadDir(token)), { recursive: true })
+        return token
+      },
+      async uploadPut(
+        root: string,
+        dir: string,
+        token: string,
+        rel: string,
+        data: Uint8Array | null,
+        append = false,
+      ) {
+        const base = join(resolveInside(root, dir), uploadDir(token))
+        // Im Zwischenordner bleiben: keine Verknüpfungen (es gibt dort nur, was diese Aufrufe anlegten), kein `..`.
+        const abs = resolve(base, rel)
+        if (abs === base || !isInside(base, abs)) throw new Error(t('editor:errors.invalidPath'))
+        if (data === null) return void (await mkdir(abs, { recursive: true }))
+        await mkdir(dirname(abs), { recursive: true })
+        await writeFile(abs, data, { flag: append ? 'a' : 'wx' })
+      },
+      async uploadEnd(
+        root: string,
+        dir: string,
+        token: string,
+        items: { name: string; isDir: boolean }[],
+        mode: FileImportMode | null,
+      ) {
+        const target = resolveInside(root, dir)
+        const tmp = join(target, uploadDir(token))
+        const added: { name: string; isDir: boolean }[] = []
+        try {
+          for (const item of items) {
+            const name = plainName(item.name)
+            let dest = join(target, name)
+            if (await lstat(dest).catch(() => null)) {
+              if (mode === 'replace') await ctx.trash(dest)
+              else dest = await freePath(dest)
+            }
+            await rename(join(tmp, name), dest)
+            added.push({ name: basename(dest), isDir: item.isDir })
+          }
+        } finally {
+          await rm(tmp, { recursive: true, force: true })
+        }
+        return added
+      },
+      async uploadAbort(root: string, dir: string, token: string) {
+        await rm(join(resolveInside(root, dir), uploadDir(token)), { recursive: true, force: true })
+      },
       historyList: (root: string, rel: string) => history.list(checked(root, rel), rel),
       historyRead: (root: string, rel: string, id: string) =>
         history.read(checked(root, rel), rel, String(id)),
@@ -212,6 +305,8 @@ export function createServices(ctx: ServiceCtx) {
 
     project: {
       builders: (root: string) => readBuilders(root),
+      logo: (root: string, path: string, fresh: boolean) =>
+        projectLogo(root, cleanLogoPath(path), fresh === true),
       /** Vorschläge für Startprofile aus dem, was im Projekt liegt. */
       suggestRuns: (root: string, have: unknown) =>
         isBroadRoot(root) ? [] : suggestRuns(root, readBuilders(root), cleanRuns(have)),
@@ -254,6 +349,27 @@ export function createServices(ctx: ServiceCtx) {
       refreshGit: () => inspector.refreshGit(),
       dirtyIn: (cwd: string) => inspector.dirtyIn(cwd),
       lastCommitAt: (root: string, file: string) => inspector.lastCommitAt(root, file),
+    },
+
+    /**
+     * Terminals, die auf dem Host weiterlaufen, wenn die Leitung abreißt (`agent/keeper.ts`). Ohne `python3` gibt es
+     * sie nicht; stellwerk nimmt dann ein Terminal über ssh.
+     */
+    pty: {
+      available: async () => (keeper ? keeper.available() : false),
+      open(id: string, cwd: string, cols: number, rows: number) {
+        if (!keeper) throw new Error('no keeper')
+        if (!/^[\w:-]{1,128}$/.test(String(id))) throw new Error('invalid id')
+        return keeper.open(String(id), String(cwd), Number(cols), Number(rows), {
+          STELLWERK_TAB_ID: String(id),
+          STELLWERK_DATA_DIR: ctx.dataDir,
+          TERM_PROGRAM: 'stellwerk',
+        })
+      },
+      write: (id: string, data: string) => keeper?.write(String(id), String(data)),
+      resize: (id: string, cols: number, rows: number) =>
+        keeper?.resize(String(id), Number(cols), Number(rows)),
+      kill: (id: string) => keeper?.kill(String(id)),
     },
 
     /** Sprachserver laufen dort, wo das Projekt liegt (`lsp/LspManager.ts`); JSON-RPC wird nur durchgereicht. */

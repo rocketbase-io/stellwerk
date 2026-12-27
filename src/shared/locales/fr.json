@@ -347,7 +347,14 @@
         "auth": "connexion requise",
         "no-node": "Node.js absent",
         "error": "non connecté"
-      }
+      },
+      "containersOn": "Conteneurs sur {{host}}",
+      "filter": "Rechercher des conteneurs",
+      "loading": "Interrogation du serveur …",
+      "containersFailed": "{{host}} n'est pas joignable ainsi, ou Docker n'y tourne pas. Si le serveur demande un mot de passe, ouvre d'abord un projet directement dessus.",
+      "noContainers": "Aucun conteneur ne tourne là-bas en ce moment.",
+      "back": "Retour",
+      "containersOnThis": "Conteneurs sur cette machine …"
     }
   },
   "editor": {
@@ -1730,7 +1737,6 @@
     },
     "hosts": {
       "disconnected": "Connexion à {{host}} perdue. Appuie sur ↩ pour te reconnecter.",
-      "unsupported": "Ce n'est pas encore possible pour les projets sur une autre machine ({{host}}).",
       "pickTitle": "Ouvrir un projet sur une autre machine",
       "folderTitle": "Dossier du projet sur {{host}}",
       "offerNode": "Node.js est absent de {{host}}",
@@ -1741,7 +1747,11 @@
       "loginOk": "Ouvrir le terminal",
       "noNode": "Node.js est absent de {{host}}",
       "noNodeDetail": "stellwerk a besoin de Node.js 20 ou plus récent là-bas. Installe-le sur la machine et réessaie. {{detail}}",
-      "failed": "Connexion à {{host}} impossible"
+      "failed": "Connexion à {{host}} impossible",
+      "uploadTooMany": "Trop de fichiers à la fois (plus de {{max}}). Utilise scp ou git pour cela.",
+      "uploadTooLarge": "Trop volumineux pour être copié (plus de {{max}} Mo). Utilise scp ou git pour cela.",
+      "detached": "Connexion à {{host}} perdue. Le terminal continue de tourner là-bas ; stellwerk s'y rattache dès que la connexion revient (↩ réessaie tout de suite).",
+      "connecting": "Connexion à {{host}} … (↩ réessaie tout de suite)"
     }
   },
   "claude": {

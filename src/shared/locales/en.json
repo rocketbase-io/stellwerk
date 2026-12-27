@@ -347,7 +347,14 @@
         "auth": "sign-in needed",
         "no-node": "Node.js missing",
         "error": "not connected"
-      }
+      },
+      "containersOn": "Containers on {{host}}",
+      "filter": "Search containers",
+      "loading": "Asking the server …",
+      "containersFailed": "{{host}} cannot be reached this way, or Docker is not running there. If the server asks for a password, open a project directly on it first.",
+      "noContainers": "No container is running there right now.",
+      "back": "Back",
+      "containersOnThis": "Containers on this machine …"
     }
   },
   "editor": {
@@ -1730,7 +1737,6 @@
     },
     "hosts": {
       "disconnected": "Connection to {{host}} lost. Press ↩ to reconnect.",
-      "unsupported": "This does not work yet for projects on another machine ({{host}}).",
       "pickTitle": "Open project on another machine",
       "folderTitle": "Project folder on {{host}}",
       "offerNode": "Node.js is missing on {{host}}",
@@ -1741,7 +1747,11 @@
       "loginOk": "Open terminal",
       "noNode": "Node.js is missing on {{host}}",
       "noNodeDetail": "stellwerk needs Node.js 20 or newer there. Install it on the machine and try again. {{detail}}",
-      "failed": "Could not connect to {{host}}"
+      "failed": "Could not connect to {{host}}",
+      "uploadTooMany": "Too many files at once (more than {{max}}). Use scp or git for that.",
+      "uploadTooLarge": "Too large to copy (more than {{max}} MB). Use scp or git for that.",
+      "detached": "Connection to {{host}} lost. The terminal keeps running there; stellwerk reattaches once the connection is back (↩ tries right away).",
+      "connecting": "Connecting to {{host}} … (↩ tries right away)"
     }
   },
   "claude": {

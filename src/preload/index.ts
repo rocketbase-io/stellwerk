@@ -44,6 +44,7 @@ const api: StellwerkApi = {
   dialogShown: (id) => ipcRenderer.send(IPC.dialogShown, id),
   dialogDone: (id, value) => ipcRenderer.send(IPC.dialogDone, id, value),
   hostRetry: (host) => ipcRenderer.send(IPC.hostRetry, host),
+  hostContainers: (id, target) => ipcRenderer.invoke(IPC.hostContainers, id, target),
   browseStart: (id) => ipcRenderer.invoke(IPC.browseStart, id),
   browseDir: (id, path, hidden) => ipcRenderer.invoke(IPC.browseDir, id, path, hidden),
   browseCreate: (id, parent, name) => ipcRenderer.invoke(IPC.browseCreate, id, parent, name),

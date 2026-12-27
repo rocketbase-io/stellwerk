@@ -48,7 +48,6 @@ import { cleanLogoPath } from '@shared/project'
 import { toPosix } from '@shared/paths'
 import { isRunId, runId, type RunAction } from '@shared/run'
 import type { ViewBounds } from '@shared/plugins'
-import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
   lookGround,
@@ -64,6 +63,7 @@ import {
   type LookSettings,
   LSP_SERVERS,
   type ManualEntryInput,
+  type FileImportResult,
   type FileWriteOptions,
   type MenuCommand,
   type LspLang,
@@ -83,7 +83,8 @@ import { Dialogs } from './dialogs'
 import { tidyMenu, type MenuAction, type MenuItem } from '@shared/menu'
 import { loginPath } from './git/run'
 import { HostManager, NODE_VERSION, sshControlDir, type Forward } from './host/HostManager'
-import { hostChoices } from './host/discover'
+import { hostChoices, parseContainers } from './host/discover'
+import { uploadEntries } from './host/upload'
 import { dispatch, remoteProxy, type Remote } from './host/rpc'
 import {
   createServices,
@@ -98,6 +99,7 @@ import {
   hostCommand,
   hostKey,
   hostLabel,
+  isSshTarget,
   normalizeHost,
   runScript,
   sameHost,
@@ -222,10 +224,12 @@ const hosts = new HostManager({
     // Je Verbindung einmal: die Zustände kommen bei jeder Änderung irgendeines Hosts.
     for (const s of states) {
       const api = s.status === 'ready' ? hosts.ready(s.host) : null
-      if (!api) readyHosts.delete(s.key)
-      else if (!readyHosts.has(s.key)) {
+      if (!api) {
+        if (readyHosts.delete(s.key)) tabs.hostChanged(s.host, false)
+      } else if (!readyHosts.has(s.key)) {
         readyHosts.add(s.key)
         hostReady(s.host, api)
+        tabs.hostChanged(s.host, true)
       }
     }
   },
@@ -245,6 +249,8 @@ const local: Remote<HostApi> = remoteProxy<HostApi>(async (method, args) =>
 
 function hostEvent(e: HostEvent): void {
   if (e.type === 'open-terminal') return void tabs.create({ groupId: e.groupId, cwd: e.cwd })
+  if (e.type === 'pty-data') return tabs.hostPtyData(e.id, e.data)
+  if (e.type === 'pty-exit') return tabs.hostPtyExit(e.id)
   if (e.type === 'lsp-message') return send(IPC.lspMessage, e.groupId, e.lang, e.msg)
   if (e.type === 'lsp-status') return send(IPC.lspStatus, e.status)
   if (e.type === 'files') send(IPC.filesChanged, e.change)
@@ -329,6 +335,27 @@ const tabs = new TabManager(
     connect: (host) => void hosts.ensure(host).catch(() => {}),
     states: () => hosts.states(),
     terminal: (host, tabId, cwd) => hostLaunch(host, terminalScript(tabId, cwd)),
+    openPty: async (host, id, cwd, cols, rows) => {
+      const api = hosts.api(host)
+      return (await api.pty.available()) ? api.pty.open(id, cwd, cols, rows) : null
+    },
+    // Eingaben nur über die stehende Leitung: so bleibt ihre Reihenfolge, und ohne Leitung gehen sie nirgends hin.
+    writePty: (host, id, data) =>
+      void hosts
+        .ready(host)
+        ?.pty.write(id, data)
+        .catch(() => {}),
+    resizePty: (host, id, cols, rows) =>
+      void hosts
+        .ready(host)
+        ?.pty.resize(id, cols, rows)
+        .catch(() => {}),
+    killPty: (host, id) =>
+      void hosts
+        .api(host)
+        .pty.kill(id)
+        .catch(() => {}),
+    login: (host) => void loginHost(host),
   },
 )
 
@@ -852,13 +879,6 @@ function svc(groupId: string): { api: Remote<HostApi>; root: string; host: HostR
   return { api: host ? hosts.api(host) : local, root: info.group.cwd, host }
 }
 
-/** Was auf einem Host noch nicht geht, sagt das deutlich statt still nichts zu tun. */
-function localOnly(groupId: string): string {
-  const { root, host } = svc(groupId)
-  if (host) throw new Error(t('app:hosts.unsupported', { host: hostLabel(host) }))
-  return root
-}
-
 /** Aufruf der Git-Sicht mit dem Stand der Gruppe (Ordner der Tabs, wo Claude gerade arbeitet). */
 function gitView<M extends GitViewMethod>(g: string, method: M, ...args: GitViewArgs[M]): Promise<never> {
   const { api, root, host } = svc(g)
@@ -1046,25 +1066,20 @@ function registerFileIpc(): void {
     const { api, root } = svc(g)
     return api.files.create(root, rel, kind === 'dir' ? 'dir' : 'file')
   })
-  // Kopieren aus dem Finder: Quelle und Ziel müssen auf demselben Rechner liegen.
+  /** Dateien von diesem Rechner ins Projekt: lokal als Kopie, auf einen Host über die Leitung des Agents. */
+  const importInto = (g: string, dir: string, paths: string[], mode: unknown): Promise<FileImportResult> => {
+    const { api, root, host } = svc(g)
+    const how = mode === 'both' || mode === 'replace' ? mode : null
+    if (host) return uploadEntries(api, root, String(dir), paths, how)
+    return importEntries(resolveInside(root, dir), paths, how, (abs) => shell.trashItem(abs))
+  }
   ipcMain.handle(IPC.filesImport, (_e, g: string, dir: string, sources: unknown, mode: unknown) => {
     const paths = Array.isArray(sources) ? sources.filter((s): s is string => typeof s === 'string') : []
-    return importEntries(
-      resolveInside(localOnly(g), dir),
-      paths,
-      mode === 'both' || mode === 'replace' ? mode : null,
-      (abs) => shell.trashItem(abs),
-    )
+    return importInto(g, dir, paths, mode)
   })
   ipcMain.handle(IPC.filesImportCopied, async (_e, g: string, dir: string, mode: unknown) => {
-    const root = localOnly(g)
     const items = await clipboard.read().catch(() => [])
-    return importEntries(
-      resolveInside(root, dir),
-      await copiedFiles((format) => clipboardText(items, format)),
-      mode === 'both' || mode === 'replace' ? mode : null,
-      (abs) => shell.trashItem(abs),
-    )
+    return importInto(g, dir, await copiedFiles((format) => clipboardText(items, format)), mode)
   })
   ipcMain.handle(IPC.filesRename, (_e, g: string, from: string, to: string) => {
     const { api, root } = svc(g)
@@ -1419,6 +1434,22 @@ async function createRemoteGroupInteractive(): Promise<void> {
   } finally {
     pendingHosts.delete(key)
     dropUnusedHosts(tabs.state())
+  }
+}
+
+/** Hosts, für die gerade eine Anmeldung läuft (↩ in mehreren Tabs soll nur einmal fragen). */
+const loggingIn = new Set<string>()
+
+/** Der Nutzer will die Verbindung zu einem Host zurück: verbinden und, wenn nötig, zur Anmeldung führen. */
+async function loginHost(host: HostRef): Promise<void> {
+  const key = hostKey(host)
+  if (loggingIn.has(key) || hosts.ready(host)) return
+  loggingIn.add(key)
+  try {
+    hosts.retry(host)
+    await connectHost(host)
+  } finally {
+    loggingIn.delete(key)
   }
 }
 
@@ -2334,6 +2365,14 @@ function registerIpc(): void {
     return nativeFolder(t('app:dialog.newGroupFolder'), typeof start === 'string' ? start : undefined)
   })
   ipcMain.on(IPC.createRemoteGroup, () => void createRemoteGroupInteractive())
+  ipcMain.handle(IPC.hostContainers, async (_e, id: number, target: unknown) => {
+    if (!dialogs.isPickingHost(Number(id)) || !isSshTarget(target)) return null
+    // Ohne Anmeldung im Terminal: braucht der Server ein Passwort, zuerst ein Projekt direkt auf ihm öffnen.
+    const r = await hosts.exec({ kind: 'ssh', host: target }, "docker ps --format '{{.Names}}\t{{.Image}}'", {
+      timeoutMs: 15_000,
+    })
+    return r.code === 0 ? parseContainers(r.stdout) : null
+  })
   ipcMain.on(IPC.hostRetry, (_e, raw: unknown) => {
     const host = normalizeHost(raw)
     // Nur Hosts, auf denen schon ein Projekt liegt: der Renderer stößt keine neuen Verbindungen an.
@@ -2345,8 +2384,9 @@ function registerIpc(): void {
   ipcMain.handle(IPC.projectLogo, (_e, groupId: string, path: unknown, fresh?: boolean) => {
     // Auch bei abgeschaltetem Logo: die Einstellungen zeigen, was gefunden würde.
     const g = tabs.groupInfo(groupId)?.group
-    // Das Logo wird noch nicht von einem Host gelesen.
-    return g && !g.host ? projectLogo(g.cwd, cleanLogoPath(path), fresh === true) : null
+    if (!g) return null
+    const { api, root } = svc(groupId)
+    return api.project.logo(root, cleanLogoPath(path), fresh === true)
   })
   ipcMain.handle(IPC.pickProjectLogo, async (_e, groupId: string) => {
     const g = tabs.groupInfo(groupId)?.group

@@ -1090,6 +1090,8 @@ export interface StellwerkApi {
   onDialogClose(cb: (id: number) => void): () => void
   dialogShown(id: number): void
   dialogDone(id: number, value: string | HostRef | null): void
+  /** Laufende Container auf einem SSH-Ziel, während die Host-Auswahl `id` offen ist; null = nicht erreichbar. */
+  hostContainers(id: number, target: string): Promise<{ name: string; image: string }[] | null>
   /** Verbindung zu einem Host sofort neu versuchen. */
   hostRetry(host: HostRef): void
   browseStart(id: number): Promise<BrowseStart>
@@ -1417,6 +1419,7 @@ export const IPC = {
   dialogShown: 'dialog:shown',
   dialogDone: 'dialog:done',
   hostRetry: 'host:retry',
+  hostContainers: 'host:containers',
   browseStart: 'dialog:browse-start',
   browseDir: 'dialog:browse-dir',
   browseCreate: 'dialog:browse-create',

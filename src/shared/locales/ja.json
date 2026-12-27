@@ -341,7 +341,14 @@
         "auth": "サインインが必要",
         "no-node": "Node.js なし",
         "error": "未接続"
-      }
+      },
+      "containersOn": "{{host}} のコンテナ",
+      "filter": "コンテナを検索",
+      "loading": "サーバーに問い合わせ中…",
+      "containersFailed": "この方法では {{host}} に接続できないか、Docker が動いていません。サーバーがパスワードを求める場合は、先にそのサーバー上のプロジェクトを直接開いてください。",
+      "noContainers": "いま動いているコンテナはありません。",
+      "back": "戻る",
+      "containersOnThis": "このマシンのコンテナ…"
     }
   },
   "editor": {
@@ -1681,7 +1688,6 @@
     },
     "hosts": {
       "disconnected": "{{host}} との接続が切れました。↩ で再接続します。",
-      "unsupported": "別のマシン（{{host}}）のプロジェクトでは、まだ使えません。",
       "pickTitle": "別のマシンのプロジェクトを開く",
       "folderTitle": "{{host}} のプロジェクトフォルダ",
       "offerNode": "{{host}} に Node.js がありません",
@@ -1692,7 +1698,11 @@
       "loginOk": "ターミナルを開く",
       "noNode": "{{host}} に Node.js がありません",
       "noNodeDetail": "stellwerk には Node.js 20 以降が必要です。マシンにインストールして、もう一度試してください。{{detail}}",
-      "failed": "{{host}} に接続できませんでした"
+      "failed": "{{host}} に接続できませんでした",
+      "uploadTooMany": "一度にコピーするファイルが多すぎます（{{max}} 個超）。scp か git を使ってください。",
+      "uploadTooLarge": "コピーするには大きすぎます（{{max}} MB 超）。scp か git を使ってください。",
+      "detached": "{{host}} との接続が切れました。ターミナルは向こうで動き続けています。接続が戻りしだい stellwerk がつなぎ直します（↩ ですぐに試します）。",
+      "connecting": "{{host}} に接続中…（↩ ですぐに試します）"
     }
   },
   "claude": {
