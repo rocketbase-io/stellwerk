@@ -1380,8 +1380,9 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  flex-shrink: 1;
-  min-width: 0;
+  /* Das Schild gibt zuerst nach: der Name des Projekts bleibt lesbar, der Rechner steht notfalls im Tooltip. */
+  flex: 0 100000 auto;
+  min-width: 20px;
   max-width: 45%;
   height: 16px;
   padding: 0 5px;
@@ -1392,6 +1393,10 @@ button {
   font-weight: 400;
   letter-spacing: normal;
   text-transform: none;
+}
+/* Neben dem Schild beansprucht der Name seine volle Breite (sonst bekäme er nur den Rest). */
+.group-name:has(+ .host-chip) {
+  flex: 1 1 auto;
 }
 .host-chip svg {
   flex-shrink: 0;
