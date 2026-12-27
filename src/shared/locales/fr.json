@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Ouvrir un projet",
-      "newProjectTitle": "Ouvrir un projet : choisissez un dossier, ses onglets sont réunis dans un même projet",
+      "newProjectTitle": "Ouvrir un projet : sur cette machine, sur une autre ou dans un Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Ouvrir un terminal indépendant (sans projet, affiché tout en haut)"
+      "terminalTitle": "Ouvrir un terminal indépendant (sans projet, affiché tout en haut)",
+      "openLocal": "Sur cette machine …",
+      "openRemote": "Sur une autre machine (SSH, conteneur, WSL) …",
+      "openDevContainer": "Dans un Dev Container …"
     },
     "header": {
       "dot": {

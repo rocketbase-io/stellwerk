@@ -33,9 +33,12 @@
     "worktree": "ワークツリー {{name}}",
     "sidebar": {
       "newProject": "プロジェクト",
-      "newProjectTitle": "プロジェクトを開く: フォルダを選ぶと、その中のタブが1つのプロジェクトにまとまります",
+      "newProjectTitle": "プロジェクトを開く: このマシン、別のマシン、または Dev Container",
       "terminal": "ターミナル",
-      "terminalTitle": "単独のターミナルを開始（プロジェクトなし、一番上に表示）"
+      "terminalTitle": "単独のターミナルを開始（プロジェクトなし、一番上に表示）",
+      "openLocal": "このマシン上…",
+      "openRemote": "別のマシン上（SSH、コンテナ、WSL）…",
+      "openDevContainer": "Dev Container 内…"
     },
     "header": {
       "dot": {

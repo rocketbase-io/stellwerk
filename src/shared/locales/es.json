@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Abrir proyecto",
-      "newProjectTitle": "Abrir proyecto: elige una carpeta y sus pestañas se reunirán en un proyecto",
+      "newProjectTitle": "Abrir proyecto: en este equipo, en otro o en un Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Iniciar un terminal suelto (sin proyecto, aparece arriba)"
+      "terminalTitle": "Iniciar un terminal suelto (sin proyecto, aparece arriba)",
+      "openLocal": "En este equipo …",
+      "openRemote": "En otro equipo (SSH, contenedor, WSL) …",
+      "openDevContainer": "En un Dev Container …"
     },
     "header": {
       "dot": {

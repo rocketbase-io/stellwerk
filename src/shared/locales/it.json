@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Apri progetto",
-      "newProjectTitle": "Apri progetto: scegli una cartella, le schede al suo interno finiscono in un unico progetto",
+      "newProjectTitle": "Apri progetto: su questo computer, su un altro o in un Dev Container",
       "terminal": "Terminale",
-      "terminalTitle": "Avvia un terminale indipendente (senza progetto, in cima all'elenco)"
+      "terminalTitle": "Avvia un terminale indipendente (senza progetto, in cima all'elenco)",
+      "openLocal": "Su questo computer …",
+      "openRemote": "Su un altro computer (SSH, container, WSL) …",
+      "openDevContainer": "In un Dev Container …"
     },
     "header": {
       "dot": {

@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Abrir projeto",
-      "newProjectTitle": "Abrir projeto: escolha uma pasta; as abas dela ficam em um só projeto",
+      "newProjectTitle": "Abrir projeto: nesta máquina, em outra ou em um Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Iniciar um terminal avulso (sem projeto, aparece no topo)"
+      "terminalTitle": "Iniciar um terminal avulso (sem projeto, aparece no topo)",
+      "openLocal": "Nesta máquina …",
+      "openRemote": "Em outra máquina (SSH, contêiner, WSL) …",
+      "openDevContainer": "Em um Dev Container …"
     },
     "header": {
       "dot": {

@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { Server } from 'node:http'
-import { connect, type AddressInfo, type Socket } from 'node:net'
+import { connect, createServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -62,6 +62,20 @@ function device(key: Buffer) {
       return Buffer.concat([d.update(sealed.subarray(12, -16)), d.final()]).toString('utf8')
     },
   }
+}
+
+/** Ein gerade freier Port zwischen 20000 und 30000. */
+async function quietPort(): Promise<number> {
+  for (let i = 0; i < 20; i++) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000)
+    const free = await new Promise<boolean>((resolve) => {
+      const probe = createServer()
+      probe.once('error', () => resolve(false))
+      probe.listen(port, () => probe.close(() => resolve(true)))
+    })
+    if (free) return port
+  }
+  throw new Error('no free port')
 }
 
 describe('Briefkasten', () => {
@@ -183,7 +197,9 @@ describe('Briefkasten', () => {
   it('startet mit bloßem Node und behält die Daten über einen Neustart', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'stellwerk-sync-'))
     const a = device(randomBytes(32))
-    const port = 20_000 + Math.floor(Math.random() * 20_000)
+    // Unterhalb der Bereiche, aus denen Systeme von selbst Ports vergeben (Linux ab 32768, macOS und Windows ab
+    // 49152): der Dienst startet zweimal auf derselben Nummer, und parallel laufende Tests öffnen eigene Ports.
+    const port = await quietPort()
     const run = async (use: () => Promise<void>): Promise<void> => {
       const child = spawn(process.execPath, [join(__dirname, '../services/sync/server.ts')], {
         env: { ...process.env, PORT: String(port), DATA_DIR: dir },

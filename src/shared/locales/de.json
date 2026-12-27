@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Projekt öffnen",
-      "newProjectTitle": "Projekt öffnen: Ordner wählen, Tabs darin landen in einer Gruppe",
+      "newProjectTitle": "Projekt öffnen: auf diesem Rechner, auf einem anderen oder in einem Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)"
+      "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)",
+      "openLocal": "Auf diesem Rechner …",
+      "openRemote": "Auf anderem Rechner (SSH, Container, WSL) …",
+      "openDevContainer": "Im Dev Container …"
     },
     "header": {
       "dot": {

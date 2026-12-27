@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Open project",
-      "newProjectTitle": "Open project: choose a folder, tabs in it land in one project",
+      "newProjectTitle": "Open project: on this machine, on another one or in a dev container",
       "terminal": "Terminal",
-      "terminalTitle": "Start a standalone terminal (no project, listed at the top)"
+      "terminalTitle": "Start a standalone terminal (no project, listed at the top)",
+      "openLocal": "On this machine …",
+      "openRemote": "On another machine (SSH, container, WSL) …",
+      "openDevContainer": "In a dev container …"
     },
     "header": {
       "dot": {

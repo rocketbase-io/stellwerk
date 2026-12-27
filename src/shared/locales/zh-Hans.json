@@ -33,9 +33,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "打开项目",
-      "newProjectTitle": "打开项目：选择一个文件夹，其中的标签页归入同一个项目",
+      "newProjectTitle": "打开项目：在这台机器、其他机器或 Dev Container 中",
       "terminal": "终端",
-      "terminalTitle": "启动独立终端（不属于任何项目，列在最上方）"
+      "terminalTitle": "启动独立终端（不属于任何项目，列在最上方）",
+      "openLocal": "在这台机器上…",
+      "openRemote": "在其他机器上（SSH、容器、WSL）…",
+      "openDevContainer": "在 Dev Container 中…"
     },
     "header": {
       "dot": {

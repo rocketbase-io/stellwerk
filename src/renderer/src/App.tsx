@@ -1,3 +1,4 @@
+import { showMenu } from './menu/store'
 import { setHosts } from './hosts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -527,7 +528,22 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
           <button
             className="sidebar-action"
             title={t('sidebar.newProjectTitle')}
-            onClick={() => window.stellwerk.createGroup()}
+            onClick={(e) => {
+              // Menü unter dem Knopf: wo das Projekt liegt, entscheidet, wie es geöffnet wird.
+              const r = e.currentTarget.getBoundingClientRect()
+              void showMenu(
+                [
+                  { id: 'local', label: t('sidebar.openLocal'), icon: 'folder' },
+                  { id: 'remote', label: t('sidebar.openRemote') },
+                  { id: 'dev', label: t('sidebar.openDevContainer') },
+                ],
+                { x: r.left, y: r.bottom + 4 },
+              ).then((choice) => {
+                if (choice === 'local') window.stellwerk.createGroup()
+                else if (choice === 'remote') window.stellwerk.createRemoteGroup()
+                else if (choice === 'dev') window.stellwerk.createDevContainerGroup()
+              })
+            }}
           >
             <svg className="btn-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1v-6.5a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" />
