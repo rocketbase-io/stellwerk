@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Projekt öffnen",
-      "newProjectTitle": "Projekt öffnen: Ordner wählen, Tabs darin landen in einer Gruppe",
+      "newProjectTitle": "Projekt öffnen: auf diesem Rechner, auf einem anderen oder in einem Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)"
+      "terminalTitle": "Freies Terminal starten (ohne Projekt, steht oben)",
+      "openLocal": "Auf diesem Rechner …",
+      "openRemote": "Auf anderem Rechner (SSH, Container, WSL) …",
+      "openDevContainer": "Im Dev Container …"
     },
     "header": {
       "dot": {
@@ -222,7 +225,8 @@
       "systemOther": "Im Dateimanager wählen…",
       "cancel": "Abbrechen",
       "okNamed": "„{{name}}“ {{verb}}",
-      "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher"
+      "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher",
+      "remotePlaceholder": "Pfad auf {{host}} eingeben (~/… oder /…)"
     },
     "image": {
       "title": "Logo des Projekts wählen",
@@ -328,6 +332,32 @@
       "notes": "Was ist neu?",
       "restart": "Neu starten",
       "restartTitle": "Einspielen und neu starten – sonst beim nächsten Beenden"
+    },
+    "hosts": {
+      "placeholder": "SSH-Ziel eingeben, z. B. nutzer@rechner oder ein Name aus ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Container",
+      "wsl": "WSL",
+      "none": "Keine bekannten Rechner gefunden. Gib oben ein SSH-Ziel ein.",
+      "connect": "Verbinden",
+      "cancel": "Abbrechen",
+      "hint": "↑↓ auswählen · ↩ verbinden",
+      "retry": "Erneut verbinden",
+      "status": {
+        "connecting": "verbindet …",
+        "installing": "richtet ein …",
+        "ready": "verbunden",
+        "auth": "Anmeldung nötig",
+        "no-node": "Node.js fehlt",
+        "error": "nicht verbunden"
+      },
+      "containersOn": "Container auf {{host}}",
+      "filter": "Container suchen",
+      "loading": "Frage den Server …",
+      "containersFailed": "{{host}} ist so nicht erreichbar, oder dort läuft kein Docker. Verlangt der Server ein Passwort, öffne zuerst ein Projekt direkt auf ihm.",
+      "noContainers": "Dort läuft gerade kein Container.",
+      "back": "Zurück",
+      "containersOnThis": "Container auf diesem Rechner …"
     }
   },
   "editor": {
@@ -1537,6 +1567,8 @@
       "shell": "Shell",
       "newTab": "Neuer Tab",
       "newGroup": "Projekt öffnen…",
+      "newRemoteGroup": "Projekt auf anderem Rechner öffnen…",
+      "newDevContainer": "Projekt im Dev Container öffnen…",
       "closeTab": "Tab schließen",
       "renameTab": "Tab umbenennen",
       "notifications": "Benachrichtigungen",
@@ -1706,6 +1738,32 @@
     },
     "about": {
       "version": "Version {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Verbindung zu {{host}} getrennt. ↩ verbindet neu.",
+      "pickTitle": "Projekt auf anderem Rechner öffnen",
+      "folderTitle": "Projektordner auf {{host}}",
+      "offerNode": "Auf {{host}} fehlt Node.js",
+      "offerNodeDetail": "stellwerk braucht dort Node.js für seinen Helfer. Soll es Node {{version}} von nodejs.org nach ~/.stellwerk-server laden? Am System des Rechners ändert das nichts.",
+      "offerNodeOk": "Node laden",
+      "loginNeeded": "{{host}} verlangt eine Anmeldung",
+      "loginDetail": "stellwerk öffnet ein Terminal, in dem du dich anmeldest (Passwort, Passphrase oder Bestätigung des Schlüssels). Danach geht es von selbst weiter.",
+      "loginOk": "Terminal öffnen",
+      "noNode": "Auf {{host}} fehlt Node.js",
+      "noNodeDetail": "stellwerk braucht dort Node.js ab Version 20. Installiere es auf dem Rechner und versuch es erneut. {{detail}}",
+      "failed": "Verbindung zu {{host}} fehlgeschlagen",
+      "uploadTooMany": "Zu viele Dateien auf einmal (mehr als {{max}}). Nimm dafür scp oder git.",
+      "uploadTooLarge": "Zu groß zum Kopieren (mehr als {{max}} MB). Nimm dafür scp oder git.",
+      "detached": "Verbindung zu {{host}} getrennt. Das Terminal läuft dort weiter; stellwerk hängt sich wieder an, sobald die Verbindung steht (↩ versucht es sofort).",
+      "connecting": "Verbinde mit {{host}} … (↩ versucht es sofort)",
+      "devNoConfig": "In diesem Ordner liegt keine devcontainer.json",
+      "devNoConfigDetail": "Gesucht in {{dir}}: .devcontainer/devcontainer.json oder .devcontainer.json.",
+      "devNoCli": "Die devcontainer-CLI fehlt",
+      "devNoCliDetail": "stellwerk baut Dev Container mit der offiziellen CLI. Installiere sie mit „npm install -g @devcontainers/cli“ und versuch es erneut. Docker muss laufen.",
+      "devFailed": "Der Dev Container ließ sich nicht starten",
+      "devFailedDetail": "Die Meldungen standen im Terminal. Läuft Docker?",
+      "devFolderTitle": "Ordner mit devcontainer.json wählen",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

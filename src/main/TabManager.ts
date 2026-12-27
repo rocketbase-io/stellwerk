@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { PtyManager } from './pty/PtyManager'
+import { PtyManager, type PtyLaunch } from './pty/PtyManager'
 import { resumeCommand } from './pty/env'
-import { descendants, findTool, readProcTable, winForegroundName } from './inspect/ProcessTree'
-import { readCwds } from './inspect/cwd'
-import { DirtyCache, GitCache, lastCommitAt } from './inspect/git'
+import { descendants, readProcTable } from './inspect/ProcessTree'
+import { Inspector, type TabInspection, type TabProbe } from './inspect/Inspector'
 import { findConflicts } from './conflicts'
-import { listSessionPids, readSession, type LiveSession } from './claude/sessions'
-import { TranscriptPool } from './claude/transcript'
+import type { Remote } from './host/rpc'
+import type { HostApi } from './host/services'
+import { hostKey, hostLabel, sameHost, type HostRef, type HostState } from '@shared/host'
 import { normalizePins, pruneStore, type Store } from './store'
 import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
 import { isAbsPath, isUnder, pathKey } from '@shared/paths'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
-import { isProjectMarkKind } from '@shared/types'
+import { INITIAL_PTY_SIZE, isProjectMarkKind } from '@shared/types'
 import { cleanRuns } from '@shared/run'
 import type {
   AppState,
@@ -41,6 +41,53 @@ const RESUME_TIMEOUT_MS = 60_000
 const POLL_MS = 1500
 /** So lange muss Claude gearbeitet haben, damit „fertig“ gemeldet wird. */
 const DONE_MIN_BUSY_MS = 3000
+/** Antwortet ein Host so lange nicht, wartet der Poll nicht länger auf ihn. */
+const HOST_POLL_TIMEOUT_MS = 4000
+/** Endet das Terminal eines Hosts so schnell mit einem Fehler, kam die Verbindung nicht zustande. */
+const FAILED_START_MS = 5000
+/** So lange nach dem Ende eines Terminals zeigt sich, ob auch die Verbindung zum Host weg ist. */
+const LOST_CHECK_MS = 2000
+
+/** Was der TabManager von den Hosts entfernter Projekte braucht (`host/HostManager.ts`). */
+export interface TabHosts {
+  /** Dienste des Hosts, wenn die Verbindung steht. */
+  ready(host: HostRef): Remote<HostApi> | null
+  /** Verbindung im Hintergrund aufbauen. */
+  connect(host: HostRef): void
+  /** Befehl, der ein Terminal im Ordner `cwd` des Hosts öffnet. */
+  terminal(host: HostRef, tabId: string, cwd: string): PtyLaunch
+  /**
+   * Terminal, das auf dem Host weiterläuft (`agent/keeper.ts`): öffnen oder, gibt es `id` dort schon, wieder
+   * anhängen. null = der Host kann das nicht, dann nimmt der Tab `terminal()`.
+   */
+  openPty(
+    host: HostRef,
+    id: string,
+    cwd: string,
+    cols: number,
+    rows: number,
+  ): Promise<{ fresh: boolean; replay: string } | null>
+  writePty(host: HostRef, id: string, data: string): void
+  resizePty(host: HostRef, id: string, cols: number, rows: number): void
+  killPty(host: HostRef, id: string): void
+  /** Der Nutzer will verbinden (↩ im Tab): Anmeldung anbieten, wenn der Host eine braucht. */
+  login(host: HostRef): void
+  states(): HostState[]
+}
+
+const NO_HOSTS: TabHosts = {
+  ready: () => null,
+  connect: () => {},
+  terminal: () => {
+    throw new Error('no hosts')
+  },
+  openPty: async () => null,
+  writePty: () => {},
+  resizePty: () => {},
+  killPty: () => {},
+  login: () => {},
+  states: () => [],
+}
 
 const cloneGroup = (g: TabGroup): TabGroup => ({ ...g, sections: g.sections.map((x) => ({ ...x })) })
 
@@ -65,6 +112,22 @@ interface RuntimeTab {
   unseen: ToastKind | null
   conflicts: FileConflict[]
   pins: PinnedLink[]
+  /** Stand des Transcripts der laufenden Session (Titel, geänderte Dateien). */
+  transcript: TabInspection['claude']
+  /** Terminal eines Hosts ist weg (Verbindung getrennt): ↩ verbindet neu. */
+  disconnected: boolean
+  /** Das Terminal führt der Host (`openPty`), nicht ein lokales pty. */
+  hostPty: boolean
+  /** Wartet auf die Verbindung zum Host, um sein Terminal zu öffnen. */
+  waiting: boolean
+  opening: boolean
+  /** Das nächste Ende des lokalen ptys gilt nicht dem Tab (er zieht gerade auf einen anderen Host um). */
+  ignoreExit: boolean
+  /** Befehl, der nach dem Start der Shell auf dem Host getippt wird. */
+  start: string | null
+  startTimer: NodeJS.Timeout | null
+  cols: number
+  rows: number
 }
 
 export interface ClaudeEvent {
@@ -116,21 +179,20 @@ export class TabManager {
   private lastState = ''
   private lastHistory = ''
   private readonly pty: PtyManager
-  private readonly git = new GitCache()
-  private readonly dirty = new DirtyCache()
+  private readonly inspector = new Inspector()
   /** Letzter Commit je Datei (nur für Konfliktkandidaten), kurz gemerkt. */
   private readonly commitAt = new Map<string, { at: number; value: number }>()
-  private readonly transcripts = new TranscriptPool()
 
   constructor(
     private store: Store,
     dataDir: string,
     private events: TabManagerEvents,
+    private hosts: TabHosts = NO_HOSTS,
   ) {
     this.pty = new PtyManager(
       {
         onData: (id, data) => this.events.onPtyData(id, data),
-        onExit: (id) => this.handleExit(id),
+        onExit: (id, code, ranMs) => this.handleExit(id, code, ranMs),
       },
       dataDir,
     )
@@ -142,7 +204,8 @@ export class TabManager {
     this.groups = this.store.data.groups.map(cloneGroup)
     const saved = this.store.data.tabs
     for (const t of saved) {
-      const tab = this.makeTab(t.id, this.validCwd(t.cwd), t.customName)
+      const remote = Boolean(this.group(t.groupId)?.host)
+      const tab = this.makeTab(t.id, remote ? t.cwd : this.validCwd(t.cwd), t.customName)
       tab.groupId = t.groupId
       tab.sectionId = t.sectionId
       tab.sessionId = t.sessionId
@@ -173,11 +236,20 @@ export class TabManager {
 
   create(opts: CreateTabOptions = {}): string {
     const active = this.tabs.find((t) => t.id === this.activeId)
+    // Eine Session von einem Host lässt sich nur dort fortsetzen: in ein Projekt dieses Hosts.
+    const from = opts.resumeSessionId
+      ? this.store.data.history.find((h) => h.sessionId === opts.resumeSessionId)
+      : undefined
+    if (from?.host && !sameHost(this.group(opts.groupId ?? active?.groupId ?? null)?.host, from.host)) {
+      const fits = this.groups.filter((g) => sameHost(g.host, from.host))
+      const home = fits.find((g) => from.cwd === g.cwd || from.cwd.startsWith(`${g.cwd}/`)) ?? fits[0]
+      if (home) opts = { ...opts, groupId: home.id, cwd: opts.cwd ?? from.cwd }
+    }
     const inherit = opts.groupId === undefined
     const group = this.group(inherit ? (active?.groupId ?? null) : opts.groupId!)
     // In eine bestimmte Gruppe: Projektordner, ans Ende der Gruppe. Sonst wie bisher neben den aktiven Tab.
     const base = inherit ? active?.cwd : group?.cwd
-    const cwd = this.validCwd(opts.cwd ?? base ?? homedir())
+    const cwd = group?.host ? (opts.cwd ?? base ?? group.cwd) : this.validCwd(opts.cwd ?? base ?? homedir())
     const tab = this.makeTab(randomUUID(), cwd, opts.name?.trim() || null)
     tab.groupId = group?.id ?? null
     // Neben dem aktiven Tab: dessen Untergruppe übernehmen; sonst die angegebene (order() prüft sie).
@@ -200,6 +272,10 @@ export class TabManager {
   close(id: string): void {
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab) return
+    const host = this.hostOf(tab)
+    // Auch ohne Verbindung: das Terminal läuft auf dem Host womöglich noch und soll dort enden.
+    if (host) this.hosts.killPty(host, id)
+    tab.hostPty = false
     this.pty.kill(id)
     this.remove(tab)
   }
@@ -269,7 +345,7 @@ export class TabManager {
 
   move(id: string, toIndex: number, groupId: string | null, sectionId: string | null = null): void {
     const from = this.tabs.findIndex((t) => t.id === id)
-    if (from < 0) return
+    if (from < 0 || !this.mayJoin(this.tabs[from], groupId)) return
     const [tab] = this.tabs.splice(from, 1)
     tab.groupId = this.group(groupId)?.id ?? null
     tab.sectionId = sectionId
@@ -281,25 +357,56 @@ export class TabManager {
   // ---------- Gruppen ----------
 
   /** Legt eine Gruppe für den Projektordner an und startet darin ein Terminal. */
-  createGroup(cwd: string, name?: string): string {
+  createGroup(cwd: string, name?: string, host?: HostRef, devcontainer?: string): string {
     const group: TabGroup = {
       id: randomUUID(),
-      name: name?.trim() || folderName(cwd, homedir()),
+      // Auf einem Host zählt dessen Home nicht: der letzte Teil des Pfads reicht.
+      name: name?.trim() || (host ? cwd.slice(cwd.lastIndexOf('/') + 1) || cwd : folderName(cwd, homedir())),
       cwd,
       collapsed: false,
       description: '',
       sections: [],
       ...this.newMark(),
+      ...(host ? { host } : {}),
+      ...(host && devcontainer ? { devcontainer } : {}),
     }
     this.groups.push(group)
     this.create({ groupId: group.id })
     return group.id
   }
 
+  /**
+   * Das Projekt liegt jetzt auf einem anderen Host (Dev Container neu gebaut: neue Kennung). Die Terminals des alten
+   * gibt es nicht mehr; jeder Tab bekommt ein neues und setzt seine Session fort.
+   */
+  rehost(groupId: string, host: HostRef, cwd: string): void {
+    const g = this.group(groupId)
+    if (!g?.host) return
+    const members = this.tabs.filter((t) => t.groupId === groupId)
+    for (const t of members) {
+      t.hostPty = false
+      t.waiting = false
+      t.disconnected = false
+      // Das Ende des alten Terminals schließt den Tab nicht: er bekommt gleich ein neues.
+      if (this.pty.pid(t.id) !== null) {
+        t.ignoreExit = true
+        this.pty.kill(t.id)
+      }
+    }
+    g.host = host
+    g.cwd = cwd
+    for (const t of members) {
+      t.cwd = cwd
+      this.events.onPtyData(t.id, '\x1bc')
+      this.spawn(t, t.claude?.sessionId ?? t.sessionId)
+    }
+    this.changed()
+  }
+
   /** Neue Gruppe aus einem bestehenden Tab (dessen Ordner wird Projektordner). */
   groupFromTab(tabId: string): void {
     const tab = this.tabs.find((t) => t.id === tabId)
-    if (!tab) return
+    if (!tab || this.hostOf(tab)) return
     const group: TabGroup = {
       id: randomUUID(),
       name: folderName(tab.cwd, homedir()),
@@ -319,7 +426,7 @@ export class TabManager {
   /** Tab ans Ende einer Gruppe (oder der Tabs ohne Gruppe) verschieben. */
   setTabGroup(tabId: string, groupId: string | null): void {
     const tab = this.tabs.find((t) => t.id === tabId)
-    if (!tab) return
+    if (!tab || !this.mayJoin(tab, groupId)) return
     this.tabs.splice(this.tabs.indexOf(tab), 1)
     tab.groupId = this.group(groupId)?.id ?? null
     tab.sectionId = null
@@ -477,7 +584,10 @@ export class TabManager {
 
   /** Gruppe auflösen: Terminals laufen weiter, nur ohne Gruppe. */
   dissolveGroup(id: string): void {
-    if (!this.group(id)) return
+    const g = this.group(id)
+    if (!g) return
+    // Terminals eines Hosts gibt es nur in dessen Projekt.
+    if (g.host) return this.closeGroup(id)
     for (const t of this.tabs) if (t.groupId === id) t.groupId = null
     this.groups = this.groups.filter((g) => g.id !== id)
     this.order()
@@ -589,7 +699,8 @@ export class TabManager {
     const out = new Set<string>()
     for (const tab of table ? this.tabs : []) {
       const pid = this.pty.pid(tab.id)
-      if (pid === null) continue
+      // Auf einem Host sieht man von hier nur ssh: im Zweifel beschäftigt.
+      if (pid === null || this.hostOf(tab)) continue
       // Der Helfer mancher Prompts (Powerlevel10k) läuft immer mit.
       const below = descendants(table!, pid).filter((p) => !p.args.includes('gitstatusd'))
       // Claude startet Befehle über eine Shell mit seinem Abbild der Umgebung; MCP-Server laufen ohne.
@@ -620,10 +731,157 @@ export class TabManager {
   }
 
   write(id: string, data: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    const host = tab ? this.hostOf(tab) : null
+    if (tab && host && tab.hostPty) return this.hosts.writePty(host, id, data)
+    if (tab && (tab.disconnected || tab.waiting)) {
+      if (/[\r\n]/.test(data)) this.reconnect(tab)
+      return
+    }
     this.pty.write(id, data)
   }
 
+  /** Ausgabe eines Terminals, das der Host führt. */
+  hostPtyData(id: string, data: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab?.hostPty) return
+    this.events.onPtyData(id, data)
+    // Startbefehl erst tippen, wenn die Shell fertig ist: Ausgabe 300 ms ruhig (wie `PtyManager`).
+    if (tab.start) this.typeSoon(tab, 300)
+  }
+
+  /** Das Terminal auf dem Host ist beendet (Shell verlassen): der Tab geht mit. */
+  hostPtyExit(id: string): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab?.hostPty || this.quitting) return
+    tab.hostPty = false
+    this.remove(tab)
+  }
+
+  /**
+   * Die Verbindung zu einem Host steht (wieder) oder ist weg. Terminals, die der Host führt, laufen dort weiter:
+   * ohne Verbindung zeigen sie das an, mit ihr hängen sie sich von selbst wieder an.
+   */
+  hostChanged(host: HostRef, ready: boolean): void {
+    for (const tab of this.tabs) {
+      if (!sameHost(this.hostOf(tab), host)) continue
+      if (ready) {
+        if (!tab.waiting) continue
+        // Ein Terminal über ssh/docker war mit der Verbindung weg: ein neues, das die Session fortsetzt.
+        if (tab.disconnected) {
+          tab.disconnected = false
+          tab.waiting = false
+          this.events.onPtyData(tab.id, '\r\n')
+          this.spawn(tab, tab.sessionId)
+        } else void this.openRemote(tab)
+      } else if (tab.hostPty) {
+        tab.hostPty = false
+        tab.waiting = true
+        this.events.onPtyData(
+          tab.id,
+          `\r\n\x1b[33m${i18nT('app:hosts.detached', { host: hostLabel(host) })}\x1b[0m\r\n`,
+        )
+      }
+    }
+    this.emit()
+  }
+
+  private typeSoon(tab: RuntimeTab, ms: number): void {
+    if (tab.startTimer) clearTimeout(tab.startTimer)
+    tab.startTimer = setTimeout(() => {
+      tab.startTimer = null
+      const host = this.hostOf(tab)
+      const cmd = tab.start
+      tab.start = null
+      if (host && cmd && tab.hostPty) this.hosts.writePty(host, tab.id, `${cmd}\r`)
+    }, ms)
+  }
+
+  /** Terminal eines Tabs auf seinem Host öffnen; ohne Verbindung wartet der Tab, bis sie steht. */
+  private async openRemote(tab: RuntimeTab): Promise<void> {
+    const host = this.hostOf(tab)
+    if (!host || tab.opening || tab.hostPty) return
+    if (!this.hosts.ready(host)) {
+      if (!tab.waiting) {
+        tab.waiting = true
+        this.events.onPtyData(
+          tab.id,
+          `\x1b[2m${i18nT('app:hosts.connecting', { host: hostLabel(host) })}\x1b[0m\r\n`,
+        )
+      }
+      return this.hosts.connect(host)
+    }
+    tab.opening = true
+    try {
+      const opened = await this.hosts.openPty(host, tab.id, tab.cwd, tab.cols, tab.rows)
+      if (!this.tabs.includes(tab)) {
+        if (opened) this.hosts.killPty(host, tab.id)
+        return
+      }
+      tab.waiting = false
+      tab.disconnected = false
+      if (!opened) {
+        // Der Host kann keine eigenen Terminals halten: eines über ssh, das mit der Verbindung endet.
+        const start = tab.start ?? undefined
+        tab.start = null
+        this.pty.spawn(tab.id, homedir(), start, undefined, this.hosts.terminal(host, tab.id, tab.cwd))
+        return
+      }
+      tab.hostPty = true
+      // Bildschirm leeren und die bisherige Ausgabe zeigen: das Terminal lief vielleicht schon.
+      this.events.onPtyData(tab.id, `\x1bc${opened.replay}`)
+      // Lief es schon, läuft auch darin, was gestartet war (Claude): nichts erneut tippen.
+      if (!opened.fresh) tab.start = null
+      else if (tab.start) this.typeSoon(tab, 4000)
+    } catch {
+      tab.waiting = true
+    } finally {
+      tab.opening = false
+      this.emit()
+    }
+  }
+
+  /** Host eines Tabs: der seines Projekts. Tabs ohne Projekt laufen immer hier. */
+  private hostOf(tab: RuntimeTab): HostRef | null {
+    return this.group(tab.groupId)?.host ?? null
+  }
+
+  /** Ein Terminal bleibt auf seinem Rechner: es wechselt nur zwischen Projekten desselben Hosts. */
+  private mayJoin(tab: RuntimeTab, groupId: string | null): boolean {
+    return sameHost(this.hostOf(tab), this.group(groupId)?.host)
+  }
+
+  /** Zustand neu melden (die Verbindung zu einem Host hat sich geändert). */
+  refresh(): void {
+    this.emit()
+  }
+
+  /** Host eines Tabs für andere Teile des Hauptprozesses. */
+  tabHost(tabId: string): HostRef | null {
+    const tab = this.tabs.find((t) => t.id === tabId)
+    return tab ? this.hostOf(tab) : null
+  }
+
+  private reconnect(tab: RuntimeTab): void {
+    const host = this.hostOf(tab)
+    if (!host) return
+    this.hosts.login(host)
+    // Ohne Verbindung geht es weiter, sobald sie steht (`hostChanged`).
+    if (tab.waiting) return tab.disconnected ? undefined : void this.openRemote(tab)
+    tab.disconnected = false
+    this.events.onPtyData(tab.id, '\r\n')
+    this.spawn(tab, tab.sessionId)
+    this.changed()
+  }
+
   resize(id: string, cols: number, rows: number): void {
+    const tab = this.tabs.find((t) => t.id === id)
+    const host = tab ? this.hostOf(tab) : null
+    if (tab && host && cols >= 2 && rows >= 2) {
+      tab.cols = Math.floor(cols)
+      tab.rows = Math.floor(rows)
+      if (tab.hostPty) return this.hosts.resizePty(host, id, tab.cols, tab.rows)
+    }
     this.pty.resize(id, cols, rows)
   }
 
@@ -645,6 +903,7 @@ export class TabManager {
     const names = this.store.data.sessionNames
     return {
       activeTabId: this.activeId,
+      hosts: this.hosts.states(),
       groups: this.groups.map(cloneGroup),
       tabs: this.tabs.map((t): TabState => ({
         id: t.id,
@@ -667,10 +926,10 @@ export class TabManager {
 
   /** Zuletzt von der Claude-Session des Tabs geänderte Dateien (für Markierungen im Editor). */
   private recentEdits(t: RuntimeTab): FileEdit[] {
-    const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
-    if (!edited?.size) return []
+    const edited = t.claude ? t.transcript?.edited : undefined
+    if (!edited?.length) return []
     const since = Date.now() - EDITS_MAX_AGE_MS
-    return [...edited]
+    return edited
       .filter(([, at]) => at >= since)
       .sort((a, b) => b[1] - a[1])
       .slice(0, EDITS_MAX)
@@ -737,6 +996,16 @@ export class TabManager {
       unseen: null,
       conflicts: [],
       pins: [],
+      transcript: null,
+      disconnected: false,
+      hostPty: false,
+      waiting: false,
+      opening: false,
+      ignoreExit: false,
+      start: null,
+      startTimer: null,
+      cols: INITIAL_PTY_SIZE.cols,
+      rows: INITIAL_PTY_SIZE.rows,
     }
   }
 
@@ -746,7 +1015,11 @@ export class TabManager {
       tab.pendingResume = resumeId
       tab.pendingSince = Date.now()
     }
-    this.pty.spawn(tab.id, tab.cwd, resumeId ? resumeCommand(resumeId, name, fork) : command)
+    const start = resumeId ? resumeCommand(resumeId, name, fork) : command
+    const host = this.hostOf(tab)
+    if (!host) return this.pty.spawn(tab.id, tab.cwd, start)
+    tab.start = start ?? null
+    void this.openRemote(tab)
   }
 
   private validCwd(cwd: string): string {
@@ -764,10 +1037,40 @@ export class TabManager {
     }
   }
 
-  private handleExit(id: string): void {
+  private handleExit(id: string, code: number, ranMs: number): void {
     if (this.quitting) return
     const tab = this.tabs.find((t) => t.id === id)
-    if (tab) this.remove(tab)
+    if (!tab) return
+    if (tab.ignoreExit) {
+      tab.ignoreExit = false
+      return
+    }
+    const host = this.hostOf(tab)
+    if (!host || code === 0) return this.remove(tab)
+    // 255 = ssh hat die Verbindung verloren oder nie bekommen. Der Tab bleibt, damit die Session nicht verschwindet.
+    if (code === 255 || ranMs < FAILED_START_MS) return this.lost(tab, host)
+    // Sonst kurz abwarten: endet das Terminal, weil der Host weg ist (Container gestoppt), fällt gleich auch die
+    // Leitung des Agents – dann wartet der Tab auf ihn. Steht sie noch, hat der Nutzer die Shell verlassen.
+    setTimeout(() => {
+      if (this.quitting || !this.tabs.includes(tab)) return
+      if (this.hosts.ready(host)) this.remove(tab)
+      else this.lost(tab, host)
+    }, LOST_CHECK_MS)
+  }
+
+  /** Das Terminal eines Tabs auf einem Host ist weg, der Tab bleibt. Ohne Verbindung öffnet er es neu, sobald sie steht. */
+  private lost(tab: RuntimeTab, host: HostRef): void {
+    tab.disconnected = true
+    tab.waiting = !this.hosts.ready(host)
+    tab.claude = null
+    tab.lastStatus = null
+    tab.tool = 'none'
+    tab.process = ''
+    this.events.onPtyData(
+      tab.id,
+      `\r\n\x1b[33m${i18nT('app:hosts.disconnected', { host: hostLabel(host) })}\x1b[0m\r\n`,
+    )
+    this.changed()
   }
 
   private remove(tab: RuntimeTab): void {
@@ -787,15 +1090,17 @@ export class TabManager {
   }
 
   private addHistory(tab: RuntimeTab, sessionId: string): void {
-    const t = this.transcripts.peek(sessionId)
+    const t = tab.transcript
+    const host = this.hostOf(tab)
     const claudeName = tab.claude && !tab.claude.nameIsAuto ? tab.claude.name : null
     const entry: ResumeEntry = {
       sessionId,
       name: this.store.data.sessionNames[sessionId] ?? claudeName,
-      title: t?.customTitle ?? t?.title ?? tab.claude?.title ?? null,
+      title: t?.title ?? tab.claude?.title ?? null,
       cwd: t?.cwd ?? tab.cwd,
       branch: tab.git?.branch ?? t?.branch ?? null,
       closedAt: Date.now(),
+      ...(host ? { host } : {}),
     }
     this.store.update((d) => {
       d.history = [entry, ...d.history.filter((h) => h.sessionId !== sessionId)].slice(0, HISTORY_MAX)
@@ -881,8 +1186,42 @@ export class TabManager {
 
   /** Nach einem Abruf: Abstand zum Remote gleich neu lesen. */
   refreshGit(): void {
-    this.git.clear()
+    this.inspector.refreshGit()
+    for (const host of this.remoteHosts())
+      void this.hosts
+        .ready(host)
+        ?.inspect.refreshGit()
+        .catch(() => {})
     void this.tick()
+  }
+
+  /** Hosts, auf denen Projekte liegen. */
+  private remoteHosts(): HostRef[] {
+    const byKey = new Map<string, HostRef>()
+    for (const g of this.groups) if (g.host) byKey.set(hostKey(g.host), g.host)
+    return [...byKey.values()]
+  }
+
+  /** Erkennung für die Tabs eines Hosts; ohne Verbindung oder Antwort bleibt ihr Stand, wie er ist. */
+  private async inspectRemote(host: HostRef, probes: TabProbe[]): Promise<TabInspection[]> {
+    const api = this.hosts.ready(host)
+    if (!api) {
+      this.hosts.connect(host)
+      return []
+    }
+    let timer: NodeJS.Timeout | undefined
+    try {
+      return (
+        (await Promise.race([
+          api.inspect.tabs(probes),
+          new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), HOST_POLL_TIMEOUT_MS))),
+        ])) ?? []
+      )
+    } catch {
+      return []
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   /** Erkennung: Prozessbaum, cwd, git und Claude-Session für alle Tabs. */
@@ -890,45 +1229,56 @@ export class TabManager {
     if (this.ticking || this.quitting) return
     this.ticking = true
     try {
-      const table = await readProcTable()
-      if (!table) return
-      const sessionPids = await listSessionPids()
-      const shellPids = this.tabs.map((t) => this.pty.pid(t.id)).filter((p): p is number => p !== null)
-      const win = process.platform === 'win32'
-      const cwds = win ? new Map<number, string>() : await readCwds(shellPids)
+      const local: TabProbe[] = []
+      const remote = new Map<string, { host: HostRef; probes: TabProbe[] }>()
       let storeDirty = false
+      for (const t of this.tabs) {
+        const host = this.hostOf(t)
+        if (!host) {
+          const pid = this.pty.pid(t.id)
+          if (pid === null) continue
+          // Windows: den Ordner meldet die Shell selbst (`pty/cwdOsc.ts`), das System gibt ihn nicht her.
+          const reported = process.platform === 'win32' ? this.reportedCwd(t) : null
+          if (reported) {
+            t.cwd = reported
+            storeDirty = true
+          }
+          local.push({ id: t.id, pid, cwd: t.cwd })
+        } else if (!t.disconnected && !t.waiting) {
+          const entry = remote.get(hostKey(host)) ?? { host, probes: [] }
+          entry.probes.push({ id: t.id, pid: null, cwd: t.cwd })
+          remote.set(hostKey(host), entry)
+        }
+      }
+      const [here, ...there] = await Promise.all([
+        this.inspector.tabs(local),
+        ...[...remote.values()].map((r) => this.inspectRemote(r.host, r.probes)),
+      ])
+      if (!here) return
+      const found = new Map([...here, ...there.flat()].map((r) => [r.id, r]))
 
       for (const tab of [...this.tabs]) {
-        const pid = this.pty.pid(tab.id)
-        if (pid === null) continue
-        // Windows: node-pty nennt dort nur den Terminaltyp, und den Ordner meldet die Shell selbst (`pty/cwdOsc.ts`).
-        tab.process = win ? winForegroundName(table, pid) : this.pty.processName(tab.id)
-        const cwd = win ? this.reportedCwd(tab) : cwds.get(pid)
-        if (cwd && cwd !== tab.cwd) {
-          tab.cwd = cwd
+        const r = found.get(tab.id)
+        if (!r?.found) continue
+        tab.process = r.process ?? this.pty.processName(tab.id)
+        if (r.cwd && r.cwd !== tab.cwd) {
+          tab.cwd = r.cwd
           storeDirty = true
         }
-
-        const found = findTool(table, pid)
-        let live: LiveSession | null = null
-        for (const p of descendants(table, pid)) {
-          if (!sessionPids.has(p.pid)) continue
-          live = await readSession(p.pid)
-          if (live) break
-        }
-        tab.tool = live ? 'claude' : found.tool
+        const live = r.live
+        tab.transcript = r.claude
+        tab.tool = r.tool
 
         if (live) {
-          const t = await this.transcripts.get(live.sessionId)
           tab.claude = {
             sessionId: live.sessionId,
             name: live.name,
             nameIsAuto: live.nameIsAuto,
-            title: t.customTitle ?? t.title,
+            title: r.claude?.title ?? null,
             status: live.status,
             waitingFor: live.waitingFor,
-            tokens: t.tokens,
-            messages: t.messages,
+            tokens: r.claude?.tokens ?? null,
+            messages: r.claude?.messages ?? [],
           }
           this.observeStatus(tab, live.status, live.waitingFor, live.statusSince)
           if (tab.sessionId !== live.sessionId) storeDirty = true
@@ -954,13 +1304,10 @@ export class TabManager {
           }
         }
 
-        tab.git = await this.git.get(tab.cwd)
+        tab.git = r.git
       }
 
       await this.updateConflicts()
-      this.transcripts.retain(
-        new Set(this.tabs.map((t) => t.claude?.sessionId).filter((s): s is string => Boolean(s))),
-      )
       if (storeDirty) this.syncStore()
       this.emit()
     } catch (e) {
@@ -973,14 +1320,14 @@ export class TabManager {
   /** Offene Dateien, die mehrere Claude-Sessions einer Gruppe geändert haben (siehe `conflicts.ts`). */
   private async updateConflicts(): Promise<void> {
     const sessions = this.tabs.flatMap((t) => {
-      const edited = t.claude ? this.transcripts.peek(t.claude.sessionId)?.edited : undefined
-      if (!t.groupId || !t.claude || !edited?.size) return []
+      const edited = t.claude ? t.transcript?.edited : undefined
+      if (!t.groupId || !t.claude || !edited?.length) return []
       return [
         {
           tabId: t.id,
           groupId: t.groupId,
           name: t.claude.name ?? t.claude.title ?? i18nT('app:tabs.unnamed'),
-          edited,
+          edited: new Map(edited),
         },
       ]
     })
@@ -989,32 +1336,51 @@ export class TabManager {
     for (const s of sessions) perGroup.set(s.groupId, (perGroup.get(s.groupId) ?? 0) + 1)
     const relevant = sessions.filter((s) => (perGroup.get(s.groupId) ?? 0) >= 2)
 
-    // Über `pathKey`: git nennt die Wurzel als `C:/x`, das Transcript die Datei als `C:\x\…` oder `c:\x\…`.
-    const dirtyFiles = new Set<string>()
-    const roots: string[] = []
-    for (const cwd of new Set(relevant.map((s) => this.tabs.find((t) => t.id === s.tabId)!.cwd))) {
-      const d = await this.dirty.get(cwd)
-      if (!d) continue
-      roots.push(d.root)
-      for (const f of d.files) dirtyFiles.add(pathKey(f))
+    // Über `pathKey`: git nennt die Wurzel als `C:/x`, das Transcript die Datei als `C:\\x\\…` oder `c:\\x\\…`.
+    // git läuft dort, wo das Projekt liegt. Pfade verschiedener Rechner können gleich lauten: je Gruppe getrennt.
+    const gitOf = (groupId: string): Pick<Inspector, 'dirtyIn' | 'lastCommitAt'> | null => {
+      const host = this.group(groupId)?.host
+      return host ? (this.hosts.ready(host)?.inspect ?? null) : this.inspector
     }
-    const rootOf = (file: string): string | undefined =>
-      roots.filter((r) => isUnder(r, file)).sort((a, b) => b.length - a.length)[0]
-    const found =
-      relevant.length >= 2
-        ? await findConflicts(
-            relevant,
-            (f) => dirtyFiles.has(pathKey(f)),
-            async (f) => {
-              const hit = this.commitAt.get(f)
-              if (hit && Date.now() - hit.at < 10_000) return hit.value
-              const root = rootOf(f)
-              const value = root ? await lastCommitAt(root, f) : 0
-              this.commitAt.set(f, { at: Date.now(), value })
-              return value
-            },
-          )
-        : new Map()
+    const dirtyFiles = new Set<string>()
+    const roots = new Map<string, string[]>()
+    const seen = new Set<string>()
+    for (const s of relevant) {
+      const cwd = this.tabs.find((t) => t.id === s.tabId)!.cwd
+      if (seen.has(`${s.groupId}\0${cwd}`)) continue
+      seen.add(`${s.groupId}\0${cwd}`)
+      const d = await gitOf(s.groupId)
+        ?.dirtyIn(cwd)
+        .catch(() => null)
+      if (!d) continue
+      roots.set(s.groupId, [...(roots.get(s.groupId) ?? []), d.root])
+      for (const f of d.files) dirtyFiles.add(`${s.groupId}\0${pathKey(f)}`)
+    }
+    const rootOf = (groupId: string, file: string): string | undefined =>
+      (roots.get(groupId) ?? []).filter((r) => isUnder(r, file)).sort((a, b) => b.length - a.length)[0]
+    const found = new Map<string, FileConflict[]>()
+    const byGroup = new Map<string, typeof relevant>()
+    for (const s of relevant) byGroup.set(s.groupId, [...(byGroup.get(s.groupId) ?? []), s])
+    for (const [groupId, list] of byGroup) {
+      const hits = await findConflicts(
+        list,
+        (f) => dirtyFiles.has(`${groupId}\0${pathKey(f)}`),
+        async (f) => {
+          const key = `${groupId}\0${f}`
+          const hit = this.commitAt.get(key)
+          if (hit && Date.now() - hit.at < 10_000) return hit.value
+          const root = rootOf(groupId, f)
+          const value = root
+            ? ((await gitOf(groupId)
+                ?.lastCommitAt(root, f)
+                .catch(() => 0)) ?? 0)
+            : 0
+          this.commitAt.set(key, { at: Date.now(), value })
+          return value
+        },
+      )
+      for (const [tabId, c] of hits) found.set(tabId, c)
+    }
     for (const t of this.tabs) t.conflicts = found.get(t.id) ?? []
   }
 }

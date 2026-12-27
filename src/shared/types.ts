@@ -1,6 +1,7 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
+import type { HostRef, HostState } from './host'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { ProjectBarSettings } from './projectBar'
@@ -83,6 +84,10 @@ export interface TabGroup {
   watermark: boolean
   /** Startprofile (`shared/run.ts`). */
   runs: RunProfile[]
+  /** Rechner, auf dem das Projekt liegt (`shared/host.ts`); fehlt = dieser. Steht nach dem Anlegen fest. */
+  host?: HostRef
+  /** Dev Container: Ordner auf diesem Rechner, aus dessen `devcontainer.json` der Container von `host` entsteht. */
+  devcontainer?: string
 }
 
 /** Unterreiter der Projekt-Sicht. */
@@ -230,6 +235,8 @@ export interface AppState {
   tabs: TabState[]
   groups: TabGroup[]
   activeTabId: string | null
+  /** Verbindungen zu den Hosts entfernter Projekte. */
+  hosts?: HostState[]
 }
 
 export interface LimitInfo {
@@ -259,6 +266,8 @@ export interface ResumeEntry {
   cwd: string
   branch: string | null
   closedAt: number
+  /** Host, auf dem die Session lief; fehlt = dieser Rechner. */
+  host?: HostRef
 }
 
 /**
@@ -1066,6 +1075,10 @@ export interface StellwerkApi {
   showSectionMenu(groupId: string, sectionId: string): void
   /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
   createGroup(): void
+  /** Projekt auf einem anderen Rechner anlegen (SSH, Container, WSL): fragt nach Host und Ordner. */
+  createRemoteGroup(): void
+  /** Ordner mit `devcontainer.json` wählen, Container bauen und das Projekt darin öffnen. */
+  createDevContainerGroup(): void
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: GroupPatch): void
@@ -1080,7 +1093,11 @@ export interface StellwerkApi {
   onDialog(cb: (r: DialogRequest) => void): () => void
   onDialogClose(cb: (id: number) => void): () => void
   dialogShown(id: number): void
-  dialogDone(id: number, value: string | null): void
+  dialogDone(id: number, value: string | HostRef | null): void
+  /** Laufende Container auf einem SSH-Ziel, während die Host-Auswahl `id` offen ist; null = nicht erreichbar. */
+  hostContainers(id: number, target: string): Promise<{ name: string; image: string }[] | null>
+  /** Verbindung zu einem Host sofort neu versuchen. */
+  hostRetry(host: HostRef): void
   browseStart(id: number): Promise<BrowseStart>
   browseDir(id: number, path: string, hidden: boolean): Promise<BrowseListing>
   /** Neuer Ordner; liefert seinen Pfad, wirft bei ungültigem oder vergebenem Namen. */
@@ -1204,11 +1221,11 @@ export interface StellwerkApi {
   lspSend(groupId: string, lang: LspLang, msg: unknown): void
   lspStop(groupId: string, lang: LspLang): void
   /** Ist der Server schon heruntergeladen/installiert (dann startet er ohne Rückfrage)? */
-  lspInstalled(lang: LspLang): Promise<boolean>
+  lspInstalled(lang: LspLang, groupId?: string): Promise<boolean>
   onLspMessage(cb: (groupId: string, lang: LspLang, msg: unknown) => void): () => void
   onLspStatus(cb: (s: LspStatus) => void): () => void
   /** Debugger: mit dem Debug-Server des Sprachservers verbinden (nur 127.0.0.1). */
-  debugConnect(id: string, port: number): Promise<boolean>
+  debugConnect(id: string, port: number, groupId?: string): Promise<boolean>
   debugSend(id: string, msg: unknown): void
   debugClose(id: string): void
   onDebugMessage(cb: (id: string, msg: unknown) => void): () => void
@@ -1346,6 +1363,8 @@ export const IPC = {
   renameSection: 'section:rename',
   sectionMenu: 'menu:section',
   createGroup: 'group:create',
+  createRemoteGroup: 'group:create-remote',
+  createDevContainerGroup: 'group:create-devcontainer',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
@@ -1404,6 +1423,8 @@ export const IPC = {
   dialogClose: 'dialog:close',
   dialogShown: 'dialog:shown',
   dialogDone: 'dialog:done',
+  hostRetry: 'host:retry',
+  hostContainers: 'host:containers',
   browseStart: 'dialog:browse-start',
   browseDir: 'dialog:browse-dir',
   browseCreate: 'dialog:browse-create',

@@ -52,6 +52,7 @@ jobs:
         run: |
           pnpm exec electron-vite build
           pnpm build:plugins
+          pnpm build:agent
 
       # Neue Abhängigkeit ohne Lizenztext oder mit nicht freigegebener Lizenz: hier auffallen, nicht erst im Release.
       - name: Lizenzen der enthaltenen Pakete

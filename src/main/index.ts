@@ -30,7 +30,6 @@ import { homedir } from 'node:os'
 import { join, relative } from 'node:path'
 import { Dictation, helperPath } from './speech/dictation'
 import { writeNew } from './plugins/saveFile'
-import { LspManager } from './lsp/LspManager'
 import { migrateLegacyData, resolveProfile, STATE_NAME, syncProfile, TIME_DIR_NAME } from './profile'
 import { normalizeStore, Store, type Appearance } from './store'
 import { TabManager } from './TabManager'
@@ -41,15 +40,14 @@ import { changeSettings, loadSettings } from './claude/settings'
 import { exportName, exportRows, timeCsv, timeJson } from '../shared/timeExport'
 import { CLAUDE_KEEP_DAYS, KEEP_CHOICES, keepDays, setKeepDays } from '../shared/retention'
 import { CONTEXT_DIR_NAME, installGroupHook, uninstallGroupHook } from './claude/hooks'
-import { GroupContextWriter } from './groupContext'
+import { buildGroupContext, GroupContextWriter } from './groupContext'
 import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { IMAGE_MIME } from '@shared/images'
 import { cleanLogoPath } from '@shared/project'
 import { toPosix } from '@shared/paths'
-import { cleanRuns, isRunId, runId, type RunAction } from '@shared/run'
+import { isRunId, runId, type RunAction } from '@shared/run'
 import type { ViewBounds } from '@shared/plugins'
-import { projectLogo } from './projectLogo'
 import { folderName } from '@shared/names'
 import {
   lookGround,
@@ -65,6 +63,7 @@ import {
   type LookSettings,
   LSP_SERVERS,
   type ManualEntryInput,
+  type FileImportResult,
   type FileWriteOptions,
   type MenuCommand,
   type LspLang,
@@ -78,38 +77,43 @@ import type { ProjectInfo, TabInfo } from '@shared/plugin-api'
 import { isPluginLspKey, PLUGIN_SCHEME } from '@shared/plugins'
 import { isBroadRoot, isInside, resolveInside } from './files/guard'
 import { importEntries } from './files/import'
-import { createEntry, readTextFile, renameEntry, writeTextFile } from './files/fs'
-import { MAX_IMAGE_BYTES, readImage, toImage } from './files/image'
-import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from './files/pdf'
 import { clipboardText, copiedFiles } from './files/copied'
 import { handlePreviewScheme, PREVIEW_PRIVILEGES } from './files/preview'
-import { isPdfPath } from '@shared/images'
-import { browseCreate, browseDir, browseStart } from './files/browse'
-import { checkProject, stopCheck } from './files/check'
 import { Dialogs } from './dialogs'
 import { tidyMenu, type MenuAction, type MenuItem } from '@shared/menu'
-import { gitBuffer } from './git/run'
-import { formatProject } from './files/format'
-import { editorConfigFor } from './files/editorconfig'
-import { listFiles } from './files/list'
-import { testCommand } from './files/tests'
-import { readBuilders } from './files/builders'
-import { searchFiles } from './files/search'
-import { ProjectWatcher } from './files/watch'
+import { loginPath } from './git/run'
+import { HostManager, NODE_VERSION, sshControlDir, type Forward } from './host/HostManager'
+import { hostChoices, parseContainers } from './host/discover'
+import { uploadEntries } from './host/upload'
+import { dispatch, remoteProxy, type Remote } from './host/rpc'
 import {
-  blameFile,
-  fileLog,
-  listBranches,
-  readFileAt,
-  readHeadFile,
-  readRepoFileAt,
-  readStatusMarks,
-  readGit,
-} from './inspect/git'
-import { LocalHistory } from './files/history'
-import { PtyManager } from './pty/PtyManager'
+  createServices,
+  type GitSnapshot,
+  type GitViewArgs,
+  type GitViewMethod,
+  type HostApi,
+  type HostEvent,
+} from './host/services'
+import {
+  commandLine,
+  hostCommand,
+  hostKey,
+  hostLabel,
+  isSshTarget,
+  normalizeHost,
+  parseDevContainerUp,
+  runScript,
+  sameHost,
+  terminalScript,
+  type HostRef,
+} from '@shared/host'
+import { quote, shellLine, userShell } from './pty/env'
+import { readFile, rm } from 'node:fs/promises'
+import { readBuilders } from './files/builders'
+import { readGit } from './inspect/git'
+import { PtyManager, type PtyLaunch } from './pty/PtyManager'
 import { readProcTable } from './inspect/ProcessTree'
-import { killTree } from './proc/program'
+import { findProgram, killTree, withPath } from './proc/program'
 import { createDriver } from './update/driver'
 import { UpdateService } from './update/UpdateService'
 import type { UpdateChannel } from '@shared/update'
@@ -120,7 +124,6 @@ import { buildReport, tailOf } from './run/report'
 import { suggestRuns } from './run/suggest'
 import { DebugManager } from './debug/DebugManager'
 import { AutoFetch } from './git/autofetch'
-import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
 import { setupPlugins, type Plugins } from './plugins/setup'
 import { registerPluginScheme } from './plugins/webview'
@@ -199,52 +202,190 @@ const browsers = new BrowserViews(
   },
 )
 
-const tabs = new TabManager(store, profile.userData, {
-  onState: (s) => {
-    const ids = new Set(s.tabs.map((t) => t.id))
-    browsers.retain(ids)
-    for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id) && !isRemoteId(id)) replay.delete(id)
-    // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
-    let waiting = 0
-    for (const t of s.tabs) {
-      const asks = t.claude?.status === 'waiting' || t.claude?.status === 'blocked'
-      if (asks) waiting += 1
-      else notifier.clearTab(t.id, 'question')
+// ---------- Projekte auf anderen Rechnern (SSH, Container, WSL) ----------
+
+const controlDir = sshControlDir()
+const hosts = new HostManager({
+  agentFile: join(__dirname, '../agent/agent.cjs'),
+  controlDir,
+  lang: () => language(),
+  env: async () => withPath(await loginPath()),
+  confirm: (o) => confirm(o),
+  offerNode: (host) =>
+    confirm(
+      {
+        message: t('app:hosts.offerNode', { host: hostLabel(host) }),
+        detail: t('app:hosts.offerNodeDetail', { version: NODE_VERSION }),
+        ok: t('app:hosts.offerNodeOk'),
+      },
+      'question',
+    ),
+  onEvent: (_host, e) => hostEvent(e),
+  onState: (states) => {
+    tabs.refresh()
+    // Je Verbindung einmal: die Zustände kommen bei jeder Änderung irgendeines Hosts.
+    for (const s of states) {
+      const api = s.status === 'ready' ? hosts.ready(s.host) : null
+      if (!api) {
+        if (readyHosts.delete(s.key)) tabs.hostChanged(s.host, false)
+      } else if (!readyHosts.has(s.key)) {
+        readyHosts.add(s.key)
+        hostReady(s.host, api)
+        tabs.hostChanged(s.host, true)
+      }
     }
-    app.setBadgeCount(waiting)
-    send(IPC.appState, s)
-    updateGroupContext(s)
-    timeTracker.observe(s)
-    void plugins?.service.groupsChanged(s.groups)
-    syncRuns()
-    remote.tabsChanged(s)
-    sync.service.changed()
-    if (s.tabs.length > store.data.stats.peakTabs)
-      store.update((d) => {
-        d.stats.peakTabs = s.tabs.length
-      })
   },
-  onClaudeEvent: (e) => {
-    if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
-    if (store.data.notifications) {
-      const detail =
-        e.kind === 'done'
-          ? t('app:notify.doneAfter', { duration: formatDuration(e.busyMs) })
-          : e.waitingFor === 'permission prompt'
-            ? t('app:notify.needsApproval')
-            : e.waitingFor
-              ? t('app:notify.waitingFor', { what: e.waitingFor })
-              : t('app:notify.waitingAnswer')
-      const where = [folderName(e.cwd, homedir()), e.branch && `⎇ ${e.branch}`].filter(Boolean).join('  ')
-      const gid = tabs.tabSection(e.tabId)?.groupId
-      const color = (gid && tabs.groupInfo(gid)?.group.color) || null
-      notifier.show(e.kind, e.tabId, e.name, detail, where, color)
-    }
-    return false
-  },
-  onHistory: (h) => send(IPC.history, h),
-  onPtyData: ptyData,
 })
+
+/** Dienste für Projekte auf diesem Rechner: derselbe Code, den der Agent auf einem Host ausführt. */
+const localServices = createServices({
+  dataDir: profile.userData,
+  trash: (abs) => shell.trashItem(abs),
+  emit: (e) => hostEvent(e),
+  confirm: (o) => confirm(o),
+  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
+})
+const local: Remote<HostApi> = remoteProxy<HostApi>(async (method, args) =>
+  dispatch(localServices, method, args),
+)
+
+function hostEvent(e: HostEvent): void {
+  if (e.type === 'open-terminal') return void tabs.create({ groupId: e.groupId, cwd: e.cwd })
+  if (e.type === 'pty-data') return tabs.hostPtyData(e.id, e.data)
+  if (e.type === 'pty-exit') return tabs.hostPtyExit(e.id)
+  if (e.type === 'lsp-message') return send(IPC.lspMessage, e.groupId, e.lang, e.msg)
+  if (e.type === 'lsp-status') return send(IPC.lspStatus, e.status)
+  if (e.type === 'files') send(IPC.filesChanged, e.change)
+}
+
+/** Gruppen, deren Ordner gerade beobachtet wird (nach einem Neuverbinden erneut anmelden). */
+const watched = new Set<string>()
+const readyHosts = new Set<string>()
+
+/** Verbindung zu einem Host steht (wieder): Beobachter und Gruppen-Hook dort einrichten. */
+function hostReady(host: HostRef, api: Remote<HostApi>): void {
+  hostContexts.delete(hostKey(host))
+  for (const g of tabs.groupList())
+    if (watched.has(g.id) && sameHost(g.host, host)) void api.files.watch(g.id, g.cwd).catch(() => {})
+  if (store.data.groupSync) void api.claude.installHook().catch(() => {})
+  updateGroupContext(tabs.state())
+}
+
+/** Zustand ohne Projekte auf anderen Rechnern: für alles, was nur mit lokalen Ordnern umgehen kann. */
+function localState(s: AppState): AppState {
+  const remoteIds = new Set(s.groups.filter((g) => g.host).map((g) => g.id))
+  if (!remoteIds.size) return s
+  return {
+    ...s,
+    groups: s.groups.filter((g) => !g.host),
+    tabs: s.tabs.filter((x) => !x.groupId || !remoteIds.has(x.groupId)),
+  }
+}
+
+const tabs = new TabManager(
+  store,
+  profile.userData,
+  {
+    onState: (s) => {
+      const ids = new Set(s.tabs.map((t) => t.id))
+      browsers.retain(ids)
+      for (const id of replay.keys()) if (!ids.has(id) && !isRunId(id) && !isRemoteId(id)) replay.delete(id)
+      // Nachfrage erledigt → blauen Toast wegnehmen; Dock-Badge = wartende Sessions
+      let waiting = 0
+      for (const t of s.tabs) {
+        const asks = t.claude?.status === 'waiting' || t.claude?.status === 'blocked'
+        if (asks) waiting += 1
+        else notifier.clearTab(t.id, 'question')
+      }
+      app.setBadgeCount(waiting)
+      send(IPC.appState, s)
+      updateGroupContext(s)
+      timeTracker.observe(s)
+      void plugins?.service.groupsChanged(localState(s).groups)
+      syncRuns()
+      remote.tabsChanged(localState(s))
+      dropUnusedHosts(s)
+      sync.service.changed()
+      if (s.tabs.length > store.data.stats.peakTabs)
+        store.update((d) => {
+          d.stats.peakTabs = s.tabs.length
+        })
+    },
+    onClaudeEvent: (e) => {
+      if (win?.isFocused() && tabs.activeTabId === e.tabId) return true
+      if (store.data.notifications) {
+        const detail =
+          e.kind === 'done'
+            ? t('app:notify.doneAfter', { duration: formatDuration(e.busyMs) })
+            : e.waitingFor === 'permission prompt'
+              ? t('app:notify.needsApproval')
+              : e.waitingFor
+                ? t('app:notify.waitingFor', { what: e.waitingFor })
+                : t('app:notify.waitingAnswer')
+        const where = [folderName(e.cwd, homedir()), e.branch && `⎇ ${e.branch}`].filter(Boolean).join('  ')
+        const gid = tabs.tabSection(e.tabId)?.groupId
+        const color = (gid && tabs.groupInfo(gid)?.group.color) || null
+        notifier.show(e.kind, e.tabId, e.name, detail, where, color)
+      }
+      return false
+    },
+    onHistory: (h) => send(IPC.history, h),
+    onPtyData: ptyData,
+  },
+  {
+    ready: (host) => hosts.ready(host),
+    connect: (host) => void hosts.ensure(host).catch(() => {}),
+    states: () => hosts.states(),
+    terminal: (host, tabId, cwd) => hostLaunch(host, terminalScript(tabId, cwd)),
+    openPty: async (host, id, cwd, cols, rows) => {
+      const api = hosts.api(host)
+      return (await api.pty.available()) ? api.pty.open(id, cwd, cols, rows) : null
+    },
+    // Eingaben nur über die stehende Leitung: so bleibt ihre Reihenfolge, und ohne Leitung gehen sie nirgends hin.
+    writePty: (host, id, data) =>
+      void hosts
+        .ready(host)
+        ?.pty.write(id, data)
+        .catch(() => {}),
+    resizePty: (host, id, cols, rows) =>
+      void hosts
+        .ready(host)
+        ?.pty.resize(id, cols, rows)
+        .catch(() => {}),
+    killPty: (host, id) =>
+      void hosts
+        .api(host)
+        .pty.kill(id)
+        .catch(() => {}),
+    login: (host) => void loginHost(host),
+  },
+)
+
+/** Host des Projekts, zu dem ein Startprofil gehört (`run:<gruppe>:<profil>`). */
+function runHost(id: string): HostRef | null {
+  return tabs.groupInfo(id.split(':')[1] ?? '')?.group.host ?? null
+}
+
+/** Programm für ein pty, das `script` mit Terminal auf dem Host ausführt. */
+function hostLaunch(host: HostRef, script: string): PtyLaunch {
+  const c = hostCommand(host, script, { tty: true, controlDir })
+  // Über die Login-Shell: aus dem Finder gestartet liegt `docker` sonst nicht im PATH.
+  return process.platform === 'win32'
+    ? { ...c, file: findProgram(c.file) ?? c.file }
+    : { file: userShell(), args: ['-l', '-c', `exec ${commandLine(c)}`], env: c.env }
+}
+
+/** Verbindungen zu Hosts beenden, auf denen kein Projekt mehr liegt. */
+function dropUnusedHosts(s: AppState): void {
+  const used = new Set(s.groups.flatMap((g) => (g.host ? [hostKey(g.host)] : [])))
+  for (const st of hosts.states())
+    if (!used.has(st.key) && !pendingHosts.has(st.key)) {
+      readyHosts.delete(st.key)
+      hosts.drop(st.key)
+    }
+}
+/** Hosts, für die gerade ein Projekt angelegt wird (noch ohne Gruppe). */
+const pendingHosts = new Set<string>()
 
 function ptyData(id: string, data: string): void {
   const next = (replay.get(id) ?? '') + data
@@ -259,7 +400,7 @@ function ptyData(id: string, data: string): void {
 const remote = setupRemote({
   settings: () => store.data.remote,
   save: (change) => store.update((d) => change(d.remote)),
-  state: () => tabs.state(),
+  state: () => localState(tabs.state()),
   home: homedir(),
   dev: !app.isPackaged,
   replay: (id) => replay.get(id) ?? '',
@@ -280,7 +421,17 @@ const remote = setupRemote({
 const sync = setupSync({
   settings: () => store.data.sync,
   save: (change) => store.update((d) => change(d.sync)),
-  data: () => store.data,
+  // Projekte auf anderen Rechnern bleiben Sache dieses Geräts.
+  data: () => {
+    const d = store.data
+    const remoteIds = new Set(d.groups.filter((g) => g.host).map((g) => g.id))
+    if (!remoteIds.size) return d
+    return {
+      ...d,
+      groups: d.groups.filter((g) => !g.host),
+      tabs: d.tabs.filter((x) => !x.groupId || !remoteIds.has(x.groupId)),
+    }
+  },
   home: homedir(),
   dir: profile.userData,
   dev: !app.isPackaged,
@@ -432,7 +583,18 @@ const runs = new RunManager({
   pty: (events) => {
     const pty = new PtyManager(events, profile.userData)
     return {
-      spawn: (id, cwd, run) => pty.spawn(id, cwd, undefined, run),
+      spawn: (id, cwd, run) => {
+        const host = runHost(id)
+        if (!host) return pty.spawn(id, cwd, undefined, run)
+        // Auf einem Host: das pty ist ssh/docker/wsl, der Befehl läuft drüben.
+        pty.spawn(
+          id,
+          homedir(),
+          undefined,
+          undefined,
+          hostLaunch(host, runScript(id, cwd, run.command, run.env)),
+        )
+      },
       write: (id, data) => pty.write(id, data),
       resize: (id, cols, rows) => pty.resize(id, cols, rows),
       pid: (id) => pty.pid(id),
@@ -451,6 +613,21 @@ const runs = new RunManager({
   branch: async (cwd) => (await readGit(cwd))?.branch ?? null,
   // Windows: samt Kindern (`taskkill /T`) – ein Dev-Server unter PowerShell oder cmd hielte sonst den Port.
   kill: (pid, signal) => killTree(pid, signal),
+  remote: (groupId) => {
+    const host = tabs.groupInfo(groupId)?.group.host
+    if (!host) return null
+    const api = hosts.api(host)
+    return {
+      folder: (root, dir) => api.run.folder(root, dir),
+      shell: (id) => api.run.shell(id),
+      procs: () => api.run.procs(),
+      ports: (pids) => api.run.ports(pids),
+      probe: (url) => api.run.probe(url),
+      branch: (cwd) => api.run.branch(cwd),
+      kill: (pid, signal) => api.run.kill(pid, signal),
+      forward: (port) => hosts.forward(host, port),
+    }
+  },
   onData: ptyData,
   onReset: (id) => {
     replay.delete(id)
@@ -493,9 +670,9 @@ function registerRunIpc(): void {
     void runs.action(String(g), p === null ? null : String(p), action)
   })
   ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
-    const group = tabs.groupInfo(g)?.group
-    if (!group || isBroadRoot(group.cwd)) return []
-    return suggestRuns(group.cwd, readBuilders(group.cwd), cleanRuns(have))
+    if (!tabs.groupInfo(g)) return []
+    const { api, root } = svc(g)
+    return api.project.suggestRuns(root, have)
   })
   ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
     const found = what?.problems ? previews.problems(g, p) : null
@@ -530,6 +707,15 @@ const timeTracker = new TimeTracker(
   join(profile.userData, TIME_DIR_NAME),
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
+  (groupId) => {
+    const host = tabs.groupInfo(groupId)?.group.host
+    if (!host) return null
+    const api = hosts.api(host)
+    return {
+      activity: (sid) => api.time.activity(sid),
+      commits: (cwd, from, to) => api.time.commits(cwd, from, to),
+    }
+  },
 )
 
 timeTracker.setShared({
@@ -566,19 +752,11 @@ async function exportTimes(q: TimeExportQuery): Promise<string | null> {
 
 // ---------- Editor-Sicht: Dateizugriff nur innerhalb des Projektordners einer Gruppe ----------
 
-const lsp = new LspManager({
-  dataDir: join(profile.userData, 'lsp'),
-  message: (g, lang, msg) => send(IPC.lspMessage, g, lang, msg),
-  status: (st) => send(IPC.lspStatus, st),
-  pluginServer: (key) => plugins?.service.languageServer(key) ?? null,
-})
+/** Weitergeleitete Ports laufender Debug-Sitzungen auf einem Host. */
+const debugForwards = new Map<string, Forward>()
 const debug = new DebugManager({
   message: (id, msg) => send(IPC.debugMessage, id, msg),
   closed: (id) => send(IPC.debugClosed, id),
-})
-const watcher = new ProjectWatcher((e) => {
-  send(IPC.filesChanged, e)
-  if (e.paths.length) lsp.filesChanged(e.groupId, e.paths)
 })
 /** Ungespeicherte Dateien im Editor je Gruppe (meldet der Renderer) – fürs Nachfragen beim Schließen. */
 let unsavedCounts: Record<string, number> = {}
@@ -613,7 +791,8 @@ const dialogs = new Dialogs({
     const r = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts)
     return o.buttons[r.response]?.id ?? o.cancel
   },
-  nativeFolder: (o) => nativeFolder(o.title, o.start ?? undefined),
+  // Ordner eines Hosts kennt der Systemdialog nicht.
+  nativeFolder: (o) => (o.host ? Promise.resolve(null) : nativeFolder(o.title, o.start ?? undefined)),
   nativeMenu,
 })
 
@@ -694,36 +873,36 @@ async function confirmUnsaved(groupId: string | null, what: UnsavedAction): Prom
 }
 let askingUnsaved = false
 
-function groupRoot(groupId: string): string {
+/** Dienste und Ordner eines Projekts: die lokalen oder die des Hosts, auf dem es liegt. */
+function svc(groupId: string): { api: Remote<HostApi>; root: string; host: HostRef | null } {
   const info = tabs.groupInfo(groupId)
   if (!info) throw new Error(t('app:errors.groupGone'))
-  return info.group.cwd
+  const host = info.group.host ?? null
+  return { api: host ? hosts.api(host) : local, root: info.group.cwd, host }
 }
 
-const gitService = new GitService({
-  groupRoot,
-  tabDirs: (g) =>
-    tabs
-      .state()
-      .tabs.filter((t) => t.groupId === g)
-      .map((t) => t.cwd),
-  busyIn: (dir) =>
-    tabs
-      .state()
-      .tabs.filter((t) => t.claude?.status === 'busy' && isInside(dir, t.cwd))
-      .map((t) => t.customName ?? t.claude?.name ?? folderName(t.cwd, homedir())),
-  confirm: (o) => confirm(o),
-  openTerminal: (g, cwd) => {
-    tabs.create({ groupId: g, cwd })
-  },
-})
+/** Aufruf der Git-Sicht mit dem Stand der Gruppe (Ordner der Tabs, wo Claude gerade arbeitet). */
+function gitView<M extends GitViewMethod>(g: string, method: M, ...args: GitViewArgs[M]): Promise<never> {
+  const { api, root, host } = svc(g)
+  const all = tabs.state().tabs
+  const snapshot: GitSnapshot = {
+    groupId: g,
+    root,
+    tabDirs: all.filter((x) => x.groupId === g).map((x) => x.cwd),
+    busy: all
+      .filter((x) => x.claude?.status === 'busy' && sameHost(tabs.tabHost(x.id), host))
+      .map((x) => ({ cwd: x.cwd, name: x.customName ?? x.claude?.name ?? folderName(x.cwd, homedir()) })),
+  }
+  return api.git.view(snapshot, method, args) as Promise<never>
+}
 
 /** Nur Tabs in Projekten: ein Abruf führt aus, was in der Konfiguration des Repos steht (z. B. `core.sshCommand`). */
 const autoFetch = new AutoFetch({
   enabled: () => store.data.autoFetch && net.isOnline(),
   dirs: () => {
     const { tabs: all, activeTabId } = tabs.state()
-    const inProject = all.filter((x) => x.groupId)
+    // Abgerufen wird nur hier: Repos auf einem Host holt dessen git.
+    const inProject = all.filter((x) => x.groupId && !tabs.tabHost(x.id))
     const active = win?.isFocused() ? inProject.find((x) => x.id === activeTabId) : undefined
     return { active: active?.cwd ?? null, all: inProject.map((x) => x.cwd) }
   },
@@ -737,7 +916,8 @@ let plugins: Plugins | null = null
 
 async function pluginProject(groupId: string): Promise<ProjectInfo | null> {
   const group = tabs.groupInfo(groupId)?.group
-  if (!group) return null
+  // Plugins arbeiten mit Ordnern dieses Rechners.
+  if (!group || group.host) return null
   const { branch, remotes } = await readRemotes(group.cwd)
   return { id: group.id, name: group.name, folder: group.cwd, branch, remotes }
 }
@@ -773,7 +953,10 @@ function initPlugins(): Plugins {
       project: pluginProject,
       projects: async () =>
         (await Promise.all(tabs.groupList().map((g) => pluginProject(g.id)))).filter((x) => x !== null),
-      folder: (g) => tabs.groupInfo(g)?.group.cwd ?? null,
+      folder: (g) => {
+        const group = tabs.groupInfo(g)?.group
+        return group && !group.host ? group.cwd : null
+      },
       tabs: pluginTabs,
       openTerminal: ({ groupId, command, name }) => {
         tabs.create({ groupId, command, name: name || undefined })
@@ -799,150 +982,122 @@ function initPlugins(): Plugins {
         buildMenu()
         if (store.data.theme) broadcastLook()
       }
-      void p.service.groupsChanged(tabs.state().groups)
+      void p.service.groupsChanged(localState(tabs.state()).groups)
     },
   })
   return p
 }
 
 function registerGitIpc(): void {
-  ipcMain.handle(IPC.gitOverview, (_e, g: string, wd?: string | null) => gitService.overview(g, wd))
-  ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitService.changes(g, wd))
+  ipcMain.handle(IPC.gitOverview, (_e, g: string, wd?: string | null) => gitView(g, 'overview', wd))
+  ipcMain.handle(IPC.gitChanges, (_e, g: string, wd: string) => gitView(g, 'changes', wd))
   ipcMain.handle(
     IPC.gitListExtras,
     (_e, g: string, wd: string, want: { modules?: unknown; ignored?: unknown }) =>
-      gitService.listExtras(g, wd, { modules: want?.modules === true, ignored: want?.ignored === true }),
+      gitView(g, 'listExtras', wd, { modules: want?.modules === true, ignored: want?.ignored === true }),
   )
-  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, opts: GitLogOptions) => gitService.log(g, wd, opts))
+  ipcMain.handle(IPC.gitLog, (_e, g: string, wd: string, opts: GitLogOptions) => gitView(g, 'log', wd, opts))
   ipcMain.handle(IPC.gitCommitDetail, (_e, g: string, wd: string, hash: string) =>
-    gitService.commitDetail(g, wd, hash),
+    gitView(g, 'commitDetail', wd, hash),
   )
   ipcMain.handle(IPC.gitHunks, (_e, g: string, wd: string, path: string, staged: boolean) =>
-    gitService.hunks(g, wd, path, staged),
+    gitView(g, 'hunks', wd, path, staged),
   )
-  ipcMain.handle(IPC.gitDiff, (_e, g: string, spec: GitDiffSpec) => gitService.diff(g, spec))
+  ipcMain.handle(IPC.gitDiff, (_e, g: string, spec: GitDiffSpec) => gitView(g, 'diff', spec))
   ipcMain.handle(IPC.gitMergePreview, (_e, g: string, wd: string, source: string) =>
-    gitService.mergePreview(g, wd, source),
+    gitView(g, 'mergePreview', wd, source),
   )
-  ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitService.action(g, a))
+  ipcMain.handle(IPC.gitAction, (_e, g: string, a: GitAction) => gitView(g, 'action', a))
 }
 
-const localHistory = new LocalHistory(join(profile.userData, 'history'))
-
 function registerFileIpc(): void {
-  void localHistory.prune().catch(() => {})
-  ipcMain.handle(IPC.filesList, (_e, g: string) => listFiles(groupRoot(g)))
-  ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) =>
-    readTextFile(resolveInside(groupRoot(g), rel)),
-  )
-  ipcMain.handle(IPC.filesImage, async (_e, g: string, rel: string, head?: boolean) => {
-    const root = groupRoot(g)
-    const abs = resolveInside(root, rel)
-    if (head !== true) return readImage(abs)
-    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
-    return data && toImage(rel, data)
+  ipcMain.handle(IPC.filesList, (_e, g: string) => {
+    const { api, root } = svc(g)
+    return api.files.list(root)
   })
-  ipcMain.handle(IPC.filesPdf, async (_e, g: string, rel: string, head?: boolean) => {
-    const root = groupRoot(g)
-    const abs = resolveInside(root, rel)
-    if (head !== true) return readPdf(abs)
-    const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_PDF_DIFF_BYTES)
-    return data && isPdfPath(rel) && looksLikePdf(data) ? data : null
+  ipcMain.handle(IPC.filesRead, (_e, g: string, rel: string) => {
+    const { api, root } = svc(g)
+    return api.files.read(root, rel)
   })
-  ipcMain.handle(IPC.projectCheck, (_e, g: string) =>
-    checkProject(groupRoot(g), join(profile.userData, 'check')),
-  )
-  ipcMain.handle(IPC.filesWrite, async (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
-    const root = groupRoot(g)
-    const abs = resolveInside(root, rel)
-    // Lokaler Verlauf: beim ersten Speichern auch den Stand davor, dann jeden gespeicherten.
-    if (!(await localHistory.list(root, rel)).length) {
-      const before = await readTextFile(abs).catch(() => null)
-      if (before?.kind === 'text')
-        await localHistory.record(root, rel, before.content, 'save', Date.now() - 1)
-    }
-    const r = await writeTextFile(abs, String(content), {
-      expectedHash: typeof o?.expectedHash === 'string' ? o.expectedHash : null,
-      bom: o?.bom === true,
-    })
-    if (r.ok) void localHistory.record(root, rel, String(content), 'save').catch(() => {})
-    return r
+  ipcMain.handle(IPC.filesImage, (_e, g: string, rel: string, head?: boolean) => {
+    const { api, root } = svc(g)
+    return api.files.image(root, rel, head === true)
+  })
+  ipcMain.handle(IPC.filesPdf, (_e, g: string, rel: string, head?: boolean) => {
+    const { api, root } = svc(g)
+    return api.files.pdf(root, rel, head === true)
+  })
+  ipcMain.handle(IPC.projectCheck, (_e, g: string) => {
+    const { api, root } = svc(g)
+    return api.files.check(root)
+  })
+  ipcMain.handle(IPC.filesWrite, (_e, g: string, rel: string, content: string, o: FileWriteOptions) => {
+    const { api, root } = svc(g)
+    return api.files.write(root, rel, String(content), o)
   })
   ipcMain.handle(IPC.historyList, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return localHistory.list(root, rel)
+    const { api, root } = svc(g)
+    return api.files.historyList(root, rel)
   })
   ipcMain.handle(IPC.historyRead, (_e, g: string, rel: string, id: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return localHistory.read(root, rel, String(id))
+    const { api, root } = svc(g)
+    return api.files.historyRead(root, rel, String(id))
   })
   ipcMain.handle(IPC.historyRecord, (_e, g: string, rel: string, content: string, reason: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
+    const { api, root } = svc(g)
     const r = reason === 'external' || reason === 'revert' ? reason : 'save'
-    return localHistory.record(root, rel, String(content), r)
+    return api.files.historyRecord(root, rel, String(content), r)
   })
   ipcMain.handle(IPC.gitBlame, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return blameFile(root, rel)
+    const { api, root } = svc(g)
+    return api.git.blame(root, rel)
   })
   ipcMain.handle(IPC.gitFileLog, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return fileLog(root, rel)
+    const { api, root } = svc(g)
+    return api.git.fileLog(root, rel)
   })
   ipcMain.handle(IPC.gitFileAt, (_e, g: string, rel: string, rev: string, repoPath?: string | null) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return typeof repoPath === 'string' && repoPath
-      ? readRepoFileAt(root, repoPath, String(rev))
-      : readFileAt(root, rel, String(rev))
+    const { api, root } = svc(g)
+    return api.git.fileAt(root, rel, String(rev), typeof repoPath === 'string' && repoPath ? repoPath : null)
   })
-  ipcMain.handle(IPC.gitBranches, (_e, g: string) => listBranches(groupRoot(g)))
-  ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') =>
-    createEntry(resolveInside(groupRoot(g), rel), kind === 'dir' ? 'dir' : 'file'),
-  )
+  ipcMain.handle(IPC.gitBranches, (_e, g: string) => {
+    const { api, root } = svc(g)
+    return api.git.branches(root)
+  })
+  ipcMain.handle(IPC.filesCreate, (_e, g: string, rel: string, kind: 'file' | 'dir') => {
+    const { api, root } = svc(g)
+    return api.files.create(root, rel, kind === 'dir' ? 'dir' : 'file')
+  })
+  /** Dateien von diesem Rechner ins Projekt: lokal als Kopie, auf einen Host über die Leitung des Agents. */
+  const importInto = (g: string, dir: string, paths: string[], mode: unknown): Promise<FileImportResult> => {
+    const { api, root, host } = svc(g)
+    const how = mode === 'both' || mode === 'replace' ? mode : null
+    if (host) return uploadEntries(api, root, String(dir), paths, how)
+    return importEntries(resolveInside(root, dir), paths, how, (abs) => shell.trashItem(abs))
+  }
   ipcMain.handle(IPC.filesImport, (_e, g: string, dir: string, sources: unknown, mode: unknown) => {
     const paths = Array.isArray(sources) ? sources.filter((s): s is string => typeof s === 'string') : []
-    return importEntries(
-      resolveInside(groupRoot(g), dir),
-      paths,
-      mode === 'both' || mode === 'replace' ? mode : null,
-      (abs) => shell.trashItem(abs),
-    )
+    return importInto(g, dir, paths, mode)
   })
   ipcMain.handle(IPC.filesImportCopied, async (_e, g: string, dir: string, mode: unknown) => {
     const items = await clipboard.read().catch(() => [])
-    return importEntries(
-      resolveInside(groupRoot(g), dir),
-      await copiedFiles((format) => clipboardText(items, format)),
-      mode === 'both' || mode === 'replace' ? mode : null,
-      (abs) => shell.trashItem(abs),
-    )
+    return importInto(g, dir, await copiedFiles((format) => clipboardText(items, format)), mode)
   })
   ipcMain.handle(IPC.filesRename, (_e, g: string, from: string, to: string) => {
-    const root = groupRoot(g)
-    const src = resolveInside(root, from)
-    if (src === root) throw new Error(t('editor:errors.renameRoot'))
-    return renameEntry(src, resolveInside(root, to))
+    const { api, root } = svc(g)
+    return api.files.rename(root, from, to)
   })
   ipcMain.handle(IPC.filesTrash, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    const abs = resolveInside(root, rel)
-    if (abs === root) throw new Error(t('editor:errors.deleteRoot'))
-    return shell.trashItem(abs)
+    const { api, root } = svc(g)
+    return api.files.trash(root, rel)
   })
   ipcMain.handle(IPC.filesFormat, (_e, g: string, rel: string, content: string) => {
-    const root = groupRoot(g)
-    return formatProject(root, resolveInside(root, rel), String(content))
+    const { api, root } = svc(g)
+    return api.files.format(root, rel, String(content))
   })
   ipcMain.handle(IPC.filesEditorConfig, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return editorConfigFor(root, rel)
+    const { api, root } = svc(g)
+    return api.files.editorConfig(root, rel)
   })
   ipcMain.on(IPC.dictationStart, (_e, tab: string, locale: string) =>
     dictation.start(String(tab), /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(locale) ? locale : 'en-US'),
@@ -955,56 +1110,93 @@ function registerFileIpc(): void {
   })
   ipcMain.on(IPC.filesWatch, (_e, g: string) => {
     const info = tabs.groupInfo(g)
-    if (info) watcher.watch(g, info.group.cwd)
+    if (!info) return
+    watched.add(g)
+    const { api, root } = svc(g)
+    void api.files.watch(g, root).catch(() => {})
   })
   ipcMain.on(IPC.filesUnwatch, (_e, g: string) => {
-    watcher.unwatch(g)
-    lsp.stop(g)
-    const root = tabs.groupInfo(g)?.group.cwd
-    if (root) stopCheck(root)
+    watched.delete(g)
+    const info = tabs.groupInfo(g)
+    if (!info) {
+      void local.lsp.stop(g)
+      return void local.files.unwatch(g)
+    }
+    const { api, root, host } = svc(g)
+    // Ohne Verbindung gibt es dort auch keinen Beobachter mehr.
+    const target = host ? hosts.ready(host) : api
+    void target?.files.unwatch(g).catch(() => {})
+    void target?.lsp.stop(g).catch(() => {})
+    void target?.files.stopCheck(root).catch(() => {})
   })
   ipcMain.handle(IPC.lspStart, (_e, g: string, lang: LspLang, client: string) => {
     if (!(LSP_SERVERS as readonly string[]).includes(lang) && !isPluginLspKey(lang))
       return { ok: false, code: 'crash', message: `unknown language ${lang}` }
-    const root = groupRoot(g)
-    if (isBroadRoot(root)) return { ok: false, code: 'home' }
-    return lsp.start(g, root, lang, String(client))
+    const { api, root } = svc(g)
+    return api.lsp.start(g, root, lang, String(client))
   })
-  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => lsp.send(g, lang, msg))
-  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => lsp.stop(g, lang))
-  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang) => lsp.isInstalled(lang))
-  ipcMain.handle(IPC.debugConnect, (_e, id: string, port: number) => debug.connect(String(id), Number(port)))
+  ipcMain.on(IPC.lspSend, (_e, g: string, lang: LspLang, msg: unknown) => {
+    if (tabs.groupInfo(g))
+      void svc(g)
+        .api.lsp.send(g, lang, msg)
+        .catch(() => {})
+  })
+  ipcMain.on(IPC.lspStop, (_e, g: string, lang?: LspLang) => {
+    // Die Gruppe kann schon weg sein: dann gab es den Server nur hier.
+    const api = tabs.groupInfo(g) ? svc(g).api : local
+    void api.lsp.stop(g, lang).catch(() => {})
+  })
+  ipcMain.handle(IPC.lspInstalled, (_e, lang: LspLang, g?: string) =>
+    (typeof g === 'string' && tabs.groupInfo(g) ? svc(g).api : local).lsp.installed(lang),
+  )
+  ipcMain.handle(IPC.debugConnect, async (_e, id: string, port: number, g?: string) => {
+    const host = typeof g === 'string' ? (tabs.groupInfo(g)?.group.host ?? null) : null
+    if (!host) return debug.connect(String(id), Number(port))
+    // Der Debug-Server lauscht auf dem Host: sein Port kommt über die Leitung des Agents hierher.
+    const forward = await hosts.forward(host, Number(port))
+    const ok = await debug.connect(String(id), forward.port)
+    if (ok) debugForwards.set(String(id), forward)
+    else forward.close()
+    return ok
+  })
   ipcMain.on(IPC.debugSend, (_e, id: string, msg: unknown) => debug.send(String(id), msg))
-  ipcMain.on(IPC.debugClose, (_e, id: string) => debug.close(String(id)))
-  ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => searchFiles(groupRoot(g), o))
-  ipcMain.handle(IPC.gitStatus, (_e, g: string) => readStatusMarks(groupRoot(g)))
+  ipcMain.on(IPC.debugClose, (_e, id: string) => {
+    debug.close(String(id))
+    debugForwards.get(String(id))?.close()
+    debugForwards.delete(String(id))
+  })
+  ipcMain.handle(IPC.filesSearch, (_e, g: string, o: SearchOptions) => {
+    const { api, root } = svc(g)
+    return api.files.search(root, o)
+  })
+  ipcMain.handle(IPC.gitStatus, (_e, g: string) => {
+    const { api, root } = svc(g)
+    return api.git.status(root)
+  })
   ipcMain.handle(IPC.gitHead, (_e, g: string, rel: string) => {
-    const root = groupRoot(g)
-    resolveInside(root, rel)
-    return readHeadFile(root, rel)
+    const { api, root } = svc(g)
+    return api.git.head(root, rel)
   })
-  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g)))
-  ipcMain.handle(IPC.runTask, (_e, g: string, toolId: string, task: string) => {
-    const root = groupRoot(g)
-    const tool = readBuilders(root).find((b) => b.id === toolId)
-    const t = tool?.tasks.find((x) => x.name === task)
-    if (!tool || !t) return null
-    return tabs.create({
-      groupId: g,
-      cwd: resolveInside(root, tool.dir || '.'),
-      command: t.command,
-      name: `${tool.label} ${t.name}${tool.dir ? ` (${tool.dir})` : ''}`,
-      activate: false,
-    })
+  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => {
+    const { api, root } = svc(g)
+    return api.project.builders(root)
   })
-  ipcMain.handle(IPC.runTest, (_e, g: string, rel: string, run: TestRun) => {
-    const root = groupRoot(g)
-    const cmd = testCommand(root, resolveInside(root, rel), run ?? {})
+  ipcMain.handle(IPC.runTask, async (_e, g: string, toolId: string, task: string) => {
+    const { api, root } = svc(g)
+    const cmd = await api.project.task(root, String(toolId), String(task))
+    if (!cmd) return null
+    return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
+  })
+  ipcMain.handle(IPC.runTest, async (_e, g: string, rel: string, run: TestRun) => {
+    const { api, root } = svc(g)
+    const cmd = await api.project.test(root, rel, run ?? {})
     if (!cmd) return null
     return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
   })
   ipcMain.on(IPC.revealFile, (_e, g: string, rel: string) => {
-    shell.showItemInFolder(resolveInside(groupRoot(g), rel))
+    const { root, host } = svc(g)
+    // Den Finder gibt es nur für Dateien dieses Rechners.
+    if (!host) shell.showItemInFolder(resolveInside(root, rel))
   })
   ipcMain.on(IPC.setUnsaved, (_e, counts: Record<string, number>) => {
     const next: Record<string, number> = {}
@@ -1025,8 +1217,32 @@ function updateGroupContext(s: AppState | null): void {
   const state = store.data.groupSync ? s : null
   groupContextChain = groupContextChain
     .then(() => groupContext.update(state))
+    .then(() => updateHostContexts(state))
     .catch((e) => console.error('[stellwerk] Gruppen-Kontext', e))
 }
+
+/** Kontext der Tabs auf einem Host: dort liest ihn der Hook, also schreibt ihn der Agent. */
+async function updateHostContexts(state: AppState | null): Promise<void> {
+  const byHost = new Map<string, { host: HostRef; entries: Record<string, string> }>()
+  for (const g of tabs.groupList())
+    if (g.host && !byHost.has(hostKey(g.host))) byHost.set(hostKey(g.host), { host: g.host, entries: {} })
+  for (const x of state?.tabs ?? []) {
+    const host = tabs.tabHost(x.id)
+    const ctx = host && state ? buildGroupContext(state, x.id) : null
+    if (host && ctx) byHost.get(hostKey(host))!.entries[x.id] = ctx
+  }
+  for (const { host, entries } of byHost.values()) {
+    const sig = JSON.stringify(entries)
+    const api = hosts.ready(host)
+    if (!api || hostContexts.get(hostKey(host)) === sig) continue
+    await api.claude.context(entries).then(
+      () => hostContexts.set(hostKey(host), sig),
+      () => {},
+    )
+  }
+}
+/** Zuletzt an einen Host geschriebener Kontext; nach einem Neuverbinden gilt er nicht mehr. */
+const hostContexts = new Map<string, string>()
 
 /** Gruppen-Hook in Claudes Einstellungen ein- oder austragen. */
 async function applyGroupSync(on: boolean): Promise<void> {
@@ -1199,6 +1415,185 @@ async function createGroupInteractive(): Promise<void> {
   if (cwd) tabs.createGroup(cwd)
 }
 
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** Projekt auf einem anderen Rechner: Host wählen, verbinden, dort den Ordner wählen. */
+async function createRemoteGroupInteractive(): Promise<void> {
+  const env = withPath(await loginPath())
+  const host = await dialogs.host({ title: t('app:hosts.pickTitle'), choices: await hostChoices(env) })
+  if (!host) return
+  const key = hostKey(host)
+  pendingHosts.add(key)
+  try {
+    if (!(await connectHost(host))) return
+    const cwd = await dialogs.folder({
+      title: t('app:hosts.folderTitle', { host: hostLabel(host) }),
+      ok: t('app:dialog.openProject'),
+      start: null,
+      host,
+    })
+    if (cwd) tabs.createGroup(cwd, undefined, host)
+  } finally {
+    pendingHosts.delete(key)
+    dropUnusedHosts(tabs.state())
+  }
+}
+
+/** `devcontainer.json` eines Ordners, wie die Spezifikation sie sucht. */
+const hasDevContainer = (dir: string): boolean =>
+  existsSync(join(dir, '.devcontainer', 'devcontainer.json')) || existsSync(join(dir, '.devcontainer.json'))
+
+/**
+ * Baut und startet den Dev Container eines Ordners mit der offiziellen `devcontainer`-CLI in einem Terminal, damit
+ * man dem Bau zusehen kann. Liefert Container und Ordner darin, oder null (abgebrochen, gescheitert – dann steht der
+ * Grund im Terminal bzw. in der Meldung).
+ */
+async function devContainerUp(dir: string): Promise<{ host: HostRef; folder: string } | null> {
+  const fail = async (message: string, detail: string): Promise<null> => {
+    await dialogs.ask({
+      kind: 'error',
+      message,
+      detail,
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
+    })
+    return null
+  }
+  if (!hasDevContainer(dir))
+    return fail(t('app:hosts.devNoConfig'), t('app:hosts.devNoConfigDetail', { dir }))
+  const cli = findProgram('devcontainer', { path: await loginPath() })
+  if (!cli) return fail(t('app:hosts.devNoCli'), t('app:hosts.devNoCliDetail'))
+  const result = join(profile.userData, `devcontainer-${randomUUID()}.json`)
+  // Meldungen des Baus gehen nach stderr und damit ins Terminal, das Ergebnis (eine JSON-Zeile) in die Datei.
+  const command = `${shellLine(cli, ['up', '--workspace-folder', dir])} > ${quote(result)}; exit`
+  const tabId = tabs.create({ groupId: null, cwd: dir, command, name: t('app:hosts.devTab') })
+  for (let i = 0; i < 3600 && tabs.state().tabs.some((x) => x.id === tabId); i++) await sleep(500)
+  const out = await readFile(result, 'utf8').catch(() => '')
+  await rm(result, { force: true }).catch(() => {})
+  const up = parseDevContainerUp(out)
+  if ('error' in up) return fail(t('app:hosts.devFailed'), up.error || t('app:hosts.devFailedDetail'))
+  return up
+}
+
+/** Projekt in einem Dev Container: Ordner mit `devcontainer.json` wählen, Container bauen, darin öffnen. */
+async function createDevContainerGroupInteractive(): Promise<void> {
+  const dir = await dialogs.folder({
+    title: t('app:hosts.devFolderTitle'),
+    ok: t('app:dialog.openProject'),
+    start: null,
+  })
+  if (!dir) return
+  const up = await devContainerUp(dir)
+  if (!up) return
+  const key = hostKey(up.host)
+  pendingHosts.add(key)
+  try {
+    if (await connectHost(up.host)) tabs.createGroup(up.folder, folderName(dir, homedir()), up.host, dir)
+  } finally {
+    pendingHosts.delete(key)
+    dropUnusedHosts(tabs.state())
+  }
+}
+
+/** Dev Container eines Projekts wieder hochfahren (gestoppt oder neu gebaut: dann hat er eine neue Kennung). */
+async function reopenDevContainer(groupId: string): Promise<void> {
+  const g = tabs.groupInfo(groupId)?.group
+  if (!g?.host || !g.devcontainer || reopening.has(groupId)) return
+  reopening.add(groupId)
+  try {
+    const up = await devContainerUp(g.devcontainer)
+    if (!up) return
+    if (sameHost(up.host, g.host)) hosts.retry(up.host)
+    else tabs.rehost(groupId, up.host, up.folder)
+  } finally {
+    reopening.delete(groupId)
+  }
+}
+const reopening = new Set<string>()
+
+/** Hosts, für die gerade eine Anmeldung läuft (↩ in mehreren Tabs soll nur einmal fragen). */
+const loggingIn = new Set<string>()
+
+/** Der Nutzer will die Verbindung zu einem Host zurück: verbinden und, wenn nötig, zur Anmeldung führen. */
+async function loginHost(host: HostRef): Promise<void> {
+  const key = hostKey(host)
+  if (loggingIn.has(key) || hosts.ready(host)) return
+  loggingIn.add(key)
+  try {
+    // Ein Dev Container, der nicht läuft, kommt nur über seine Beschreibung zurück.
+    const dev = tabs.groupList().find((g) => g.devcontainer && sameHost(g.host, host))
+    if (dev) return await reopenDevContainer(dev.id)
+    hosts.retry(host)
+    await connectHost(host)
+  } finally {
+    loggingIn.delete(key)
+  }
+}
+
+/** Verbindet mit dem Host; braucht er eine Anmeldung, geschieht sie in einem Terminal. false = aufgegeben. */
+async function connectHost(host: HostRef): Promise<boolean> {
+  const state = (): string => hosts.states().find((s) => s.key === hostKey(host))?.status ?? 'error'
+  const message = (): string => hosts.states().find((s) => s.key === hostKey(host))?.message ?? ''
+  if (
+    await hosts.ensure(host).then(
+      () => true,
+      () => false,
+    )
+  )
+    return true
+  if (state() === 'auth' && (host.kind === 'ssh' || (host.kind === 'container' && host.via))) {
+    const target = host.kind === 'ssh' ? host : ({ kind: 'ssh', host: host.via! } as const)
+    const go = await confirm(
+      {
+        message: t('app:hosts.loginNeeded', { host: hostLabel(target) }),
+        detail: [message(), t('app:hosts.loginDetail')].filter(Boolean).join('\n\n'),
+        ok: t('app:hosts.loginOk'),
+      },
+      'question',
+    )
+    if (!go) return false
+    // Die Anmeldung im Terminal öffnet die geteilte Verbindung; der Agent benutzt sie danach mit.
+    const login = hostCommand(target, 'echo; echo stellwerk: ok; exec "${SHELL:-sh}" -l', {
+      tty: true,
+      controlDir,
+    })
+    const tabId = tabs.create({ groupId: null, command: commandLine(login), name: hostLabel(target) })
+    for (let i = 0; i < 90 && tabs.state().tabs.some((x) => x.id === tabId); i++) {
+      await sleep(2000)
+      hosts.retry(host)
+      if (
+        await hosts.ensure(host).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        tabs.close(tabId)
+        return true
+      }
+      if (state() !== 'auth') break
+    }
+  }
+  if (state() === 'no-node' || state() === 'ready') {
+    if (state() === 'ready') return true
+    await dialogs.ask({
+      kind: 'error',
+      message: t('app:hosts.noNode', { host: hostLabel(host) }),
+      detail: t('app:hosts.noNodeDetail', { detail: message() }),
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
+    })
+    return false
+  }
+  await dialogs.ask({
+    kind: 'error',
+    message: t('app:hosts.failed', { host: hostLabel(host) }),
+    detail: message(),
+    buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+    cancel: 'ok',
+  })
+  return false
+}
+
 /** Systemmenü als Rückfall, wenn der Renderer nicht antwortet. */
 function nativeMenu(items: MenuItem[]): Promise<string | null> {
   return new Promise((resolve) => {
@@ -1269,7 +1664,8 @@ function showGroupMenu(id: string): void {
   // Noch kein Startprofil: den Start aus dem Projektordner (`pnpm run dev`) gleich anbieten.
   const { cwd } = info.group
   const start =
-    info.group.runs.length || isBroadRoot(cwd)
+    // Auf einem Host kennt nur dessen Seite das Projekt: dort kommen die Vorschläge über die Einstellungen.
+    info.group.runs.length || info.group.host || isBroadRoot(cwd)
       ? null
       : (suggestRuns(cwd, readBuilders(cwd, process.platform, 0), []).find((r) => r.main) ?? null)
   const running = runs.states().some((r) => r.groupId === id && r.status === 'running')
@@ -1278,6 +1674,7 @@ function showGroupMenu(id: string): void {
       title: t('app:dialog.groupFolder'),
       ok: t('app:dialog.choose'),
       start: cwd,
+      ...(info.group.host ? { host: info.group.host } : {}),
     })
     if (next && next !== cwd && (await confirmUnsaved(id, 'changeFolder'))) tabs.setGroupCwd(id, next)
   }
@@ -1535,6 +1932,8 @@ function buildMenu(): void {
           accelerator: isMac ? 'Cmd+Shift+T' : 'Ctrl+Shift+G',
           click: () => void createGroupInteractive(),
         },
+        { label: t('app:menu.newRemoteGroup'), click: () => void createRemoteGroupInteractive() },
+        { label: t('app:menu.newDevContainer'), click: () => void createDevContainerGroupInteractive() },
         {
           label: t('app:menu.closeTab'),
           accelerator: key('W'),
@@ -2006,25 +2405,62 @@ function registerIpc(): void {
   const picking = (id: unknown): void => {
     if (!dialogs.isPicking(Number(id))) throw new Error('no folder selection')
   }
-  ipcMain.handle(IPC.browseStart, (_e, id: number) => {
+  /** Ordner listet die Seite, deren Ordner gewählt wird. */
+  const browser = (id: unknown): { api: Remote<HostApi>; host: HostRef | null } => {
     picking(id)
-    const recent = tabs.history().map((h) => h.cwd)
-    return browseStart(
-      tabs.groupList().map((g) => g.cwd),
-      [...tabs.state().tabs.map((x) => x.cwd), ...recent],
+    const host = dialogs.pickingHost(Number(id))
+    return { api: host ? hosts.api(host) : local, host }
+  }
+  ipcMain.handle(IPC.browseStart, (_e, id: number) => {
+    const { api, host } = browser(id)
+    const on = (h: HostRef | null | undefined): boolean => sameHost(h, host)
+    const recent = tabs
+      .history()
+      .filter((h) => on(h.host))
+      .map((h) => h.cwd)
+    return api.browse.start(
+      tabs
+        .groupList()
+        .filter((g) => on(g.host))
+        .map((g) => g.cwd),
+      [
+        ...tabs
+          .state()
+          .tabs.filter((x) => on(tabs.tabHost(x.id)))
+          .map((x) => x.cwd),
+        ...recent,
+      ],
     )
   })
-  ipcMain.handle(IPC.browseDir, (_e, id: number, path: string, hidden: boolean) => {
-    picking(id)
-    return browseDir(String(path), hidden === true)
-  })
-  ipcMain.handle(IPC.browseCreate, (_e, id: number, parent: string, name: string) => {
-    picking(id)
-    return browseCreate(String(parent), String(name))
-  })
+  ipcMain.handle(IPC.browseDir, (_e, id: number, path: string, hidden: boolean) =>
+    browser(id).api.browse.dir(String(path), hidden === true),
+  )
+  ipcMain.handle(IPC.browseCreate, (_e, id: number, parent: string, name: string) =>
+    browser(id).api.browse.create(String(parent), String(name)),
+  )
   ipcMain.handle(IPC.browseNative, (_e, id: number, start: string | null) => {
-    picking(id)
+    if (browser(id).host) return null
     return nativeFolder(t('app:dialog.newGroupFolder'), typeof start === 'string' ? start : undefined)
+  })
+  ipcMain.on(IPC.createRemoteGroup, () => void createRemoteGroupInteractive())
+  ipcMain.on(IPC.createDevContainerGroup, () => void createDevContainerGroupInteractive())
+  ipcMain.handle(IPC.hostContainers, async (_e, id: number, target: unknown) => {
+    if (!dialogs.isPickingHost(Number(id)) || !isSshTarget(target)) return null
+    // Ohne Anmeldung im Terminal: braucht der Server ein Passwort, zuerst ein Projekt direkt auf ihm öffnen.
+    const r = await hosts.exec({ kind: 'ssh', host: target }, "docker ps --format '{{.Names}}\t{{.Image}}'", {
+      timeoutMs: 15_000,
+    })
+    return r.code === 0 ? parseContainers(r.stdout) : null
+  })
+  ipcMain.on(IPC.hostRetry, (_e, raw: unknown) => {
+    const host = normalizeHost(raw)
+    // Nur Hosts, auf denen schon ein Projekt liegt: der Renderer stößt keine neuen Verbindungen an.
+    const groups = host ? tabs.groupList().filter((g) => sameHost(g.host, host)) : []
+    if (!host || !groups.length) return
+    // Ein Dev Container, der nicht läuft, lässt sich nur über seine Beschreibung wieder hochfahren.
+    const dev = groups.find((g) => g.devcontainer)
+    if (dev) void reopenDevContainer(dev.id)
+    else hosts.retry(host)
   })
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))
@@ -2032,11 +2468,13 @@ function registerIpc(): void {
   ipcMain.handle(IPC.projectLogo, (_e, groupId: string, path: unknown, fresh?: boolean) => {
     // Auch bei abgeschaltetem Logo: die Einstellungen zeigen, was gefunden würde.
     const g = tabs.groupInfo(groupId)?.group
-    return g ? projectLogo(g.cwd, cleanLogoPath(path), fresh === true) : null
+    if (!g) return null
+    const { api, root } = svc(groupId)
+    return api.project.logo(root, cleanLogoPath(path), fresh === true)
   })
   ipcMain.handle(IPC.pickProjectLogo, async (_e, groupId: string) => {
     const g = tabs.groupInfo(groupId)?.group
-    return g ? pickImage(t('app:dialog.projectLogo'), g.cwd) : null
+    return g && !g.host ? pickImage(t('app:dialog.projectLogo'), g.cwd) : null
   })
   ipcMain.on(IPC.toggleGroup, (_e, id: string) => tabs.toggleGroup(id))
   ipcMain.on(IPC.moveGroup, (_e, id: string, to: number) => tabs.moveGroupTo(id, to))
@@ -2244,7 +2682,7 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   handlePreviewScheme((id) => {
     const g = tabs.state().groups.find((x) => x.id.toLowerCase() === id)
-    return g ? g.cwd : null
+    return g && !g.host ? g.cwd : null
   })
   setLanguage(uiLang())
   nativeTheme.themeSource = store.data.appearance
@@ -2327,10 +2765,11 @@ async function shutDown(): Promise<void> {
   await sync.service.stop()
   updates.stop()
   autoFetch.stop()
-  watcher.closeAll()
+  localServices.files.closeWatchers()
+  hosts.closeAll()
   dictation.cancel()
-  lsp.stopAll()
-  stopCheck()
+  localServices.lsp.stopAll()
+  localServices.files.stopCheck()
   debug.closeAll()
   account.stop()
   timeTracker.stop()

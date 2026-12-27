@@ -13,6 +13,23 @@ export interface RunPty {
   killAll(): Promise<void>
 }
 
+/**
+ * Projekt auf einem anderen Rechner (`shared/host.ts`): Prozesse, Ports und Seiten liegen dort. Die Adressen, die
+ * stellwerk zeigt, führen über einen weitergeleiteten lokalen Port dorthin.
+ */
+export interface RunSide {
+  folder(root: string, dir: string): Promise<string>
+  /** Prozess des Laufs auf dem Host (das lokale pty ist nur ssh). */
+  shell(id: string): Promise<number | null>
+  procs(): Promise<ProcTable | null>
+  ports(pids: number[]): Promise<number[]>
+  probe(url: string): Promise<Probe>
+  branch(cwd: string): Promise<string | null>
+  kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): Promise<void>
+  /** Port des Hosts lokal erreichbar machen; liefert den lokalen Port und gibt ihn mit `close` wieder frei. */
+  forward(port: number): Promise<{ port: number; close(): void }>
+}
+
 export interface RunDeps {
   pty(events: { onData(id: string, data: string): void; onExit(id: string, code: number): void }): RunPty
   group(groupId: string): { cwd: string; runs: RunProfile[] } | null
@@ -24,6 +41,8 @@ export interface RunDeps {
   branch(cwd: string): Promise<string | null>
   /** Windows: beendet den Prozess hart und samt allen Kindern, das Signal zählt dort nicht. */
   kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
+  /** Liegt das Projekt auf einem Host: dessen Seite; sonst null. */
+  remote?(groupId: string): RunSide | null
   /** Standard: das System, auf dem stellwerk läuft. */
   platform?: string
   onData(id: string, data: string): void
@@ -58,6 +77,12 @@ interface Run {
   /** Prozesse beim Stoppen: was danach noch lebt, wird beendet. */
   family: Proc[]
   stopping: boolean
+  /** Projekt auf einem Host: dessen Seite. */
+  side: RunSide | null
+  /** Weitergeleitete Ports: Port auf dem Host → lokaler Port. */
+  forwards: Map<number, { port: number; close(): void }>
+  /** Schon als Seite erkannte Adressen auf dem Host. */
+  known: Set<string>
 }
 
 /**
@@ -127,9 +152,13 @@ export class RunManager {
       kills: [],
       family: [],
       stopping: false,
+      side: this.deps.remote?.(groupId) ?? null,
+      forwards: new Map(),
+      known: new Set(),
     }
     this.runs.set(id, run)
     this.deps.onReset(id)
+    if (run.side) return void this.startRemote(id, run, group.cwd, profile)
     try {
       this.pty.spawn(id, this.folder(group.cwd, profile.dir), {
         command: profile.command,
@@ -143,6 +172,70 @@ export class RunManager {
     }
     this.emit()
     if (run.state.status === 'running') this.poll(id, run, 300)
+  }
+
+  /** Auf einem Host: den Ordner prüft dessen Seite, und eine fest eingetragene Adresse braucht ihren Port hier. */
+  private async startRemote(id: string, run: Run, root: string, profile: RunProfile): Promise<void> {
+    const side = run.side!
+    this.set(run, { url: null })
+    this.emit()
+    try {
+      const cwd = await side.folder(root, toPosix(profile.dir))
+      if (this.runs.get(id) !== run) return
+      this.pty.spawn(id, cwd, {
+        command: profile.command,
+        env: { TURBO_UI: 'false', ...parseEnv(profile.env) },
+      })
+    } catch (e) {
+      this.data(id, `${e instanceof Error ? e.message : String(e)}\r\n`)
+      this.set(run, { status: 'failed' })
+      return
+    }
+    if (profile.url) {
+      const url = await this.expose(run, profile.url).catch(() => null)
+      if (this.runs.get(id) === run && run.state.status === 'running') this.set(run, { url })
+    }
+    this.poll(id, run, 300)
+  }
+
+  /** Adresse auf dem Host → Adresse, unter der sie hier zu erreichen ist. */
+  private async expose(run: Run, url: string): Promise<string> {
+    if (!run.side) return url
+    const u = new URL(url)
+    const remote = portOf(url)
+    let f = run.forwards.get(remote)
+    if (!f) {
+      f = await run.side.forward(remote)
+      // Inzwischen beendet: gleich wieder freigeben.
+      if (run.state.status !== 'running') {
+        f.close()
+        throw new Error('stopped')
+      }
+      run.forwards.set(remote, f)
+    }
+    u.hostname = 'localhost'
+    u.port = String(f.port)
+    return u.href
+  }
+
+  private release(run: Run): void {
+    for (const f of run.forwards.values()) f.close()
+    run.forwards.clear()
+    run.known.clear()
+  }
+
+  /** Prozess des Laufs: lokal der des ptys, auf einem Host der dort gestartete. */
+  private shell(id: string, run: Run | undefined): Promise<number | null> {
+    return run?.side ? run.side.shell(id).catch(() => null) : Promise.resolve(this.pty.pid(id))
+  }
+
+  private procs(run: Run | undefined): Promise<ProcTable | null> {
+    return run?.side ? run.side.procs().catch(() => null) : this.deps.procs()
+  }
+
+  private kill(run: Run, pid: number, signal: 'SIGTERM' | 'SIGKILL'): void {
+    if (run.side) void run.side.kill(pid, signal).catch(() => {})
+    else this.deps.kill(pid, signal)
   }
 
   /** Profile wandern zwischen Geräten: ein unter Windows mit `\` gespeicherter Ordner gilt auch hier. */
@@ -181,17 +274,18 @@ export class RunManager {
   }
 
   private async family(id: string): Promise<Proc[]> {
-    const pid = this.pty.pid(id)
-    const table = pid ? await this.deps.procs() : null
+    const run = this.runs.get(id)
+    const pid = await this.shell(id, run)
+    const table = pid ? await this.procs(run) : null
     return pid && table ? descendants(table, pid) : []
   }
 
   private async signal(id: string, run: Run, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
-    const pid = this.pty.pid(id)
+    const pid = await this.shell(id, run)
     // Windows: `kill` nimmt die Kinder mit – einzeln beendet liefen die eines schon beendeten Zwischenprozesses weiter.
-    const all = this.win ? [] : (await this.family(id)).map((p) => p.pid)
+    const all = this.win && !run.side ? [] : (await this.family(id)).map((p) => p.pid)
     if (pid) all.push(pid)
-    if (this.runs.get(id) === run && this.active(id)) for (const p of all) this.deps.kill(p, signal)
+    if (this.runs.get(id) === run && this.active(id)) for (const p of all) this.kill(run, p, signal)
   }
 
   private data(id: string, data: string): void {
@@ -211,6 +305,7 @@ export class RunManager {
     if (run.timer) clearTimeout(run.timer)
     for (const k of run.kills) clearTimeout(k)
     const failed = !run.stopping && code !== 0
+    this.release(run)
     this.set(run, {
       status: failed ? 'failed' : 'stopped',
       exitCode: failed ? code : null,
@@ -228,18 +323,18 @@ export class RunManager {
   private async reap(run: Run): Promise<void> {
     if (!run.family.length) return
     const alive = async (): Promise<Proc[]> => {
-      const table = await this.deps.procs()
+      const table = await this.procs(run)
       // Gleiche Nummer und gleicher Befehl: nicht versehentlich einen neuen Prozess treffen.
       return run.family.filter((p) => table?.get(p.pid)?.args === p.args)
     }
     let left = await alive()
     if (!left.length) return
-    for (const p of left) this.deps.kill(p.pid, 'SIGTERM')
+    for (const p of left) this.kill(run, p.pid, 'SIGTERM')
     for (let i = 0; i < 10 && left.length; i++) {
       await new Promise((r) => setTimeout(r, 200))
       left = await alive()
     }
-    for (const p of left) this.deps.kill(p.pid, 'SIGKILL')
+    for (const p of left) this.kill(run, p.pid, 'SIGKILL')
   }
 
   private poll(id: string, run: Run, ms: number): void {
@@ -255,10 +350,15 @@ export class RunManager {
   }
 
   private async look(id: string, run: Run): Promise<void> {
-    const pid = this.pty.pid(id)
+    const pid = await this.shell(id, run)
     if (!pid) return
-    const [family, branch] = await Promise.all([this.family(id), this.deps.branch(run.cwd)])
-    const ports = await this.deps.ports([pid, ...family.map((p) => p.pid)])
+    const side = run.side
+    const [family, branch] = await Promise.all([
+      this.family(id),
+      side ? side.branch(run.cwd).catch(() => null) : this.deps.branch(run.cwd),
+    ])
+    const pids = [pid, ...family.map((p) => p.pid)]
+    const ports = await (side ? side.ports(pids).catch(() => []) : this.deps.ports(pids))
     const { pages, url } = await this.findPages(run, ports)
     if (this.runs.get(id) === run && run.state.status === 'running')
       this.set(run, { ports, branch, pages, url: run.state.url ?? url })
@@ -276,11 +376,26 @@ export class RunManager {
     let redirect: string | null = null
     for (const u of candidates.slice(0, 12)) {
       // Schon erkannte nicht bei jeder Runde neu abrufen.
-      const r = run.state.pages.includes(u) ? 'page' : await this.deps.probe(u)
-      if (r === 'page' && !pages.some((x) => portOf(x) === portOf(u))) pages.push(u)
-      else if (r === 'redirect') redirect ??= u
+      const r = run.known.has(u)
+        ? 'page'
+        : await (run.side ? run.side.probe(u).catch(() => null) : this.deps.probe(u))
+      if (r === 'page' && !pages.some((x) => portOf(x) === portOf(u))) {
+        pages.push(u)
+        run.known.add(u)
+      } else if (r === 'redirect') redirect ??= u
     }
-    return { pages, url: pages[0] ?? (age > REDIRECT_MS ? redirect : null) }
+    const first = pages[0] ?? (age > REDIRECT_MS ? redirect : null)
+    if (!run.side) return { pages, url: first }
+    // Auf einem Host: gezeigt wird, was hier zu erreichen ist.
+    const here: string[] = []
+    for (const u of pages) {
+      const local = await this.expose(run, u).catch(() => null)
+      if (local) here.push(local)
+    }
+    const url = first
+      ? (here[pages.indexOf(first)] ?? (await this.expose(run, first).catch(() => null)))
+      : null
+    return { pages: here, url }
   }
 
   private set(run: Run, patch: Partial<RunState>): void {

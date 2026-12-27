@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowseEntry, BrowseListing, BrowseStart, FolderOptions, ProjectKind } from '@shared/dialogs'
+import { hostLabel } from '@shared/host'
 import { baseName, joinPath, sepOf } from '@shared/paths'
 import { IS_MAC, IS_WIN } from '../format'
 import {
@@ -164,9 +165,14 @@ export function FolderPicker({
     ? [
         ...start.places.map((path) => ({ path, label: baseName(path) })),
         { path: start.home, label: t('folder.home') },
-        { path: joinPath(start.home, 'Desktop'), label: t('folder.desktop') },
-        { path: joinPath(start.home, 'Documents'), label: t('folder.documents') },
-        ...(start.drives ?? []).map((path) => ({ path, label: path.replace(/[\\/]+$/, '') })),
+        // Schreibtisch, Dokumente und Laufwerke gibt es so nur auf diesem Rechner.
+        ...(options.host
+          ? []
+          : [
+              { path: joinPath(start.home, 'Desktop'), label: t('folder.desktop') },
+              { path: joinPath(start.home, 'Documents'), label: t('folder.documents') },
+              ...(start.drives ?? []).map((path) => ({ path, label: path.replace(/[\\/]+$/, '') })),
+            ]),
       ]
     : []
 
@@ -178,7 +184,11 @@ export function FolderPicker({
         data-autofocus
         className="folder-input"
         value={query}
-        placeholder={t('folder.placeholder', { example: IS_WIN ? '~\\…' : '~/…' })}
+        placeholder={
+          options.host
+            ? t('folder.remotePlaceholder', { host: hostLabel(options.host) })
+            : t('folder.placeholder', { example: IS_WIN ? '~\\…' : '~/…' })
+        }
         aria-label={options.title}
         spellCheck={false}
         onChange={(e) => {
@@ -286,17 +296,19 @@ export function FolderPicker({
       )}
       <div className="folder-hint">{t('folder.hint')}</div>
       <div className="dialog-actions">
-        <button
-          className="dialog-btn plain"
-          onClick={() =>
-            void window.stellwerk
-              .browseNative(id, current?.path ?? options.start)
-              .then((p) => p && onDone(p))
-              .catch(() => undefined)
-          }
-        >
-          {t(systemPickerKey())}
-        </button>
+        {!options.host && (
+          <button
+            className="dialog-btn plain"
+            onClick={() =>
+              void window.stellwerk
+                .browseNative(id, current?.path ?? options.start)
+                .then((p) => p && onDone(p))
+                .catch(() => undefined)
+            }
+          >
+            {t(systemPickerKey())}
+          </button>
+        )}
         {browsing && current && !current.error && creating === null && (
           <button className="dialog-btn plain" onClick={() => setCreating('')}>
             {t('folder.newFolder')}

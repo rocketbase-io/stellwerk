@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ActivityReader } from '../claude/activity'
+import { ActivityReader, type SessionActivity } from '../claude/activity'
 import { findTranscript } from '../claude/transcript'
 import { isObj, parseJson } from '../claude/util'
-import { run } from '../inspect/exec'
+import { readCommits, type FoundCommit } from './commits'
 import type { SessionSpan, Store } from '../store'
 import { autoText, blockFiles, buildBlocks, isNoise, pickTopic, turnPrompts, type RawBlock } from './blocks'
 import {
@@ -98,13 +98,80 @@ const DEVICE_RE = /^[\w-]{1,64}$/
 const BOX_RE = /^[0-9a-f]{8,64}$/
 const TRANSCRIPT_CACHE_MS = 60_000
 
+/** Was die Zeiterfassung von einem Host braucht, auf dem ein Projekt liegt. */
+export interface TimeRemote {
+  /** Turns einer Session aus ihrem Transcript auf dem Host; `found`: das Transcript liegt noch dort. */
+  activity(sessionId: string): Promise<{ activity: SessionActivity; found: boolean }>
+  commits(cwd: string, from: number, to: number): Promise<FoundCommit[]>
+}
+
+/** Liest die Turns einer Session: lokal aus dem Transcript, sonst über den Host. */
+interface Reader {
+  readonly activity: SessionActivity
+  readonly found: boolean
+  update(): Promise<boolean>
+  save(): Promise<void>
+}
+
+/**
+ * Turns einer Session auf einem Host. Der letzte Stand liegt auch hier (`<sid>.remote.json`): ohne Verbindung zeigt
+ * die Zeiterfassung, was sie zuletzt wusste.
+ */
+class RemoteReader implements Reader {
+  activity: SessionActivity
+  found = false
+  private loaded = false
+  private sig = ''
+  private dirty = false
+
+  constructor(
+    private sessionId: string,
+    private cacheDir: string,
+    private remote: TimeRemote,
+  ) {
+    this.activity = { sessionId, title: null, name: null, turns: [] }
+  }
+
+  private get file(): string {
+    return join(this.cacheDir, `${this.sessionId}.remote.json`)
+  }
+
+  async update(): Promise<boolean> {
+    if (!this.loaded) {
+      this.loaded = true
+      const raw = parseJson(await readFile(this.file, 'utf8').catch(() => ''))
+      if (isObj(raw) && isObj(raw.activity) && Array.isArray(raw.activity.turns)) {
+        this.activity = raw.activity as unknown as SessionActivity
+        this.sig = JSON.stringify(this.activity)
+      }
+    }
+    const next = await this.remote.activity(this.sessionId).catch(() => null)
+    if (!next) return false
+    this.found = next.found
+    const sig = JSON.stringify(next.activity)
+    // Ein leerer Stand ersetzt keinen vorhandenen: das Transcript ist dann drüben nur aufgeräumt.
+    if (sig === this.sig || (!next.activity.turns.length && this.activity.turns.length)) return false
+    this.activity = next.activity
+    this.sig = sig
+    this.dirty = true
+    return true
+  }
+
+  async save(): Promise<void> {
+    if (!this.dirty) return
+    this.dirty = false
+    await mkdir(this.cacheDir, { recursive: true })
+    await writeFile(this.file, JSON.stringify({ activity: this.activity }))
+  }
+}
+
 /**
  * Zeiterfassung: merkt sich, wann welche Claude-Session in welcher Gruppe lief (Spans im Store), liest die
  * Transcripts dieser Sessions zu Turns und baut daraus Arbeitsblöcke. Texte von Claude und von Hand sowie
  * manuelle Einträge liegen in `<dir>/time.json`, Turn-Caches in `<dir>/turns/`.
  */
 export class TimeTracker {
-  private readers = new Map<string, ActivityReader>()
+  private readers = new Map<string, Reader>()
   /** Laufende Sessions → Gruppe. */
   private live = new Map<string, string>()
   private texts: Record<string, TextOverride> = {}
@@ -112,8 +179,7 @@ export class TimeTracker {
   private timer: NodeJS.Timeout | null = null
   private lastSpanSave = 0
   private lastSweep = 0
-  private gitCache = new Map<string, { at: number; commits: { commit: TimeCommit; files: string[] }[] }>()
-  private repoCache = new Map<string, { email: string | null; root: string }>()
+  private gitCache = new Map<string, { at: number; commits: FoundCommit[] }>()
   private summarizer: Summarizer
   private changeTimer: NodeJS.Timeout | null = null
   private shared: SharedIds | null = null
@@ -138,6 +204,8 @@ export class TimeTracker {
     private dir: string,
     private groups: () => TabGroup[],
     private onChanged: () => void,
+    /** Liegt die Gruppe auf einem Host: dessen Seite (Transcripts und git liegen dort). */
+    private remoteOf?: (groupId: string) => TimeRemote | null,
   ) {
     this.summarizer = new Summarizer(
       (prompt) => runClaude(prompt, join(dir, 'tmp')),
@@ -259,13 +327,26 @@ export class TimeTracker {
     )
   }
 
-  private reader(sid: string): ActivityReader {
+  private reader(sid: string): Reader {
     let r = this.readers.get(sid)
     if (!r) {
-      r = new ActivityReader(sid, join(this.dir, 'turns'))
+      const remote = this.remoteOf?.(this.groupOfSession(sid) ?? '')
+      r = remote
+        ? new RemoteReader(sid, join(this.dir, 'turns'), remote)
+        : new ActivityReader(sid, join(this.dir, 'turns'))
       this.readers.set(sid, r)
     }
     return r
+  }
+
+  /** Gruppe, in der eine Session läuft oder zuletzt lief. */
+  private groupOfSession(sid: string): string | null {
+    const live = this.live.get(sid)
+    if (live) return live
+    let last: SessionSpan | null = null
+    for (const s of this.store.data.sessionSpans)
+      if (s.sessionId === sid && (!last || s.to > last.to)) last = s
+    return last?.groupId ?? null
   }
 
   private changed(): void {
@@ -308,7 +389,9 @@ export class TimeTracker {
   private async hasTranscript(sid: string): Promise<boolean> {
     const hit = this.transcripts.get(sid)
     if (hit && Date.now() - hit.at < TRANSCRIPT_CACHE_MS) return hit.found
-    const found = (await findTranscript(sid)) !== null
+    const found = this.remoteOf?.(this.groupOfSession(sid) ?? '')
+      ? this.reader(sid).found
+      : (await findTranscript(sid)) !== null
     this.transcripts.set(sid, { at: Date.now(), found })
     if (this.transcripts.size > 2000) this.transcripts.delete(this.transcripts.keys().next().value!)
     return found
@@ -523,7 +606,7 @@ export class TimeTracker {
     for (const gid of new Set(raw.map((b) => b.groupId))) {
       const g = groups.get(gid)
       if (!g) continue
-      const commits = await this.commits(g.cwd, q.from - BLOCK_GAP_MS, q.to + BLOCK_GAP_MS)
+      const commits = await this.commits(gid, g.cwd, q.from - BLOCK_GAP_MS, q.to + BLOCK_GAP_MS)
       const blocks = raw.filter((b) => b.groupId === gid)
       const filesOf = new Map(blocks.map((b) => [b.id, new Set(blockFiles(b.turns))]))
       for (const { commit, files } of commits) {
@@ -541,46 +624,16 @@ export class TimeTracker {
     return out
   }
 
-  private async commits(
-    cwd: string,
-    from: number,
-    to: number,
-  ): Promise<{ commit: TimeCommit; files: string[] }[]> {
-    const key = `${cwd}|${Math.floor(from / MIN)}|${Math.floor(to / MIN)}`
+  private async commits(groupId: string, cwd: string, from: number, to: number): Promise<FoundCommit[]> {
+    const key = `${groupId}|${cwd}|${Math.floor(from / MIN)}|${Math.floor(to / MIN)}`
     const hit = this.gitCache.get(key)
     if (hit && Date.now() - hit.at < GIT_CACHE_MS) return hit.commits
-    if (!this.repoCache.has(cwd)) {
-      const email = (await run('git', ['-C', cwd, 'config', 'user.email']))?.trim() || null
-      const root = (await run('git', ['-C', cwd, 'rev-parse', '--show-toplevel']))?.trim() || cwd
-      this.repoCache.set(cwd, { email, root })
-    }
-    const { email, root } = this.repoCache.get(cwd)!
-    const out = await run(
-      'git',
-      [
-        '-C',
-        cwd,
-        'log',
-        '--all',
-        '--name-only',
-        `--since=@${Math.floor(from / 1000)}`,
-        `--until=@${Math.ceil(to / 1000)}`,
-        '--format=%x1e%H%x09%ct%x09%ae%x09%s',
-      ],
-      5000,
-    )
-    const seen = new Set<string>()
-    const commits: { commit: TimeCommit; files: string[] }[] = []
-    for (const rec of (out ?? '').split('\x1e')) {
-      const [head, ...fileLines] = rec.split('\n')
-      const [hash, ct, ae, ...rest] = head.split('\t')
-      if (!hash || !ct || seen.has(hash) || (email && ae !== email)) continue
-      seen.add(hash)
-      commits.push({
-        commit: { hash, at: Number(ct) * 1000, subject: rest.join('\t') },
-        files: fileLines.filter(Boolean).map((f) => join(root, f)),
-      })
-    }
+    const remote = this.remoteOf?.(groupId)
+    // Ohne Verbindung zum Host: keine Commits, und nichts merken – beim nächsten Mal erneut fragen.
+    const commits = remote
+      ? await remote.commits(cwd, from, to).catch(() => null)
+      : await readCommits(cwd, from, to)
+    if (!commits) return []
     this.gitCache.set(key, { at: Date.now(), commits })
     if (this.gitCache.size > 200) this.gitCache.delete(this.gitCache.keys().next().value!)
     return commits

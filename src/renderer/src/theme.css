@@ -1375,6 +1375,46 @@ button {
 .group-stat.done {
   color: var(--green);
 }
+/* Rechner eines entfernten Projekts: grau = verbunden, Koralle = im Aufbau, rot = getrennt (Klick verbindet neu). */
+.host-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 45%;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  color: var(--muted);
+  background: rgb(var(--fg-rgb) / 0.06);
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.host-chip svg {
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.host-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.host-chip:is(.connecting, .installing) {
+  color: var(--amber);
+}
+.host-chip:is(.auth, .no-node, .error) {
+  color: var(--red);
+  cursor: pointer;
+}
 /* Gruppen sortieren: Einfügemarke über bzw. unter der Zielgruppe. */
 .group.drop-before {
   box-shadow: inset 0 2px 0 var(--accent);

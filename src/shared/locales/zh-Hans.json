@@ -33,9 +33,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "打开项目",
-      "newProjectTitle": "打开项目：选择一个文件夹，其中的标签页归入同一个项目",
+      "newProjectTitle": "打开项目：在这台机器、其他机器或 Dev Container 中",
       "terminal": "终端",
-      "terminalTitle": "启动独立终端（不属于任何项目，列在最上方）"
+      "terminalTitle": "启动独立终端（不属于任何项目，列在最上方）",
+      "openLocal": "在这台机器上…",
+      "openRemote": "在其他机器上（SSH、容器、WSL）…",
+      "openDevContainer": "在 Dev Container 中…"
     },
     "header": {
       "dot": {
@@ -216,7 +219,8 @@
       "systemOther": "在文件管理器中选择…",
       "cancel": "取消",
       "okNamed": "{{ok}}“{{name}}”",
-      "hint": "↑↓ 选择 · ↩ 确认 · ⇥ 进入文件夹 · ⇧⇥ 上一级"
+      "hint": "↑↓ 选择 · ↩ 确认 · ⇥ 进入文件夹 · ⇧⇥ 上一级",
+      "remotePlaceholder": "输入 {{host}} 上的路径（~/… 或 /…）"
     },
     "image": {
       "title": "选择项目标志",
@@ -322,6 +326,32 @@
       "notes": "新功能",
       "restart": "重新启动",
       "restartTitle": "安装并重新启动，否则将在下次退出时安装"
+    },
+    "hosts": {
+      "placeholder": "输入 SSH 目标，例如 user@machine 或 ~/.ssh/config 中的名称",
+      "ssh": "SSH",
+      "containers": "容器",
+      "wsl": "WSL",
+      "none": "没有找到已知的机器。请在上方输入 SSH 目标。",
+      "connect": "连接",
+      "cancel": "取消",
+      "hint": "↑↓ 选择 · ↩ 连接",
+      "retry": "重新连接",
+      "status": {
+        "connecting": "正在连接…",
+        "installing": "正在准备…",
+        "ready": "已连接",
+        "auth": "需要登录",
+        "no-node": "缺少 Node.js",
+        "error": "未连接"
+      },
+      "containersOn": "{{host}} 上的容器",
+      "filter": "搜索容器",
+      "loading": "正在询问服务器…",
+      "containersFailed": "无法以这种方式连接 {{host}}，或那里没有运行 Docker。如果服务器要求输入密码，请先直接在它上面打开一个项目。",
+      "noContainers": "那里目前没有正在运行的容器。",
+      "back": "返回",
+      "containersOnThis": "这台机器上的容器…"
     }
   },
   "editor": {
@@ -1491,6 +1521,8 @@
       "shell": "Shell",
       "newTab": "新建标签页",
       "newGroup": "打开项目…",
+      "newRemoteGroup": "打开其他机器上的项目…",
+      "newDevContainer": "在 Dev Container 中打开项目…",
       "closeTab": "关闭标签页",
       "renameTab": "重命名标签页",
       "notifications": "通知",
@@ -1657,6 +1689,32 @@
     },
     "about": {
       "version": "版本 {{version}}"
+    },
+    "hosts": {
+      "disconnected": "与 {{host}} 的连接已断开。按 ↩ 重新连接。",
+      "pickTitle": "打开其他机器上的项目",
+      "folderTitle": "{{host}} 上的项目文件夹",
+      "offerNode": "{{host}} 上缺少 Node.js",
+      "offerNodeDetail": "stellwerk 的助手需要在那里运行 Node.js。要从 nodejs.org 把 Node {{version}} 下载到 ~/.stellwerk-server 吗？不会改动那台机器的系统。",
+      "offerNodeOk": "下载 Node",
+      "loginNeeded": "{{host}} 需要登录",
+      "loginDetail": "stellwerk 会打开一个终端，你在其中登录（密码、密钥口令或确认主机密钥）。之后会自动继续。",
+      "loginOk": "打开终端",
+      "noNode": "{{host}} 上缺少 Node.js",
+      "noNodeDetail": "stellwerk 需要那里有 Node.js 20 或更高版本。请在那台机器上安装后重试。{{detail}}",
+      "failed": "无法连接到 {{host}}",
+      "uploadTooMany": "一次复制的文件太多（超过 {{max}} 个）。请改用 scp 或 git。",
+      "uploadTooLarge": "太大，无法复制（超过 {{max}} MB）。请改用 scp 或 git。",
+      "detached": "与 {{host}} 的连接已断开。终端仍在那边运行；连接恢复后 stellwerk 会重新接上（按 ↩ 立即重试）。",
+      "connecting": "正在连接 {{host}}…（按 ↩ 立即重试）",
+      "devNoConfig": "此文件夹中没有 devcontainer.json",
+      "devNoConfigDetail": "已在 {{dir}} 中查找 .devcontainer/devcontainer.json 和 .devcontainer.json。",
+      "devNoCli": "缺少 devcontainer CLI",
+      "devNoCliDetail": "stellwerk 使用官方 CLI 构建 Dev Container。请用“npm install -g @devcontainers/cli”安装后重试。Docker 需要处于运行状态。",
+      "devFailed": "无法启动 Dev Container",
+      "devFailedDetail": "相关信息已显示在终端中。Docker 在运行吗？",
+      "devFolderTitle": "选择包含 devcontainer.json 的文件夹",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

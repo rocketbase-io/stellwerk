@@ -346,7 +346,7 @@ class DebugSession {
       ),
       javaCommand<number>(g, 'vscode.java.startDebugSession', []),
     ])
-    if (!(await window.stellwerk.debugConnect(this.id, Number(port))))
+    if (!(await window.stellwerk.debugConnect(this.id, Number(port), g)))
       throw new Error('Debug-Server von jdtls nicht erreichbar')
     await this.request('initialize', {
       clientID: 'stellwerk',

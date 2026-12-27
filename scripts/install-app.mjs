@@ -75,6 +75,7 @@ function install() {
   run('pnpm', ['test'])
   run('pnpm', ['exec', 'electron-vite', 'build'])
   run('pnpm', ['build:plugins'])
+  run('pnpm', ['build:agent'])
   run('pnpm', ['build:native'])
   run('pnpm', ['build:licenses'])
   run('pnpm', [

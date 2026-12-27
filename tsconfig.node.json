@@ -20,6 +20,7 @@
     "electron.vite.config.ts",
     "vitest.config.mts",
     "src/main/**/*",
+    "src/agent/**/*",
     "plugins/*/src/**/*",
     "plugins/*/shared/**/*",
     "src/preload/**/*",

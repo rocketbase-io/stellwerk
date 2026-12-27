@@ -33,9 +33,12 @@
     "worktree": "ワークツリー {{name}}",
     "sidebar": {
       "newProject": "プロジェクト",
-      "newProjectTitle": "プロジェクトを開く: フォルダを選ぶと、その中のタブが1つのプロジェクトにまとまります",
+      "newProjectTitle": "プロジェクトを開く: このマシン、別のマシン、または Dev Container",
       "terminal": "ターミナル",
-      "terminalTitle": "単独のターミナルを開始（プロジェクトなし、一番上に表示）"
+      "terminalTitle": "単独のターミナルを開始（プロジェクトなし、一番上に表示）",
+      "openLocal": "このマシン上…",
+      "openRemote": "別のマシン上（SSH、コンテナ、WSL）…",
+      "openDevContainer": "Dev Container 内…"
     },
     "header": {
       "dot": {
@@ -216,7 +219,8 @@
       "systemOther": "ファイルマネージャーで選択…",
       "cancel": "キャンセル",
       "okNamed": "「{{name}}」を{{ok}}",
-      "hint": "↑↓ 選択 · ↩ 確定 · ⇥ フォルダの中へ · ⇧⇥ 1つ上の階層へ"
+      "hint": "↑↓ 選択 · ↩ 確定 · ⇥ フォルダの中へ · ⇧⇥ 1つ上の階層へ",
+      "remotePlaceholder": "{{host}} 上のパスを入力（~/… または /…）"
     },
     "image": {
       "title": "プロジェクトのロゴを選択",
@@ -322,6 +326,32 @@
       "notes": "新機能",
       "restart": "再起動",
       "restartTitle": "インストールして再起動（しない場合は次回の終了時にインストール）"
+    },
+    "hosts": {
+      "placeholder": "SSH の接続先を入力（例: user@machine、または ~/.ssh/config の名前）",
+      "ssh": "SSH",
+      "containers": "コンテナ",
+      "wsl": "WSL",
+      "none": "既知のマシンが見つかりません。上に SSH の接続先を入力してください。",
+      "connect": "接続",
+      "cancel": "キャンセル",
+      "hint": "↑↓ 選択 · ↩ 接続",
+      "retry": "再接続",
+      "status": {
+        "connecting": "接続中…",
+        "installing": "準備中…",
+        "ready": "接続済み",
+        "auth": "サインインが必要",
+        "no-node": "Node.js なし",
+        "error": "未接続"
+      },
+      "containersOn": "{{host}} のコンテナ",
+      "filter": "コンテナを検索",
+      "loading": "サーバーに問い合わせ中…",
+      "containersFailed": "この方法では {{host}} に接続できないか、Docker が動いていません。サーバーがパスワードを求める場合は、先にそのサーバー上のプロジェクトを直接開いてください。",
+      "noContainers": "いま動いているコンテナはありません。",
+      "back": "戻る",
+      "containersOnThis": "このマシンのコンテナ…"
     }
   },
   "editor": {
@@ -1491,6 +1521,8 @@
       "shell": "シェル",
       "newTab": "新規タブ",
       "newGroup": "プロジェクトを開く…",
+      "newRemoteGroup": "別のマシンのプロジェクトを開く…",
+      "newDevContainer": "Dev Container でプロジェクトを開く…",
       "closeTab": "タブを閉じる",
       "renameTab": "タブの名前を変更",
       "notifications": "通知",
@@ -1657,6 +1689,32 @@
     },
     "about": {
       "version": "バージョン{{version}}"
+    },
+    "hosts": {
+      "disconnected": "{{host}} との接続が切れました。↩ で再接続します。",
+      "pickTitle": "別のマシンのプロジェクトを開く",
+      "folderTitle": "{{host}} のプロジェクトフォルダ",
+      "offerNode": "{{host}} に Node.js がありません",
+      "offerNodeDetail": "stellwerk はヘルパーのために Node.js を必要とします。nodejs.org から Node {{version}} を ~/.stellwerk-server にダウンロードしますか？マシンのシステムは変更されません。",
+      "offerNodeOk": "Node をダウンロード",
+      "loginNeeded": "{{host}} へのサインインが必要です",
+      "loginDetail": "stellwerk がターミナルを開くので、そこでサインインしてください（パスワード、パスフレーズ、ホスト鍵の確認）。その後は自動で続きます。",
+      "loginOk": "ターミナルを開く",
+      "noNode": "{{host}} に Node.js がありません",
+      "noNodeDetail": "stellwerk には Node.js 20 以降が必要です。マシンにインストールして、もう一度試してください。{{detail}}",
+      "failed": "{{host}} に接続できませんでした",
+      "uploadTooMany": "一度にコピーするファイルが多すぎます（{{max}} 個超）。scp か git を使ってください。",
+      "uploadTooLarge": "コピーするには大きすぎます（{{max}} MB 超）。scp か git を使ってください。",
+      "detached": "{{host}} との接続が切れました。ターミナルは向こうで動き続けています。接続が戻りしだい stellwerk がつなぎ直します（↩ ですぐに試します）。",
+      "connecting": "{{host}} に接続中…（↩ ですぐに試します）",
+      "devNoConfig": "このフォルダに devcontainer.json がありません",
+      "devNoConfigDetail": "{{dir}} で .devcontainer/devcontainer.json と .devcontainer.json を探しました。",
+      "devNoCli": "devcontainer CLI がありません",
+      "devNoCliDetail": "stellwerk は公式 CLI で Dev Container をビルドします。「npm install -g @devcontainers/cli」でインストールして、もう一度試してください。Docker が起動している必要があります。",
+      "devFailed": "Dev Container を起動できませんでした",
+      "devFailedDetail": "メッセージはターミナルに表示されていました。Docker は起動していますか？",
+      "devFolderTitle": "devcontainer.json のあるフォルダを選択",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

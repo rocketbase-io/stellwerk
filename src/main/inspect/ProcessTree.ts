@@ -1,3 +1,4 @@
+import { readdir, readFile } from 'node:fs/promises'
 import { run } from './exec'
 import { detectTool } from './detectTool'
 import { HELPER_ARGS, WinProcs } from './winProcs'
@@ -61,7 +62,48 @@ function windowsProcs(): WinProcs {
 export async function readProcTable(): Promise<ProcTable | null> {
   if (process.platform === 'win32') return windowsProcs().read()
   const out = await run('ps', ['-A', '-o', 'pid=,ppid=,args='])
-  return out === null ? null : parsePs(out)
+  if (out !== null) return parsePs(out)
+  // Schlanke Container haben kein `ps` (procps fehlt): dort steht dasselbe in /proc.
+  return process.platform === 'linux' ? readProcFs() : null
+}
+
+/** Ein Eintrag aus `/proc/<pid>/stat` und `cmdline`; der Name in Klammern darf Leerzeichen und Klammern enthalten. */
+export function parseProcStat(pid: number, stat: string, cmdline: string): Proc | null {
+  const open = stat.indexOf('(')
+  const close = stat.lastIndexOf(')')
+  if (open < 0 || close < open) return null
+  const ppid = Number(stat.slice(close + 2).split(' ')[1])
+  if (!Number.isInteger(ppid)) return null
+  // Kernel-Threads haben keine Befehlszeile: dann der Name, wie `ps` ihn in eckigen Klammern zeigt.
+  const args = cmdline.replace(/\0+$/, '').split('\0').join(' ') || `[${stat.slice(open + 1, close)}]`
+  return { pid, ppid, args }
+}
+
+async function readProcFs(): Promise<ProcTable | null> {
+  let entries: string[]
+  try {
+    entries = await readdir('/proc')
+  } catch {
+    return null
+  }
+  const table: ProcTable = new Map()
+  await Promise.all(
+    entries
+      .filter((e) => /^\d+$/.test(e))
+      .map(async (e) => {
+        try {
+          const [stat, cmdline] = await Promise.all([
+            readFile(`/proc/${e}/stat`, 'utf8'),
+            readFile(`/proc/${e}/cmdline`, 'utf8'),
+          ])
+          const p = parseProcStat(Number(e), stat, cmdline)
+          if (p) table.set(p.pid, p)
+        } catch {
+          // Prozess schon weg
+        }
+      }),
+  )
+  return table.size ? table : null
 }
 
 /** Alle Nachfahren von `root` in Breitensuche (nähere zuerst). */

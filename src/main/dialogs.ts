@@ -1,4 +1,5 @@
-import type { AskOptions, DialogRequest, FolderOptions } from '@shared/dialogs'
+import type { AskOptions, DialogRequest, FolderOptions, HostPickOptions } from '@shared/dialogs'
+import { normalizeHost, type HostRef } from '@shared/host'
 import type { MenuItem } from '@shared/menu'
 
 /** Meldet sich der Renderer nicht (lädt noch, hängt), übernimmt nach dieser Zeit der Dialog des Systems. */
@@ -20,6 +21,8 @@ interface Pending {
   resolve(value: unknown): void
   /** Antwort, wenn das Fenster verschwindet. */
   cancelled: string | null
+  /** Bei einer Ordnerauswahl: der Host, dessen Ordner sie zeigt. */
+  host: HostRef | null
 }
 
 /**
@@ -44,6 +47,13 @@ export class Dialogs {
     return typeof r === 'string' && r ? r : null
   }
 
+  /** Host für ein entferntes Projekt wählen; ohne Fenster gibt es keine Auswahl. */
+  async host(options: HostPickOptions): Promise<HostRef | null> {
+    const id = ++this.seq
+    const r = await this.run({ id, type: 'host', options }, null, () => Promise.resolve(null))
+    return normalizeHost(r)
+  }
+
   /** Kontextmenü an der Maus; liefert die id des gewählten Eintrags. */
   async menu(items: MenuItem[]): Promise<string | null> {
     const id = ++this.seq
@@ -66,7 +76,8 @@ export class Dialogs {
         this.deps.close(r.id)
         fallback()
       }, ACK_MS)
-      this.pending.set(r.id, { type: r.type, timer, resolve, cancelled })
+      const host = r.type === 'folder' ? (r.options.host ?? null) : null
+      this.pending.set(r.id, { type: r.type, timer, resolve, cancelled, host })
     })
   }
 
@@ -87,6 +98,16 @@ export class Dialogs {
   /** Läuft gerade diese Ordnerauswahl? Nur dann darf der Renderer Ordner auflisten. */
   isPicking(id: number): boolean {
     return this.pending.get(id)?.type === 'folder'
+  }
+
+  /** Läuft gerade diese Auswahl eines Hosts? Nur dann fragt der Renderer nach Containern auf einem Server. */
+  isPickingHost(id: number): boolean {
+    return this.pending.get(id)?.type === 'host'
+  }
+
+  /** Host der laufenden Ordnerauswahl; null = dieser Rechner. */
+  pickingHost(id: number): HostRef | null {
+    return this.pending.get(id)?.host ?? null
   }
 
   /** Fenster zu, neu geladen oder abgestürzt: offene Fragen gelten als abgebrochen. */

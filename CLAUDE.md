@@ -7,6 +7,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `pnpm dev` – App starten (Hot Reload), `pnpm test`, `pnpm typecheck`, `pnpm lint`, `pnpm format`
 - `pnpm install:app` – baut und ersetzt `/Applications/stellwerk.app` (`scripts/install-app.mjs`; läuft die App, tauscht
   ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
+- `pnpm build:agent` – Agent für Projekte auf anderen Rechnern nach `out/agent/` (Teil von `pnpm dev` und `pnpm build`)
 - `pnpm build` – `.app` nach `dist/mac-arm64/` (Ziel arm64 ist fest im Script: die CI baut auf einem Intel-Runner)
 - `pnpm build:linux`, `pnpm build:win` – AppImage/deb bzw. NSIS-Installer, jeweils auf dem eigenen System
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
@@ -249,6 +250,42 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   geprüft (`shared/remote.ts`); der Text des Gruppen-Hooks wird nie übertragen. Testen: zwei Instanzen mit
   `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR`; Bonjour braucht dafür das echte Netz. macOS fragt nach dem lokalen Netz
   (`NSLocalNetworkUsageDescription`, `NSBonjourServices` in `electron-builder.yml`).
+- Projekte auf anderen Rechnern (Menü Shell › „Projekt auf anderem Rechner öffnen…“ und „Projekt im Dev Container
+  öffnen…“, Nutzer-Doku `docs/remote-projects.md`): `TabGroup.host` (`shared/host.ts`: SSH-Ziel, Container – auch auf
+  einem SSH-Server (`via`) und als bestimmter Nutzer (`user`) –, WSL-Distribution; fehlt = dieser Rechner). Die
+  Oberfläche bleibt hier, Dateien, git und Prozesse laufen dort. `main/host/services.ts` ist alles, was stellwerk auf
+  dem Rechner eines Projekts tut (ohne Electron, nur übertragbare Werte): Dateien, Suche, git samt Git-Sicht,
+  Erkennung der Tabs, Sprachserver, Startprofile, Zeiterfassung, Upload. Lokal ruft `index.ts` es direkt, für einen
+  Host der Agent `src/agent/` (eine Datei, `scripts/build-agent.mjs` → `out/agent/agent.cjs`). `svc(groupId)` in
+  `index.ts` liefert die richtige Seite; neue Zugriffe auf den Projektordner gehören in `services.ts`, nie als
+  `fs`-Aufruf in einen Handler.
+  `HostManager.ts` sucht auf dem Host ein Node ≥ 20 (bietet sonst an, eines nach `~/.stellwerk-server/node` zu laden,
+  feste Version + SHA-256, nur Linux mit glibc), überträgt den Agent nach `~/.stellwerk-server/<hash>/` und startet ihn
+  über `hostCommand()` (ssh, `docker exec`, `wsl.exe`). Leitung = JSON-Zeilen über stdin/stdout (`rpc.ts`), in beide
+  Richtungen (Rückfragen der Git-Sicht kommen als `confirm` zurück); alles vor `READY_MARK` ist Text der Shell. SSH
+  teilt sich je Host eine Verbindung (`ControlPath` in `/tmp/stellwerk-<uid>`, nicht unter Windows): eine Anmeldung im
+  Terminal reicht auch für den Agent (`connectHost`, `loginHost`).
+  Terminals: Hat der Host `python3`, führt sie ein eigener, abgekoppelter Prozess dort (`agent/keeper.ts`, Unix-Socket,
+  Protokoll `KEEPER_PROTOCOL` – stabil halten, ein Halter überlebt Updates). Sie laufen weiter, wenn die Leitung
+  abreißt oder stellwerk endet; der Tab hängt sich wieder an und bekommt die letzte Ausgabe (`TabHosts.openPty`,
+  `hostChanged`). Lief das Terminal schon, wird der Startbefehl nicht erneut getippt. Ohne `python3` ist das Terminal
+  ein lokales pty mit `ssh -tt`/`docker exec -it`/`wsl.exe` (`terminalScript()`) und endet mit der Verbindung; der Tab
+  bleibt (`lost`) und setzt die Session danach fort. Den Tab erkennt der Agent an `STELLWERK_TAB_ID` in
+  `/proc/<pid>/environ` (`inspect/Inspector.ts`, dieselbe Erkennung wie lokal; die jüngste Shell gilt, ältere sind
+  Waisen von `docker exec` und werden beendet; ohne `ps` liest er `/proc`). Ein Tab wechselt nur zwischen Projekten
+  desselben Hosts (`mayJoin`).
+  Ports: `HostManager.forward()` öffnet einen lokalen Port (127.0.0.1 und ::1, möglichst dieselbe Nummer), die Bytes
+  reisen über die Leitung des Agents (`net` in `services.ts`, nur 127.0.0.1 des Hosts) – gleich für ssh, Container und
+  WSL. Startprofile laufen über `RunDeps.remote` (`RunSide`): Prozesse, Ports und Seiten liegen drüben, gezeigt wird
+  die weitergeleitete Adresse. Der Debugger verbindet sich über dieselbe Weiterleitung.
+  Dev Container (`TabGroup.devcontainer` = lokaler Ordner): `devcontainer up` der offiziellen CLI (aus PATH, nicht
+  mitgeliefert) läuft sichtbar in einem Tab, das Ergebnis (`parseDevContainerUp`) nennt Container, Nutzer und Ordner.
+  Läuft der Container nicht mehr, fährt „neu verbinden“ ihn wieder hoch; eine neue Kennung zieht das Projekt um
+  (`TabManager.rehost`).
+  Auf Hosts gibt es nicht: Plugins, Sync und Geräte im WLAN (`localState()` hält Host-Projekte aus allem heraus, was nur
+  lokale Ordner kennt), Limits aus Claudes Statusline. Hosts sind Linux; ein Mac als Ziel hat kein `/proc`. Testen:
+  `test/host.test.ts` fährt den Agent über `wrap` in einer lokalen Shell; echt mit `docker run -d node:22-slim sleep
+infinity` und einer Gruppe mit `host` in `state.json`, SSH gegen einen Container mit sshd.
 - Sync zwischen Geräten (Beta, aus bis zum Einrichten; Menü Shell › „Sync zwischen Geräten…“, Protokoll
   `docs/sync-protocol.md`): Briefkasten-Dienst `services/sync/` (Node ohne Pakete, startet als `node server.ts` – nur
   löschbare TypeScript-Syntax!), Main `src/main/sync/`: `SyncService.ts` ist der Kern und kennt nur `SyncDeps`, `doc.ts`

@@ -34,9 +34,12 @@
     "worktree": "Worktree {{name}}",
     "sidebar": {
       "newProject": "Ouvrir un projet",
-      "newProjectTitle": "Ouvrir un projet : choisissez un dossier, ses onglets sont réunis dans un même projet",
+      "newProjectTitle": "Ouvrir un projet : sur cette machine, sur une autre ou dans un Dev Container",
       "terminal": "Terminal",
-      "terminalTitle": "Ouvrir un terminal indépendant (sans projet, affiché tout en haut)"
+      "terminalTitle": "Ouvrir un terminal indépendant (sans projet, affiché tout en haut)",
+      "openLocal": "Sur cette machine …",
+      "openRemote": "Sur une autre machine (SSH, conteneur, WSL) …",
+      "openDevContainer": "Dans un Dev Container …"
     },
     "header": {
       "dot": {
@@ -222,7 +225,8 @@
       "systemOther": "Choisir dans le gestionnaire de fichiers…",
       "cancel": "Annuler",
       "okNamed": "{{ok}} « {{name}} »",
-      "hint": "↑↓ sélectionner · ↩ confirmer · ⇥ entrer dans le dossier · ⇧⇥ niveau supérieur"
+      "hint": "↑↓ sélectionner · ↩ confirmer · ⇥ entrer dans le dossier · ⇧⇥ niveau supérieur",
+      "remotePlaceholder": "Saisis un chemin sur {{host}} (~/… ou /…)"
     },
     "image": {
       "title": "Choisir le logo du projet",
@@ -328,6 +332,32 @@
       "notes": "Nouveautés",
       "restart": "Redémarrer",
       "restartTitle": "Installer et redémarrer – sinon, à la prochaine fermeture de l’app"
+    },
+    "hosts": {
+      "placeholder": "Saisis une cible SSH, p. ex. utilisateur@machine ou un nom de ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Conteneurs",
+      "wsl": "WSL",
+      "none": "Aucune machine connue trouvée. Saisis une cible SSH ci-dessus.",
+      "connect": "Se connecter",
+      "cancel": "Annuler",
+      "hint": "↑↓ sélectionner · ↩ se connecter",
+      "retry": "Se reconnecter",
+      "status": {
+        "connecting": "connexion …",
+        "installing": "préparation …",
+        "ready": "connecté",
+        "auth": "connexion requise",
+        "no-node": "Node.js absent",
+        "error": "non connecté"
+      },
+      "containersOn": "Conteneurs sur {{host}}",
+      "filter": "Rechercher des conteneurs",
+      "loading": "Interrogation du serveur …",
+      "containersFailed": "{{host}} n'est pas joignable ainsi, ou Docker n'y tourne pas. Si le serveur demande un mot de passe, ouvre d'abord un projet directement dessus.",
+      "noContainers": "Aucun conteneur ne tourne là-bas en ce moment.",
+      "back": "Retour",
+      "containersOnThis": "Conteneurs sur cette machine …"
     }
   },
   "editor": {
@@ -1537,6 +1567,8 @@
       "shell": "Shell",
       "newTab": "Nouvel onglet",
       "newGroup": "Ouvrir un projet…",
+      "newRemoteGroup": "Ouvrir un projet sur une autre machine…",
+      "newDevContainer": "Ouvrir un projet dans un Dev Container…",
       "closeTab": "Fermer l’onglet",
       "renameTab": "Renommer l’onglet",
       "notifications": "Notifications",
@@ -1706,6 +1738,32 @@
     },
     "about": {
       "version": "Version {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Connexion à {{host}} perdue. Appuie sur ↩ pour te reconnecter.",
+      "pickTitle": "Ouvrir un projet sur une autre machine",
+      "folderTitle": "Dossier du projet sur {{host}}",
+      "offerNode": "Node.js est absent de {{host}}",
+      "offerNodeDetail": "stellwerk a besoin de Node.js là-bas pour son assistant. Télécharger Node {{version}} depuis nodejs.org dans ~/.stellwerk-server ? Le système de la machine reste inchangé.",
+      "offerNodeOk": "Télécharger Node",
+      "loginNeeded": "{{host}} demande une connexion",
+      "loginDetail": "stellwerk ouvre un terminal dans lequel tu te connectes (mot de passe, phrase secrète ou confirmation de la clé). Ensuite, la suite se fait toute seule.",
+      "loginOk": "Ouvrir le terminal",
+      "noNode": "Node.js est absent de {{host}}",
+      "noNodeDetail": "stellwerk a besoin de Node.js 20 ou plus récent là-bas. Installe-le sur la machine et réessaie. {{detail}}",
+      "failed": "Connexion à {{host}} impossible",
+      "uploadTooMany": "Trop de fichiers à la fois (plus de {{max}}). Utilise scp ou git pour cela.",
+      "uploadTooLarge": "Trop volumineux pour être copié (plus de {{max}} Mo). Utilise scp ou git pour cela.",
+      "detached": "Connexion à {{host}} perdue. Le terminal continue de tourner là-bas ; stellwerk s'y rattache dès que la connexion revient (↩ réessaie tout de suite).",
+      "connecting": "Connexion à {{host}} … (↩ réessaie tout de suite)",
+      "devNoConfig": "Ce dossier ne contient pas de devcontainer.json",
+      "devNoConfigDetail": "Recherché dans {{dir}} : .devcontainer/devcontainer.json ou .devcontainer.json.",
+      "devNoCli": "La CLI devcontainer est absente",
+      "devNoCliDetail": "stellwerk construit les Dev Containers avec la CLI officielle. Installe-la avec « npm install -g @devcontainers/cli » et réessaie. Docker doit être lancé.",
+      "devFailed": "Le Dev Container n'a pas pu démarrer",
+      "devFailedDetail": "Les messages étaient affichés dans le terminal. Docker est-il lancé ?",
+      "devFolderTitle": "Choisis un dossier avec un devcontainer.json",
+      "devTab": "Dev Container"
     }
   },
   "claude": {
