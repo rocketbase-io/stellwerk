@@ -33,6 +33,7 @@ const api: StellwerkApi = {
   showSectionMenu: (g, sec) => ipcRenderer.send(IPC.sectionMenu, g, sec),
   createGroup: () => ipcRenderer.send(IPC.createGroup),
   createRemoteGroup: () => ipcRenderer.send(IPC.createRemoteGroup),
+  createDevContainerGroup: () => ipcRenderer.send(IPC.createDevContainerGroup),
   renameGroup: (id, name) => ipcRenderer.send(IPC.renameGroup, id, name),
   updateGroup: (id, patch) => ipcRenderer.send(IPC.updateGroup, id, patch),
   projectLogo: (groupId, path, fresh) => ipcRenderer.invoke(IPC.projectLogo, groupId, path, fresh),

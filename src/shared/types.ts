@@ -86,6 +86,8 @@ export interface TabGroup {
   runs: RunProfile[]
   /** Rechner, auf dem das Projekt liegt (`shared/host.ts`); fehlt = dieser. Steht nach dem Anlegen fest. */
   host?: HostRef
+  /** Dev Container: Ordner auf diesem Rechner, aus dessen `devcontainer.json` der Container von `host` entsteht. */
+  devcontainer?: string
 }
 
 /** Unterreiter der Projekt-Sicht. */
@@ -1075,6 +1077,8 @@ export interface StellwerkApi {
   createGroup(): void
   /** Projekt auf einem anderen Rechner anlegen (SSH, Container, WSL): fragt nach Host und Ordner. */
   createRemoteGroup(): void
+  /** Ordner mit `devcontainer.json` wählen, Container bauen und das Projekt darin öffnen. */
+  createDevContainerGroup(): void
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: GroupPatch): void
@@ -1360,6 +1364,7 @@ export const IPC = {
   sectionMenu: 'menu:section',
   createGroup: 'group:create',
   createRemoteGroup: 'group:create-remote',
+  createDevContainerGroup: 'group:create-devcontainer',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',

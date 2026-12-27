@@ -1519,6 +1519,7 @@
       "newTab": "新規タブ",
       "newGroup": "プロジェクトを開く…",
       "newRemoteGroup": "別のマシンのプロジェクトを開く…",
+      "newDevContainer": "Dev Container でプロジェクトを開く…",
       "closeTab": "タブを閉じる",
       "renameTab": "タブの名前を変更",
       "notifications": "通知",
@@ -1702,7 +1703,15 @@
       "uploadTooMany": "一度にコピーするファイルが多すぎます（{{max}} 個超）。scp か git を使ってください。",
       "uploadTooLarge": "コピーするには大きすぎます（{{max}} MB 超）。scp か git を使ってください。",
       "detached": "{{host}} との接続が切れました。ターミナルは向こうで動き続けています。接続が戻りしだい stellwerk がつなぎ直します（↩ ですぐに試します）。",
-      "connecting": "{{host}} に接続中…（↩ ですぐに試します）"
+      "connecting": "{{host}} に接続中…（↩ ですぐに試します）",
+      "devNoConfig": "このフォルダに devcontainer.json がありません",
+      "devNoConfigDetail": "{{dir}} で .devcontainer/devcontainer.json と .devcontainer.json を探しました。",
+      "devNoCli": "devcontainer CLI がありません",
+      "devNoCliDetail": "stellwerk は公式 CLI で Dev Container をビルドします。「npm install -g @devcontainers/cli」でインストールして、もう一度試してください。Docker が起動している必要があります。",
+      "devFailed": "Dev Container を起動できませんでした",
+      "devFailedDetail": "メッセージはターミナルに表示されていました。Docker は起動していますか？",
+      "devFolderTitle": "devcontainer.json のあるフォルダを選択",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

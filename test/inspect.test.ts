@@ -1,7 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { detectTool } from '../src/main/inspect/detectTool'
-import { descendants, findTool, parsePs } from '../src/main/inspect/ProcessTree'
+import { descendants, findTool, parseProcStat, parsePs } from '../src/main/inspect/ProcessTree'
 import { parseLsofCwd, readCwds } from '../src/main/inspect/cwd'
 
 describe('detectTool', () => {
@@ -46,6 +46,17 @@ const PS = `
 `
 
 describe('ProcessTree', () => {
+  it('reads a process from /proc when ps is missing', () => {
+    // Name mit Leerzeichen und Klammern: die Felder zählen ab der letzten schließenden Klammer.
+    expect(parseProcStat(42, '42 (tmux: server (1)) S 7 42 42 0 -1', 'tmux\0new\0-s\0a b\0')).toEqual({
+      pid: 42,
+      ppid: 7,
+      args: 'tmux new -s a b',
+    })
+    expect(parseProcStat(2, '2 (kthreadd) S 0 0 0 0 -1', '')).toEqual({ pid: 2, ppid: 0, args: '[kthreadd]' })
+    expect(parseProcStat(3, 'kaputt', '')).toBeNull()
+  })
+
   const table = parsePs(PS)
 
   it('parst Zeilen mit Leerzeichen in den Argumenten', () => {

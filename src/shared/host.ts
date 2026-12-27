@@ -9,7 +9,8 @@ export type HostRef =
   /** `host`: Ziel, wie `ssh` es nimmt (Alias aus `~/.ssh/config` oder `nutzer@rechner`), optional `:port`. */
   | { kind: 'ssh'; host: string }
   /** Laufender Container; `via` = SSH-Ziel, auf dem er läuft (sonst das Docker dieses Rechners). */
-  | { kind: 'container'; name: string; via?: string }
+  /** `user`: als dieser Nutzer im Container arbeiten (Dev Container: `remoteUser`), sonst dessen Vorgabe. */
+  | { kind: 'container'; name: string; via?: string; user?: string }
   /** WSL-Distribution (nur unter Windows). */
   | { kind: 'wsl'; distro: string }
 
@@ -22,6 +23,7 @@ export const AGENT_DIR = '.stellwerk-server'
 // Kein führendes `-` (wäre eine Option), keine Leer- oder Steuerzeichen, nichts, was eine Shell deutet.
 const SSH_RE = /^(?!-)[A-Za-z0-9_.@[\]:-]{1,255}$/
 const CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
+const USER_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/
 const DISTRO_RE = /^[A-Za-z0-9][A-Za-z0-9_. -]{0,63}$/
 
 export const isSshTarget = (v: unknown): v is string => typeof v === 'string' && SSH_RE.test(v)
@@ -36,8 +38,11 @@ export function normalizeHost(raw: unknown): HostRef | null {
   if (r.kind === 'ssh') return isSshTarget(r.host) ? { kind: 'ssh', host: r.host } : null
   if (r.kind === 'container') {
     if (!isContainerName(r.name)) return null
-    if (r.via === undefined || r.via === null || r.via === '') return { kind: 'container', name: r.name }
-    return isSshTarget(r.via) ? { kind: 'container', name: r.name, via: r.via } : null
+    const user = typeof r.user === 'string' && USER_RE.test(r.user) ? { user: r.user } : {}
+    if (r.user !== undefined && r.user !== null && r.user !== '' && !('user' in user)) return null
+    if (r.via === undefined || r.via === null || r.via === '')
+      return { kind: 'container', name: r.name, ...user }
+    return isSshTarget(r.via) ? { kind: 'container', name: r.name, via: r.via, ...user } : null
   }
   if (r.kind === 'wsl') return isDistroName(r.distro) ? { kind: 'wsl', distro: r.distro } : null
   return null
@@ -47,14 +52,17 @@ export function normalizeHost(raw: unknown): HostRef | null {
 export function hostKey(h: HostRef): string {
   if (h.kind === 'ssh') return `ssh:${h.host}`
   if (h.kind === 'wsl') return `wsl:${h.distro}`
-  return h.via ? `container:${h.via}/${h.name}` : `container:${h.name}`
+  const who = h.user ? `${h.user}@` : ''
+  return h.via ? `container:${h.via}/${who}${h.name}` : `container:${who}${h.name}`
 }
 
 /** Kurzer Name für die Oberfläche. */
 export function hostLabel(h: HostRef): string {
   if (h.kind === 'ssh') return h.host
   if (h.kind === 'wsl') return h.distro
-  return h.via ? `${h.name} @ ${h.via}` : h.name
+  // Kennungen (Dev Container) kürzen wie `docker ps`.
+  const name = /^[0-9a-f]{64}$/.test(h.name) ? h.name.slice(0, 12) : h.name
+  return h.via ? `${name} @ ${h.via}` : name
 }
 
 export const sameHost = (a: HostRef | null | undefined, b: HostRef | null | undefined): boolean =>
@@ -106,9 +114,9 @@ function sshArgs(target: string, o: HostCommandOptions): string[] {
 export function hostCommand(h: HostRef, script: string, o: HostCommandOptions): HostCommand {
   if (h.kind === 'ssh') return { file: 'ssh', args: [...sshArgs(h.host, o), `exec sh -c ${shQuote(script)}`] }
   if (h.kind === 'container') {
-    const flags = o.tty ? '-it' : '-i'
-    if (!h.via) return { file: 'docker', args: ['exec', flags, h.name, 'sh', '-c', script] }
-    const inner = `exec docker exec ${flags} ${shQuote(h.name)} sh -c ${shQuote(script)}`
+    const flags = [o.tty ? '-it' : '-i', ...(h.user ? ['-u', h.user] : [])]
+    if (!h.via) return { file: 'docker', args: ['exec', ...flags, h.name, 'sh', '-c', script] }
+    const inner = `exec docker exec ${flags.join(' ')} ${shQuote(h.name)} sh -c ${shQuote(script)}`
     return { file: 'ssh', args: [...sshArgs(h.via, o), `exec sh -c ${shQuote(inner)}`] }
   }
   // Das Skript reist in der Umgebung: so muss es durch keine Windows-Befehlszeile (Anführungszeichen, `$`).
@@ -162,6 +170,29 @@ export function sshConfigHosts(text: string): string[] {
       if (!/[*?!]/.test(name) && isSshTarget(name) && !out.includes(name)) out.push(name)
   }
   return out
+}
+
+/** Ergebnis von `devcontainer up` (eine JSON-Zeile auf stdout): Container, Nutzer und Ordner des Projekts darin. */
+export function parseDevContainerUp(out: string): { host: HostRef; folder: string } | { error: string } {
+  for (const line of out.split('\n').reverse()) {
+    let r: unknown
+    try {
+      r = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (!r || typeof r !== 'object') continue
+    const o = r as Record<string, unknown>
+    if (o.outcome !== 'success') return { error: String(o.message ?? o.description ?? o.outcome ?? '') }
+    const host = normalizeHost({
+      kind: 'container',
+      name: o.containerId,
+      ...(typeof o.remoteUser === 'string' && o.remoteUser ? { user: o.remoteUser } : {}),
+    })
+    const folder = typeof o.remoteWorkspaceFolder === 'string' ? o.remoteWorkspaceFolder : ''
+    return host && folder.startsWith('/') ? { host, folder } : { error: '' }
+  }
+  return { error: '' }
 }
 
 /** Zustand der Verbindung zu einem Host, für die Oberfläche. */

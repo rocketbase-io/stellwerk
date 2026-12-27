@@ -1565,6 +1565,7 @@
       "newTab": "Nouvel onglet",
       "newGroup": "Ouvrir un projet…",
       "newRemoteGroup": "Ouvrir un projet sur une autre machine…",
+      "newDevContainer": "Ouvrir un projet dans un Dev Container…",
       "closeTab": "Fermer l’onglet",
       "renameTab": "Renommer l’onglet",
       "notifications": "Notifications",
@@ -1751,7 +1752,15 @@
       "uploadTooMany": "Trop de fichiers à la fois (plus de {{max}}). Utilise scp ou git pour cela.",
       "uploadTooLarge": "Trop volumineux pour être copié (plus de {{max}} Mo). Utilise scp ou git pour cela.",
       "detached": "Connexion à {{host}} perdue. Le terminal continue de tourner là-bas ; stellwerk s'y rattache dès que la connexion revient (↩ réessaie tout de suite).",
-      "connecting": "Connexion à {{host}} … (↩ réessaie tout de suite)"
+      "connecting": "Connexion à {{host}} … (↩ réessaie tout de suite)",
+      "devNoConfig": "Ce dossier ne contient pas de devcontainer.json",
+      "devNoConfigDetail": "Recherché dans {{dir}} : .devcontainer/devcontainer.json ou .devcontainer.json.",
+      "devNoCli": "La CLI devcontainer est absente",
+      "devNoCliDetail": "stellwerk construit les Dev Containers avec la CLI officielle. Installe-la avec « npm install -g @devcontainers/cli » et réessaie. Docker doit être lancé.",
+      "devFailed": "Le Dev Container n'a pas pu démarrer",
+      "devFailedDetail": "Les messages étaient affichés dans le terminal. Docker est-il lancé ?",
+      "devFolderTitle": "Choisis un dossier avec un devcontainer.json",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

@@ -101,12 +101,14 @@ import {
   hostLabel,
   isSshTarget,
   normalizeHost,
+  parseDevContainerUp,
   runScript,
   sameHost,
   terminalScript,
   type HostRef,
 } from '@shared/host'
-import { userShell } from './pty/env'
+import { quote, shellLine, userShell } from './pty/env'
+import { readFile, rm } from 'node:fs/promises'
 import { readBuilders } from './files/builders'
 import { readGit } from './inspect/git'
 import { PtyManager, type PtyLaunch } from './pty/PtyManager'
@@ -1437,6 +1439,78 @@ async function createRemoteGroupInteractive(): Promise<void> {
   }
 }
 
+/** `devcontainer.json` eines Ordners, wie die Spezifikation sie sucht. */
+const hasDevContainer = (dir: string): boolean =>
+  existsSync(join(dir, '.devcontainer', 'devcontainer.json')) || existsSync(join(dir, '.devcontainer.json'))
+
+/**
+ * Baut und startet den Dev Container eines Ordners mit der offiziellen `devcontainer`-CLI in einem Terminal, damit
+ * man dem Bau zusehen kann. Liefert Container und Ordner darin, oder null (abgebrochen, gescheitert – dann steht der
+ * Grund im Terminal bzw. in der Meldung).
+ */
+async function devContainerUp(dir: string): Promise<{ host: HostRef; folder: string } | null> {
+  const fail = async (message: string, detail: string): Promise<null> => {
+    await dialogs.ask({
+      kind: 'error',
+      message,
+      detail,
+      buttons: [{ id: 'ok', label: t('app:dialog.ok'), role: 'primary' }],
+      cancel: 'ok',
+    })
+    return null
+  }
+  if (!hasDevContainer(dir))
+    return fail(t('app:hosts.devNoConfig'), t('app:hosts.devNoConfigDetail', { dir }))
+  const cli = findProgram('devcontainer', { path: await loginPath() })
+  if (!cli) return fail(t('app:hosts.devNoCli'), t('app:hosts.devNoCliDetail'))
+  const result = join(profile.userData, `devcontainer-${randomUUID()}.json`)
+  // Meldungen des Baus gehen nach stderr und damit ins Terminal, das Ergebnis (eine JSON-Zeile) in die Datei.
+  const command = `${shellLine(cli, ['up', '--workspace-folder', dir])} > ${quote(result)}; exit`
+  const tabId = tabs.create({ groupId: null, cwd: dir, command, name: t('app:hosts.devTab') })
+  for (let i = 0; i < 3600 && tabs.state().tabs.some((x) => x.id === tabId); i++) await sleep(500)
+  const out = await readFile(result, 'utf8').catch(() => '')
+  await rm(result, { force: true }).catch(() => {})
+  const up = parseDevContainerUp(out)
+  if ('error' in up) return fail(t('app:hosts.devFailed'), up.error || t('app:hosts.devFailedDetail'))
+  return up
+}
+
+/** Projekt in einem Dev Container: Ordner mit `devcontainer.json` wählen, Container bauen, darin öffnen. */
+async function createDevContainerGroupInteractive(): Promise<void> {
+  const dir = await dialogs.folder({
+    title: t('app:hosts.devFolderTitle'),
+    ok: t('app:dialog.openProject'),
+    start: null,
+  })
+  if (!dir) return
+  const up = await devContainerUp(dir)
+  if (!up) return
+  const key = hostKey(up.host)
+  pendingHosts.add(key)
+  try {
+    if (await connectHost(up.host)) tabs.createGroup(up.folder, folderName(dir, homedir()), up.host, dir)
+  } finally {
+    pendingHosts.delete(key)
+    dropUnusedHosts(tabs.state())
+  }
+}
+
+/** Dev Container eines Projekts wieder hochfahren (gestoppt oder neu gebaut: dann hat er eine neue Kennung). */
+async function reopenDevContainer(groupId: string): Promise<void> {
+  const g = tabs.groupInfo(groupId)?.group
+  if (!g?.host || !g.devcontainer || reopening.has(groupId)) return
+  reopening.add(groupId)
+  try {
+    const up = await devContainerUp(g.devcontainer)
+    if (!up) return
+    if (sameHost(up.host, g.host)) hosts.retry(up.host)
+    else tabs.rehost(groupId, up.host, up.folder)
+  } finally {
+    reopening.delete(groupId)
+  }
+}
+const reopening = new Set<string>()
+
 /** Hosts, für die gerade eine Anmeldung läuft (↩ in mehreren Tabs soll nur einmal fragen). */
 const loggingIn = new Set<string>()
 
@@ -1446,6 +1520,9 @@ async function loginHost(host: HostRef): Promise<void> {
   if (loggingIn.has(key) || hosts.ready(host)) return
   loggingIn.add(key)
   try {
+    // Ein Dev Container, der nicht läuft, kommt nur über seine Beschreibung zurück.
+    const dev = tabs.groupList().find((g) => g.devcontainer && sameHost(g.host, host))
+    if (dev) return await reopenDevContainer(dev.id)
     hosts.retry(host)
     await connectHost(host)
   } finally {
@@ -1856,6 +1933,7 @@ function buildMenu(): void {
           click: () => void createGroupInteractive(),
         },
         { label: t('app:menu.newRemoteGroup'), click: () => void createRemoteGroupInteractive() },
+        { label: t('app:menu.newDevContainer'), click: () => void createDevContainerGroupInteractive() },
         {
           label: t('app:menu.closeTab'),
           accelerator: key('W'),
@@ -2365,6 +2443,7 @@ function registerIpc(): void {
     return nativeFolder(t('app:dialog.newGroupFolder'), typeof start === 'string' ? start : undefined)
   })
   ipcMain.on(IPC.createRemoteGroup, () => void createRemoteGroupInteractive())
+  ipcMain.on(IPC.createDevContainerGroup, () => void createDevContainerGroupInteractive())
   ipcMain.handle(IPC.hostContainers, async (_e, id: number, target: unknown) => {
     if (!dialogs.isPickingHost(Number(id)) || !isSshTarget(target)) return null
     // Ohne Anmeldung im Terminal: braucht der Server ein Passwort, zuerst ein Projekt direkt auf ihm öffnen.
@@ -2376,7 +2455,12 @@ function registerIpc(): void {
   ipcMain.on(IPC.hostRetry, (_e, raw: unknown) => {
     const host = normalizeHost(raw)
     // Nur Hosts, auf denen schon ein Projekt liegt: der Renderer stößt keine neuen Verbindungen an.
-    if (host && tabs.groupList().some((g) => sameHost(g.host, host))) hosts.retry(host)
+    const groups = host ? tabs.groupList().filter((g) => sameHost(g.host, host)) : []
+    if (!host || !groups.length) return
+    // Ein Dev Container, der nicht läuft, lässt sich nur über seine Beschreibung wieder hochfahren.
+    const dev = groups.find((g) => g.devcontainer)
+    if (dev) void reopenDevContainer(dev.id)
+    else hosts.retry(host)
   })
   ipcMain.on(IPC.createGroup, () => void createGroupInteractive())
   ipcMain.on(IPC.renameGroup, (_e, id: string, name: string) => tabs.renameGroup(id, name))

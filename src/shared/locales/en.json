@@ -1565,6 +1565,7 @@
       "newTab": "New tab",
       "newGroup": "Open project…",
       "newRemoteGroup": "Open Project on Another Machine…",
+      "newDevContainer": "Open Project in Dev Container…",
       "closeTab": "Close tab",
       "renameTab": "Rename tab",
       "notifications": "Notifications",
@@ -1751,7 +1752,15 @@
       "uploadTooMany": "Too many files at once (more than {{max}}). Use scp or git for that.",
       "uploadTooLarge": "Too large to copy (more than {{max}} MB). Use scp or git for that.",
       "detached": "Connection to {{host}} lost. The terminal keeps running there; stellwerk reattaches once the connection is back (↩ tries right away).",
-      "connecting": "Connecting to {{host}} … (↩ tries right away)"
+      "connecting": "Connecting to {{host}} … (↩ tries right away)",
+      "devNoConfig": "There is no devcontainer.json in this folder",
+      "devNoConfigDetail": "Looked in {{dir}} for .devcontainer/devcontainer.json or .devcontainer.json.",
+      "devNoCli": "The devcontainer CLI is missing",
+      "devNoCliDetail": "stellwerk builds dev containers with the official CLI. Install it with “npm install -g @devcontainers/cli” and try again. Docker must be running.",
+      "devFailed": "The dev container could not be started",
+      "devFailedDetail": "The messages were shown in the terminal. Is Docker running?",
+      "devFolderTitle": "Choose a folder with a devcontainer.json",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

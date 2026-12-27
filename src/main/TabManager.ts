@@ -45,6 +45,8 @@ const DONE_MIN_BUSY_MS = 3000
 const HOST_POLL_TIMEOUT_MS = 4000
 /** Endet das Terminal eines Hosts so schnell mit einem Fehler, kam die Verbindung nicht zustande. */
 const FAILED_START_MS = 5000
+/** So lange nach dem Ende eines Terminals zeigt sich, ob auch die Verbindung zum Host weg ist. */
+const LOST_CHECK_MS = 2000
 
 /** Was der TabManager von den Hosts entfernter Projekte braucht (`host/HostManager.ts`). */
 export interface TabHosts {
@@ -119,6 +121,8 @@ interface RuntimeTab {
   /** Wartet auf die Verbindung zum Host, um sein Terminal zu öffnen. */
   waiting: boolean
   opening: boolean
+  /** Das nächste Ende des lokalen ptys gilt nicht dem Tab (er zieht gerade auf einen anderen Host um). */
+  ignoreExit: boolean
   /** Befehl, der nach dem Start der Shell auf dem Host getippt wird. */
   start: string | null
   startTimer: NodeJS.Timeout | null
@@ -270,7 +274,7 @@ export class TabManager {
     if (!tab) return
     const host = this.hostOf(tab)
     // Auch ohne Verbindung: das Terminal läuft auf dem Host womöglich noch und soll dort enden.
-    if (host && (tab.hostPty || tab.waiting)) this.hosts.killPty(host, id)
+    if (host) this.hosts.killPty(host, id)
     tab.hostPty = false
     this.pty.kill(id)
     this.remove(tab)
@@ -353,7 +357,7 @@ export class TabManager {
   // ---------- Gruppen ----------
 
   /** Legt eine Gruppe für den Projektordner an und startet darin ein Terminal. */
-  createGroup(cwd: string, name?: string, host?: HostRef): string {
+  createGroup(cwd: string, name?: string, host?: HostRef, devcontainer?: string): string {
     const group: TabGroup = {
       id: randomUUID(),
       // Auf einem Host zählt dessen Home nicht: der letzte Teil des Pfads reicht.
@@ -364,10 +368,39 @@ export class TabManager {
       sections: [],
       ...this.newMark(),
       ...(host ? { host } : {}),
+      ...(host && devcontainer ? { devcontainer } : {}),
     }
     this.groups.push(group)
     this.create({ groupId: group.id })
     return group.id
+  }
+
+  /**
+   * Das Projekt liegt jetzt auf einem anderen Host (Dev Container neu gebaut: neue Kennung). Die Terminals des alten
+   * gibt es nicht mehr; jeder Tab bekommt ein neues und setzt seine Session fort.
+   */
+  rehost(groupId: string, host: HostRef, cwd: string): void {
+    const g = this.group(groupId)
+    if (!g?.host) return
+    const members = this.tabs.filter((t) => t.groupId === groupId)
+    for (const t of members) {
+      t.hostPty = false
+      t.waiting = false
+      t.disconnected = false
+      // Das Ende des alten Terminals schließt den Tab nicht: er bekommt gleich ein neues.
+      if (this.pty.pid(t.id) !== null) {
+        t.ignoreExit = true
+        this.pty.kill(t.id)
+      }
+    }
+    g.host = host
+    g.cwd = cwd
+    for (const t of members) {
+      t.cwd = cwd
+      this.events.onPtyData(t.id, '\x1bc')
+      this.spawn(t, t.claude?.sessionId ?? t.sessionId)
+    }
+    this.changed()
   }
 
   /** Neue Gruppe aus einem bestehenden Tab (dessen Ordner wird Projektordner). */
@@ -733,7 +766,14 @@ export class TabManager {
     for (const tab of this.tabs) {
       if (!sameHost(this.hostOf(tab), host)) continue
       if (ready) {
-        if (tab.waiting) void this.openRemote(tab)
+        if (!tab.waiting) continue
+        // Ein Terminal über ssh/docker war mit der Verbindung weg: ein neues, das die Session fortsetzt.
+        if (tab.disconnected) {
+          tab.disconnected = false
+          tab.waiting = false
+          this.events.onPtyData(tab.id, '\r\n')
+          this.spawn(tab, tab.sessionId)
+        } else void this.openRemote(tab)
       } else if (tab.hostPty) {
         tab.hostPty = false
         tab.waiting = true
@@ -826,7 +866,8 @@ export class TabManager {
     const host = this.hostOf(tab)
     if (!host) return
     this.hosts.login(host)
-    if (tab.waiting) return void this.openRemote(tab)
+    // Ohne Verbindung geht es weiter, sobald sie steht (`hostChanged`).
+    if (tab.waiting) return tab.disconnected ? undefined : void this.openRemote(tab)
     tab.disconnected = false
     this.events.onPtyData(tab.id, '\r\n')
     this.spawn(tab, tab.sessionId)
@@ -960,6 +1001,7 @@ export class TabManager {
       hostPty: false,
       waiting: false,
       opening: false,
+      ignoreExit: false,
       start: null,
       startTimer: null,
       cols: INITIAL_PTY_SIZE.cols,
@@ -999,22 +1041,36 @@ export class TabManager {
     if (this.quitting) return
     const tab = this.tabs.find((t) => t.id === id)
     if (!tab) return
-    const host = this.hostOf(tab)
-    // 255 = ssh hat die Verbindung verloren oder nie bekommen. Der Tab bleibt, damit die Session nicht verschwindet.
-    if (host && (code === 255 || (code !== 0 && ranMs < FAILED_START_MS))) {
-      tab.disconnected = true
-      tab.claude = null
-      tab.lastStatus = null
-      tab.tool = 'none'
-      tab.process = ''
-      this.events.onPtyData(
-        id,
-        `\r\n\x1b[33m${i18nT('app:hosts.disconnected', { host: hostLabel(host) })}\x1b[0m\r\n`,
-      )
-      this.changed()
+    if (tab.ignoreExit) {
+      tab.ignoreExit = false
       return
     }
-    this.remove(tab)
+    const host = this.hostOf(tab)
+    if (!host || code === 0) return this.remove(tab)
+    // 255 = ssh hat die Verbindung verloren oder nie bekommen. Der Tab bleibt, damit die Session nicht verschwindet.
+    if (code === 255 || ranMs < FAILED_START_MS) return this.lost(tab, host)
+    // Sonst kurz abwarten: endet das Terminal, weil der Host weg ist (Container gestoppt), fällt gleich auch die
+    // Leitung des Agents – dann wartet der Tab auf ihn. Steht sie noch, hat der Nutzer die Shell verlassen.
+    setTimeout(() => {
+      if (this.quitting || !this.tabs.includes(tab)) return
+      if (this.hosts.ready(host)) this.remove(tab)
+      else this.lost(tab, host)
+    }, LOST_CHECK_MS)
+  }
+
+  /** Das Terminal eines Tabs auf einem Host ist weg, der Tab bleibt. Ohne Verbindung öffnet er es neu, sobald sie steht. */
+  private lost(tab: RuntimeTab, host: HostRef): void {
+    tab.disconnected = true
+    tab.waiting = !this.hosts.ready(host)
+    tab.claude = null
+    tab.lastStatus = null
+    tab.tool = 'none'
+    tab.process = ''
+    this.events.onPtyData(
+      tab.id,
+      `\r\n\x1b[33m${i18nT('app:hosts.disconnected', { host: hostLabel(host) })}\x1b[0m\r\n`,
+    )
+    this.changed()
   }
 
   private remove(tab: RuntimeTab): void {

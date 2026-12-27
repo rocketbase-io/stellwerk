@@ -369,7 +369,11 @@ export function createServices(ctx: ServiceCtx) {
       write: (id: string, data: string) => keeper?.write(String(id), String(data)),
       resize: (id: string, cols: number, rows: number) =>
         keeper?.resize(String(id), Number(cols), Number(rows)),
-      kill: (id: string) => keeper?.kill(String(id)),
+      /** Tab geschlossen: sein Terminal beenden, ob der Halter es führt oder es über ssh/docker lief. */
+      async kill(id: string) {
+        keeper?.kill(String(id))
+        await inspector.endTab(String(id))
+      },
     },
 
     /** Sprachserver laufen dort, wo das Projekt liegt (`lsp/LspManager.ts`); JSON-RPC wird nur durchgereicht. */

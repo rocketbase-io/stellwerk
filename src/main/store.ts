@@ -234,6 +234,7 @@ export function normalizeStore(raw: unknown): StoreData {
           logo: cleanLogoPath(g.logo),
           runs: cleanRuns(g.runs),
           ...(normalizeHost(g.host) ? { host: normalizeHost(g.host)! } : {}),
+          ...(normalizeHost(g.host) && s(g.devcontainer) ? { devcontainer: s(g.devcontainer)! } : {}),
         })
     }
   }

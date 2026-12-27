@@ -1519,6 +1519,7 @@
       "newTab": "新建标签页",
       "newGroup": "打开项目…",
       "newRemoteGroup": "打开其他机器上的项目…",
+      "newDevContainer": "在 Dev Container 中打开项目…",
       "closeTab": "关闭标签页",
       "renameTab": "重命名标签页",
       "notifications": "通知",
@@ -1702,7 +1703,15 @@
       "uploadTooMany": "一次复制的文件太多（超过 {{max}} 个）。请改用 scp 或 git。",
       "uploadTooLarge": "太大，无法复制（超过 {{max}} MB）。请改用 scp 或 git。",
       "detached": "与 {{host}} 的连接已断开。终端仍在那边运行；连接恢复后 stellwerk 会重新接上（按 ↩ 立即重试）。",
-      "connecting": "正在连接 {{host}}…（按 ↩ 立即重试）"
+      "connecting": "正在连接 {{host}}…（按 ↩ 立即重试）",
+      "devNoConfig": "此文件夹中没有 devcontainer.json",
+      "devNoConfigDetail": "已在 {{dir}} 中查找 .devcontainer/devcontainer.json 和 .devcontainer.json。",
+      "devNoCli": "缺少 devcontainer CLI",
+      "devNoCliDetail": "stellwerk 使用官方 CLI 构建 Dev Container。请用“npm install -g @devcontainers/cli”安装后重试。Docker 需要处于运行状态。",
+      "devFailed": "无法启动 Dev Container",
+      "devFailedDetail": "相关信息已显示在终端中。Docker 在运行吗？",
+      "devFolderTitle": "选择包含 devcontainer.json 的文件夹",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

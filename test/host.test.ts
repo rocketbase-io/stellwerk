@@ -11,6 +11,7 @@ import {
   hostKey,
   hostLabel,
   normalizeHost,
+  parseDevContainerUp,
   runScript,
   sameHost,
   splitSshTarget,
@@ -145,6 +146,36 @@ describe('host description', () => {
     expect(out).toContain("run:g:p|it's|1 2")
     expect(script).not.toContain('BAD KEY')
     rmSync(dir, { recursive: true })
+  })
+
+  it('works in a container as a given user and reads the result of devcontainer up', () => {
+    const host: HostRef = { kind: 'container', name: 'web', user: 'node' }
+    expect(hostKey(host)).toBe('container:node@web')
+    expect(hostCommand(host, 'ls', { tty: false, controlDir: null }).args).toEqual([
+      'exec',
+      '-i',
+      '-u',
+      'node',
+      'web',
+      'sh',
+      '-c',
+      'ls',
+    ])
+    expect(normalizeHost({ kind: 'container', name: 'web', user: '-u root' })).toBeNull()
+    const id = 'a'.repeat(64)
+    expect(hostLabel({ kind: 'container', name: id })).toBe('aaaaaaaaaaaa')
+    expect(
+      parseDevContainerUp(
+        `noise\n{"outcome":"success","containerId":"${id}","remoteUser":"node","remoteWorkspaceFolder":"/workspaces/x"}\n`,
+      ),
+    ).toEqual({ host: { kind: 'container', name: id, user: 'node' }, folder: '/workspaces/x' })
+    expect(parseDevContainerUp('{"outcome":"error","message":"Docker not running"}')).toEqual({
+      error: 'Docker not running',
+    })
+    expect(
+      parseDevContainerUp('{"outcome":"success","containerId":"$(x)","remoteWorkspaceFolder":"/w"}'),
+    ).toEqual({ error: '' })
+    expect(parseDevContainerUp('')).toEqual({ error: '' })
   })
 
   it('reads named hosts from an ssh config', () => {

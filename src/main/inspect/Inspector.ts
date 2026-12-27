@@ -153,15 +153,33 @@ export class Inspector {
         }),
     )
     for (const [id, list] of owners) {
-      // Oberster: sein Elternprozess trägt die Kennung nicht.
+      // Oberste: ihr Elternprozess trägt die Kennung nicht.
       const set = new Set(list)
-      const top = list.filter((pid) => !set.has(table.get(pid)?.ppid ?? -1)).sort((a, b) => a - b)[0]
+      const tops = list.filter((pid) => !set.has(table.get(pid)?.ppid ?? -1))
+      const started = new Map(
+        await Promise.all(tops.map(async (pid) => [pid, await startTime(pid)] as const)),
+      )
+      // Die jüngste ist das Terminal des Tabs. Ältere sind verwaist: `docker exec` lässt die Shell laufen, wenn
+      // sein Aufrufer endet (stellwerk beendet, Verbindung weg). Sie enden wie bei einem geschlossenen Terminal.
+      tops.sort((a, b) => (started.get(b) ?? 0) - (started.get(a) ?? 0) || b - a)
+      const [top, ...stale] = tops
+      for (const pid of stale) hangUp(pid)
       if (top !== undefined) {
         found.set(id, top)
         this.shells.set(id, top)
       }
     }
     return found
+  }
+
+  /** Alles beenden, was zum Tab `id` gehört (der Tab wurde geschlossen). */
+  async endTab(id: string): Promise<void> {
+    const table = await readProcTable()
+    if (!table) return
+    this.shells.delete(id)
+    const shell = (await this.findShells([id], table)).get(id)
+    this.shells.delete(id)
+    if (shell !== undefined) hangUp(shell)
   }
 
   /** Shell zu einer Kennung in der Umgebung (Tab oder Startprofil); null, solange sie nicht läuft. */
@@ -182,6 +200,25 @@ export class Inspector {
 
   lastCommitAt(root: string, file: string): Promise<number> {
     return lastCommitAt(root, file)
+  }
+}
+
+/** Wie ein geschlossenes Terminal: SIGHUP an den Prozess. */
+function hangUp(pid: number): void {
+  try {
+    process.kill(pid, 'SIGHUP')
+  } catch {
+    // schon weg oder gehört einem anderen Nutzer
+  }
+}
+
+/** Startzeit eines Prozesses (Ticks seit dem Hochfahren, Feld 22 in `/proc/<pid>/stat`); 0 = unbekannt. */
+async function startTime(pid: number): Promise<number> {
+  try {
+    const stat = await readFile(`/proc/${pid}/stat`, 'utf8')
+    return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]) || 0
+  } catch {
+    return 0
   }
 }
 

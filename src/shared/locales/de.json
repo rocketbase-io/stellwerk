@@ -1565,6 +1565,7 @@
       "newTab": "Neuer Tab",
       "newGroup": "Projekt öffnen…",
       "newRemoteGroup": "Projekt auf anderem Rechner öffnen…",
+      "newDevContainer": "Projekt im Dev Container öffnen…",
       "closeTab": "Tab schließen",
       "renameTab": "Tab umbenennen",
       "notifications": "Benachrichtigungen",
@@ -1751,7 +1752,15 @@
       "uploadTooMany": "Zu viele Dateien auf einmal (mehr als {{max}}). Nimm dafür scp oder git.",
       "uploadTooLarge": "Zu groß zum Kopieren (mehr als {{max}} MB). Nimm dafür scp oder git.",
       "detached": "Verbindung zu {{host}} getrennt. Das Terminal läuft dort weiter; stellwerk hängt sich wieder an, sobald die Verbindung steht (↩ versucht es sofort).",
-      "connecting": "Verbinde mit {{host}} … (↩ versucht es sofort)"
+      "connecting": "Verbinde mit {{host}} … (↩ versucht es sofort)",
+      "devNoConfig": "In diesem Ordner liegt keine devcontainer.json",
+      "devNoConfigDetail": "Gesucht in {{dir}}: .devcontainer/devcontainer.json oder .devcontainer.json.",
+      "devNoCli": "Die devcontainer-CLI fehlt",
+      "devNoCliDetail": "stellwerk baut Dev Container mit der offiziellen CLI. Installiere sie mit „npm install -g @devcontainers/cli“ und versuch es erneut. Docker muss laufen.",
+      "devFailed": "Der Dev Container ließ sich nicht starten",
+      "devFailedDetail": "Die Meldungen standen im Terminal. Läuft Docker?",
+      "devFolderTitle": "Ordner mit devcontainer.json wählen",
+      "devTab": "Dev Container"
     }
   },
   "claude": {

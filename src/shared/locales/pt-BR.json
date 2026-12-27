@@ -1565,6 +1565,7 @@
       "newTab": "Nova aba",
       "newGroup": "Abrir projeto…",
       "newRemoteGroup": "Abrir projeto em outra máquina…",
+      "newDevContainer": "Abrir projeto em Dev Container…",
       "closeTab": "Fechar aba",
       "renameTab": "Renomear aba",
       "notifications": "Notificações",
@@ -1751,7 +1752,15 @@
       "uploadTooMany": "Arquivos demais de uma vez (mais de {{max}}). Use scp ou git para isso.",
       "uploadTooLarge": "Grande demais para copiar (mais de {{max}} MB). Use scp ou git para isso.",
       "detached": "Conexão com {{host}} perdida. O terminal continua em execução lá; o stellwerk se reconecta assim que a conexão voltar (↩ tenta agora).",
-      "connecting": "Conectando a {{host}} … (↩ tenta agora)"
+      "connecting": "Conectando a {{host}} … (↩ tenta agora)",
+      "devNoConfig": "Não há devcontainer.json nesta pasta",
+      "devNoConfigDetail": "Procurado em {{dir}}: .devcontainer/devcontainer.json ou .devcontainer.json.",
+      "devNoCli": "A CLI devcontainer está ausente",
+      "devNoCliDetail": "O stellwerk constrói Dev Containers com a CLI oficial. Instale-a com “npm install -g @devcontainers/cli” e tente de novo. O Docker precisa estar em execução.",
+      "devFailed": "Não foi possível iniciar o Dev Container",
+      "devFailedDetail": "As mensagens apareceram no terminal. O Docker está em execução?",
+      "devFolderTitle": "Escolha uma pasta com devcontainer.json",
+      "devTab": "Dev Container"
     }
   },
   "claude": {
