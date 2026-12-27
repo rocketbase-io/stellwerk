@@ -1,6 +1,7 @@
 import { mkdir, open, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EDIT_TOOLS, findTranscript } from './transcript'
+import { isAbsPath } from '@shared/paths'
 import { isObj, parseJson, str, type Obj } from './util'
 
 // Aktivität einer Claude-Session für die Zeiterfassung: Turns mit Zeitpunkten aus dem Transcript.
@@ -248,7 +249,7 @@ export class ActivityParser {
       const name = String(c.name)
       if (EDIT_TOOLS.has(name)) {
         const file = str(c.input.file_path) ?? str(c.input.notebook_path)
-        if (file?.startsWith('/') && !t.files.includes(file)) t.files.push(file)
+        if (file && isAbsPath(file) && !t.files.includes(file)) t.files.push(file)
       } else if (name === 'ExitPlanMode') {
         const plan = str(c.input.plan)
         if (plan) t.planTitle = planTitle(plan) ?? t.planTitle

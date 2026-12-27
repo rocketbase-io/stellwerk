@@ -4,7 +4,7 @@ import type { GitChange, GitChanges, GitDiffSpec, GitWorkdir } from '@shared/typ
 import { popupChoices, stashChoices } from './actions'
 import { DiffPane } from './DiffPane'
 import { HunkBar } from './HunkBar'
-import { relativeTime } from '../format'
+import { IS_MAC, relativeTime } from '../format'
 import { ChangesList } from './ChangesList'
 import { drafts, errMsg, type Act, stashLabel } from './util'
 
@@ -230,7 +230,10 @@ export function ChangesPanel(p: Props): React.JSX.Element {
             placeholder={
               op
                 ? t(`changes.op.${op}.placeholder`)
-                : t('changes.commitPlaceholder', { name: wd.branch ?? wd.name })
+                : t('changes.commitPlaceholderKey', {
+                    name: wd.branch ?? wd.name,
+                    key: IS_MAC ? '⌘↩' : 'Ctrl+Enter',
+                  })
             }
             value={msg}
             disabled={merging}
@@ -260,7 +263,7 @@ export function ChangesPanel(p: Props): React.JSX.Element {
               className="pill-btn"
               disabled={!canCommit || !wd.branch || amend || (op !== null && op !== 'merge')}
               onClick={() => void commit(true)}
-              title={t('changes.commitAndPushTitle')}
+              title={t('changes.commitAndPushTitleKey', { key: IS_MAC ? '⌘⇧↩' : 'Ctrl+Shift+Enter' })}
             >
               {t('changes.commitAndPush')}
             </button>

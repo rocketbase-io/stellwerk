@@ -1,4 +1,6 @@
+import { stripVTControlCharacters } from 'node:util'
 import { descendants, type Proc, type ProcTable } from '../inspect/ProcessTree'
+import { toPosix } from '@shared/paths'
 import { cleanRuns, parseEnv, runId, type RunAction, type RunProfile, type RunState } from '@shared/run'
 import { portOf, urlsIn, type Probe } from './detect'
 
@@ -20,7 +22,10 @@ export interface RunDeps {
   ports(pids: number[]): Promise<number[]>
   probe(url: string): Promise<Probe>
   branch(cwd: string): Promise<string | null>
+  /** Windows: beendet den Prozess hart und samt allen Kindern, das Signal zählt dort nicht. */
   kill(pid: number, signal: 'SIGTERM' | 'SIGKILL'): void
+  /** Standard: das System, auf dem stellwerk läuft. */
+  platform?: string
   onData(id: string, data: string): void
   /** Neuer Lauf: bisherige Ausgabe verwerfen. */
   onReset(id: string): void
@@ -39,6 +44,8 @@ const REDIRECT_MS = 15_000
 /** Danach gilt: hat keine Oberfläche (reine API, Worker). */
 const GIVE_UP_MS = 180_000
 const TAIL = 64 * 1024
+/** cmd.exe nach ⌃C in einer `.cmd`: „Batchvorgang abbrechen (J/N)?“ – in jeder Sprache ein Buchstabe, dann `/N)?`. */
+const BATCH_PROMPT = /\(\p{L}\/N\)\?\s*$/u
 
 interface Run {
   state: RunState
@@ -60,8 +67,10 @@ interface Run {
 export class RunManager {
   private runs = new Map<string, Run>()
   private pty: RunPty
+  private readonly win: boolean
 
   constructor(private deps: RunDeps) {
+    this.win = (deps.platform ?? process.platform) === 'win32'
     this.pty = deps.pty({ onData: (id, d) => this.data(id, d), onExit: (id, c) => this.exited(id, c) })
   }
 
@@ -122,7 +131,7 @@ export class RunManager {
     this.runs.set(id, run)
     this.deps.onReset(id)
     try {
-      this.pty.spawn(id, this.deps.folder(group.cwd, profile.dir), {
+      this.pty.spawn(id, this.folder(group.cwd, profile.dir), {
         command: profile.command,
         // turbo: fortlaufende Ausgabe statt seiner Vollbild-Ansicht – darin stehen die Adressen, und sie lässt sich an
         // Claude geben. Das Profil kann es überschreiben.
@@ -134,6 +143,16 @@ export class RunManager {
     }
     this.emit()
     if (run.state.status === 'running') this.poll(id, run, 300)
+  }
+
+  /** Profile wandern zwischen Geräten: ein unter Windows mit `\` gespeicherter Ordner gilt auch hier. */
+  private folder(root: string, dir: string): string {
+    try {
+      return this.deps.folder(root, dir)
+    } catch (e) {
+      if (!dir.includes('\\')) throw e
+      return this.deps.folder(root, toPosix(dir))
+    }
   }
 
   private active(id: string): boolean {
@@ -169,13 +188,20 @@ export class RunManager {
 
   private async signal(id: string, run: Run, signal: 'SIGTERM' | 'SIGKILL'): Promise<void> {
     const pid = this.pty.pid(id)
-    const all = [...(await this.family(id)).map((p) => p.pid), ...(pid ? [pid] : [])]
+    // Windows: `kill` nimmt die Kinder mit – einzeln beendet liefen die eines schon beendeten Zwischenprozesses weiter.
+    const all = this.win ? [] : (await this.family(id)).map((p) => p.pid)
+    if (pid) all.push(pid)
     if (this.runs.get(id) === run && this.active(id)) for (const p of all) this.deps.kill(p, signal)
   }
 
   private data(id: string, data: string): void {
     const run = this.runs.get(id)
-    if (run) run.output = (run.output + data).slice(-TAIL)
+    if (run) {
+      run.output = (run.output + data).slice(-TAIL)
+      // Das Programm ist dann schon beendet, nur cmd wartet noch auf die Antwort: nicht die Gnadenfrist absitzen.
+      if (this.win && run.stopping && BATCH_PROMPT.test(stripVTControlCharacters(run.output.slice(-400))))
+        void this.signal(id, run, 'SIGKILL')
+    }
     this.deps.onData(id, data)
   }
 

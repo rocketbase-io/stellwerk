@@ -1,6 +1,7 @@
 // Welche Claude-Session hat welche Datei zuletzt geändert (aus `TabState.edits`) – für Baum und Tabs.
 import type { TabState } from '@shared/types'
 import { t } from '@shared/i18n'
+import { baseName, relativeTo, samePath } from '@shared/paths'
 
 export interface SessionEdit {
   tabId: string
@@ -17,15 +18,15 @@ export interface SessionEdit {
 /** Je Datei (relativ) die jüngste Änderung einer Claude-Session der Gruppe. */
 export function sessionEdits(tabs: TabState[], root: string, home: string): Map<string, SessionEdit> {
   const out = new Map<string, SessionEdit>()
-  const pre = `${root.replace(/\/$/, '')}/`
   const claudeTabs = tabs.filter((t) => t.edits.length)
   const now = Date.now()
   for (const t of claudeTabs) {
     const color = (hash(t.id) % 7) + 1
     const name = t.customName ?? t.claude?.name ?? t.claude?.title ?? folder(t.cwd, home)
     for (const e of t.edits) {
-      if (!e.file.startsWith(pre)) continue
-      const rel = e.file.slice(pre.length)
+      // Pfade aus dem Transcript sind die des Systems (`C:\proj\src\a.ts`), der Baum trennt mit `/`.
+      const rel = relativeTo(root, e.file)
+      if (!rel) continue
       const prev = out.get(rel)
       if (!prev || prev.at < e.at)
         out.set(rel, {
@@ -47,8 +48,7 @@ const hash = (s: string): number => {
   return Math.abs(h)
 }
 
-const folder = (cwd: string, home: string): string =>
-  cwd === home ? '~' : (cwd.split('/').filter(Boolean).pop() ?? cwd)
+const folder = (cwd: string, home: string): string => (samePath(cwd, home) ? '~' : baseName(cwd))
 
 export function ago(at: number): string {
   const s = Math.max(0, Math.round((Date.now() - at) / 1000))

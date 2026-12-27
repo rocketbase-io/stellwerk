@@ -1,5 +1,6 @@
 import { t } from '@shared/i18n'
 import type { MenuItem } from '@shared/menu'
+import { IS_MAC } from '../format'
 import { showMenu } from '../menu/store'
 import { editorCommand, type EditorCommand } from './commands'
 import type { monaco } from './monaco'
@@ -45,7 +46,7 @@ function items(ed: monaco.editor.ICodeEditor): MenuItem[] {
         act('editor.action.peekDefinition', 'peek', 'Alt+F12'),
         { separator: true },
         act('stellwerk.callHierarchy', 'callHierarchy', 'Ctrl+Alt+H'),
-        act('stellwerk.typeHierarchy', 'typeHierarchy', 'Ctrl+H'),
+        act('stellwerk.typeHierarchy', 'typeHierarchy', IS_MAC ? 'Ctrl+H' : 'Alt+Shift+H'),
         { separator: true },
         act('editor.action.quickOutline', 'symbol', 'Shift+CmdOrCtrl+O'),
         act('editor.action.gotoLine', 'line', 'Ctrl+G'),
@@ -88,7 +89,7 @@ function items(ed: monaco.editor.ICodeEditor): MenuItem[] {
       id: 'claude',
       label: label(selected ? 'claudeSelection' : 'claudeFile'),
       icon: 'claude',
-      accelerator: 'Alt+CmdOrCtrl+K',
+      accelerator: IS_MAC ? 'Alt+Cmd+K' : 'Ctrl+Shift+M',
     },
     { id: 'palette', label: label('palette'), icon: 'palette', accelerator: 'Shift+CmdOrCtrl+P' },
   ]

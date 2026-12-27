@@ -110,9 +110,15 @@ describe('Ordnerauswahl', () => {
   })
 
   it('schaut für Vorschläge nie ins Home selbst oder in geschützte Ordner', async () => {
+    // Das Home selbst gilt überall als zu breit.
+    const own = await browseStart([join(home, 'dev')], [], home)
+    expect(own.places).toEqual([])
+    expect(own.suggestions).toEqual([])
+    // Geschützte Ordner kennen nur macOS und Linux; unter Windows liegen Projekte oft unter Dokumente.
     const s = await browseStart([join(home, 'dev'), join(home, 'Documents/geheim')], [], home)
-    expect(s.places).toEqual([])
-    expect(s.suggestions).toEqual([])
+    const guarded = process.platform !== 'win32'
+    expect(s.places).toEqual(guarded ? [] : [join(home, 'Documents')])
+    expect(s.suggestions.map((e) => e.name)).toEqual(guarded ? [] : ['geheim'])
   })
 
   it('legt nur einzelne Ordner an', async () => {
@@ -123,12 +129,15 @@ describe('Ordnerauswahl', () => {
   })
 
   it('Pfade', () => {
-    expect(expandPath('~', '/h')).toBe('/h')
-    expect(expandPath('a/b', '/h')).toBeNull()
+    // Mit Plattform: unter Windows hinge sonst das Laufwerk des Prozesses davor (`D:\\h`).
+    expect(expandPath('~', '/h', 'darwin')).toBe('/h')
+    expect(expandPath('a/b', '/h', 'darwin')).toBeNull()
+    expect(expandPath('~', 'C:\\Users\\h', 'win32')).toBe('C:\\Users\\h')
+    expect(expandPath('a\\b', 'C:\\Users\\h', 'win32')).toBeNull()
     expect(projectKind(['.git', 'pom.xml'])).toBe('java')
-    expect(splitQuery('~/a/ne')).toEqual({ dir: '~/a/', filter: 'ne' })
-    expect(parentQuery('~/a/b/')).toBe('~/a/')
-    expect(parentQuery('/')).toBe('/')
+    expect(splitQuery('~/a/ne', 'darwin')).toEqual({ dir: '~/a/', filter: 'ne' })
+    expect(parentQuery('~/a/b/', 'darwin')).toBe('~/a/')
+    expect(parentQuery('/', 'darwin')).toBe('/')
     expect(tilde('/h/a', '/h')).toBe('~/a')
     expect(tilde('/hx', '/h')).toBe('/hx')
   })

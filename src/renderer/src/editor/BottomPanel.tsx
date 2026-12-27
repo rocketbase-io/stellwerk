@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TabState } from '@shared/types'
 import { attachOnly, fitTerm, focusTerm } from '../terminal/registry'
-import { dotState, tabName } from '../format'
+import { IS_MAC, dotState, tabName } from '../format'
 
 /** Auswahl „Probleme“ statt eines Terminals. */
 export const PROBLEMS_TAB = 'problems'
@@ -116,7 +116,11 @@ export function BottomPanel(p: Props): React.JSX.Element {
         >
           +
         </button>
-        <button className="icon-btn" title={tr('bottom.closePanel')} onClick={p.onClose}>
+        <button
+          className="icon-btn"
+          title={tr('bottom.closePanelKey', { key: IS_MAC ? '⌘J' : 'Ctrl+Shift+J' })}
+          onClick={p.onClose}
+        >
           ⌄
         </button>
       </div>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findTests } from '../src/renderer/src/editor/testLens'
 import { testCommand } from '../src/main/files/tests'
+import { shQuote } from '../src/shared/shell'
 
 const java = `package io.x.y;
 
@@ -62,7 +63,7 @@ describe('Tests im Editor finden', () => {
 })
 
 describe('Testbefehl je Projekt', () => {
-  const q = (s: string): string => `'${s}'`
+  const q = 'linux'
   it('nimmt Maven mit Wrapper im Modulordner bzw. darüber', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
     const { tmpdir } = await import('node:os')
@@ -76,8 +77,10 @@ describe('Testbefehl je Projekt', () => {
       const file = join(root, 'apps/backend/src/test/java/FooTest.java')
       const c = testCommand(root, file, { className: 'io.x.FooTest', method: 'addsUp' }, q)!
       expect(c.cwd).toBe(join(root, 'apps/backend'))
+      // Pfade schreibt das System, auf dem der Test läuft: unter Windows enthalten sie `\\` und stehen dann in
+      // Anführungszeichen. Geprüft wird hier der Aufbau des Befehls für eine POSIX-Shell.
       expect(c.command).toBe(
-        `'${join(root, 'mvnw')}' test -Dtest='FooTest#addsUp' -Dsurefire.failIfNoSpecifiedTests=false`,
+        `${shQuote(join(root, 'mvnw'))} test '-Dtest=FooTest#addsUp' -Dsurefire.failIfNoSpecifiedTests=false`,
       )
       expect(testCommand(root, file, { className: 'x; rm -rf /' }, q)).toBeNull()
 
@@ -86,7 +89,7 @@ describe('Testbefehl je Projekt', () => {
       writeFileSync(join(root, 'pnpm-lock.yaml'), '')
       const v = testCommand(root, join(root, 'web/src/a.test.ts'), { test: 'addiert (x)' }, q)!
       expect(v.cwd).toBe(join(root, 'web'))
-      expect(v.command).toBe("pnpm exec vitest run 'src/a.test.ts' -t 'addiert \\(x\\)'")
+      expect(v.command).toBe(`pnpm exec vitest run ${shQuote(join('src', 'a.test.ts'))} -t 'addiert \\(x\\)'`)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -99,7 +102,7 @@ describe('Builder im Projekt', () => {
     const { tmpdir } = await import('node:os')
     const { join } = await import('node:path')
     const { readBuilders, makeTargets, justRecipes } = await import('../src/main/files/builders')
-    const q = (s: string): string => `'${s}'`
+    const q = 'linux'
     expect(makeTargets('.PHONY: all\nall: build\nbuild:\n\tgo build\nVAR := 1\n%.o: %.c\n')).toEqual([
       'all',
       'build',
@@ -121,9 +124,9 @@ describe('Builder im Projekt', () => {
       writeFileSync(join(root, 'node_modules/x/package.json'), '{}')
       const b = readBuilders(root, q)
       expect(b.map((x) => x.id)).toEqual(['npm:.', 'maven:apps/backend', 'cargo:tool'])
-      expect(b[0].tasks[0]).toEqual({ name: 'dev', detail: 'vite', command: "pnpm run 'dev'" })
+      expect(b[0].tasks[0]).toEqual({ name: 'dev', detail: 'vite', command: 'pnpm run dev' })
       const mvn = b[1].tasks.find((x) => x.name === 'spring-boot:run')
-      expect(mvn?.command).toBe("'../../mvnw' spring-boot:run")
+      expect(mvn?.command).toBe('../../mvnw spring-boot:run')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

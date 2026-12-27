@@ -15,7 +15,7 @@ export interface UpdateDriver {
 }
 
 export interface UpdateDeps {
-  /** null = diese App kann sich nicht aktualisieren (Dev, selbst gebaut, nicht macOS). */
+  /** null = diese App kann sich nicht aktualisieren (Dev, selbst gebaut, Paket ohne eigenen Updater wie .deb). */
   driver: UpdateDriver | null
   current: string
   channel(): UpdateChannel

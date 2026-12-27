@@ -1,6 +1,7 @@
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { t } from '@shared/i18n'
+import { relativeTo } from '@shared/paths'
 import { groupMessages, hhmm, sessionName } from '@shared/peers'
 import type { AppState } from '@shared/types'
 
@@ -16,8 +17,7 @@ const shorten = (s: string): string =>
   s.length > MAX_AGREEMENT_TEXT ? `${s.slice(0, MAX_AGREEMENT_TEXT)}…` : s
 
 /** Pfad relativ zum Ordner des Tabs, wenn er darin liegt. */
-const rel = (file: string, cwd: string): string =>
-  file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file
+const rel = (file: string, cwd: string): string => relativeTo(cwd, file) || file
 
 /**
  * Kontexttext für einen Tab oder null (keine Gruppe, keine anderen Sessions).

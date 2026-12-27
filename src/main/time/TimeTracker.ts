@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join, relative } from 'node:path'
+import { join } from 'node:path'
 import { ActivityReader } from '../claude/activity'
 import { findTranscript } from '../claude/transcript'
 import { isObj, parseJson } from '../claude/util'
@@ -22,6 +22,7 @@ import {
   type SharedEdit,
 } from './journal'
 import { Summarizer, normalizeSegments, runClaude, type Segment, type SummaryInput } from './summarize'
+import { relativeTo } from '@shared/paths'
 import { BLOCK_GAP_MS, MIN } from '@shared/time'
 import { t } from '@shared/i18n'
 import type {
@@ -505,7 +506,7 @@ export class TimeTracker {
       end: b.end,
       planTitles: [...new Set(b.turns.map((t) => t.planTitle).filter((p): p is string => Boolean(p)))],
       commits: commits.map((c) => c.subject),
-      files: blockFiles(b.turns).map((f) => (f.startsWith(group.cwd) ? relative(group.cwd, f) : f)),
+      files: blockFiles(b.turns).map((f) => relativeTo(group.cwd, f) || f),
     }
   }
 

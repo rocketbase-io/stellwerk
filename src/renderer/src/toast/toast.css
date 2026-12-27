@@ -16,7 +16,7 @@
   /* Signalfarbe als Text (hell dunkler, sonst < 4,5:1) */
   --t-green-text: var(--t-green);
   --t-wait-text: var(--t-wait);
-  --t-font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  --t-font: 'JetBrains Mono', 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root {

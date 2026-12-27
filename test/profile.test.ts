@@ -6,10 +6,14 @@ import { migrateLegacyData, resolveProfile, syncProfile } from '../src/main/prof
 import { DEFAULT_STORE, normalizeStore } from '../src/main/store'
 
 describe('resolveProfile', () => {
+  // Mit dem Trenner des Systems: unter Windows liefert `join` `\d\stellwerk`.
+  const stable = join('/d', 'stellwerk')
+  const dev = join('/d', 'stellwerk-dev')
+
   it('installierte App: eigener Ordner, ändert Claudes Einstellungen, übernimmt nie', () => {
     expect(resolveProfile('/d', true, { STELLWERK_DEV_SYNC: '1' })).toEqual({
-      userData: '/d/stellwerk',
-      claudeData: '/d/stellwerk',
+      userData: stable,
+      claudeData: stable,
       ownsClaudeSettings: true,
       syncFrom: null,
     })
@@ -17,12 +21,12 @@ describe('resolveProfile', () => {
 
   it('Dev: getrennte Daten, liest Limits der installierten App', () => {
     expect(resolveProfile('/d', false, {})).toEqual({
-      userData: '/d/stellwerk-dev',
-      claudeData: '/d/stellwerk',
+      userData: dev,
+      claudeData: stable,
       ownsClaudeSettings: false,
       syncFrom: null,
     })
-    expect(resolveProfile('/d', false, { STELLWERK_DEV_SYNC: '1' }).syncFrom).toBe('/d/stellwerk')
+    expect(resolveProfile('/d', false, { STELLWERK_DEV_SYNC: '1' }).syncFrom).toBe(stable)
   })
 
   it('Testinstanz: Claudes Einstellungen nur mit eigenem Claude-Ordner', () => {

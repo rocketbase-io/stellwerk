@@ -29,6 +29,7 @@ import { askDialog } from '../dialogs/store'
 import { getSettings, updateSettings } from './settings'
 import { focusTerm, pasteText } from '../terminal/registry'
 import { IS_MAC, isShell } from '../format'
+import { joinPath, relativeTo } from '@shared/paths'
 import { usePlugins } from '../plugins/state'
 import {
   closeFile,
@@ -128,11 +129,10 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
   const conflicts = useMemo(() => {
     const map = new Map<string, string[]>()
     for (const t of groupTabs)
-      for (const c of t.conflicts)
-        if (c.file.startsWith(`${group.cwd}/`)) {
-          const rel = c.file.slice(group.cwd.length + 1)
-          map.set(rel, [...new Set([...(map.get(rel) ?? []), ...c.peers])])
-        }
+      for (const c of t.conflicts) {
+        const rel = relativeTo(group.cwd, c.file)
+        if (rel) map.set(rel, [...new Set([...(map.get(rel) ?? []), ...c.peers])])
+      }
     return map
   }, [groupTabs, group.cwd])
   const sessions = useMemo(() => sessionEdits(groupTabs, group.cwd, home), [groupTabs, group.cwd, home])
@@ -247,7 +247,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     async (dir: string) => {
       const id = await window.stellwerk.createTab({
         groupId: group.id,
-        cwd: dir ? `${group.cwd}/${dir}` : group.cwd,
+        cwd: dir ? joinPath(group.cwd, dir) : group.cwd,
         activate: false,
       })
       setBottomTab(id)
@@ -267,8 +267,9 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
     }
     const target = await pickClaude(groupTabs, t('claude.busy'))
     if (!target) return
-    const abs = `${group.cwd}/${path}`
-    const rel = abs.startsWith(`${target.cwd}/`) ? abs.slice(target.cwd.length + 1) : abs
+    // Relativ zum Ordner der Session; liegt die Datei nicht darin, der Pfad des Systems.
+    const abs = joinPath(group.cwd, path)
+    const rel = relativeTo(target.cwd, abs) || abs
     const sel = editorRef.current?.getSelection()
     let ref = `@${rel}`
     if (sel && !sel.isEmpty()) {
@@ -475,14 +476,19 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       {
         id: 'save-all',
         label: t('cmd.saveAll'),
-        keys: IS_MAC ? '⌥⌘S' : t('keys.ctrlAlt', { key: 'S' }),
+        keys: IS_MAC ? '⌥⌘S' : t('keys.ctrlShift', { key: 'L' }),
         run: () => void saveAll(group.id),
       },
-      { id: 'format', label: t('cmd.format'), keys: '⇧⌥F', run: () => void format() },
+      {
+        id: 'format',
+        label: t('cmd.format'),
+        keys: IS_MAC ? '⇧⌥F' : 'Shift+Alt+F',
+        run: () => void format(),
+      },
       {
         id: 'claude',
         label: t('cmd.sendToClaude'),
-        keys: IS_MAC ? '⌥⌘K' : t('keys.ctrlAlt', { key: 'K' }),
+        keys: IS_MAC ? '⌥⌘K' : t('keys.ctrlShift', { key: 'M' }),
         run: () => void sendToClaude(),
       },
       {
@@ -494,7 +500,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       {
         id: 'line',
         label: t('cmd.gotoLine'),
-        keys: '⌃G',
+        keys: IS_MAC ? '⌃G' : t('keys.ctrl', { key: 'G' }),
         run: () => runEditorAction('editor.action.gotoLine'),
       },
       {
@@ -550,7 +556,7 @@ export function EditorView({ group, tabs, activeTabId, visible, home }: Props): 
       {
         id: 'wrap',
         label: s.wordWrap ? t('cmd.wrapOff') : t('cmd.wrapOn'),
-        keys: '⌥Z',
+        keys: IS_MAC ? '⌥Z' : 'Alt+Z',
         run: () => updateSettings({ wordWrap: !s.wordWrap }),
       },
       {

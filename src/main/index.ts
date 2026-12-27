@@ -46,6 +46,7 @@ import { installDevHooks } from './devHooks'
 import { Notifier, formatDuration } from './notify/Notifier'
 import { IMAGE_MIME } from '@shared/images'
 import { cleanLogoPath } from '@shared/project'
+import { toPosix } from '@shared/paths'
 import { cleanRuns, isRunId, runId, type RunAction } from '@shared/run'
 import type { ViewBounds } from '@shared/plugins'
 import { projectLogo } from './projectLogo'
@@ -108,6 +109,7 @@ import {
 import { LocalHistory } from './files/history'
 import { PtyManager } from './pty/PtyManager'
 import { readProcTable } from './inspect/ProcessTree'
+import { killTree } from './proc/program'
 import { createDriver } from './update/driver'
 import { UpdateService } from './update/UpdateService'
 import type { UpdateChannel } from '@shared/update'
@@ -122,7 +124,6 @@ import { GitService } from './git/repo'
 import { readRemotes } from './git/remotes'
 import { setupPlugins, type Plugins } from './plugins/setup'
 import { registerPluginScheme } from './plugins/webview'
-import { shQuote } from './pty/env'
 import { TimeTracker } from './time/TimeTracker'
 import { setupRemote } from './remote/setup'
 import { setupSync } from './sync/setup'
@@ -131,8 +132,11 @@ import { isWayland } from './notify/wayland'
 import { DEFAULT_SYNC_SERVER } from '@shared/sync'
 import type { SyncedSettings } from './sync/SyncService'
 import { isRemoteId } from '@shared/remote'
+import { appUserModelId, isBareAlt, OTHER_KEYS } from './desktop'
 
 app.setName('stellwerk')
+// Vor dem ersten Fenster: danach hat Windows es schon unter einer anderen Kennung in die Taskleiste gelegt.
+if (process.platform === 'win32') app.setAppUserModelId(appUserModelId(app.isPackaged))
 // macOS ergänzt im Menü „Darstellung“ sonst selbst einen zweiten Eintrag für Vollbild.
 if (process.platform === 'darwin')
   systemPreferences.setUserDefault('NSFullScreenMenuItemEverywhere', 'boolean', false)
@@ -445,13 +449,8 @@ const runs = new RunManager({
   ports: listeningPorts,
   probe,
   branch: async (cwd) => (await readGit(cwd))?.branch ?? null,
-  kill: (pid, signal) => {
-    try {
-      process.kill(pid, signal)
-    } catch {
-      // schon beendet
-    }
-  },
+  // Windows: samt Kindern (`taskkill /T`) – ein Dev-Server unter PowerShell oder cmd hielte sonst den Port.
+  kill: (pid, signal) => killTree(pid, signal),
   onData: ptyData,
   onReset: (id) => {
     replay.delete(id)
@@ -496,7 +495,7 @@ function registerRunIpc(): void {
   ipcMain.handle(IPC.runSuggestions, (_e, g: string, have: unknown) => {
     const group = tabs.groupInfo(g)?.group
     if (!group || isBroadRoot(group.cwd)) return []
-    return suggestRuns(group.cwd, readBuilders(group.cwd, shQuote), cleanRuns(have))
+    return suggestRuns(group.cwd, readBuilders(group.cwd), cleanRuns(have))
   })
   ipcMain.handle(IPC.runReport, (_e, g: string, p: string, what: { problems: boolean; output: boolean }) => {
     const found = what?.problems ? previews.problems(g, p) : null
@@ -984,10 +983,10 @@ function registerFileIpc(): void {
     resolveInside(root, rel)
     return readHeadFile(root, rel)
   })
-  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g), shQuote))
+  ipcMain.handle(IPC.projectBuilders, (_e, g: string) => readBuilders(groupRoot(g)))
   ipcMain.handle(IPC.runTask, (_e, g: string, toolId: string, task: string) => {
     const root = groupRoot(g)
-    const tool = readBuilders(root, shQuote).find((b) => b.id === toolId)
+    const tool = readBuilders(root).find((b) => b.id === toolId)
     const t = tool?.tasks.find((x) => x.name === task)
     if (!tool || !t) return null
     return tabs.create({
@@ -1000,7 +999,7 @@ function registerFileIpc(): void {
   })
   ipcMain.handle(IPC.runTest, (_e, g: string, rel: string, run: TestRun) => {
     const root = groupRoot(g)
-    const cmd = testCommand(root, resolveInside(root, rel), run ?? {}, shQuote)
+    const cmd = testCommand(root, resolveInside(root, rel), run ?? {})
     if (!cmd) return null
     return tabs.create({ groupId: g, cwd: cmd.cwd, command: cmd.command, name: cmd.name, activate: false })
   })
@@ -1106,6 +1105,11 @@ async function applyLiveLimits(on: boolean): Promise<void> {
 const isMac = process.platform === 'darwin'
 /** Kürzel: macOS `Cmd+X`, Windows/Linux `Ctrl+Shift+X` – Ctrl+C/Ctrl+W gehören dort der Shell. */
 const key = (k: string): string => (isMac ? `Cmd+${k}` : `Ctrl+Shift+${k}`)
+/**
+ * Kürzel nur anzeigen, nicht anmelden (wirkt nur unter Windows und Linux): für Tasten ohne Umschalttaste, die im
+ * Terminal Steuerzeichen der Shell sind. Das Menü darf sie dem Terminal nicht wegnehmen.
+ */
+const shownOnly = isMac ? {} : { registerAccelerator: false }
 
 const PAGE_EDITS = {
   undo: 'undo',
@@ -1180,7 +1184,10 @@ async function pickImage(title: string, root: string): Promise<string | null> {
   const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
   const file = r.canceled ? undefined : r.filePaths[0]
   if (!file) return null
-  return isInside(root, file) ? relative(root, file) : file
+  // Im Projekt immer mit `/`: der Pfad steht in der Gruppe und geht beim Sync an andere Geräte.
+  if (!isInside(root, file)) return file
+  const rel = relative(root, file)
+  return process.platform === 'win32' ? toPosix(rel) : rel
 }
 
 async function createGroupInteractive(): Promise<void> {
@@ -1264,7 +1271,7 @@ function showGroupMenu(id: string): void {
   const start =
     info.group.runs.length || isBroadRoot(cwd)
       ? null
-      : (suggestRuns(cwd, readBuilders(cwd, shQuote, 0), []).find((r) => r.main) ?? null)
+      : (suggestRuns(cwd, readBuilders(cwd, process.platform, 0), []).find((r) => r.main) ?? null)
   const running = runs.states().some((r) => r.groupId === id && r.status === 'running')
   const changeFolder = async (): Promise<void> => {
     const next = await dialogs.folder({
@@ -1438,7 +1445,13 @@ function showTabMenu(id: string): void {
         : [],
     },
     { separator: true },
-    { label: t('app:menu.closeTab'), icon: 'close', accelerator: 'CmdOrCtrl+W', click: () => tabs.close(id) },
+    {
+      label: t('app:menu.closeTab'),
+      icon: 'close',
+      // Wie im Menü: außerhalb von macOS gehört Ctrl+W der Shell.
+      accelerator: isMac ? 'CmdOrCtrl+W' : 'Ctrl+Shift+W',
+      click: () => tabs.close(id),
+    },
   ])
 }
 
@@ -1452,44 +1465,51 @@ function openLicenses(): void {
   })
 }
 
-/** Das App-Menü von macOS, ergänzt um Lizenzen und Updates. */
-function appMenu(): MenuItemConstructorOptions {
+/** Über stellwerk, Lizenzen und Updates: im App-Menü von macOS, sonst im Menü „Hilfe“. */
+function aboutItems(): MenuItemConstructorOptions[] {
   const channel = updateChannel()
   const setUpdates = (patch: { updateChannel?: UpdateChannel; autoUpdate?: boolean }): void => {
     store.update((d) => Object.assign(d, patch))
     updates.changed()
     buildMenu()
   }
+  return [
+    { label: t('app:menu.about'), click: menuCmd({ type: 'open-about', version: app.getVersion() }) },
+    { label: t('app:menu.licenses'), click: openLicenses },
+    { label: t('app:update.check'), click: () => void checkForUpdates() },
+    {
+      label: t('app:update.menu'),
+      submenu: [
+        {
+          label: t('app:update.stable'),
+          type: 'radio',
+          checked: channel === 'stable',
+          click: () => setUpdates({ updateChannel: 'stable' }),
+        },
+        {
+          label: t('app:update.preview'),
+          type: 'radio',
+          checked: channel === 'preview',
+          click: () => setUpdates({ updateChannel: 'preview' }),
+        },
+        { type: 'separator' },
+        {
+          label: t('app:update.automatic'),
+          type: 'checkbox',
+          checked: store.data.autoUpdate,
+          click: (item) => setUpdates({ autoUpdate: item.checked }),
+        },
+      ],
+    },
+  ]
+}
+
+/** Das App-Menü von macOS, ergänzt um Lizenzen und Updates. */
+function appMenu(): MenuItemConstructorOptions {
   return {
     label: app.name,
     submenu: [
-      { label: t('app:menu.about'), click: menuCmd({ type: 'open-about', version: app.getVersion() }) },
-      { label: t('app:menu.licenses'), click: openLicenses },
-      { label: t('app:update.check'), click: () => void checkForUpdates() },
-      {
-        label: t('app:update.menu'),
-        submenu: [
-          {
-            label: t('app:update.stable'),
-            type: 'radio',
-            checked: channel === 'stable',
-            click: () => setUpdates({ updateChannel: 'stable' }),
-          },
-          {
-            label: t('app:update.preview'),
-            type: 'radio',
-            checked: channel === 'preview',
-            click: () => setUpdates({ updateChannel: 'preview' }),
-          },
-          { type: 'separator' },
-          {
-            label: t('app:update.automatic'),
-            type: 'checkbox',
-            checked: store.data.autoUpdate,
-            click: (item) => setUpdates({ autoUpdate: item.checked }),
-          },
-        ],
-      },
+      ...aboutItems(),
       { type: 'separator' },
       { role: 'services' },
       { type: 'separator' },
@@ -1595,14 +1615,27 @@ function buildMenu(): void {
       label: t('app:menu.edit'),
       submenu: [
         // Ohne diese Einträge wirken ⌘Z/⌘X unter macOS in Eingabefeldern nicht; der Renderer leitet weiter.
-        { label: t('app:menu.undo'), accelerator: 'CmdOrCtrl+Z', click: menuCmd({ type: 'undo' }) },
+        // Sonst nur angezeigt (`shownOnly`): Ctrl+Z, Ctrl+Y und Ctrl+X gehören im Terminal der Shell, Eingabefelder
+        // und Monaco kennen sie von selbst.
+        {
+          label: t('app:menu.undo'),
+          accelerator: 'CmdOrCtrl+Z',
+          ...shownOnly,
+          click: menuCmd({ type: 'undo' }),
+        },
         {
           label: t('app:menu.redo'),
           accelerator: isMac ? 'Cmd+Shift+Z' : 'Ctrl+Y',
+          ...shownOnly,
           click: menuCmd({ type: 'redo' }),
         },
         { type: 'separator' },
-        { label: t('app:menu.cut'), accelerator: 'CmdOrCtrl+X', click: menuCmd({ type: 'cut' }) },
+        {
+          label: t('app:menu.cut'),
+          accelerator: 'CmdOrCtrl+X',
+          ...shownOnly,
+          click: menuCmd({ type: 'cut' }),
+        },
         { label: t('app:menu.copy'), accelerator: key('C'), click: menuCmd({ type: 'copy' }) },
         { label: t('app:menu.paste'), role: 'paste', accelerator: key('V') },
         { label: t('app:menu.selectAll'), accelerator: key('A'), click: menuCmd({ type: 'select-all' }) },
@@ -1635,7 +1668,11 @@ function buildMenu(): void {
           click: menuCmd({ type: 'toggle-view' }),
         },
         { type: 'separator' },
-        { label: t('app:menu.openFile'), accelerator: key('P'), click: menuCmd({ type: 'quick-open' }) },
+        {
+          label: t('app:menu.openFile'),
+          accelerator: isMac ? 'Cmd+P' : OTHER_KEYS.quickOpen,
+          click: menuCmd({ type: 'quick-open' }),
+        },
         {
           label: t('app:menu.commandPalette'),
           accelerator: isMac ? 'Cmd+Shift+P' : 'Ctrl+Shift+P',
@@ -1651,7 +1688,13 @@ function buildMenu(): void {
           accelerator: isMac ? 'Cmd+O' : 'Ctrl+Alt+Shift+N',
           click: menuCmd({ type: 'workspace-symbol' }),
         },
-        { label: t('app:menu.gotoLine'), accelerator: 'Ctrl+G', click: menuCmd({ type: 'goto-line' }) },
+        // Außerhalb von macOS nur angezeigt: Ctrl+G gehört im Terminal der Shell, Monaco kennt es selbst.
+        {
+          label: t('app:menu.gotoLine'),
+          accelerator: 'Ctrl+G',
+          ...shownOnly,
+          click: menuCmd({ type: 'goto-line' }),
+        },
         {
           label: t('app:menu.goBack'),
           accelerator: isMac ? 'Ctrl+-' : 'Alt+Left',
@@ -1671,7 +1714,7 @@ function buildMenu(): void {
         { label: t('app:menu.save'), accelerator: key('S'), click: menuCmd({ type: 'save' }) },
         {
           label: t('app:menu.saveAll'),
-          accelerator: isMac ? 'Cmd+Alt+S' : 'Ctrl+Alt+S',
+          accelerator: isMac ? 'Cmd+Alt+S' : OTHER_KEYS.saveAll,
           click: menuCmd({ type: 'save-all' }),
         },
         {
@@ -1681,7 +1724,7 @@ function buildMenu(): void {
         },
         {
           label: t('app:menu.sendToClaude'),
-          accelerator: isMac ? 'Cmd+Alt+K' : 'Ctrl+Alt+K',
+          accelerator: isMac ? 'Cmd+Alt+K' : OTHER_KEYS.sendToClaude,
           click: menuCmd({ type: 'send-to-claude' }),
         },
         { type: 'separator' },
@@ -1704,7 +1747,7 @@ function buildMenu(): void {
         { type: 'separator' },
         {
           label: t('app:menu.gitView'),
-          accelerator: isMac ? 'Cmd+Shift+G' : 'Ctrl+Alt+G',
+          accelerator: isMac ? 'Cmd+Shift+G' : OTHER_KEYS.gitView,
           click: menuCmd({ type: 'toggle-git' }),
         },
       ],
@@ -1714,12 +1757,12 @@ function buildMenu(): void {
       submenu: [
         {
           label: t('app:menu.projectTimes'),
-          accelerator: isMac ? 'Cmd+Shift+E' : 'Ctrl+Alt+E',
+          accelerator: isMac ? 'Cmd+Shift+E' : OTHER_KEYS.projectTimes,
           click: menuCmd({ type: 'open-project', id: null }),
         },
         {
           label: t('app:menu.timeTracking'),
-          accelerator: isMac ? 'Cmd+Shift+U' : 'Ctrl+Alt+U',
+          accelerator: isMac ? 'Cmd+Shift+U' : OTHER_KEYS.timeTracking,
           click: menuCmd({ type: 'open-times' }),
         },
       ],
@@ -1862,6 +1905,8 @@ function buildMenu(): void {
             ] as MenuItemConstructorOptions[])),
       ],
     },
+    // Windows und Linux haben kein App-Menü: was dort steht, liegt unter „Hilfe“.
+    ...(isMac ? [] : [{ label: t('app:menu.help'), submenu: aboutItems() }]),
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
@@ -2100,7 +2145,13 @@ function createWindow(): void {
     backgroundColor: windowBackground(),
     ...(isMac
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 14 } }
-      : { autoHideMenuBar: true }),
+      : // Windows: Menüleiste immer sichtbar. Vieles steht nur im Menü, und verborgen käme man allein über die
+        // Alt-Taste heran – die gehört aber dem Terminal (siehe `before-input-event` unten).
+        { autoHideMenuBar: process.platform !== 'win32' }),
+    // Im Dev-Modus trüge das Fenster unter Windows sonst das Symbol von Electron; installiert kommt es aus der .exe.
+    ...(process.platform === 'win32' && !app.isPackaged
+      ? { icon: join(app.getAppPath(), 'resources/icon.png') }
+      : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -2110,6 +2161,23 @@ function createWindow(): void {
   })
 
   win.once('ready-to-show', () => win?.show())
+
+  if (process.platform === 'win32') {
+    // Ein Tippen auf Alt legte den Fokus auf die Menüleiste: das Terminal bekäme nichts mehr, und Alt wird dort
+    // ständig gebraucht (Alt+B/F in der Shell, Alt+Ziffer für Tabs). Die Taste allein kommt deshalb weder bei der
+    // Menüleiste noch bei der Seite an; Alt+Taste und alle Kürzel des Menüs gehen weiter.
+    win.webContents.on('before-input-event', (e, input) => {
+      if (isBareAlt(input)) e.preventDefault()
+    })
+    // Abmelden oder Herunterfahren: Windows beendet die App ohne `before-quit`, `shutDown()` läuft also nie.
+    // Der Store schreibt verzögert – deshalb gleich, und zwar synchron. Nichts hier hält das Herunterfahren auf.
+    win.on('query-session-end', () => void store.flush())
+    win.on('session-end', () => {
+      // Sichert Tabs und Store und beendet die Shells; auf deren Ende wartet niemand mehr.
+      void tabs.shutdown().catch(() => undefined)
+      void runs.shutdown().catch(() => undefined)
+    })
+  }
 
   let boundsTimer: NodeJS.Timeout | null = null
   const saveBounds = (): void => {

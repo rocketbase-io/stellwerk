@@ -147,10 +147,14 @@ describe('Formatierer des Projekts erkennen', () => {
     writeFileSync(ts, 'export {}')
     expect(await detectFormatter(root, ts)).toBeNull()
     mkdirSync(join(root, 'web/node_modules/.bin'), { recursive: true })
+    // Wie npm & Co. es anlegen: ein Shell-Skript ohne Endung und daneben der Starter für Windows. Dort zählt nur
+    // die `.cmd` (das Skript ohne Endung lässt sich nicht starten), sonst nur die Datei ohne Endung.
     writeFileSync(join(root, 'web/node_modules/.bin/prettier'), '')
+    writeFileSync(join(root, 'web/node_modules/.bin/prettier.cmd'), '')
     expect((await detectFormatter(root, ts))?.name).toBe('Prettier')
     writeFileSync(join(root, 'web/biome.json'), '{}')
     writeFileSync(join(root, 'web/node_modules/.bin/biome'), '')
+    writeFileSync(join(root, 'web/node_modules/.bin/biome.cmd'), '')
     expect((await detectFormatter(root, ts))?.name).toBe('Biome')
     rmSync(root, { recursive: true, force: true })
   })
@@ -164,7 +168,8 @@ describe('Kotlin Language Server', () => {
     expect(kotlinArchive('271.3588.0', 'darwin', 'arm64')).toBe('kotlin-server-271.3588.0-aarch64.sit')
     expect(kotlinArchive('271.3588.0', 'darwin', 'x64')).toBe('kotlin-server-271.3588.0.sit')
     expect(kotlinArchive('271.3588.0', 'linux', 'x64')).toBe('kotlin-server-271.3588.0.tar.gz')
-    expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBeNull()
+    expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBe('kotlin-server-271.3588.0.win.zip')
+    expect(kotlinArchive('271.3588.0', 'freebsd', 'x64')).toBeNull()
   })
 })
 
@@ -224,8 +229,12 @@ describe('Spring Boot Tools', () => {
 describe('XML (LemMinX)', () => {
   it('startet LemMinX mit den Maven-Jars auf dem Classpath', async () => {
     const { xmlArgs } = await import('../src/main/lsp/xml')
-    const args = xmlArgs('/d')
+    const args = xmlArgs('/d', 'linux')
     expect(args.at(-1)).toBe('org.eclipse.lemminx.XMLServerLauncher')
     expect(args[args.indexOf('-cp') + 1]).toBe('/d/lemminx.jar:/d/maven/*')
+    // Windows: Java trennt den Classpath dort mit `;`.
+    const win = xmlArgs('C:\\d', 'win32')
+    expect(win[win.indexOf('-cp') + 1]).toBe('C:\\d\\lemminx.jar;C:\\d\\maven\\*')
+    expect(xmlArgs('/d')).toEqual(xmlArgs('/d', process.platform))
   })
 })

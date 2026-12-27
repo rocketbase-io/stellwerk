@@ -14,6 +14,7 @@ import type { ProjectPlace } from './project/entries'
 import { toggleDictation } from './terminal/dictation'
 import { isRunId } from '@shared/run'
 import { isRemoteId } from '@shared/remote'
+import { relativeTo } from '@shared/paths'
 import { Devices } from './remote/Devices'
 import { PairingPrompt } from './remote/PairingPrompt'
 import { SyncBanner, SyncEntry } from './sync/SyncEntry'
@@ -367,11 +368,12 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
     (abs: string) => {
       const group = app.groups.find((g) => g.id === activeGroupId)
       if (!group) return
-      const root = group.cwd.replace(/\/$/, '')
-      if (!abs.startsWith(`${root}/`)) return
+      // Git nennt Pfade unter Windows mit `/` und teils anderer Großschreibung als der Projektordner.
+      const rel = relativeTo(group.cwd, abs)
+      if (!rel) return
       setView('editor')
       ensureGroup(group.id, group.cwd)
-      openFile(group.id, abs.slice(root.length + 1), true)
+      openFile(group.id, rel, true)
     },
     [app.groups, activeGroupId, setView],
   )

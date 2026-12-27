@@ -13,14 +13,16 @@ import { execFileSync } from 'node:child_process'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { setLanguage } from '../src/shared/i18n'
 import { TranscriptState } from '../src/main/claude/transcript'
-import { installStatusLine } from '../src/main/claude/statusline'
+import { installStatusLine, SCRIPT_NAME, SCRIPT_NAME_PS } from '../src/main/claude/statusline'
 import { buildGroupContext, GroupContextWriter } from '../src/main/groupContext'
 import {
   installGroupHook,
   uninstallGroupHook,
   HOOK_SCRIPT_NAME,
+  HOOK_SCRIPT_NAME_PS,
   CONTEXT_DIR_NAME,
 } from '../src/main/claude/hooks'
+import { samePath } from '../src/shared/paths'
 import { groupMessages } from '../src/shared/peers'
 import { findConflicts, type ConflictInput } from '../src/main/conflicts'
 import { lastCommitAt, parsePorcelainZ, readDirty } from '../src/main/inspect/git'
@@ -270,17 +272,26 @@ describe('Konflikterkennung', () => {
 
   it('parsePorcelainZ: geänderte, neue und umbenannte Dateien', () => {
     const out = [' M src/a.ts', '?? neu.ts', 'R  neu-name.ts', 'alt-name.ts', 'D  weg.ts', ''].join('\0')
-    expect([...parsePorcelainZ('/r', out)].sort()).toEqual([
+    expect([...parsePorcelainZ('/r', out, 'linux')].sort()).toEqual([
       '/r/alt-name.ts',
       '/r/neu-name.ts',
       '/r/neu.ts',
       '/r/src/a.ts',
       '/r/weg.ts',
     ])
+    // Windows: git nennt die Wurzel mit `/`, die Pfade stehen danach so da wie in den Transcripts.
+    expect([...parsePorcelainZ('c:/r', out, 'win32')].sort()).toEqual([
+      'C:\\r\\alt-name.ts',
+      'C:\\r\\neu-name.ts',
+      'C:\\r\\neu.ts',
+      'C:\\r\\src\\a.ts',
+      'C:\\r\\weg.ts',
+    ])
   })
 
   it('mit echtem git: offen nach Änderung, erledigt nach Commit', async () => {
-    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-git-')))
+    // Lange Namen wie in git und den Transcripts (der Temp-Ordner hat unter Windows oft Kurznamen).
+    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 'stellwerk-git-')))
     const git = (...args: string[]): string =>
       execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args]).toString()
     try {
@@ -289,12 +300,16 @@ describe('Konflikterkennung', () => {
       git('add', 'a.ts')
       git('commit', '-q', '-m', 'eins')
       const file = join(repo, 'a.ts')
-      expect((await readDirty(repo))!.files.has(file)).toBe(false)
+      // Verglichen wird wie in TabManager über `pathKey`: unter Windows zählen Trenner und Großschreibung nicht.
+      const open = async (): Promise<string[]> =>
+        [...(await readDirty(repo))!.files].filter((f) => samePath(f, file))
+      expect(await open()).toEqual([])
       writeFileSync(file, '2')
-      expect((await readDirty(repo))!.files.has(file)).toBe(true)
+      const files = [...(await readDirty(repo))!.files]
+      expect(await open(), `${file} nicht in ${JSON.stringify(files)}`).toHaveLength(1)
       expect(await lastCommitAt(repo, file)).toBeGreaterThan(0)
       git('commit', '-q', '-am', 'zwei')
-      expect((await readDirty(repo))!.files.has(file)).toBe(false)
+      expect(await open()).toEqual([])
     } finally {
       rmSync(repo, { recursive: true, force: true })
     }
@@ -308,11 +323,20 @@ describe('Gruppen-Hook', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Testzugriff auf verschachteltes JSON
   const settings = (): Record<string, any> =>
     JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf8'))
-  const runHook = (arg: string, tabId: string, dataDir?: string): string =>
-    execFileSync('/bin/sh', [join(dir, HOOK_SCRIPT_NAME), arg], {
+  // Wie Claude den Hook startet: unter Windows das PowerShell-Skript (`hookCommand`), sonst das für /bin/sh.
+  const win = process.platform === 'win32'
+  const runHook = (arg: string, tabId: string, dataDir?: string): string => {
+    const ps = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File']
+    const [cmd, args] = win
+      ? ['powershell.exe', [...ps, join(dir, HOOK_SCRIPT_NAME_PS), arg]]
+      : ['/bin/sh', [join(dir, HOOK_SCRIPT_NAME), arg]]
+    return execFileSync(cmd, args, {
       input: '{}',
       env: { ...process.env, STELLWERK_TAB_ID: tabId, STELLWERK_DATA_DIR: dataDir },
     }).toString()
+  }
+  // Jeder Start von PowerShell kostet etwa eine Sekunde.
+  const SCRIPT_TIMEOUT = 120_000
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'stellwerk-hook-'))
@@ -345,36 +369,44 @@ describe('Gruppen-Hook', () => {
   it('Statusline und Hook gleichzeitig einrichten: beide landen in settings.json', async () => {
     await Promise.all([installGroupHook(dir), installStatusLine(dir), installGroupHook(dir)])
     const s = settings()
-    expect(s.statusLine.command).toContain('statusline.sh')
+    expect(s.statusLine.command).toContain(win ? SCRIPT_NAME_PS : SCRIPT_NAME)
     expect(s.hooks.SessionStart).toHaveLength(1)
   })
 
-  it('Skript: Start gibt immer aus, Prompt nur bei Änderung', async () => {
-    await installGroupHook(dir)
-    const writer = new GroupContextWriter(join(dir, CONTEXT_DIR_NAME))
-    await writer.update(state())
-    expect(runHook('start', 'a')).toContain('“B”')
-    expect(runHook('prompt', 'a')).toBe('')
-    expect(runHook('prompt', 'c')).toBe('')
-    expect(runHook('prompt', 'unbekannt')).toBe('')
+  it(
+    'Skript: Start gibt immer aus, Prompt nur bei Änderung',
+    async () => {
+      await installGroupHook(dir)
+      const writer = new GroupContextWriter(join(dir, CONTEXT_DIR_NAME))
+      await writer.update(state())
+      expect(runHook('start', 'a')).toContain('“B”')
+      expect(runHook('prompt', 'a')).toBe('')
+      expect(runHook('prompt', 'c')).toBe('')
+      expect(runHook('prompt', 'unbekannt')).toBe('')
 
-    const s = state()
-    s.tabs[1].claude!.title = 'Neues Thema'
-    await writer.update(s)
-    expect(runHook('prompt', 'a')).toContain('Neues Thema')
-    expect(runHook('start', 'a')).toContain('Neues Thema')
+      const s = state()
+      s.tabs[1].claude!.title = 'Neues Thema'
+      await writer.update(s)
+      expect(runHook('prompt', 'a')).toContain('Neues Thema')
+      expect(runHook('start', 'a')).toContain('Neues Thema')
 
-    await writer.update(null)
-    expect(existsSync(join(dir, CONTEXT_DIR_NAME, 'a.txt'))).toBe(false)
-    expect(runHook('start', 'a')).toBe('')
-  })
+      await writer.update(null)
+      expect(existsSync(join(dir, CONTEXT_DIR_NAME, 'a.txt'))).toBe(false)
+      expect(runHook('start', 'a')).toBe('')
+    },
+    SCRIPT_TIMEOUT,
+  )
 
-  it('Skript: STELLWERK_DATA_DIR schlägt den Ordner des Skripts (Dev-Modus neben der App)', async () => {
-    await installGroupHook(dir)
-    const dev = join(root, 'stellwerk dev')
-    await new GroupContextWriter(join(dev, CONTEXT_DIR_NAME)).update(state())
-    expect(runHook('start', 'a')).toBe('')
-    expect(runHook('start', 'a', dev)).toContain('“B”')
-    expect(runHook('prompt', 'a', dev)).toBe('')
-  })
+  it(
+    'Skript: STELLWERK_DATA_DIR schlägt den Ordner des Skripts (Dev-Modus neben der App)',
+    async () => {
+      await installGroupHook(dir)
+      const dev = join(root, 'stellwerk dev')
+      await new GroupContextWriter(join(dev, CONTEXT_DIR_NAME)).update(state())
+      expect(runHook('start', 'a')).toBe('')
+      expect(runHook('start', 'a', dev)).toContain('“B”')
+      expect(runHook('prompt', 'a', dev)).toBe('')
+    },
+    SCRIPT_TIMEOUT,
+  )
 })

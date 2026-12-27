@@ -6,6 +6,7 @@ import { firstChangedLine, minimalEdit } from '@shared/textdiff'
 import { monaco } from './monaco'
 import { getSettings } from './settings'
 import { t } from '@shared/i18n'
+import { absIn } from './lsp/paths'
 
 export type SidePanel = 'files' | 'search' | 'scripts'
 
@@ -361,7 +362,7 @@ const key = (groupId: string, path: string): string => `${groupId}\0${path}`
 const autoSaveTimers = new Map<string, number>()
 
 export function modelUri(root: string, path: string): monaco.Uri {
-  return monaco.Uri.file(`${root}/${path}`)
+  return monaco.Uri.file(absIn(root, path))
 }
 
 /**

@@ -56,6 +56,8 @@ export interface BrowseStart {
   home: string
   /** Ordner, in denen schon Projekte liegen. */
   places: string[]
+  /** Laufwerke unter Windows (`C:\\`, `D:\\`); die Ordnerauswahl zeigt sie als Orte. */
+  drives?: string[]
   /** Projekte zum direkten Öffnen; `open` = ist schon eine Gruppe. */
   suggestions: (BrowseEntry & { open: boolean })[]
 }

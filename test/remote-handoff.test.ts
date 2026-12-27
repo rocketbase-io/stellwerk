@@ -26,6 +26,14 @@ import {
   type CodeExport,
 } from '../src/main/git/handoff'
 
+// Git für Windows wandelt beim Auschecken sonst Zeilenenden um (`core.autocrlf=true` in der Konfiguration des Systems,
+// die für das git der App gilt); hier werden Inhalte verglichen.
+Object.assign(process.env, {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'core.autocrlf',
+  GIT_CONFIG_VALUE_0: 'false',
+})
+
 let root: string
 const env = {
   ...process.env,

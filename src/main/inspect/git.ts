@@ -1,16 +1,20 @@
-import { basename, isAbsolute, relative, resolve } from 'node:path'
+import { basename, posix, resolve, win32 } from 'node:path'
+import { toPosix, winNative } from '@shared/paths'
 import { run } from './exec'
+import { sameDir } from '../git/canon'
 import { isBroadRoot } from '../files/guard'
 import type { BlameLine, FileCommit, GitInfo, GitMark } from '@shared/types'
 
 /**
  * Wertet `git rev-parse --abbrev-ref HEAD --git-dir --git-common-dir --show-toplevel` aus.
- * Ein verknüpfter Worktree hat ein anderes git-dir als das gemeinsame.
+ * Ein verknüpfter Worktree hat ein anderes git-dir als das gemeinsame. git nennt die beiden mal absolut, mal relativ
+ * zu `cwd` – unter Windows dann in verschiedener Schreibweise (`cwd` mit Kurznamen, git mit langen), über einen Link
+ * auch sonst. Deshalb zählt der Ordner, nicht der Text (`sameDir`).
  */
 export function parseRevParse(cwd: string, output: string): Pick<GitInfo, 'branch' | 'worktree'> | null {
-  const [head, gitDir, commonDir, toplevel] = output.trim().split('\n')
+  const [head, gitDir, commonDir, toplevel] = output.trim().split(/\r?\n/)
   if (!head || !gitDir || !commonDir) return null
-  const isWorktree = resolve(cwd, gitDir) !== resolve(cwd, commonDir)
+  const isWorktree = !sameDir(resolve(cwd, gitDir), resolve(cwd, commonDir))
   return {
     branch: head === 'HEAD' ? 'detached' : head,
     worktree: isWorktree && toplevel ? basename(toplevel) : null,
@@ -58,17 +62,24 @@ export class GitCache {
  * Wertet `git status --porcelain -z` aus: absolute Pfade aller geänderten, neuen oder gelöschten Dateien.
  * Pfade in porcelain sind relativ zur Wurzel des Repos; bei Umbenennungen folgt der alte Pfad als eigener Eintrag.
  */
-export function parsePorcelainZ(root: string, output: string): Set<string> {
+export function parsePorcelainZ(
+  root: string,
+  output: string,
+  platform: string = process.platform,
+): Set<string> {
+  // Windows: git nennt die Wurzel als `C:/x`; hier wie in den Transcripts (`winNative`) gilt `C:\x`.
+  const abs = (file: string): string =>
+    platform === 'win32' ? winNative(win32.resolve(root, file)) : posix.resolve(root, file)
   const files = new Set<string>()
   const parts = output.split('\0')
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i]
     if (entry.length < 4) continue
     const xy = entry.slice(0, 2)
-    files.add(resolve(root, entry.slice(3)))
+    files.add(abs(entry.slice(3)))
     if (xy.includes('R') || xy.includes('C')) {
       const from = parts[i + 1]
-      if (from) files.add(resolve(root, from))
+      if (from) files.add(abs(from))
       i += 1
     }
   }
@@ -120,18 +131,25 @@ export function markFromXY(xy: string): GitMark {
 }
 
 /**
- * Markierungen je Datei, Pfade relativ zu `base` (Projektordner). porcelain-Pfade sind relativ zur
- * Repo-Wurzel `toplevel`; Dateien außerhalb von `base` fallen weg.
+ * Markierungen je Datei, Pfade relativ zu `base` (Projektordner) und immer mit `/` – so sucht sie der Renderer.
+ * porcelain-Pfade sind relativ zur Repo-Wurzel `toplevel`; Dateien außerhalb von `base` fallen weg.
  */
-export function parseStatusMarks(toplevel: string, base: string, output: string): Record<string, GitMark> {
+export function parseStatusMarks(
+  toplevel: string,
+  base: string,
+  output: string,
+  platform: string = process.platform,
+): Record<string, GitMark> {
+  const p = platform === 'win32' ? win32 : posix
   const marks: Record<string, GitMark> = {}
   const parts = output.split('\0')
   for (let i = 0; i < parts.length; i++) {
     const entry = parts[i]
     if (entry.length < 4) continue
     const xy = entry.slice(0, 2)
-    const rel = relative(base, resolve(toplevel, entry.slice(3)))
-    if (!rel.startsWith('..') && !isAbsolute(rel)) marks[rel] = markFromXY(xy)
+    const rel = p.relative(base, p.resolve(toplevel, entry.slice(3)))
+    if (!rel.startsWith('..') && !p.isAbsolute(rel))
+      marks[platform === 'win32' ? toPosix(rel) : rel] = markFromXY(xy)
     if (xy.includes('R') || xy.includes('C')) i += 1
   }
   return marks

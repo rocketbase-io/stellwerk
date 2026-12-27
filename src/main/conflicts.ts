@@ -1,4 +1,5 @@
 import type { FileConflict } from '@shared/types'
+import { pathKey } from '@shared/paths'
 
 // Konflikterkennung für Tab-Gruppen: zwei Claude-Sessions derselben Gruppe haben dieselbe Datei
 // geändert, und diese Datei ist noch nicht committet. Änderungen vor dem letzten Commit der Datei
@@ -21,30 +22,34 @@ export async function findConflicts(
   isDirty: (file: string) => boolean,
   committedAt: (file: string) => Promise<number>,
 ): Promise<Map<string, FileConflict[]>> {
-  // Datei → Sessions, die sie noch offen geändert haben (je Gruppe).
-  const byFile = new Map<string, ConflictInput[]>()
+  // Datei → Sessions, die sie noch offen geändert haben (je Gruppe). Schlüssel über `pathKey`: unter Windows nennen
+  // zwei Sessions dieselbe Datei auch mal verschieden (`C:\x`, `c:/x`); gemeldet wird die Schreibweise der Session.
+  const byFile = new Map<string, { session: ConflictInput; file: string; at: number }[]>()
   for (const s of sessions) {
-    for (const file of s.edited.keys()) {
+    for (const [file, at] of s.edited) {
       if (!isDirty(file)) continue
-      const key = `${s.groupId}\0${file}`
-      byFile.set(key, [...(byFile.get(key) ?? []), s])
+      const key = `${s.groupId}\0${pathKey(file)}`
+      const list = byFile.get(key) ?? []
+      const own = list.find((e) => e.session === s)
+      if (own) own.at = Math.max(own.at, at)
+      else list.push({ session: s, file, at })
+      byFile.set(key, list)
     }
   }
   const result = new Map<string, FileConflict[]>()
-  for (const [key, list] of byFile) {
+  for (const list of byFile.values()) {
     if (list.length < 2) continue
-    const file = key.slice(key.indexOf('\0') + 1)
-    const since = await committedAt(file)
-    const recent = list.filter((s) => (s.edited.get(file) ?? 0) > since)
+    const since = await committedAt(list[0].file)
+    const recent = list.filter((e) => e.at > since)
     if (recent.length < 2) continue
-    for (const s of recent) {
-      const others = recent.filter((o) => o !== s)
+    for (const e of recent) {
+      const others = recent.filter((o) => o !== e)
       const entry: FileConflict = {
-        file,
-        peerTabIds: others.map((o) => o.tabId),
-        peers: others.map((o) => o.name),
+        file: e.file,
+        peerTabIds: others.map((o) => o.session.tabId),
+        peers: others.map((o) => o.session.name),
       }
-      result.set(s.tabId, [...(result.get(s.tabId) ?? []), entry])
+      result.set(e.session.tabId, [...(result.get(e.session.tabId) ?? []), entry])
     }
   }
   for (const list of result.values()) list.sort((a, b) => a.file.localeCompare(b.file))

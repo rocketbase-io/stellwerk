@@ -1,10 +1,11 @@
-import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { t } from '@shared/i18n'
 import type { ExecResult, ProjectInfo, TabInfo } from '@shared/plugin-api'
 import type { PluginSettings } from '@shared/plugins'
-import { shQuote } from '@shared/shell'
+import { commandLine } from '@shared/shell'
+import { cmdSafe, winNameProblem } from '../files/names'
 import { loginPath } from '../git/run'
+import { withPath, findProgram, killTree, spawnPiped } from '../proc/program'
 
 // Aufrufe der Plugins an stellwerk. Jeder prüft das Recht aus dem Manifest, dem der Nutzer zugestimmt hat.
 // Bewusst nicht dabei: Terminal-Ein-/Ausgabe, Claudes Transcripts und Einstellungen, der Text des Gruppen-Hooks.
@@ -44,6 +45,8 @@ const MAX_SAVE = 64 * 1024 * 1024
 export function safeFileName(v: unknown): string {
   const name = text(v, 'name', 160).trim()
   if (!name || name.startsWith('.') || /[/\\:\p{Cc}]/u.test(name)) throw new Error('invalid name')
+  // Windows: `NUL`, `a?.csv` oder `bericht.` ließen sich nicht anlegen oder hießen danach anders.
+  if (process.platform === 'win32' && winNameProblem(name)) throw new Error('invalid name')
   return name
 }
 
@@ -53,7 +56,7 @@ export async function execCommand(
   args: string[],
   opts: { cwd: string; timeoutMs: number; input: string },
 ): Promise<ExecResult> {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+  const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()) }
   for (const k of Object.keys(env)) if (/^(ELECTRON_|VITE_|STELLWERK_)/.test(k)) delete env[k]
   return new Promise((resolve) => {
     const out: Buffer[] = []
@@ -73,9 +76,11 @@ export async function execCommand(
     }
     const kill = (): void => {
       killed = true
-      child.kill('SIGKILL')
+      // Baum beenden: unter Windows läuft ein `.cmd`-Werkzeug (npm, gh-Erweiterungen) als Kind von cmd.exe.
+      killTree(child, 'SIGKILL')
     }
-    const child = spawn(command, args, { cwd: opts.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    // `spawnPiped` startet auch `.cmd`/`.bat` (ohne Shell fände Node sie unter Windows nicht).
+    const child = spawnPiped(command, args, { cwd: opts.cwd, env })
     const timer = setTimeout(kill, opts.timeoutMs)
     const collect =
       (into: Buffer[]) =>
@@ -91,6 +96,28 @@ export async function execCommand(
     child.stdin.on('error', () => undefined)
     child.stdin.end(opts.input)
   })
+}
+
+/**
+ * Befehlszeile für ein Terminal aus Programm und Argumenten eines Plugins. Jedes Argument wird für die Shell der Tabs
+ * gequotet (POSIX bzw. PowerShell, dort mit `&` vor einem gequoteten Programm) und verliert Steuerzeichen: es kann
+ * keinen zweiten Befehl einschleusen. Windows: ist das Programm keine `.exe` (also `.cmd`/`.bat` oder unbekannt),
+ * liest cmd.exe die Argumente ein zweites Mal – solche mit `& | < > ^ % " !` werden abgelehnt.
+ */
+export function terminalCommand(
+  parts: readonly unknown[],
+  platform: string = process.platform,
+  find: (program: string) => string | null = (program) => findProgram(program, { platform }),
+): string {
+  const [program, ...args] = parts.map((a) => String(a).replace(/\p{Cc}/gu, ' '))
+  if (!program) throw new Error('invalid command')
+  if (platform === 'win32') {
+    // PowerShell 5.1 lässt leere Argumente weg; die folgenden rückten dann eins nach vorn.
+    if (args.includes('')) throw new Error('invalid command')
+    const plain = /\.(exe|com)$/i.test(find(program) ?? '')
+    if (!plain && !args.every(cmdSafe)) throw new Error('invalid command')
+  }
+  return commandLine(program, args, platform)
 }
 
 export function createApi(
@@ -137,8 +164,7 @@ export function createApi(
       need('terminal:create')
       const o = obj(options)
       if (!Array.isArray(o.command) || !o.command.length) throw new Error('invalid command')
-      // Einzeln gequotet und ohne Steuerzeichen: ein Argument kann keinen zweiten Befehl einschleusen.
-      const command = o.command.map((a) => shQuote(String(a).replace(/\p{Cc}/gu, ' '))).join(' ')
+      const command = terminalCommand(o.command)
       const groupId = typeof o.groupId === 'string' && deps.folder(o.groupId) ? o.groupId : null
       deps.openTerminal({ groupId, command, name: typeof o.name === 'string' ? o.name.slice(0, 80) : '' })
     },

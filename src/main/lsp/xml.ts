@@ -3,7 +3,7 @@
 // aus dem Eclipse-Repository (feste Versionen, SHA-256), Start mit dem JDK, das auch jdtls nutzt.
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { delimiter, join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { download, unzip } from './download'
 
 const REPO = 'https://repo.eclipse.org/content/repositories/lemminx-releases/org/eclipse/lemminx'
@@ -34,14 +34,18 @@ export function installedXml(base: string): string | null {
 }
 
 /** Java-Argumente: LemMinX plus Erweiterungen auf dem Classpath (die findet er über den ServiceLoader). */
-export const xmlArgs = (dir: string): string[] => [
-  '-Xmx768m',
-  '-XX:+UseG1GC',
-  '-XX:+UseStringDeduplication',
-  '-cp',
-  [join(dir, 'lemminx.jar'), join(dir, 'maven', '*')].join(delimiter),
-  'org.eclipse.lemminx.XMLServerLauncher',
-]
+export const xmlArgs = (dir: string, platform: string = process.platform): string[] => {
+  // Trenner des Classpath und der Pfade wie das System, auf dem Java läuft (`;` und `\\` unter Windows).
+  const p = platform === 'win32' ? win32 : posix
+  return [
+    '-Xmx768m',
+    '-XX:+UseG1GC',
+    '-XX:+UseStringDeduplication',
+    '-cp',
+    [p.join(dir, 'lemminx.jar'), p.join(dir, 'maven', '*')].join(p.delimiter),
+    'org.eclipse.lemminx.XMLServerLauncher',
+  ]
+}
 
 export async function installXml(base: string, onProgress: (pct: number) => void): Promise<string> {
   await mkdir(base, { recursive: true })

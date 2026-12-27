@@ -2,7 +2,7 @@
 // Die Parser sind rein (testbar); `detectConnections` liest die Dateien.
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join, relative, sep } from 'node:path'
+import { basename, join, posix, relative, sep, win32 } from 'node:path'
 import { parseAllDocuments } from 'yaml'
 import type { ConnectionConfig, Dialect, DetectedConnection } from '../shared/protocol'
 
@@ -253,10 +253,16 @@ const SKIP = new Set([
 /** Von macOS einzeln geschützte Ordner im Home: nie durchsuchen (sonst fragt das System nach). */
 const PROTECTED = ['Desktop', 'Documents', 'Downloads', 'Library', 'Music', 'Pictures', 'Movies', 'Public']
 
-/** Ist der Ordner das Home selbst oder liegt darüber? Dann wird nichts durchsucht. */
-export function isBroadRoot(folder: string, home = homedir()): boolean {
-  const f = folder.replace(/\/+$/, '') || '/'
-  return f === home || home.startsWith(f === '/' ? '/' : f + sep)
+/**
+ * Ist der Ordner das Home selbst, liegt er darüber oder ist er die Wurzel eines Laufwerks (`D:\\`)? Dann wird nichts
+ * durchsucht. Unter Windows zählen weder Großschreibung noch die Art des Trenners.
+ */
+export function isBroadRoot(folder: string, home = homedir(), platform: string = process.platform): boolean {
+  const p = platform === 'win32' ? win32 : posix
+  const f = p.resolve(folder)
+  if (p.dirname(f) === f) return true
+  const rel = p.relative(f, p.resolve(home))
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel))
 }
 
 const isSqliteFile = (path: string): boolean => {
@@ -326,6 +332,8 @@ export function detectConnections(root: string): DetectedConnection[] {
   if (isBroadRoot(root)) return []
   const found = scan(root)
   const rel = (p: string): string => relative(root, p)
+  // Angezeigte Herkunft wie im Dateibaum: immer mit `/`.
+  const from = (p: string): string => rel(p).split(sep).join('/')
   // Werte aus `.env` gelten auch für Platzhalter in Spring und docker-compose.
   const env: Record<string, string | undefined> = { ...process.env }
   const envFiles = found.env.map((p) => ({ p, vars: parseEnvFile(read(p) ?? '') }))
@@ -365,13 +373,13 @@ export function detectConnections(root: string): DetectedConnection[] {
     /application-(local|dev)/.test(p) ? 0 : /application\./.test(p) ? 1 : 2
   for (const p of [...found.spring].sort((a, b) => rank(a) - rank(b))) {
     const text = read(p)
-    if (text) for (const c of fromSpring(text, /\.ya?ml$/.test(p), env)) add(c, rel(p))
+    if (text) for (const c of fromSpring(text, /\.ya?ml$/.test(p), env)) add(c, from(p))
   }
-  for (const f of envFiles) for (const c of fromEnv(f.vars)) add(c, rel(f.p))
+  for (const f of envFiles) for (const c of fromEnv(f.vars)) add(c, from(f.p))
   for (const p of found.compose) {
     const text = read(p)
-    if (text) for (const c of fromCompose(text, env)) add(c, rel(p), `${c.name} (compose)`)
+    if (text) for (const c of fromCompose(text, env)) add(c, from(p), `${c.name} (compose)`)
   }
-  for (const p of found.sqlite) add({ dialect: 'sqlite', file: rel(p) }, rel(p))
+  for (const p of found.sqlite) add({ dialect: 'sqlite', file: rel(p) }, from(p))
   return out
 }

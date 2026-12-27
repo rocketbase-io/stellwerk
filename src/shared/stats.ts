@@ -54,21 +54,32 @@ const DISTROS = [
 /** Hauptversion; laufende Ausgaben nennen stattdessen ein Datum (`20261220`), das zählt nicht. */
 const major = (version: string): string => /^(\d{1,3})(\.|$)/.exec(version.trim())?.[1] ?? ''
 
+/**
+ * Windows 11 nennt sich selbst weiter „10.0“; erst die Build-Nummer (ab 22000) unterscheidet es von Windows 10.
+ */
+export function windowsMajor(systemVersion: string): string {
+  const build = /^10\.0\.(\d+)/.exec(systemVersion.trim())?.[1]
+  return build && Number(build) >= 22000 ? '11' : major(systemVersion)
+}
+
 /** Wert einer Zeile aus `/etc/os-release`, ohne Anführungszeichen. */
 const osField = (text: string, key: string): string =>
   new RegExp(`^${key}=["']?([^"'\\n]*)`, 'm').exec(text)?.[1].trim().toLowerCase() ?? ''
 
 /**
  * Angaben zum System: Plattform, Betriebssystem mit Hauptversion (`macos-15`, `ubuntu-24`, `arch`), Paketart und unter
- * Linux der Anzeigedienst. Nie genauer als die Hauptversion.
+ * Linux der Anzeigedienst. Neue Werte muss der Dienst kennen (`STATS` in `services/sync/server.ts`), sonst weist er den
+ * Bericht ab und die App sendet ihn ohne diese Angaben. Nie genauer als die Hauptversion.
  */
 export function systemInfo(i: SystemInput): Record<string, string> {
   const withMajor = (name: string, version: string): string =>
     major(version) ? `${name}-${major(version)}` : name
   if (i.platform === 'darwin')
     return { platform: 'macos', os: withMajor('macos', i.systemVersion), pkg: 'dmg' }
-  if (i.platform === 'win32')
-    return { platform: 'windows', os: withMajor('windows', i.systemVersion), pkg: 'other' }
+  if (i.platform === 'win32') {
+    const v = windowsMajor(i.systemVersion)
+    return { platform: 'windows', os: v ? `windows-${v}` : 'windows', pkg: 'nsis' }
+  }
   if (i.platform !== 'linux') return {}
   // openSUSE nennt sich je Ausgabe anders (`opensuse-leap`, `opensuse-tumbleweed`).
   const id = osField(i.osRelease, 'ID').replace(/^opensuse.*/, 'opensuse')

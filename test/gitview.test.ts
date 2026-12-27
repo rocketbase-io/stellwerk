@@ -10,8 +10,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { join, sep } from 'node:path'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   parseLog,
   parseMergeTreeConflicts,
@@ -22,6 +22,7 @@ import {
   parseWorktrees,
   worktreeDirName,
 } from '../src/main/git/parse'
+import { dirKey, realDir } from '../src/main/git/canon'
 import { GitService, type GitDeps } from '../src/main/git/repo'
 import { layoutGraph } from '../src/shared/gitgraph'
 import { setLanguage, t } from '../src/shared/i18n'
@@ -125,8 +126,50 @@ describe('Parser', () => {
   })
 })
 
+describe('Schreibweisen eines Ordners (Windows)', () => {
+  const long = 'C:\\Users\\runneradmin\\Temp\\proj'
+  // Wie Node unter Windows: nur die native Fassung löst Kurznamen auf und kennt die Großschreibung.
+  const fs = {
+    plain: (p: string): string => p.replace(/\//g, '\\'),
+    native: (p: string): string => {
+      if (/^z:/i.test(p)) return '\\\\server\\share\\proj'
+      if (/fehlt/i.test(p)) throw new Error('ENOENT')
+      return long
+    },
+  }
+  const key = (p: string): string => dirKey(realDir(p, 'win32', fs), 'win32')
+
+  it('kurz und lang, / und \\, groß und klein: ein Schlüssel', () => {
+    expect(realDir('C:\\Users\\RUNNER~1\\Temp\\proj', 'win32', fs)).toBe(long)
+    expect(
+      new Set([long, 'C:/Users/runneradmin/Temp/proj', 'c:\\users\\RUNNER~1\\temp\\PROJ\\'].map(key)).size,
+    ).toBe(1)
+  })
+
+  it('ein verbundenes Laufwerk bleibt ein Laufwerk, Fehlendes bleibt, wie es ist', () => {
+    expect(realDir('Z:/proj', 'win32', fs)).toBe('Z:\\proj')
+    expect(realDir('C:/fehlt/proj', 'win32', fs)).toBe('C:/fehlt/proj')
+    expect(key('C:/fehlt/proj')).toBe(key('c:\\Fehlt\\proj'))
+  })
+
+  it('außerhalb von Windows zählt die Schreibweise', () => {
+    expect(dirKey('/r/Proj', 'linux')).not.toBe(dirKey('/r/proj', 'linux'))
+  })
+})
+
 // ---------- GitService gegen echte Wegwerf-Repos ----------
 
+// Git für Windows wandelt beim Auschecken sonst Zeilenenden um (`core.autocrlf=true` in der Konfiguration des Systems);
+// hier werden Inhalte verglichen. Gilt für jedes git, das dieser Test oder die App startet.
+Object.assign(process.env, {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'core.autocrlf',
+  GIT_CONFIG_VALUE_0: 'false',
+})
+
+/** Temp-Ordner, wie das System ihn nennt: macOS über einen Link, Windows oft mit Kurznamen (`RUNNER~1`). */
+let rawRoot: string
+/** Derselbe Ordner in der Schreibweise, die stellwerk meldet (ohne Links, lange Namen, echte Großschreibung). */
 let root: string
 let repo: string
 let clone: string
@@ -151,8 +194,22 @@ const deps: GitDeps = {
 }
 const svc = new GitService(deps)
 
+// Scheitert ein Test, zeigt er, was die Aktionen davor geantwortet haben (die Meldung steht sonst nicht im Vergleich).
+const trail: string[] = []
+const action = svc.action.bind(svc)
+svc.action = async (g, a) => {
+  const r = await action(g, a)
+  trail.push(`${JSON.stringify(a)} → ${JSON.stringify(r)}`)
+  return r
+}
+beforeEach(({ onTestFailed }) => {
+  trail.length = 0
+  onTestFailed(() => console.log(`Aktionen bis zum Fehler:\n${trail.join('\n')}`))
+})
+
 beforeAll(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-gitview-')))
+  rawRoot = mkdtempSync(join(tmpdir(), 'stellwerk-gitview-'))
+  root = realpathSync.native(rawRoot)
   const bare = join(root, 'remote.git')
   repo = join(root, 'proj')
   clone = join(root, 'proj-klon')
@@ -194,6 +251,22 @@ describe('GitService', () => {
     const r = await svc.action('g', { type: 'stage', wd: repo, paths: ['../fremd/x'] })
     expect(r.ok).toBe(false)
     expect(r.message).toMatch(/outside|außerhalb/)
+  })
+
+  it('derselbe Ordner in anderer Schreibweise ist derselbe Arbeitsordner', async () => {
+    const spellings = [join(rawRoot, 'proj'), repo + sep]
+    // Windows: git nennt Ordner mit `/`, und Großschreibung zählt dort nicht.
+    if (process.platform === 'win32')
+      spellings.push(repo.replace(/\\/g, '/'), repo.toUpperCase(), repo.toLowerCase())
+    opened.length = 0
+    for (const wd of spellings) {
+      const r = await svc.action('g', { type: 'open-terminal', wd })
+      expect(r, `${wd}: ${r.message}`).toMatchObject({ ok: true })
+    }
+    // Weiter geht es immer mit der einen Schreibweise des Arbeitsordners.
+    expect(opened).toEqual(spellings.map(() => repo))
+    opened.length = 0
+    expect(await svc.overview('g', join(rawRoot, 'proj-klon'))).toMatchObject({ repo: clone, main: false })
   })
 
   it('ändern, stagen, Diff, committen, Log mit „nicht gepusht“', async () => {
@@ -399,7 +472,7 @@ describe('GitService', () => {
     git(repo, 'switch', '-q', 'main')
   })
 
-  it('Umbenennung aus dem Index nehmen, Symlink nach außen stagen', async () => {
+  it('Umbenennung aus dem Index nehmen', async () => {
     renameSync(join(repo, 'b.txt'), join(repo, 'b2.txt'))
     await svc.action('g', { type: 'stage', wd: repo, paths: ['b.txt', 'b2.txt'] })
     const staged = (await svc.changes('g', repo)).changes
@@ -407,7 +480,11 @@ describe('GitService', () => {
     await svc.action('g', { type: 'unstage', wd: repo, paths: ['b2.txt'] })
     expect((await svc.changes('g', repo)).changes.every((c) => c.area !== 'staged')).toBe(true)
     renameSync(join(repo, 'b2.txt'), join(repo, 'b.txt'))
+    expect((await svc.action('g', { type: 'stage', wd: repo, paths: ['../fremd/x'] })).ok).toBe(false)
+  })
 
+  // Windows: Git für Windows legt Links ohne `core.symlinks` als Textdatei ab, und Node schreibt das Ziel dort um.
+  it.skipIf(process.platform === 'win32')('Symlink nach außen stagen', async () => {
     symlinkSync('/etc/hosts', join(repo, 'link'))
     expect((await svc.action('g', { type: 'stage', wd: repo, paths: ['link'] })).ok).toBe(true)
     const d = await svc.diff('g', {
@@ -419,7 +496,6 @@ describe('GitService', () => {
       kind: 'A',
     })
     expect(d.modified).toBe('/etc/hosts')
-    expect((await svc.action('g', { type: 'stage', wd: repo, paths: ['../fremd/x'] })).ok).toBe(false)
     git(repo, 'rm', '-q', '--cached', 'link')
     rmSync(join(repo, 'link'))
   })

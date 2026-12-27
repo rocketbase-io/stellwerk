@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, autoUpdater as nativeUpdater } from 'electron'
 import electronUpdater from 'electron-updater'
+import { installArgs } from '@shared/update'
 import type { UpdateDriver } from './UpdateService'
 
 /**
@@ -9,12 +10,14 @@ import type { UpdateDriver } from './UpdateService'
  * macOS (Squirrel.Mac): selbst gebaute Apps haben eine andere Signatur – macOS lehnte den Austausch ab. Squirrel prüft,
  * dass die neue Version mit derselben Developer ID signiert ist, electron-updater zusätzlich die SHA-512 aus
  * `latest-mac.yml`. Linux: nur das AppImage ersetzt sich selbst (`APPIMAGE` = Pfad der Datei, prüft `latest-linux.yml`);
- * Pakete wie .deb aktualisiert der Paketmanager.
+ * Pakete wie .deb aktualisiert der Paketmanager. Windows: der Installer (NSIS) ersetzt die App; electron-updater prüft
+ * `latest.yml` und dass der Installer mit dem Zertifikat aus `app-update.yml` (`publisherName`) signiert ist.
  */
 export function createDriver(): UpdateDriver | null {
   if (!app.isPackaged) return null
   const mac = process.platform === 'darwin'
-  if (!mac && !(process.platform === 'linux' && process.env.APPIMAGE)) return null
+  const windows = process.platform === 'win32'
+  if (!mac && !windows && !(process.platform === 'linux' && process.env.APPIMAGE)) return null
   if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) return null
   const { autoUpdater } = electronUpdater
   // Selbst anstoßen: eine schon bereitgelegte Version nicht alle paar Stunden neu laden.
@@ -64,7 +67,7 @@ export function createDriver(): UpdateDriver | null {
       const { version } = r.updateInfo
       if (version === staged) return true
       events?.available(version)
-      // Linux hat keinen Squirrel: geladen und geprüft ist die Version, wenn electron-updater fertig ist.
+      // Linux und Windows haben keinen Squirrel: geladen und geprüft ist die Version, wenn electron-updater fertig ist.
       const native = mac ? stage() : null
       try {
         await autoUpdater.downloadUpdate()
@@ -76,7 +79,7 @@ export function createDriver(): UpdateDriver | null {
       events?.downloaded(version)
       return true
     },
-    install: () => autoUpdater.quitAndInstall(),
+    install: () => autoUpdater.quitAndInstall(...installArgs(process.platform)),
     on(e) {
       events = e
       autoUpdater.on('download-progress', (p) => e.progress(p.percent))

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { releaseVersion } from '../scripts/release-version.mjs'
+import { missing, sign } from '../scripts/sign-windows.mjs'
 import { UpdateService, type UpdateDriver } from '../src/main/update/UpdateService'
 import { normalizeStore } from '../src/main/store'
 import { releasePage, type UpdateChannel, type UpdateState } from '../src/shared/update'
@@ -163,5 +164,17 @@ describe('Updates', () => {
   it('Seite mit den Änderungen', () => {
     expect(releasePage('0.2.0')).toMatch(/tag\/v0\.2\.0$/)
     expect(releasePage('0.2.1-dev.5')).toMatch(/tag\/develop-latest$/)
+  })
+})
+
+describe('Windows-Signatur', () => {
+  const env = { WINDOWS_SIGN_ENDPOINT: 'https://x', WINDOWS_SIGN_ACCOUNT: 'a', WINDOWS_SIGN_PROFILE: 'p' }
+
+  it('nennt fehlende Einstellungen und signiert dann nicht stillschweigend', async () => {
+    expect(missing(env)).toBeNull()
+    expect(missing({ ...env, WINDOWS_SIGN_PROFILE: '' })).toContain('WINDOWS_SIGN_PROFILE')
+    vi.stubEnv('WINDOWS_SIGN_ACCOUNT', '')
+    await expect(sign({ path: 'x.exe' })).rejects.toThrow('WINDOWS_SIGN_ACCOUNT')
+    vi.unstubAllEnvs()
   })
 })

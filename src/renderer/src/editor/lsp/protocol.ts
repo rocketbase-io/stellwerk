@@ -1,5 +1,7 @@
 // LSP-Typen (nur was gebraucht wird) und Umrechnung LSP ⇄ Monaco. LSP zählt ab 0, Monaco ab 1.
 import { monaco } from '../monaco'
+import { baseName } from '@shared/paths'
+import { sameUriPath } from './paths'
 
 export interface Position {
   line: number
@@ -411,10 +413,11 @@ export function toMonacoEdit(
   for (const [uri, list] of editsByUri(e)) {
     const path = monaco.Uri.parse(uri).path
     const resource =
-      path === model.uri.path
+      // Server nennen das Laufwerk oft klein (`/c:/…`), das Modell hat die Schreibweise des Projektordners.
+      sameUriPath(path, model.uri.path)
         ? model.uri
-        : (monaco.editor.getModels().find((m) => m.uri.path === path && m.uri.scheme !== 'jdt')?.uri ??
-          monaco.Uri.parse(uri))
+        : (monaco.editor.getModels().find((m) => m.uri.scheme !== 'jdt' && sameUriPath(m.uri.path, path))
+            ?.uri ?? monaco.Uri.parse(uri))
     for (const t of list)
       edits.push({ resource, textEdit: { range: toRange(t.range), text: t.newText }, versionId: undefined })
   }
@@ -525,7 +528,7 @@ export function initializeParams(
     clientInfo: { name: 'stellwerk' },
     rootPath: root,
     rootUri,
-    workspaceFolders: [{ uri: rootUri, name: root.split('/').pop() }],
+    workspaceFolders: [{ uri: rootUri, name: baseName(root) }],
     capabilities: {
       workspace: {
         applyEdit: true,

@@ -14,6 +14,7 @@ import {
 } from './state'
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
+import { joinPath } from '@shared/paths'
 import { showMenu } from '../menu/store'
 
 export const DRAG = 'application/x-stellwerk-file'
@@ -42,7 +43,12 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
     const right = g.open.slice(i + 1).map((f) => f.path)
     const saved = g.open.filter((f) => !g.dirty.includes(f.path)).map((f) => f.path)
     const choice = await showMenu([
-      { id: 'close', label: t('tabs.menu.close'), icon: 'close', accelerator: 'CmdOrCtrl+W' },
+      {
+        id: 'close',
+        label: t('tabs.menu.close'),
+        icon: 'close',
+        accelerator: IS_MAC ? 'Cmd+W' : 'Ctrl+Shift+W',
+      },
       {
         id: 'close-more',
         label: t('tabs.menu.closeMore'),
@@ -92,7 +98,7 @@ export function EditorTabs({ g, onClose, conflicts, sessions }: Props): React.JS
       case 'rel':
         return void navigator.clipboard.writeText(path)
       case 'abs':
-        return void navigator.clipboard.writeText(`${g.root}/${path}`)
+        return void navigator.clipboard.writeText(joinPath(g.root, path))
       case 'tree':
         return revealInTree(g.groupId, path)
       case 'finder':

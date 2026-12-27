@@ -1,7 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BrowseEntry, BrowseListing, BrowseStart, FolderOptions, ProjectKind } from '@shared/dialogs'
-import { isPathQuery, matchEntries, parentQuery, splitQuery, tilde } from './paths'
+import { baseName, joinPath, sepOf } from '@shared/paths'
+import { IS_MAC, IS_WIN } from '../format'
+import {
+  asDirQuery,
+  isPathQuery,
+  matchEntries,
+  parentQuery,
+  splitQuery,
+  systemPickerKey,
+  tilde,
+} from './paths'
 
 const KIND_LABEL: Record<ProjectKind, string> = {
   git: 'Git',
@@ -14,7 +24,8 @@ const KIND_LABEL: Record<ProjectKind, string> = {
 }
 
 /**
- * Ordner wählen: tippen filtert die Projekte neben den offenen, ein Pfad (`~/…`, `/…`) blättert durch die Ordner.
+ * Ordner wählen: tippen filtert die Projekte neben den offenen, ein Pfad (`~/…`, `/…`, unter Windows auch `C:\…`)
+ * blättert durch die Ordner.
  * ↑↓ wählt, ↩ nimmt die Auswahl, ⇥ geht hinein, ⇧⇥ eine Ebene hoch.
  */
 export function FolderPicker({
@@ -81,15 +92,14 @@ export function FolderPicker({
   // Ohne Auswahl: beim Tippen der erste Treffer, sonst (leerer Filter) der Ordner, in dem man steht.
   const row = rows[sel] ?? (browsing && !filter ? undefined : rows[0])
   const target = row?.path ?? (current && !current.error && !filter ? current.path : null)
-  const name = target ? target.slice(target.lastIndexOf('/') + 1) || '/' : ''
+  const name = target ? baseName(target) : ''
 
   useEffect(() => {
     listRef.current?.querySelector('.sel')?.scrollIntoView({ block: 'nearest' })
   }, [row?.path])
 
   const go = (path: string): void => {
-    const p = tilde(path, home)
-    setQuery(p.endsWith('/') ? p : `${p}/`)
+    setQuery(asDirQuery(tilde(path, home), sepOf(path)))
     setPicked(null)
     inputRef.current?.focus()
   }
@@ -99,7 +109,7 @@ export function FolderPicker({
     const next = parentQuery(query)
     // Über dem Home und ganz oben hilft nur der volle Pfad.
     if (next !== query) setQuery(next)
-    else if (from && current?.parent) setQuery(current.parent === '/' ? '/' : `${current.parent}/`)
+    else if (from && current?.parent) setQuery(asDirQuery(current.parent))
     else return
     setPicked(from)
   }
@@ -118,7 +128,7 @@ export function FolderPicker({
     }
     const atEnd = e.currentTarget.selectionStart === e.currentTarget.value.length
     if (e.key === 'ArrowDown') move(1)
-    else if (e.key === 'ArrowUp' && e.metaKey) {
+    else if (e.key === 'ArrowUp' && (IS_MAC ? e.metaKey : e.altKey)) {
       e.preventDefault()
       up()
     } else if (e.key === 'ArrowUp') move(-1)
@@ -152,10 +162,11 @@ export function FolderPicker({
 
   const places = start
     ? [
-        ...start.places.map((path) => ({ path, label: path.slice(path.lastIndexOf('/') + 1) })),
+        ...start.places.map((path) => ({ path, label: baseName(path) })),
         { path: start.home, label: t('folder.home') },
-        { path: `${start.home}/Desktop`, label: t('folder.desktop') },
-        { path: `${start.home}/Documents`, label: t('folder.documents') },
+        { path: joinPath(start.home, 'Desktop'), label: t('folder.desktop') },
+        { path: joinPath(start.home, 'Documents'), label: t('folder.documents') },
+        ...(start.drives ?? []).map((path) => ({ path, label: path.replace(/[\\/]+$/, '') })),
       ]
     : []
 
@@ -167,12 +178,12 @@ export function FolderPicker({
         data-autofocus
         className="folder-input"
         value={query}
-        placeholder={t('folder.placeholder')}
+        placeholder={t('folder.placeholder', { example: IS_WIN ? '~\\…' : '~/…' })}
         aria-label={options.title}
         spellCheck={false}
         onChange={(e) => {
           // `~` allein meint das Home.
-          setQuery(e.target.value === '~' ? '~/' : e.target.value)
+          setQuery(e.target.value === '~' ? (IS_WIN ? '~\\' : '~/') : e.target.value)
           setPicked(null)
         }}
         onKeyDown={onKey}
@@ -235,10 +246,11 @@ export function FolderPicker({
           {!rows.length && (browsing ? current : start) && (
             <div className="folder-empty">
               {current?.error
-                ? t(`folder.${current.error}`)
+                ? // Nur macOS sperrt Ordner je App; woanders fehlt schlicht das Recht.
+                  t(current.error === 'denied' && !IS_MAC ? 'folder.noAccess' : `folder.${current.error}`)
                 : browsing
                   ? t('folder.noFolders')
-                  : t('folder.noProjects')}
+                  : t('folder.noProjects', { home: IS_WIN ? '~\\' : '~/', root: IS_WIN ? 'C:\\' : '/' })}
             </div>
           )}
         </div>
@@ -283,7 +295,7 @@ export function FolderPicker({
               .catch(() => undefined)
           }
         >
-          {t('folder.system')}
+          {t(systemPickerKey())}
         </button>
         {browsing && current && !current.error && creating === null && (
           <button className="dialog-btn plain" onClick={() => setCreating('')}>

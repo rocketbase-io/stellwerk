@@ -1,6 +1,7 @@
 // Gemeinsame Download-Helfer der großen Server (Kotlin, Spring Boot, LemMinX): streamen, Prüfsumme nebenher,
 // Fortschritt in Prozent, entpacken mit ditto (behält Rechte und Symlinks).
 import { execFile } from 'node:child_process'
+import { win32 } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -44,12 +45,29 @@ export async function download(
   }
 }
 
-/** Zip entpacken (macOS: ditto; sonst unzip). */
+/**
+ * Programm, das ein Zip entpackt. macOS: ditto, Linux: unzip. Windows hat kein unzip, bringt aber seit Windows 10
+ * (1803) bsdtar als `tar.exe` mit, das Zip liest – fest aus System32, nicht irgendein `tar` aus PATH (GNU tar aus
+ * Git für Windows kann kein Zip). Ohne `-P` lehnt bsdtar Einträge mit `..` und absolute Pfade ab.
+ */
+export function unzipCommand(
+  file: string,
+  cwd: string,
+  platform: string = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): [string, string[]] {
+  if (platform === 'darwin') return ['/usr/bin/ditto', ['-x', '-k', file, cwd]]
+  if (platform === 'win32')
+    return [
+      win32.join(env.SystemRoot || env.windir || 'C:\\Windows', 'System32', 'tar.exe'),
+      ['-xf', file, '-C', cwd],
+    ]
+  return ['unzip', ['-q', '-o', file, '-d', cwd]]
+}
+
+/** Zip entpacken (macOS: ditto, Windows: tar.exe, sonst unzip). */
 export const unzip = (file: string, cwd: string): Promise<void> =>
   new Promise((resolve, reject) => {
-    const [cmd, args] =
-      process.platform === 'darwin'
-        ? ['/usr/bin/ditto', ['-x', '-k', file, cwd]]
-        : ['unzip', ['-q', '-o', file, '-d', cwd]]
-    execFile(cmd, args, { timeout: 10 * 60_000 }, (e) => (e ? reject(e) : resolve()))
+    const [cmd, args] = unzipCommand(file, cwd)
+    execFile(cmd, args, { timeout: 10 * 60_000, windowsHide: true }, (e) => (e ? reject(e) : resolve()))
   })

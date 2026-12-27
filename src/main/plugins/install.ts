@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import * as tar from 'tar'
 import { t } from '@shared/i18n'
+import { winNameProblem } from '../files/names'
 import { MANIFEST_NAME } from './manifest'
 
 // Plugins aus GitHub-Releases, Datei `stellwerk-plugin.tgz` (z. B. aus `npm pack`). `owner/repo` = neuestes Release,
@@ -59,10 +60,26 @@ export function pickRelease(releases: unknown, name: string): Release | null {
 }
 
 /**
+ * true, wenn ein Eintrag des Archivs nicht entpackt werden darf: kein gewöhnlicher Pfad nach innen. Unter Windows
+ * außerdem Namen, die dort etwas anderes meinen als geschrieben – Gerätenamen (`NUL`, `COM1.js`), `datei:strom`
+ * (zweiter Datenstrom) und Punkt/Leerzeichen am Ende (Windows schneidet sie ab).
+ */
+export function badEntryPath(path: string, platform: string = process.platform): boolean {
+  if (path.startsWith('/') || /[\\\0]|^[a-z]:/i.test(path)) return true
+  const parts = path.split('/')
+  if (parts.includes('..')) return true
+  return platform === 'win32' && parts.some((p) => p !== '' && p !== '.' && winNameProblem(p))
+}
+
+/**
  * Entpackt ein Archiv nach `dest`. Erst wird das ganze Verzeichnis geprüft: nur Dateien und Ordner, keine Links,
  * keine Pfade nach außen, begrenzte Größe. Ein Ordner um das Manifest herum (`package/` bei npm) fällt weg.
  */
-export async function unpack(archive: string, dest: string): Promise<void> {
+export async function unpack(
+  archive: string,
+  dest: string,
+  platform: string = process.platform,
+): Promise<void> {
   const entries: { path: string; type: string; size: number }[] = []
   try {
     await tar.t({
@@ -74,11 +91,7 @@ export async function unpack(archive: string, dest: string): Promise<void> {
     throw new Error(t('plugins:errors.badArchive'))
   }
   const bad = entries.some(
-    ({ path, type }) =>
-      !['File', 'OldFile', 'Directory'].includes(type) ||
-      path.startsWith('/') ||
-      /[\\\0]|^[a-z]:/i.test(path) ||
-      path.split('/').includes('..'),
+    ({ path, type }) => !['File', 'OldFile', 'Directory'].includes(type) || badEntryPath(path, platform),
   )
   if (bad || !entries.length) throw new Error(t('plugins:errors.badArchive'))
   if (entries.length > MAX_FILES || entries.reduce((n, e) => n + e.size, 0) > MAX_UNPACKED)

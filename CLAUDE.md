@@ -8,6 +8,7 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
 - `pnpm install:app` – baut und ersetzt `/Applications/stellwerk.app` (`scripts/install-app.mjs`; läuft die App, tauscht
   ein abgekoppelter Prozess erst nach dem Beenden). `pnpm dev:sync` – Dev mit dem Stand der installierten App
 - `pnpm build` – `.app` nach `dist/mac-arm64/` (Ziel arm64 ist fest im Script: die CI baut auf einem Intel-Runner)
+- `pnpm build:linux`, `pnpm build:win` – AppImage/deb bzw. NSIS-Installer, jeweils auf dem eigenen System
 - Nach `pnpm install` läuft `postinstall`: electron-rebuild + `scripts/fix-node-pty.cjs` (chmod für spawn-helper,
   sonst „posix_spawnp failed“)
 
@@ -432,6 +433,25 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   nach dem Laden gesetzt). Datum/Zahlen über `locale()`. `{{context}}` ist in i18next reserviert. Sprache: Store
   `language` (`system` oder Code), Menü Darstellung › Sprache, Wechsel lädt die Fenster neu. Plugins bringen
   eigene Texte mit, aufgelöst im Main (`localize` in `plugins/manifest.ts`).
+- Windows (Beta, x64; lief dort noch nie, Tests `test/windows-*.test.ts` laufen überall – Plattform deshalb immer als
+  Parameter, `path.win32` statt `path`): Tabs laufen in PowerShell (`pwsh`, sonst `powershell.exe`; `pty/env.ts`).
+  Programme nur über `main/proc/program.ts` starten (`findProgram` kennt `.exe`/`.cmd`/`.bat`, `spawnProgram`/
+  `runProgram` immer `windowsHide`, `.cmd`/`.bat` über cmd.exe, nie `shell: true`; `killTree` = `taskkill /T /F`, Signale
+  gibt es nicht). Pfade nur über `shared/paths.ts` vergleichen und zerlegen (`\` und `/`, Großschreibung egal, auch im
+  Renderer). Befehle, die in einen Tab getippt werden: `shellLine`/`quote` (`pty/env.ts`, unter Windows `psQuote`), nie
+  `shQuote` direkt. Kein `ps`/`lsof`: ein dauerhaft laufendes PowerShell liefert die Prozessliste (`inspect/winProcs.ts`),
+  Ports `netstat`, den Ordner meldet die Shell bei jedem Prompt selbst (OSC 9;9, `pty/cwdOsc.ts`). Gruppen-Hook und
+  Statusline sind dort PowerShell-Skripte (`.ps1`, nur ASCII). App (`main/desktop.ts`): `setAppUserModelId` = `appId`
+  (sonst passt das Fenster nicht zur Verknüpfung von NSIS), Menüleiste immer sichtbar, die Alt-Taste allein wird
+  verschluckt (`before-input-event`; sie nähme dem Terminal den Fokus). Abmelden/Herunterfahren kommt ohne `before-quit`:
+  `session-end` am Fenster sichert den Stand, wartet auf nichts. Toasts unten rechts (`notify/place.ts`), bei einer
+  Nachfrage blinkt die Taskleiste. Speichern und Store ersetzen Dateien mit Wiederholung (`files/replace.ts`: Virenscanner halten
+  sie kurz offen), Namen prüft `files/names.ts` (Gerätenamen, `cmdSafe` für Argumente an `.cmd`). Rechnerkennung des
+  Sync aus der Registry (`sync/machine.ts`). Es fehlen: Diktat, Dev-Hooks (kein SIGUSR1/2); Geräte im WLAN ungetestet.
+- Menü außerhalb von macOS: was dort im App-Menü steht (Über, Lizenzen, Updates), liegt unter „Hilfe“ (`aboutItems()`).
+  Kürzel `Ctrl+Shift+<Taste>` (`key()`), Ausnahmen in `OTHER_KEYS` (`main/desktop.ts`); nie `Ctrl+Alt+<Buchstabe>` (=
+  AltGr, das Menü spränge beim Tippen von € an). Kürzel ohne Umschalttaste, die im Terminal der Shell gehören (Ctrl+Z,
+  X, Y, G), zeigt das Menü nur an (`shownOnly`). `test/windows-app.test.ts` prüft Doppelbelegungen.
 
 ## Releases
 
@@ -440,7 +460,7 @@ Lizenztexte der enthaltenen Pakete: `scripts/licenses.mjs` sammelt sie bei jedem
 wenn ein Text fehlt oder die Lizenz nicht in `ALLOWED` steht. Neue Vite-Builds brauchen das Plugin auch.
 
 Updates (`main/update/`, electron-updater, `shared/update.ts`): Kanal Stabil = `releases/latest`, Vorab = `develop-latest`;
-je Release `latest-mac.yml` + ZIP, `latest-linux.yml`/`latest-linux-arm64.yml` + AppImage. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
+je Release `latest-mac.yml` + ZIP, `latest-linux.yml`/`latest-linux-arm64.yml` + AppImage, `latest.yml` + Windows-Installer. Nur CI-Builds (`app-update.yml` in der App, gleiche Developer ID), sonst `off`. Lädt im
 Hintergrund, spielt beim Beenden ein oder auf Klick (`installUpdate`: fragt, `shutDown()`, dann `quitAndInstall`) – nie
 von selbst. Nummern vergibt `scripts/release-version.mjs`: Vorabversionen müssen neuer als das letzte stabile Release sein.
 
@@ -449,8 +469,8 @@ Tests, Plugin-Build. Tests dürfen daher weder Electron noch node-pty noch macOS
 
 `.github/workflows/release.yml`, nur manuell (Actions-Minuten sparen): Kanal `develop-latest` → Release
 `develop-latest` (wird ersetzt), Kanal `latest` (nur von `main`) → `vX.Y.Z` (Patch automatisch oder eingegebene Version).
-Jobs: `version` → `mac` und `linux` (x64, arm64; AppImage + deb) parallel, nur Artefakte → `release` veröffentlicht alles
-zusammen. Probelauf `dry_run` (auch von Feature-Branches): nur `linux`, Pakete bleiben Artefakte des Laufs. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`,
+Jobs: `version` → `mac`, `linux` (x64, arm64; AppImage + deb) und `windows` (x64, NSIS) parallel, nur Artefakte → `release` veröffentlicht alles
+zusammen. Probelauf `dry_run` (auch von Feature-Branches): nur `linux` und `windows` (unsigniert, ohne Environment), Pakete bleiben Artefakte des Laufs. Feste Asset-Namen (`stellwerk-macos-arm64.dmg`, `stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`, `stellwerk-windows-x64.exe`,
 Vorab mit `stellwerk-develop-…`) – Download-Links hängen daran, also nicht umbenennen. Linux: node-pty ohne Prebuilds
 (baut beim Install), `/proc` statt lsof, Updates nur fürs AppImage (`APPIMAGE`), `deb.depends` vollständig pflegen
 (ersetzt die Standardliste). Unter Wayland kommen Meldungen als Benachrichtigungen des Systems (`notify/wayland.ts`:
@@ -461,5 +481,12 @@ bringt ein AppArmor-Profil mit. Die CI baut mit
 `electron-builder.signed.yml` (erweitert `electron-builder.yml`): Developer ID der rocketbase GmbH, Hardened Runtime,
 Entitlements `resources/entitlements.signed.plist` (JIT, Library Validation aus für node-pty, Mikrofon fürs Diktat),
 notarisiert über einen App-Store-Connect-API-Key. Secrets im GitHub-Environment `signing` (nur `main`/`develop`).
+Windows (`docs/windows-signing.md`): Installer je Nutzer, node-pty aus `prebuilds/win32-x64` (Install ohne Skripte,
+`npmRebuild=false`). Signiert wird im Bau über `scripts/sign-windows.mjs` (`win.signtoolOptions.sign`, Azure Artifact
+Signing, Anmeldung per OIDC über `azure/login`, kein Secret) – nie nachträglich, sonst stimmt die Prüfsumme in
+`latest.yml` nicht. `publisherName` (`CN=rocketbase.io software productions GmbH`) muss dem Zertifikat entsprechen:
+daran prüft jede installierte App das nächste Update. Auf Klick installiert er still und startet die App wieder
+(`installArgs` in `shared/update.ts`). Im Code: siehe Fallstricke › Windows; node-pty kennt keine Signale, git nicht
+`detached`. Auf einem Windows-Rechner lief die App noch nie.
 Lokale Builds bleiben ad-hoc (`identity: '-'`, ohne Hardened Runtime). Neue native Helfer oder Rechte → Entitlements
 prüfen, sonst startet die signierte App bzw. der Helfer nicht.

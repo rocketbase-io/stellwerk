@@ -5,12 +5,17 @@ const INTERPRETERS = /^(node|bun|deno|python[\d.]*|ruby)$/
 
 function base(token: string): string {
   const name = token.split('/').pop() ?? token
-  return name.replace(/\.(m?js|cjs|ts|py)$/, '').toLowerCase()
+  return name.replace(/\.(m?js|cjs|ts|py|exe|cmd)$/i, '').toLowerCase()
+}
+
+/** Windows: Pfade mit Leerzeichen stehen in Anführungszeichen und trennen mit `\`. */
+function split(args: string): string[] {
+  return (args.match(/"[^"]*"|\S+/g) ?? []).map((t) => t.replace(/^"|"$/g, '').replace(/\\/g, '/'))
 }
 
 /** Erkennt ein KI-CLI anhand der Kommandozeile eines Prozesses. */
 export function detectTool(args: string): ToolKind {
-  const tokens = args.trim().split(/\s+/)
+  const tokens = split(args)
   if (tokens.length === 0 || !tokens[0]) return 'none'
   let name = base(tokens[0])
   if (INTERPRETERS.test(name)) {

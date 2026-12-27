@@ -92,7 +92,7 @@ export function QuickOpen({ g, onClose }: { g: GroupEditor; onClose(): void }): 
           <span>{t('quickOpen.select')}</span>
           <span>{t('quickOpen.open')}</span>
           <span>{t('quickOpen.close')}</span>
-          <span className="qo-foot-right">{IS_MAC ? '⌘P' : t('keys.ctrlShift', { key: 'P' })}</span>
+          <span className="qo-foot-right">{IS_MAC ? '⌘P' : t('keys.ctrlShift', { key: 'N' })}</span>
         </div>
       </div>
     </div>

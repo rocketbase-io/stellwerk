@@ -2,6 +2,7 @@
 // IntelliJ mit „Data Sources“ aus der Spring-Konfiguration tut. Rein bis auf `findDatasource` – testbar.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { toPosix } from '@shared/paths'
 
 export interface PgConnection {
   host: string
@@ -127,7 +128,8 @@ export function findDatasource(root: string, env: NodeJS.ProcessEnv = process.en
     if (!part) continue
     // Spätere (allgemeinere) Dateien füllen nur Lücken.
     merged = { ...part, ...Object.fromEntries(Object.entries(merged).filter(([, v]) => v)) }
-    merged.source ??= relative(root, file)
+    // Mit `/` wie alle Pfade im Projekt, auch unter Windows.
+    merged.source ??= toPosix(relative(root, file))
   }
   if (!merged.host || !merged.database) return null
   return {

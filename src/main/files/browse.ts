@@ -2,7 +2,9 @@ import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { BrowseEntry, BrowseListing, BrowseStart, ProjectKind } from '@shared/dialogs'
-import { isBroadRoot, isInside, isProtectedDir } from './guard'
+import { isWinPath } from '@shared/paths'
+import { isBroadRoot, isInside, isProtectedDir, pathOf } from './guard'
+import { winNameProblem } from './names'
 
 // Ordner für die eigene Ordnerauswahl. Aufgelistet wird nur, was der Nutzer ansteuert; in Unterordner schaut
 // stellwerk von selbst nur, um Projekte zu erkennen – nie in geschützte Ordner (macOS fragte sonst für jeden nach).
@@ -28,11 +30,45 @@ export function projectKind(names: readonly string[]): ProjectKind | null {
   return MARKERS.find(([file]) => set.has(file))?.[1] ?? null
 }
 
-/** `~` auflösen; sonst nur absolute Pfade. */
-export function expandPath(path: string, home = homedir()): string | null {
+/** `~` auflösen; sonst nur absolute Pfade (unter Windows mit Laufwerk oder `\\server`). */
+export function expandPath(
+  path: string,
+  home = homedir(),
+  platform: string = process.platform,
+): string | null {
   const p = path.trim()
-  if (p === '~' || p.startsWith('~/')) return resolve(home, p.slice(2))
-  return p.startsWith('/') ? resolve(p) : null
+  const win = platform === 'win32'
+  const { resolve } = pathOf(platform)
+  if (p === '~' || p.startsWith('~/') || (win && p.startsWith('~\\'))) return resolve(home, p.slice(2))
+  if (!win) return p.startsWith('/') ? resolve(p) : null
+  // `C:` allein hieße der Arbeitsordner auf diesem Laufwerk, `\x` der Ordner auf dem des Prozesses – beides nicht gemeint.
+  if (/^[A-Za-z]:$/.test(p)) return `${p}\\`
+  return isWinPath(p) ? resolve(p) : null
+}
+
+/**
+ * Vorhandene Laufwerke (`C:\`, `D:\` …). Ein getrenntes Netzlaufwerk antwortet erst nach vielen Sekunden – was nicht
+ * binnen `timeoutMs` da ist, fehlt in der Liste.
+ */
+export async function listDrives(
+  timeoutMs = 400,
+  probe: (root: string) => Promise<boolean> = (root) =>
+    stat(root).then(
+      () => true,
+      () => false,
+    ),
+): Promise<string[]> {
+  const roots = Array.from({ length: 26 }, (_, i) => `${String.fromCharCode(65 + i)}:\\`)
+  const found = await Promise.all(
+    roots.map((root) => {
+      let timer: NodeJS.Timeout | undefined
+      const late = new Promise<boolean>((done) => {
+        timer = setTimeout(() => done(false), timeoutMs)
+      })
+      return Promise.race([probe(root).catch(() => false), late]).finally(() => clearTimeout(timer))
+    }),
+  )
+  return roots.filter((_, i) => found[i])
 }
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
@@ -79,7 +115,12 @@ export async function browseDir(input: string, hidden = false, home = homedir())
  * Anfang der Auswahl: Projekte, die neben den offenen liegen, dazu zuletzt benutzte Ordner. `open` = Ordner der
  * Gruppen, `recent` = Ordner früherer Sessions (neueste zuerst).
  */
-export async function browseStart(open: string[], recent: string[], home = homedir()): Promise<BrowseStart> {
+export async function browseStart(
+  open: string[],
+  recent: string[],
+  home = homedir(),
+  platform: string = process.platform,
+): Promise<BrowseStart> {
   const opened = new Set(open.map((p) => resolve(p)))
   const places: string[] = []
   for (const p of [...open, ...recent]) {
@@ -102,17 +143,26 @@ export async function browseStart(open: string[], recent: string[], home = homed
   return {
     home,
     places: places.slice(0, 6),
+    // Windows: ohne die Laufwerke käme man nur durch Tippen auf eine andere Platte (es gibt keine gemeinsame Wurzel).
+    ...(platform === 'win32' ? { drives: await listDrives() } : {}),
     // Schon offene ans Ende: meist sucht man ein anderes.
     suggestions: [...all.filter((e) => !e.open), ...all.filter((e) => e.open)].slice(0, 500),
   }
 }
 
 /** Neuer Ordner in `parent`; liefert seinen Pfad. */
-export async function browseCreate(parent: string, name: string, home = homedir()): Promise<string> {
-  const dir = expandPath(parent, home)
+export async function browseCreate(
+  parent: string,
+  name: string,
+  home = homedir(),
+  platform: string = process.platform,
+): Promise<string> {
+  const dir = expandPath(parent, home, platform)
   const clean = name.trim()
   if (!dir || !clean || clean === '.' || clean === '..' || /[/\0]/.test(clean))
     throw new Error('invalid name')
+  // Windows legte `a\b` als zwei Ordner an und machte aus `neu.` still `neu`.
+  if (platform === 'win32' && winNameProblem(clean)) throw new Error('invalid name')
   const path = join(dir, clean)
   await mkdir(path)
   return path

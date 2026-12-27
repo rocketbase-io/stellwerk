@@ -4,6 +4,8 @@
 import type { LspLang } from '@shared/types'
 import { JAVA_SETTINGS, javaInitOptions } from './protocol'
 import { ESLINT_CONFIG, eslintWorkingDirectory } from './eslint'
+import { baseName } from '@shared/paths'
+import { fileUri } from './paths'
 
 export interface ServerConfig {
   id: LspLang
@@ -288,7 +290,7 @@ export const SERVERS: ServerConfig[] = [
       problems: { shortenToSingleLine: false },
       nodePath: null,
       workingDirectory: { directory: eslintWorkingDirectory(root, files, scope ?? root), '!cwd': false },
-      workspaceFolder: { uri: `file://${root}`, name: root.split('/').pop() },
+      workspaceFolder: { uri: fileUri(root), name: baseName(root) },
     }),
   },
   {

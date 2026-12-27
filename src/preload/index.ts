@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { IPC, type StellwerkApi } from '../shared/types'
+import { winBuildNumber, type StellwerkEnv } from '../shared/names'
 
 function listen<A extends unknown[]>(channel: string, cb: (...args: A) => void): () => void {
   const handler = (_e: IpcRendererEvent, ...args: unknown[]): void => cb(...(args as A))
@@ -192,3 +193,10 @@ const api: StellwerkApi = {
 }
 
 contextBridge.exposeInMainWorld('stellwerk', api)
+
+// Feste Angaben zum System, ohne IPC: xterm braucht den Stand von ConPTY, bevor das erste Terminal entsteht.
+const env: StellwerkEnv = {
+  platform: process.platform,
+  winBuild: process.platform === 'win32' ? winBuildNumber(process.getSystemVersion()) : 0,
+}
+contextBridge.exposeInMainWorld('stellwerkEnv', env)

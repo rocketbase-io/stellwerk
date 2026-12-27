@@ -88,7 +88,8 @@ You need a Mac with Apple Silicon and [Claude Code](https://docs.claude.com/en/d
 
 **Preview build:** the [releases](https://github.com/rocketbase-io/stellwerk/releases) contain a DMG from the
 development branch, signed and notarized by Apple: open the DMG and drag stellwerk to Applications. From then on it
-updates itself. The channel, stable or preview, is in the **stellwerk** menu under _Update channel_.
+updates itself. The channel, stable or preview, is in the **stellwerk** menu under _Update channel_ (on Linux and
+Windows in the **Help** menu).
 
 **From source** (Node.js 24 and pnpm):
 
@@ -114,7 +115,7 @@ Architecture, translations, styles, releases and the dev hooks for automated scr
 
 **Stack:** Electron 45 · React 19 · TypeScript · electron-vite · xterm.js 6 · node-pty · Monaco · i18next
 
-Developed and tested on macOS (Apple Silicon). Linux builds (AppImage, `.deb`) exist but have not been tested on a real desktop yet; Windows is prepared but untested.
+Developed and tested on macOS (Apple Silicon). Linux builds (AppImage, `.deb`) exist but have not been tested on a real desktop yet. The same goes for Windows: the CI builds a signed installer for x64, and nobody has run it on a Windows machine so far.
 
 ## Contributing and license
 

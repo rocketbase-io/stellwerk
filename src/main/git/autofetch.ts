@@ -1,5 +1,6 @@
 import { resolve } from 'node:path'
 import { isBroadRoot } from '../files/guard'
+import { dirKey, realDir } from './canon'
 import { git, type GitOut } from './run'
 
 // Ruft die Remotes der offenen Projekte von selbst ab, damit „↓3“ neben dem Branch stimmt, auch ohne dass jemand die
@@ -24,7 +25,9 @@ const last = new Map<string, { at: number; fails: number }>()
 async function repoKey(dir: string): Promise<string | null> {
   const r = await git(dir, ['rev-parse', '--git-common-dir', '--show-toplevel'], { timeoutMs: 5000 })
   const [common, top] = r.stdout.trim().split('\n')
-  return r.ok && common && top && !isBroadRoot(top) ? resolve(dir, common) : null
+  // Aus einem Unterordner nennt git das Verzeichnis relativ, aus der Wurzel absolut – und unter Windows in anderer
+  // Schreibweise als der Ordner des Tabs. Ein Repo braucht einen Schlüssel, sonst liefen zwei Abrufe nebeneinander.
+  return r.ok && common && top && !isBroadRoot(top) ? dirKey(realDir(resolve(dir, common))) : null
 }
 
 /**

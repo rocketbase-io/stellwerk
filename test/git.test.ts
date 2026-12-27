@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -18,13 +18,15 @@ const git = (cwd: string, ...args: string[]): string =>
   )
 
 beforeAll(() => {
+  // Bewusst nicht weiter aufgelöst: unter Windows behält der Temp-Ordner so seine Kurznamen (`RUNNER~1`), während git
+  // lange nennt – `readGit` muss beides als denselben Ordner erkennen.
   root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-git-')))
   const repo = join(root, 'repo')
-  execFileSync('mkdir', ['-p', repo, join(root, 'plain')])
+  for (const d of [repo, join(root, 'plain')]) mkdirSync(d, { recursive: true })
   git(repo, 'init', '-q')
   git(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
   git(repo, 'worktree', 'add', '-q', '-b', 'feature-x', join(root, 'wt-feature'))
-  execFileSync('mkdir', ['-p', join(repo, 'sub')])
+  mkdirSync(join(repo, 'sub'))
 })
 
 afterAll(() => rmSync(root, { recursive: true, force: true }))

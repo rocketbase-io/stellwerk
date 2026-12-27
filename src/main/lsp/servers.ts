@@ -1,12 +1,12 @@
 // Startbefehle der Language Server außer Java (das kommt aus `jdtls.ts`). Alle sind Open Source und werden beim
 // ersten Bedarf mit dem npm des Nutzers nach `userData/lsp/npm` installiert (feste Versionen). JavaScript-Server
 // laufen mit dem Node in Electron (`ELECTRON_RUN_AS_NODE`) – unabhängig davon, welches Node nvm gerade wählt.
-import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import type { BuiltinLsp } from '@shared/types'
+import { withPath, exeName, findProgram, runProgram, venvBin } from '../proc/program'
 import { findDatasource, projectHasPgConfig } from './datasource'
 import type { SystemLang } from './system'
 
@@ -43,13 +43,34 @@ export interface Launch {
   paths?: Record<string, string>
 }
 
+// Namen der Pakete mit dem Programm, wie sie `@postgres-language-server/cli` als optionalDependencies nennt
+// (nur macOS trägt das volle Rust-Ziel im Namen).
 const NATIVE_ARCH: Record<string, string> = {
   'darwin-arm64': 'aarch64-apple-darwin',
   'darwin-x64': 'x86_64-apple-darwin',
-  'linux-arm64': 'aarch64-unknown-linux-gnu',
-  'linux-x64': 'x86_64-unknown-linux-gnu',
-  'win32-x64': 'x86_64-pc-windows-msvc',
-  'win32-arm64': 'aarch64-pc-windows-msvc',
+  'linux-arm64': 'aarch64-linux-gnu',
+  'linux-x64': 'x86_64-linux-gnu',
+  'win32-x64': 'x86_64-windows-msvc',
+  'win32-arm64': 'aarch64-windows-msvc',
+}
+
+/** Programm des Postgres Language Servers, relativ zu `node_modules`. */
+export function pgServerBinary(platform: string = process.platform, arch: string = process.arch): string {
+  const target = NATIVE_ARCH[`${platform}-${arch}`] ?? 'aarch64-apple-darwin'
+  return `@postgres-language-server/cli-${target}/${exeName('postgres-language-server', platform)}`
+}
+
+/** Virtuelle Umgebung des Projekts: Ordner mit `python` (`bin`, unter Windows `Scripts`), sonst null. */
+export function findVenv(
+  root: string,
+  platform: string = process.platform,
+  exists: (file: string) => boolean = existsSync,
+): string | null {
+  return (
+    ['.venv', 'venv', 'env']
+      .map((d) => venvBin(join(root, d), platform))
+      .find((d) => exists(join(d, exeName('python', platform)))) ?? null
+  )
 }
 
 /** Paketordner mit allen Abhängigkeiten installiert? (Version wie verlangt.) */
@@ -73,23 +94,23 @@ export async function npmInstall(npmDir: string, lang: NpmLang, path: string): P
       '{ "private": true, "name": "stellwerk-language-servers" }\n',
     )
   const specs = Object.entries(NPM_PACKAGES[lang]).map(([n, v]) => `${n}@${v}`)
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+  const env: NodeJS.ProcessEnv = { ...withPath(path) }
   for (const k of Object.keys(env)) if (/^(ELECTRON_|VITE_|npm_)/.test(k)) delete env[k]
-  await new Promise<void>((resolve, reject) =>
-    execFile(
-      'npm',
-      ['install', '--no-audit', '--no-fund', '--loglevel=error', '--save-exact', ...specs],
-      { cwd: npmDir, env, timeout: 10 * 60_000, maxBuffer: 8 << 20 },
-      (err, _out, stderr) => {
-        if (!err) return resolve()
-        const e = new Error(stderr.trim().split('\n').slice(-3).join(' ') || err.message) as Error & {
-          code?: string
-        }
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') e.code = 'no-node'
-        reject(e)
-      },
-    ),
+  // Unter Windows ist npm eine `.cmd`: erst suchen, dann über `runProgram` (startet sie sicher über cmd.exe).
+  const npm = findProgram('npm', { path })
+  if (!npm) throw Object.assign(new Error('npm: nicht gefunden'), { code: 'no-node' })
+  const r = await runProgram(
+    npm,
+    ['install', '--no-audit', '--no-fund', '--loglevel=error', '--save-exact', ...specs],
+    { cwd: npmDir, env, timeoutMs: 10 * 60_000, maxBytes: 8 << 20 },
   )
+  if (r.code === 0) return
+  const e = new Error(
+    r.stderr.trim().split('\n').slice(-3).join(' ') ||
+      `npm install: ${r.code === null ? 'abgebrochen' : `exit ${r.code}`}`,
+  ) as Error & { code?: string }
+  if (/\bENOENT\b/.test(r.stderr) && r.code === null) e.code = 'no-node'
+  throw e
 }
 
 /** Node aus Electron: dieselbe Binärdatei, als Node gestartet. */
@@ -103,7 +124,6 @@ export async function launch(
   ctx: { npmDir: string; dataDir: string; root: string; env: NodeJS.ProcessEnv },
 ): Promise<Launch> {
   const mod = (p: string): string => join(ctx.npmDir, 'node_modules', p)
-  const plat = `${process.platform}-${process.arch}`
   switch (lang) {
     case 'typescript':
       return {
@@ -136,11 +156,9 @@ export async function launch(
     }
     case 'python': {
       // Virtuelle Umgebung des Projekts vorne in den PATH: Pyright fragt `python` nach den Suchpfaden.
-      const venv = ['.venv', 'venv', 'env']
-        .map((d) => join(ctx.root, d, 'bin'))
-        .find((d) => existsSync(join(d, 'python')))
+      const venv = findVenv(ctx.root)
       const env = venv
-        ? { ...ctx.env, PATH: `${venv}:${ctx.env.PATH ?? ''}`, VIRTUAL_ENV: join(venv, '..') }
+        ? { ...ctx.env, PATH: `${venv}${delimiter}${ctx.env.PATH ?? ''}`, VIRTUAL_ENV: join(venv, '..') }
         : ctx.env
       return electronNode(mod('pyright/langserver.index.js'), ['--stdio'], env)
     }
@@ -175,10 +193,7 @@ export async function launch(
       }
     }
     case 'sql': {
-      const arch = NATIVE_ARCH[plat] ?? 'aarch64-apple-darwin'
-      const exe = mod(
-        `@postgres-language-server/cli-${arch}/postgres-language-server${process.platform === 'win32' ? '.exe' : ''}`,
-      )
+      const exe = mod(pgServerBinary())
       const args = ['lsp-proxy']
       let note: string | undefined
       if (!projectHasPgConfig(ctx.root)) {

@@ -2,17 +2,16 @@ import { app, BrowserWindow, Notification, screen } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { IPC, type Toast, type ToastKind } from '@shared/types'
+import { TOAST_CARD_H, TOAST_WIDTH, toastBounds } from './place'
 import { isWayland } from './wayland'
 
-const WIDTH = 340
-const CARD_H = 68
-const GAP = 8
-const MARGIN = 14
+const WIDTH = TOAST_WIDTH
+const CARD_H = TOAST_CARD_H
 const MAX_TOASTS = 4
 const LIFETIME: Record<ToastKind, number> = { done: 7000, question: 20000 }
 
 /**
- * Eigene, kleine Toasts oben rechts (gleich auf macOS, Windows und Linux):
+ * Eigene, kleine Toasts rechts im Arbeitsbereich (macOS und Linux oben, Windows unten über der Taskleiste, `place.ts`):
  * grün = fertig, blau = Nachfrage. Klick springt zur Session. Unter Wayland stattdessen Benachrichtigungen des
  * Systems (`wayland.ts`): gleiche Meldungen, gleiche Dauer, Klick ebenso.
  */
@@ -24,6 +23,7 @@ export class Notifier {
   /** Erst beim ersten Gebrauch: vor `app.ready` weiß Electron es noch nicht. */
   private systemMode: boolean | null = null
   private native = new Map<string, Notification>()
+  private flashing: BrowserWindow | null = null
 
   private get system(): boolean {
     return (this.systemMode ??= isWayland() && Notification.isSupported())
@@ -54,6 +54,23 @@ export class Notifier {
     )
     this.render()
     if (kind === 'question' && process.platform === 'darwin') app.dock?.bounce('informational')
+    if (kind === 'question' && process.platform === 'win32') this.flash()
+  }
+
+  /** Windows: das Symbol in der Taskleiste blinkt, bis das Fenster den Fokus bekommt (von selbst hört es nicht auf). */
+  private flash(): void {
+    const main = this.getMainWin()
+    if (!main || main.isDestroyed() || main.isFocused() || this.flashing === main) return
+    this.flashing = main
+    main.flashFrame(true)
+    const stop = (): void => {
+      main.off('focus', stop)
+      main.off('closed', stop)
+      if (this.flashing === main) this.flashing = null
+      if (!main.isDestroyed()) main.flashFrame(false)
+    }
+    main.on('focus', stop)
+    main.on('closed', stop)
   }
 
   /** Meldungen eines Tabs entfernen (z. B. wenn der Nutzer ihn öffnet). */
@@ -174,9 +191,12 @@ export class Notifier {
     if (this.toasts.length === 0) {
       // Nicht verstecken, nur leeren und klick-durchlässig machen: jedes erneute Einblenden lässt macOS
       // zum Space des Fensters springen, falls es dort festhängt – man flog aus dem Vollbild auf den Schreibtisch.
+      // Das gilt nur für macOS. Sonst verstecken: ein unsichtbares Fenster auf der obersten Ebene stört
+      // Anwendungen im Vollbild (Spiele, Videos), und Spaces gibt es dort nicht.
       if (this.win && !this.win.isDestroyed()) {
         this.win.webContents.send(IPC.toasts, [])
         this.win.setIgnoreMouseEvents(true)
+        if (process.platform !== 'darwin') this.win.hide()
       }
       return
     }
@@ -184,14 +204,20 @@ export class Notifier {
     if (!this.ready) return // markReady() rendert erneut
     const main = this.getMainWin()
     const display = main ? screen.getDisplayMatching(main.getBounds()) : screen.getPrimaryDisplay()
-    const area = display.workArea
-    const height = this.toasts.length * (CARD_H + GAP) + GAP
-    win.setBounds({
-      x: Math.round(area.x + area.width - WIDTH - MARGIN),
-      y: Math.round(area.y + MARGIN),
-      width: WIDTH,
-      height,
-    })
+    const bounds = toastBounds(display.workArea, this.toasts.length)
+    win.setBounds(bounds)
+    // Windows: liegt das Fenster noch auf einem Bildschirm mit anderer Skalierung, rechnet das erste `setBounds` mit
+    // dessen Faktor – Größe oder Lage stimmen dann nicht. Auf dem Zielbildschirm angekommen, stimmt das zweite.
+    if (process.platform === 'win32') {
+      const now = win.getBounds()
+      if (
+        now.x !== bounds.x ||
+        now.y !== bounds.y ||
+        now.width !== bounds.width ||
+        now.height !== bounds.height
+      )
+        win.setBounds(bounds)
+    }
     win.webContents.send(IPC.toasts, this.toasts)
     win.setIgnoreMouseEvents(false)
     if (!win.isVisible()) {

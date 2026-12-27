@@ -200,7 +200,7 @@
       "track": "Track {{n}}"
     },
     "folder": {
-      "placeholder": "Search projects or type a path (~/…)",
+      "placeholder": "Search projects or type a path ({{example}})",
       "projects": "Projects",
       "home": "Home",
       "desktop": "Desktop",
@@ -208,15 +208,18 @@
       "up": "Up one level",
       "into": "Open folder",
       "isOpen": "already open",
-      "noProjects": "No matching project. Type ~/ or / to browse your folders.",
+      "noProjects": "No matching project. Type {{home}} or {{root}} to browse your folders.",
       "noFolders": "No subfolders",
       "missing": "This folder doesn't exist.",
       "denied": "macOS does not let stellwerk access this folder.",
+      "noAccess": "stellwerk is not allowed to access this folder.",
       "newFolder": "New folder",
       "newName": "Name of the new folder",
       "create": "Create",
       "createFailed": "Can't create this folder here.",
       "system": "Choose in Finder…",
+      "systemWin": "Choose in Explorer…",
+      "systemOther": "Choose in file manager…",
       "cancel": "Cancel",
       "okNamed": "{{ok}} “{{name}}”",
       "hint": "↑↓ select · ↩ confirm · ⇥ into the folder · ⇧⇥ up one level"
@@ -280,7 +283,7 @@
       "urlPlaceholder": "detected, or e.g. localhost:3000",
       "env": "Environment variables",
       "custom": "Custom profile",
-      "profilesHint": "Shown below the project in the sidebar and always run in the project folder, never in a worktree. Stored only on this Mac, unencrypted.",
+      "profilesHint": "Shown below the project in the sidebar and always run in the project folder, never in a worktree. Stored only on this device, unencrypted.",
       "parts": "Parts on their own ({{n}})",
       "pages": "Detected pages"
     },
@@ -305,7 +308,7 @@
       "addressPlaceholder": "Address or search",
       "editAddress": "Change address",
       "startTitle": "Where to?",
-      "startHint": "Enter opens the page. ⌘-click links in the terminal to open them here."
+      "startHint": "Enter opens the page. {{key}}-click links in the terminal to open them here."
     },
     "pins": {
       "label": "Pinned links",
@@ -401,7 +404,7 @@
     },
     "bottom": {
       "newTerminal": "New terminal in this project",
-      "closePanel": "Close panel (⌘J)",
+      "closePanelKey": "Close panel ({{key}})",
       "problemsTitle": "Errors and warnings in open files",
       "problems": "Problems"
     },
@@ -537,7 +540,9 @@
       "searchTimeout": "Search stopped after 15 s – results incomplete",
       "searchFailed": "Search failed",
       "exists": "“{{name}}” already exists",
+      "fileBusy": "“{{name}}” is currently open in another program. Try again in a moment.",
       "gone": "“{{name}}” no longer exists",
+      "writeProtected": "“{{name}}” is read-only.",
       "prettierExit": "Prettier exited with code {{code}}",
       "renameRoot": "The project folder itself can't be renamed",
       "deleteRoot": "The project folder itself can't be deleted",
@@ -560,7 +565,7 @@
       "followTitle": "Follow: open files that Claude (or another program) changes and jump to the change",
       "follow": "Follow",
       "showProblems": "Show problems",
-      "gotoLine": "Go to line (⌃G)",
+      "gotoLineKey": "Go to line ({{key}})",
       "position": "Ln {{line}}, Col {{col}}",
       "selected": "({{count}} selected)",
       "cursors": "{{count}} cursors",
@@ -632,7 +637,7 @@
       "toggle": "Toggle replace",
       "withRegex": "Replace with ($1 = group)",
       "with": "Replace with",
-      "allTitle": "Replace all matches (⌘↵)",
+      "allTitleKey": "Replace all matches ({{key}})",
       "confirmCount": "Replace {{count}}?",
       "all": "All",
       "inFile": "Replace in this file",
@@ -712,7 +717,7 @@
       "rollbackFile": "Git: Roll back file to last commit",
       "stage": "Git: Stage file",
       "nothingToRollback": "The selection has no changes against the last commit.",
-      "rolledBack": "Rolled back to the last commit – not saved yet (⌘Z undoes it).",
+      "rolledBackKey": "Rolled back to the last commit – not saved yet ({{key}} undoes it).",
       "staged": "Staged.",
       "annotate": "Annotate (Git Blame)",
       "annotateOff": "Hide annotation",
@@ -901,8 +906,8 @@
       "more": "More actions",
       "fileCount_one": "{{count}} file",
       "fileCount_other": "{{count}} files",
-      "commitPlaceholder": "Commit message for {{name}} (⌘↩)",
-      "commitAndPushTitle": "Commit, then push (⌘⇧↩)",
+      "commitPlaceholderKey": "Commit message for {{name}} ({{key}})",
+      "commitAndPushTitleKey": "Commit, then push ({{key}})",
       "commitAndPush": "& Push",
       "openInEditor": "Open in editor",
       "takeOurs": "Take your version of the file",
@@ -1595,7 +1600,8 @@
       "editorSettings": "Editor settings…",
       "projectSettings": "Project settings",
       "licenses": "Licenses",
-      "about": "About stellwerk"
+      "about": "About stellwerk",
+      "help": "Help"
     },
     "groupMenu": {
       "newTerminal": "New terminal in project",
@@ -1895,7 +1901,7 @@
     },
     "devices": {
       "title": "Devices on Wi-Fi",
-      "intro": "Read, control or take over tabs on another Mac running stellwerk – directly from device to device on the local network, encrypted and without a server.",
+      "intro": "Read, control or take over tabs on another computer running stellwerk – directly from device to device on the local network, encrypted and without a server.",
       "on": "On",
       "off": "Off",
       "dismiss": "Dismiss",
@@ -1915,7 +1921,7 @@
       "unpairDetail": "The device no longer sees your tabs. To connect again you have to pair again.",
       "cancel": "Cancel",
       "found": "Found on the network",
-      "noneFound": "No other device found. stellwerk must be running on the other Mac with the feature turned on.",
+      "noneFound": "No other device found. stellwerk must be running on the other computer with the feature turned on.",
       "pair": "Pair",
       "manual": "Address",
       "connect": "Connect",

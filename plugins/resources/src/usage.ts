@@ -45,6 +45,63 @@ export function parsePs(text: string, platform = 'darwin'): Proc[] {
   })
 }
 
+/**
+ * Windows hat kein `ps`: Prozessliste über PowerShell (CIM), je Zeile `pid ppid speicher cpuzeit name`. Die
+ * Auslastung gibt es dort nicht fertig, nur die verbrauchte Rechenzeit (Kern + Nutzer, in 100 ns) – `winUsage` rechnet
+ * sie aus zwei Messungen. Ohne doppelte Anführungszeichen, damit der Text unverändert als ein Argument ankommt.
+ */
+export const WIN_PS_ARGS = [
+  '-NoLogo',
+  '-NoProfile',
+  '-NonInteractive',
+  '-Command',
+  [
+    "Get-CimInstance -Query 'SELECT ProcessId,ParentProcessId,WorkingSetSize,KernelModeTime,UserModeTime,Name FROM Win32_Process'",
+    "| ForEach-Object { '{0} {1} {2} {3} {4}' -f $_.ProcessId, $_.ParentProcessId, $_.WorkingSetSize, ($_.KernelModeTime + $_.UserModeTime), $_.Name }",
+  ].join(' '),
+]
+
+export interface WinSample {
+  at: number
+  /** Rechenzeit je Prozess in ms. */
+  time: Map<number, number>
+}
+
+/** Ausgabe von `WIN_PS_ARGS`: Prozesse (noch ohne Auslastung) und ihre bisherige Rechenzeit. */
+export function parseWinPs(text: string, at: number): { procs: Proc[]; sample: WinSample } {
+  const procs: Proc[] = []
+  const time = new Map<number, number>()
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line)
+    if (!m) continue
+    const pid = Number(m[1])
+    procs.push({ pid, ppid: Number(m[2]), rss: Number(m[3]), cpu: 0, name: m[5].replace(/\.exe$/i, '') })
+    time.set(pid, Number(m[4]) / 10_000)
+  }
+  return { procs, sample: { at, time } }
+}
+
+/**
+ * Auslastung in Prozent eines Kerns (wie `ps`) aus der Rechenzeit seit der Messung davor. Ohne frühere Messung, für
+ * neue Prozesse und wenn eine Nummer neu vergeben wurde (Rechenzeit kleiner als zuvor) 0.
+ */
+export function winUsage(procs: Proc[], now: WinSample, before: WinSample | null): Proc[] {
+  const span = before ? now.at - before.at : 0
+  if (!before || span <= 0) return procs
+  return procs.map((p) => {
+    const was = before.time.get(p.pid)
+    const used = was === undefined ? 0 : (now.time.get(p.pid) ?? 0) - was
+    return used > 0 ? { ...p, cpu: Math.round((used / span) * 1000) / 10 } : p
+  })
+}
+
+/** Windows startet je Messung ein PowerShell (bis zu 1 s Rechenzeit): dort nie öfter als so. */
+export const WIN_MIN_SECONDS = 15
+
+/** Abstand der Messungen aus der Einstellung. */
+export const interval = (seconds: number, platform: string): number =>
+  platform === 'win32' ? Math.max(seconds, WIN_MIN_SECONDS) : seconds
+
 /** Summe je Tab: die Shell und alle ihre Nachfahren. Größte zuerst. */
 export function usageByTab(tabs: TabInfo[], procs: Proc[]): TabUsage[] {
   const byPid = new Map(procs.map((p) => [p.pid, p]))

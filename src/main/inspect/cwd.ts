@@ -31,6 +31,8 @@ async function readProcCwds(pids: number[]): Promise<Map<number, string>> {
 export async function readCwds(pids: number[]): Promise<Map<number, string>> {
   if (pids.length === 0) return new Map()
   if (process.platform === 'linux') return readProcCwds(pids)
+  // Windows gibt das Arbeitsverzeichnis fremder Prozesse nicht her: den Ordner meldet die Shell selbst (`pty/cwdOsc.ts`).
+  if (process.platform === 'win32') return new Map()
   // lsof endet mit Code 1, wenn ein pid fehlt – dann trotzdem die Ausgabe nutzen.
   const out = await new Promise<string>((resolve) => {
     execFile('lsof', ['-a', '-p', pids.join(','), '-d', 'cwd', '-Fpn'], { timeout: 2000 }, (_e, stdout) =>

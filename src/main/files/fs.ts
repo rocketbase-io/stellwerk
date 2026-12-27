@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path'
 import type { FileReadResult, FileWriteOptions, FileWriteResult } from '@shared/types'
 import { contentHash } from '@shared/textdiff'
 import { t } from '@shared/i18n'
+import { isBusyError, replaceFile } from './replace'
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 
@@ -94,15 +95,22 @@ export async function writeTextFile(
   } catch {
     mode = undefined
   }
+  // Windows: eine schreibgeschützte Datei lässt sich nicht ersetzen, und die temporäre Datei erbte den Schutz und
+  // bliebe liegen. Unter Unix entscheidet wie bisher das Recht am Ordner.
+  if (process.platform === 'win32' && mode !== undefined && !(mode & 0o200))
+    throw new Error(t('editor:errors.writeProtected', { name: basename(target) }))
   if (links > 1) {
     await writeFile(target, data)
   } else {
     const tmp = join(dirname(target), `.${basename(target)}.stellwerk-${process.pid}-${Date.now()}.tmp`)
     try {
       await writeFile(tmp, data, { mode })
-      await rename(tmp, target)
+      await replaceFile(tmp, target)
     } catch (e) {
       await unlink(tmp).catch(() => undefined)
+      // Hält ein anderes Programm die Datei länger offen, sagt das mehr als „EPERM: operation not permitted“.
+      if (isBusyError(e))
+        throw new Error(t('editor:errors.fileBusy', { name: basename(target) }), { cause: e })
       throw e
     }
   }
@@ -132,7 +140,7 @@ export async function createEntry(abs: string, kind: 'file' | 'dir'): Promise<vo
 /** Umbenennen/Verschieben ohne Überschreiben. */
 export async function renameEntry(from: string, to: string): Promise<void> {
   if (!(await exists(from))) throw new Error(t('editor:errors.gone', { name: basename(from) }))
-  // Nur Groß-/Kleinschreibung geändert: auf macOS ist das dieselbe Datei.
+  // Nur Groß-/Kleinschreibung geändert: auf macOS und Windows ist das dieselbe Datei.
   if (from.toLowerCase() !== to.toLowerCase() && (await exists(to)))
     throw new Error(t('editor:errors.exists', { name: basename(to) }))
   await mkdir(dirname(to), { recursive: true })

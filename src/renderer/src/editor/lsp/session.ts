@@ -15,6 +15,9 @@ import { requestPane } from '../toolPanes'
 import * as L from './protocol'
 import { editSteps, globMatches } from './textEdits'
 import { applyWorkspaceEdit, needsDisk } from './workspaceEdit'
+import { baseName } from '@shared/paths'
+import { absIn, absOfUri, absOfUriPath, canonical, relIn, relOfUri, relOfUriPath, sameUriPath } from './paths'
+import { IS_MAC } from '../../format'
 import {
   projectServers,
   serverById,
@@ -130,9 +133,10 @@ const diagnostics = new Map<string, L.Diagnostic[]>()
 const diagKey = (lang: LspLang, path: string): string => `${lang}\0${path}`
 
 const markerOwner = (lang: LspLang): string => `lsp-${lang}`
-const absPath = (m: monaco.editor.ITextModel): string => m.uri.path
+// „Absolut“ ist hier überall die Schlüsselform aus `paths.ts` (`C:/proj/a.ts` bzw. `/proj/a.ts`).
+const absPath = (m: monaco.editor.ITextModel): string => absOfUriPath(m.uri.path)
 const docUri = (abs: string): string => monaco.Uri.file(abs).toString()
-const pathOf = (uri: string): string => monaco.Uri.parse(uri).path
+const pathOf = (uri: string): string => absOfUri(uri) ?? absOfUriPath(monaco.Uri.parse(uri).path)
 const isFileModel = (m: monaco.editor.ITextModel): boolean => !m.isDisposed() && m.uri.scheme !== 'jdt'
 
 /** Zählt Neustarts: eine neue Client-Kennung lässt Main den alten Server beenden und neu starten. */
@@ -203,7 +207,7 @@ function wireClient(s: Session): void {
   const lang = s.cfg.id
   client.onNotification('textDocument/publishDiagnostics', (p) => {
     const { uri, diagnostics: list } = p as { uri: string; diagnostics: L.Diagnostic[] }
-    storeDiagnostics(s, pathOf(uri), list)
+    storeDiagnostics(s, canonical(s.root, pathOf(uri)), list)
   })
   if (lang === 'java') {
     client.onNotification('language/status', (p) => {
@@ -265,9 +269,7 @@ function wireClient(s: Session): void {
   client.onRequest('client/unregisterCapability', () => null)
   client.onRequest('window/workDoneProgress/create', () => null)
   client.onRequest('window/showMessageRequest', () => null)
-  client.onRequest('workspace/workspaceFolders', () => [
-    { uri: docUri(s.root), name: s.root.split('/').pop() },
-  ])
+  client.onRequest('workspace/workspaceFolders', () => [{ uri: docUri(s.root), name: baseName(s.root) }])
   client.onRequest('workspace/applyEdit', async (p) => ({
     applied: await applyEdit(s, (p as { edit: L.WorkspaceEdit }).edit),
   }))
@@ -500,7 +502,7 @@ function closeSession(s: Session): void {
   for (const d of s.subs.values()) d.dispose()
   for (const d of s.open.values()) window.clearTimeout(d.timer)
   for (const k of [...diagnostics.keys()])
-    if (k.startsWith(diagKey(s.cfg.id, `${s.root}/`))) diagnostics.delete(k)
+    if (k.startsWith(diagKey(s.cfg.id, `${absIn(s.root, '')}/`))) diagnostics.delete(k)
   for (const cb of diagListeners) cb()
   s.client.dispose()
 }
@@ -558,8 +560,8 @@ export function diagnosticsUnder(root: string): { path: string; source: string; 
   const out: { path: string; source: string; list: L.Diagnostic[] }[] = []
   for (const [k, list] of diagnostics) {
     const [lang, abs] = k.split('\0')
-    if (list.length && abs.startsWith(`${root}/`))
-      out.push({ path: abs.slice(root.length + 1), source: lang, list })
+    const path = list.length ? relIn(root, abs) : null
+    if (path) out.push({ path, source: lang, list })
   }
   return out
 }
@@ -704,7 +706,7 @@ function renameTargets(groupId: string, from: string, op: 'willRename' | 'didRen
       fileFilters(s, op).some(
         (f) =>
           (!f.pattern.matches || (f.pattern.matches === 'folder') === folder) &&
-          globMatches(f.pattern.glob, `${s.root}/${from}`),
+          globMatches(f.pattern.glob, absIn(s.root, from)),
       ),
   )
 }
@@ -714,7 +716,7 @@ async function withOpenFile<T>(s: Session, under: string, fn: () => Promise<T>):
   const rel = getGroup(s.groupId)?.files.find(
     (f) => (f === under || f.startsWith(`${under}/`)) && /\.(m|c)?[jt]sx?$/.test(f),
   )
-  const abs = `${s.root}/${rel}`
+  const abs = absIn(s.root, rel ?? '')
   if (s.cfg.id !== 'typescript' || !rel || s.open.has(abs)) return fn()
   const file = await window.stellwerk.filesRead(s.groupId, rel).catch(() => null)
   if (file?.kind !== 'text') return fn()
@@ -732,7 +734,7 @@ async function withOpenFile<T>(s: Session, under: string, fn: () => Promise<T>):
 setRenameHook({
   async before(groupId, from, to) {
     for (const s of renameTargets(groupId, from, 'willRename')) {
-      const files = [{ oldUri: docUri(`${s.root}/${from}`), newUri: docUri(`${s.root}/${to}`) }]
+      const files = [{ oldUri: docUri(absIn(s.root, from)), newUri: docUri(absIn(s.root, to)) }]
       const edit = await withOpenFile(s, from, () =>
         Promise.race([
           s.client.request<L.WorkspaceEdit | null>('workspace/willRenameFiles', { files }),
@@ -752,7 +754,7 @@ setRenameHook({
     for (const s of sessions.values())
       if (s.groupId === groupId && fileFilters(s, 'didRename').length)
         s.client.notify('workspace/didRenameFiles', {
-          files: [{ oldUri: docUri(`${s.root}/${from}`), newUri: docUri(`${s.root}/${to}`) }],
+          files: [{ oldUri: docUri(absIn(s.root, from)), newUri: docUri(absIn(s.root, to)) }],
         })
   },
 })
@@ -841,14 +843,15 @@ export function registerLsp(): void {
     openCodeEditor(_source, resource, selection) {
       if (resource.scheme === 'jdt') return false
       for (const s of sessions.values()) {
-        if (!resource.path.startsWith(`${s.root}/`)) continue
+        const rel = relOfUriPath(s.root, resource.path)
+        if (!rel) continue
         const at =
           selection && 'startLineNumber' in selection
             ? { line: selection.startLineNumber, col: selection.startColumn }
             : selection
               ? { line: selection.lineNumber, col: selection.column }
               : { line: 1, col: 1 }
-        revealLine(s.groupId, resource.path.slice(s.root.length + 1), at.line, '', at.col)
+        revealLine(s.groupId, rel, at.line, '', at.col)
         return true
       }
       return false
@@ -879,7 +882,9 @@ export function registerLsp(): void {
       when: 'textInputFocus && !editorReadonly && editorHasCodeActionsProvider',
     },
     {
-      keybinding: monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyO,
+      // ⌃⌥O; außerhalb von macOS ist `WinCtrl` die Windows-Taste, dort wie in IntelliJ Strg+Alt+O.
+      keybinding:
+        (IS_MAC ? monaco.KeyMod.WinCtrl : monaco.KeyMod.CtrlCmd) | monaco.KeyMod.Alt | monaco.KeyCode.KeyO,
       command: OPTIMIZE_IMPORTS,
       when: 'textInputFocus && !editorReadonly',
     },
@@ -897,7 +902,10 @@ export function registerLsp(): void {
 
   // „3 Verwendungen“ über Deklarationen (jdtls, TypeScript): Klick zeigt die Fundstellen wie ⇧F12.
   monaco.editor.registerCommand(SHOW_REFS, (_acc, uri: string, at: L.Position) => {
-    const ed = monaco.editor.getEditors().find((e) => e.getModel()?.uri.path === pathOf(uri))
+    const ed = monaco.editor.getEditors().find((e) => {
+      const m = e.getModel()
+      return !!m && sameUriPath(m.uri.path, monaco.Uri.parse(uri).path)
+    })
     if (!ed) return
     const p = L.toRange({ start: at, end: at })
     ed.setPosition({ lineNumber: p.startLineNumber, column: p.startColumn })
@@ -958,8 +966,8 @@ function registerTestLens(): void {
       provideCodeLenses: (model) => {
         const owner = modelOwner(model)
         const abs = absPath(model)
-        if (!owner || !abs.startsWith(`${owner.root}/`)) return { lenses: [], dispose: () => {} }
-        const rel = abs.slice(owner.root.length + 1)
+        const rel = owner && relIn(owner.root, abs)
+        if (!owner || !rel) return { lenses: [], dispose: () => {} }
         const lenses = findTests(abs, model.getValue()).map((t, i) => ({
           id: `test-${i}`,
           range: new monaco.Range(t.line, 1, t.line, 1),
@@ -1329,14 +1337,14 @@ export async function searchSymbols(groupId: string, query: string): Promise<Sym
         try {
           const r = await s.client.request<L.WorkspaceSymbol[] | null>('workspace/symbol', { query })
           for (const sym of r ?? []) {
-            const path = pathOf(sym.location.uri)
-            if (!sym.location.uri.startsWith('file:') || !path.startsWith(`${s.root}/`)) continue
+            const path = relOfUri(s.root, sym.location.uri)
+            if (!path) continue
             const start = sym.location.range?.start
             out.push({
               name: sym.name,
               kind: sym.kind,
               container: sym.containerName ?? '',
-              path: path.slice(s.root.length + 1),
+              path,
               line: (start?.line ?? 0) + 1,
               col: (start?.character ?? 0) + 1,
               lang: s.cfg.id,
@@ -1444,9 +1452,7 @@ export async function hierarchyChildren(
 
 /** Pfad relativ zum Projekt, wenn der Eintrag im Projekt liegt (Bibliotheken: null). */
 export function projectPath(root: string, uri: string): string | null {
-  if (!uri.startsWith('file:')) return null
-  const p = pathOf(uri)
-  return p.startsWith(`${root}/`) ? p.slice(root.length + 1) : null
+  return relOfUri(root, uri)
 }
 
 // ---------- Debugger (java-debug in jdtls) ----------

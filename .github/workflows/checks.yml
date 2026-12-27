@@ -56,3 +56,28 @@ jobs:
       # Neue Abhängigkeit ohne Lizenztext oder mit nicht freigegebener Lizenz: hier auffallen, nicht erst im Release.
       - name: Lizenzen der enthaltenen Pakete
         run: pnpm build:licenses
+
+  # Nur von Hand (Windows-Minuten zählen doppelt): die Tests unter Windows, ohne Bau. Für PRs genügt Linux, solange
+  # die Tests für Windows die Plattform als Parameter nehmen.
+  windows:
+    name: Tests unter Windows
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Tests
+        run: pnpm test

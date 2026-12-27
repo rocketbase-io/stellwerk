@@ -16,6 +16,14 @@ import { GitService } from '../src/main/git/repo'
 import { branchSections } from '../src/renderer/src/git/branchList'
 import type { GitAction, GitBranch, GitRemoteBranch, GitResult } from '../src/shared/types'
 
+// Git für Windows wandelt beim Auschecken sonst Zeilenenden um (`core.autocrlf=true` in der Konfiguration des Systems);
+// hier werden Inhalte verglichen. Gilt für jedes git, das dieser Test oder die App startet.
+Object.assign(process.env, {
+  GIT_CONFIG_COUNT: '1',
+  GIT_CONFIG_KEY_0: 'core.autocrlf',
+  GIT_CONFIG_VALUE_0: 'false',
+})
+
 let root: string
 let repo: string
 let confirms: string[]
@@ -27,14 +35,23 @@ const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
 const write = (name: string, text: string): void => writeFileSync(join(repo, name), text)
 const read = (name: string): string => readFileSync(join(repo, name), 'utf8')
-const act = (a: GitAction): Promise<GitResult> => svc.action('g', a)
+// Scheitert ein Test, zeigt er, was die Aktionen davor geantwortet haben (die Meldung steht sonst nicht im Vergleich).
+const trail: string[] = []
+const act = async (a: GitAction): Promise<GitResult> => {
+  const r = await svc.action('g', a)
+  trail.push(`${JSON.stringify(a)} → ${JSON.stringify(r)}`)
+  return r
+}
 const branch = (): string => git(repo, 'branch', '--show-current').trim()
 const status = (): string => git(repo, 'status', '--porcelain')
 const stashes = (): string[] => git(repo, 'stash', 'list', '--format=%gs').split('\n').filter(Boolean)
 
 /** main und `andere` unterscheiden sich in a.txt (erste Zeile), [slug].txt und neu.txt (nur auf `andere`). */
-beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'stellwerk-switch-')))
+beforeEach(({ onTestFailed }) => {
+  trail.length = 0
+  onTestFailed(() => console.log(`Aktionen bis zum Fehler:\n${trail.join('\n')}`))
+  // Die Schreibweise, die stellwerk meldet: unter Windows mit langen Namen (der Temp-Ordner hat dort oft Kurznamen).
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'stellwerk-switch-')))
   repo = join(root, 'proj')
   mkdirSync(repo)
   git(repo, 'init', '-q', '-b', 'main')

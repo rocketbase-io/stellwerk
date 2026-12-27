@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { samePath } from '@shared/paths'
 import type { GitBranch, GitOverview, GitRemoteBranch, GitWorkdir, TabState } from '@shared/types'
 import { dotState, relativeTime } from '../format'
 import {
@@ -60,7 +61,8 @@ export function GitSide(p: Props): React.JSX.Element {
     list.push(r)
     byRemote.set(r.remote, list)
   }
-  const wdOf = (path: string | null): GitWorkdir | undefined => overview.workdirs.find((w) => w.path === path)
+  const wdOf = (path: string | null): GitWorkdir | undefined =>
+    overview.workdirs.find((w) => path !== null && samePath(w.path, path))
   const deps: ChoiceDeps = {
     overview,
     wd,
@@ -104,7 +106,7 @@ export function GitSide(p: Props): React.JSX.Element {
             <BranchRow
               b={b}
               checkedOut={wdOf(b.worktree)}
-              here={!!b.worktree && b.worktree === wd?.path}
+              here={!!b.worktree && !!wd && samePath(b.worktree, wd.path)}
               hasRemote={overview.remotes.length > 0}
               shown={p.logRef === b.name}
               onClick={() => p.onShowLog(b.name)}

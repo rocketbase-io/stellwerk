@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { samePath } from '@shared/paths'
 import type { GitAction, GitOverview, GitResult, TabGroup, TabState } from '@shared/types'
 import { relativeTime } from '../format'
 import { ChangesPanel } from './ChangesPanel'
@@ -149,7 +150,7 @@ export function GitView(p: Props): React.JSX.Element {
       .sort((a, b) => b.path.length - a.path.length)[0] ??
     workdirs[0] ??
     null
-  const wd = workdirs.find((w) => w.path === wdPath) ?? fallback
+  const wd = workdirs.find((w) => !!wdPath && samePath(w.path, wdPath)) ?? fallback
   const wdKey = wd?.path ?? null
   useEffect(() => {
     if (ctxWd.current === wdKey) return
@@ -459,7 +460,7 @@ export function GitView(p: Props): React.JSX.Element {
       {blocked && (
         <BlockedDialog
           b={blocked}
-          wd={workdirs.find((w) => w.path === blocked.action.wd) ?? null}
+          wd={workdirs.find((w) => samePath(w.path, blocked.action.wd)) ?? null}
           canWorktree={!!overview?.main}
           act={act}
           onWorktree={selectWd}

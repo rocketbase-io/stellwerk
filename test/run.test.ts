@@ -7,7 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProcTable } from '../src/main/inspect/ProcessTree'
 import { readBuilders } from '../src/main/files/builders'
 import { normalizeStore } from '../src/main/store'
-import { listeningPorts, parsePorts, parseProcNetTcp, portOf, probe, urlsIn } from '../src/main/run/detect'
+import {
+  listeningPorts,
+  parseNetstat,
+  parsePorts,
+  parseProcNetTcp,
+  portOf,
+  probe,
+  urlsIn,
+} from '../src/main/run/detect'
 import { buildReport, collect, plain, tailOf, type ConsoleEntry } from '../src/main/run/report'
 import { RunManager, type RunDeps } from '../src/main/run/RunManager'
 import { suggestRuns } from '../src/main/run/suggest'
@@ -69,11 +77,7 @@ describe('Startprofile', () => {
     return root
   }
   const suggest = (root: string, have: RunProfile[] = []) =>
-    suggestRuns(
-      root,
-      readBuilders(root, (s) => s),
-      have,
-    )
+    suggestRuns(root, readBuilders(root, 'linux'), have)
 
   it('Monorepo: `dev` im Projektordner zuerst, auch neben Spring Boot; Teile danach', () => {
     const root = monorepo({ build: 'x', start: 'prod', 'dev:web': 'turbo -F web dev', dev: 'turbo run dev' })
@@ -113,6 +117,20 @@ describe('Oberfläche erkennen', () => {
 
   it('Ports aus lsof, einmal je Port', () => {
     expect(parsePorts('p1\nn*:5173\nn[::1]:5173\nn127.0.0.1:80\np2\n')).toEqual([80, 5173])
+  })
+
+  it('lauschende Ports aus netstat (Windows), nur die der Prozesse und in jeder Sprache', () => {
+    const out = [
+      '  Proto  Lokale Adresse         Remoteadresse          Status           PID',
+      '  TCP    0.0.0.0:5173           0.0.0.0:0              ABHÖREN         4711',
+      '  TCP    [::]:5173              [::]:0                 ABHÖREN         4711',
+      '  TCP    127.0.0.1:8080         0.0.0.0:0              LISTENING       4712',
+      '  TCP    0.0.0.0:445            0.0.0.0:0              LISTENING       4',
+      '  TCP    127.0.0.1:52001        127.0.0.1:8080         HERGESTELLT     4711',
+      '  UDP    0.0.0.0:5353           *:*                                    4711',
+    ].join('\r\n')
+    expect(parseNetstat(out, [4711, 4712])).toEqual([5173, 8080])
+    expect(parseNetstat(out, [1])).toEqual([])
   })
 
   it('lauschende Ports aus /proc/net/tcp (Linux), nur LISTEN', () => {
@@ -226,6 +244,8 @@ describe('Starten und Stoppen', () => {
       onData: () => undefined,
       onReset: () => undefined,
       onState: (s) => (last = s),
+      // Festgelegt, damit der Test überall dasselbe prüft; das Gegenstück für Windows steht in windows-tabs.test.ts.
+      platform: 'linux',
       ...over,
     })
 

@@ -1,10 +1,10 @@
 // Änderungen eines Language Servers über mehrere Dateien: Umbenennen, „In neue Datei verschieben“, angepasste Importe.
 // Offene Dateien ändern sich im Modell (⌘Z geht) und werden gespeichert, wenn sie es vorher waren; geschlossene direkt
 // auf der Platte, mit derselben Prüfung wie beim Speichern und einem Stand im lokalen Verlauf.
-import { monaco } from '../monaco'
 import { getModel, isDirty, moveOnDisk, save, trashPath } from '../state'
 import * as L from './protocol'
 import { applyTextEdits, editSteps, type EditStep } from './textEdits'
+import { relOfUri } from './paths'
 
 export interface EditOutcome {
   /** Geänderte Dateien (relativ). */
@@ -15,14 +15,11 @@ export interface EditOutcome {
   outside: boolean
 }
 
-const pathOf = (uri: string): string => monaco.Uri.parse(uri).path
 const urisOf = (s: EditStep): string[] => (s.kind === 'rename' ? [s.oldUri, s.newUri] : [s.uri])
 
 /** true, wenn Monaco das nicht selbst kann: geschlossene Dateien oder Dateien anlegen/umbenennen/löschen. */
 export function needsDisk(groupId: string, root: string, edit: L.WorkspaceEdit): boolean {
-  return editSteps(edit).some(
-    (s) => s.kind !== 'text' || !getModel(groupId, pathOf(s.uri).slice(root.length + 1)),
-  )
+  return editSteps(edit).some((s) => s.kind !== 'text' || !getModel(groupId, relOfUri(root, s.uri) ?? ''))
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -40,8 +37,8 @@ export function applyWorkspaceEdit(
 
 async function run(groupId: string, root: string, steps: EditStep[]): Promise<EditOutcome> {
   const out: EditOutcome = { files: [], failed: [], outside: false }
-  const rel = (uri: string): string => pathOf(uri).slice(root.length + 1)
-  if (steps.some((s) => urisOf(s).some((u) => !pathOf(u).startsWith(`${root}/`)))) {
+  const rel = (uri: string): string => relOfUri(root, uri) ?? ''
+  if (steps.some((s) => urisOf(s).some((u) => !relOfUri(root, u)))) {
     out.outside = true
     return out
   }
