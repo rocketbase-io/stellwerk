@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
-import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { connect, createServer as createTcpServer, type AddressInfo, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -372,25 +371,52 @@ describe('host manager', () => {
       expect(existsSync(join(project, 'src/a.txt'))).toBe(false)
     })
 
-    it('forwards a local port to a port on the host, on both loopback addresses', async () => {
-      const server = createServer((q, r) => r.end(`hallo ${q.url}`))
+    it('forwards a local port to a port on the host and ends its connections when it closes', async () => {
+      // Antwortet auf jede Zeile mit `hallo <zeile>`; die Verbindung bleibt offen wie bei Keep-Alive.
+      const server = createTcpServer((socket) => {
+        socket.on('error', () => {})
+        socket.on('data', (d) => socket.write(`hallo ${String(d).trim()}\n`))
+      })
       await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
       const remote = (server.address() as AddressInfo).port
+      /** Schickt eine Zeile und liefert die Antwort, `closed`, wenn die Verbindung vorher endet, sonst `timeout`. */
+      const ask = (port: number, address: string, text: string, keep?: Socket[]): Promise<string> =>
+        new Promise((resolve) => {
+          const socket = connect({ host: address, port })
+          const timer = setTimeout(() => (socket.destroy(), resolve('timeout')), 5000)
+          const done = (answer: string): void => {
+            clearTimeout(timer)
+            if (keep && answer !== 'closed') keep.push(socket)
+            else socket.destroy()
+            resolve(answer)
+          }
+          socket.on('error', () => done('closed'))
+          socket.on('close', () => done('closed'))
+          socket.on('data', (d) => done(String(d).trim()))
+          socket.on('connect', () => socket.write(`${text}\n`))
+        })
+
       const first = await manager.forward(host, remote)
       // Der Port ist hier schon belegt (vom Server selbst): die Weiterleitung weicht aus.
       expect(first.port).not.toBe(remote)
-      expect(await (await fetch(`http://127.0.0.1:${first.port}/a`)).text()).toBe('hallo /a')
-      expect(await (await fetch(`http://localhost:${first.port}/b`)).text()).toBe('hallo /b')
+      expect(await ask(first.port, '127.0.0.1', 'a')).toBe('hallo a')
+      // Auch über ::1, wenn der Rechner IPv6 auf der Schleife hat.
+      expect(['hallo b', 'closed']).toContain(await ask(first.port, '::1', 'b'))
       // Zweiter Nutzer desselben Ports teilt sich die Weiterleitung; sie endet erst mit dem letzten.
       const second = await manager.forward(host, remote)
       expect(second.port).toBe(first.port)
       first.close()
-      expect(await (await fetch(`http://127.0.0.1:${first.port}/c`)).text()).toBe('hallo /c')
+      const open: Socket[] = []
+      expect(await ask(first.port, '127.0.0.1', 'c', open)).toBe('hallo c')
+      const ended = new Promise<void>((done) => open[0].once('close', () => done()))
       second.close()
-      await expect(fetch(`http://127.0.0.1:${first.port}/d`)).rejects.toThrow()
-      server.close()
+      // Offene Verbindungen enden mit, neue kommen nicht mehr an.
+      await ended
+      expect(await ask(first.port, '127.0.0.1', 'd')).toBe('closed')
+      // Lauscht auf dem Host niemand mehr, endet die Verbindung, statt zu hängen.
+      await new Promise<void>((done) => server.close(() => done()))
       const dead = await manager.forward(host, remote)
-      await expect(fetch(`http://127.0.0.1:${dead.port}/`)).rejects.toThrow()
+      expect(await ask(dead.port, '127.0.0.1', 'e')).toBe('closed')
       dead.close()
     })
 

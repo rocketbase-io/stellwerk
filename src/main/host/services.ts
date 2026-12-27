@@ -428,11 +428,17 @@ export function createServices(ctx: ServiceCtx) {
       open(id: number, port: number): Promise<void> {
         return new Promise((resolve, reject) => {
           const socket = connect({ host: '127.0.0.1', port: Number(port) })
+          // Antwortet der Port nicht (gefiltert), soll die Gegenseite nicht ewig warten.
+          const timer = setTimeout(() => socket.destroy(new Error('connect timeout')), 10_000)
           socket.once('connect', () => {
+            clearTimeout(timer)
             sockets.set(id, socket)
             resolve()
           })
-          socket.once('error', (e) => reject(e))
+          socket.once('error', (e) => {
+            clearTimeout(timer)
+            reject(e)
+          })
           socket.on('data', (data) => ctx.emit({ type: 'net-data', id, data }))
           socket.on('close', () => {
             if (sockets.delete(id)) ctx.emit({ type: 'net-end', id })

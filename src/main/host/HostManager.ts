@@ -66,7 +66,7 @@ interface Conn {
   /** Offene weitergeleitete Verbindungen dieser Leitung. */
   sockets: Map<number, Socket>
   /** Lauschende lokale Ports → Port auf dem Host. */
-  forwards: Map<number, { servers: Server[]; remote: number; users: number }>
+  forwards: Map<number, { servers: Server[]; remote: number; users: number; open: Set<Socket> }>
 }
 
 /** Ein lokaler Port, der zu einem Port auf dem Host führt. */
@@ -285,8 +285,9 @@ export class HostManager {
         f.users++
         return { port, close: () => this.unforward(c, port) }
       }
-    const { port, servers } = await this.listen(remote, (socket) => void this.tunnel(c, socket, remote))
-    c.forwards.set(port, { servers, remote, users: 1 })
+    const open = new Set<Socket>()
+    const { port, servers } = await this.listen(remote, (socket) => void this.tunnel(c, socket, remote, open))
+    c.forwards.set(port, { servers, remote, users: 1, open })
     return { port, close: () => this.unforward(c, port) }
   }
 
@@ -339,12 +340,16 @@ export class HostManager {
     if (!f || --f.users > 0) return
     c.forwards.delete(port)
     for (const server of f.servers) server.close()
+    // `close()` nimmt nur keine neuen Verbindungen an: bestehende (Keep-Alive des Browsers) enden hier mit.
+    for (const socket of f.open) socket.destroy()
   }
 
   private nextSocket = 1
 
-  private async tunnel(c: Conn, socket: Socket, remote: number): Promise<void> {
+  private async tunnel(c: Conn, socket: Socket, remote: number, open: Set<Socket>): Promise<void> {
     const id = this.nextSocket++
+    open.add(socket)
+    socket.on('close', () => open.delete(socket))
     socket.on('error', () => {})
     // Bis die Gegenseite steht, sammelt der Socket selbst.
     socket.pause()
