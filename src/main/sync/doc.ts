@@ -79,7 +79,7 @@ export function mergeOrder(shared: readonly string[], local: readonly string[]):
 
 // Geteilte Pfade sind `~/…` mit `/` oder absolut in der Schreibweise des Geräts, von dem sie stammen. Die Plattform ist
 // überall ein Parameter: so lassen sich Mac und Windows in beide Richtungen auf einem System prüfen.
-const lib = (platform: string): typeof posix => (platform === 'win32' ? win32 : posix)
+export const lib = (platform: string): typeof posix => (platform === 'win32' ? win32 : posix)
 
 /** Relativ und darin: weder `..` noch (unter Windows) ein anderes Laufwerk. */
 const within = (rel: string, platform: string): boolean => {
@@ -159,6 +159,7 @@ export function shareProject(
   home: string,
   repo: string | null,
   known: SharedProject | null,
+  platform: string = process.platform,
 ): SharedProject {
   return {
     name: g.name,
@@ -171,7 +172,7 @@ export function shareProject(
     watermark: g.watermark,
     runs: g.runs,
     sections: g.sections.map((s) => ({ id: s.id, name: s.name })),
-    path: known?.path ?? sharePath(g.cwd, home),
+    path: known?.path ?? sharePath(g.cwd, home, platform),
     repo: known?.repo ?? repo,
   }
 }

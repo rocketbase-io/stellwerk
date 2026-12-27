@@ -217,6 +217,14 @@ spring.datasource.url: jdbc:mysql://other:3307/x
     expect(isBroadRoot('/Users', '/Users/me')).toBe(true)
     expect(isBroadRoot('/', '/Users/me')).toBe(true)
     expect(isBroadRoot('/Users/me/dev/app', '/Users/me')).toBe(false)
+    expect(isBroadRoot('/Users/other', '/Users/me')).toBe(false)
+    const win = 'C:\\Users\\me'
+    expect(isBroadRoot('c:\\users\\ME\\', win, 'win32')).toBe(true)
+    expect(isBroadRoot('C:/Users', win, 'win32')).toBe(true)
+    expect(isBroadRoot('C:\\', win, 'win32')).toBe(true)
+    expect(isBroadRoot('D:\\', win, 'win32')).toBe(true)
+    expect(isBroadRoot('D:\\dev\\app', win, 'win32')).toBe(false)
+    expect(isBroadRoot('C:\\Users\\me\\dev\\app', win, 'win32')).toBe(false)
   })
 })
 

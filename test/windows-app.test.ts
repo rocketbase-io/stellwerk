@@ -7,7 +7,8 @@ import { systemInfo, windowsMajor } from '../src/shared/stats'
 import { installArgs } from '../src/shared/update'
 
 const root = join(__dirname, '..')
-const read = (file: string): string => readFileSync(join(root, file), 'utf8')
+// Unter Windows checkt git die Dateien mit CRLF aus; die Muster unten rechnen mit `\n`.
+const read = (file: string): string => readFileSync(join(root, file), 'utf8').replace(/\r\n/g, '\n')
 
 describe('Windows: Taskleiste', () => {
   it('Kennung wie die appId, mit der NSIS die Verknüpfung anlegt; Dev getrennt', () => {

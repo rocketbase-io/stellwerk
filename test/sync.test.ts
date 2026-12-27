@@ -79,6 +79,8 @@ class Device {
         decrypt: async (t) => t.slice(3),
       },
       home: this.home,
+      // Die Geräte hier sind Macs und Linux-Rechner (`/Users/a`), gleich auf welchem System der Test läuft.
+      platform: 'darwin',
       deviceName: () => this.name,
       data: () => this.data,
       applySettings: (v) => {
@@ -262,17 +264,23 @@ describe('Zusammenführen', () => {
 
 describe('Pfade und Prüfung', () => {
   it('rechnet Ordner um und führt nie hinaus', () => {
-    expect(sharePath('/Users/a/dev/x', '/Users/a')).toBe('~/dev/x')
-    expect(sharePath('/Users/ab', '/Users/a')).toBe('/Users/ab')
-    expect(localPath('~/dev/x', '/home/b')).toBe('/home/b/dev/x')
-    expect(localPath('~/../etc', '/home/b')).toBeNull()
-    expect(shareFolder('/Users/a/dev/x/web', '/Users/a/dev/x', '/Users/a')).toEqual({
-      cwd: 'web',
-      inProject: true,
-    })
-    expect(shareFolder('/Users/a/y', '/Users/a/x', '/Users/a')).toEqual({ cwd: '~/y', inProject: false })
-    const tab = { inProject: true, cwd: '../../etc' } as never
-    expect(tabFolder(tab, '/p', '/home/b')).toBeNull()
+    // Mit Plattform, damit der Test auf jedem System dasselbe rechnet; Windows-Pfade prüft `windows-claude.test.ts`.
+    for (const os of ['darwin', 'linux']) {
+      expect(sharePath('/Users/a/dev/x', '/Users/a', os)).toBe('~/dev/x')
+      expect(sharePath('/Users/ab', '/Users/a', os)).toBe('/Users/ab')
+      expect(localPath('~/dev/x', '/home/b', os)).toBe('/home/b/dev/x')
+      expect(localPath('~/../etc', '/home/b', os)).toBeNull()
+      expect(shareFolder('/Users/a/dev/x/web', '/Users/a/dev/x', '/Users/a', os)).toEqual({
+        cwd: 'web',
+        inProject: true,
+      })
+      expect(shareFolder('/Users/a/y', '/Users/a/x', '/Users/a', os)).toEqual({
+        cwd: '~/y',
+        inProject: false,
+      })
+      const tab = { inProject: true, cwd: '../../etc' } as never
+      expect(tabFolder(tab, '/p', '/home/b', os)).toBeNull()
+    }
   })
   it('nimmt aus dem Briefkasten nur Brauchbares', () => {
     const ws = parseWorkspace({

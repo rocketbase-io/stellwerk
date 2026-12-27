@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
@@ -48,6 +48,7 @@ import {
 } from './parse'
 import { errorText, git, gitBuffer, type GitOut } from './run'
 import { fetchRepo } from './autofetch'
+import { dirKey, realDir } from './canon'
 
 /** Build-Dateien, deren Ordner als Modul gilt. */
 const MODULE_FILES = [
@@ -116,12 +117,18 @@ const ok = (message: string): GitResult => ({ ok: true, message })
 const fail = (message: string): GitResult => ({ ok: false, message })
 const cancelled = (): GitResult => ({ ok: false, message: t('git:main.cancelled'), cancelled: true })
 
-function real(p: string): string {
-  try {
-    return realpathSync(p)
-  } catch {
-    return p
-  }
+const real = (p: string): string => realDir(p)
+
+/**
+ * Eintrag zu einem Ordner, den Renderer, Tab oder git nennen. Die Pfade der Einträge sind schon aufgelöst (`real`);
+ * der genannte Ordner darf anders geschrieben sein (Windows: Kurzname, `/`, Großschreibung – siehe `canon.ts`).
+ */
+function findDir<T extends { path: string }>(list: T[], dir: unknown): T | undefined {
+  if (typeof dir !== 'string' || !dir) return undefined
+  const exact = list.find((x) => x.path === dir)
+  if (exact) return exact
+  const key = dirKey(real(dir))
+  return list.find((x) => dirKey(x.path) === key)
 }
 
 /** Eine Seite eines Diffs. */
@@ -213,7 +220,7 @@ export class GitService {
     for (const dir of new Set(this.deps.tabDirs(groupId))) {
       if (!existsSync(dir)) continue
       const top = await this.toplevel(dir)
-      if (!top || list.some((e) => e.path === top)) continue
+      if (!top || findDir(list, top)) continue
       list.push({ path: top, name: basename(top), kind: 'clone', locked: false, prunable: false })
     }
     const v = { at: Date.now(), repo, list }
@@ -224,8 +231,8 @@ export class GitService {
   /** Prüft, dass `wd` ein Arbeitsordner der Gruppe ist. */
   private async wd(groupId: string, wd: unknown): Promise<WorkdirEntry> {
     if (typeof wd !== 'string') throw new Error(t('git:main.invalidFolder'))
-    let e = (await this.workdirs(groupId)).list.find((x) => x.path === wd)
-    e ??= (await this.workdirs(groupId, true)).list.find((x) => x.path === wd)
+    let e = findDir((await this.workdirs(groupId)).list, wd)
+    e ??= findDir((await this.workdirs(groupId, true)).list, wd)
     if (!e) throw new Error(t('git:main.notAWorkdir', { path: wd }))
     return e
   }
@@ -260,7 +267,7 @@ export class GitService {
    */
   private async ctx(groupId: string, sel: unknown): Promise<{ repo: string | null; main: boolean }> {
     const { repo, list } = await this.workdirs(groupId)
-    const hit = typeof sel === 'string' ? list.find((e) => e.path === sel) : undefined
+    const hit = findDir(list, sel)
     if (hit?.kind === 'clone') return { repo: hit.path, main: false }
     if (repo) return { repo, main: true }
     const first = list.find((e) => e.kind === 'clone')
@@ -311,7 +318,8 @@ export class GitService {
         left: [],
       }
     // HEAD und sein Reflog gehören dem einzelnen Arbeitsordner, nicht dem Repo.
-    const here = workdirs.find((w) => w.path === wdSel && !w.error) ?? workdirs.find((w) => w.path === repo)
+    const sel = findDir(workdirs, wdSel)
+    const here = sel && !sel.error ? sel : workdirs.find((w) => w.path === repo)
     const [refsOut, remotesOut, tagsOut, reflogOut, stashOut] = await Promise.all([
       git(repo, ['for-each-ref', `--format=${REF_FORMAT}`, 'refs/heads', 'refs/remotes'], {
         timeoutMs: 10_000,

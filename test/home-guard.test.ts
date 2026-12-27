@@ -1,5 +1,4 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readBuilders } from '../src/main/files/builders'
 import { isBroadRoot, isProtectedDir } from '../src/main/files/guard'
@@ -23,10 +22,19 @@ describe('Home und geschützte Ordner', () => {
   })
 
   it('erkennt die geschützten Ordner direkt im Home', () => {
-    for (const n of ['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
-      expect(isProtectedDir(join(home, n), home)).toBe(true)
-    expect(isProtectedDir(join(home, 'Development'), home)).toBe(false)
-    expect(isProtectedDir(join(home, 'Documents', 'app'), home)).toBe(false)
+    // Die Regel stammt von macOS; mit Plattform geprüft, damit der Test auf jedem System dasselbe rechnet.
+    for (const platform of ['darwin', 'linux']) {
+      for (const n of ['Desktop', 'Documents', 'Downloads', 'Library', 'Movies', 'Music', 'Pictures'])
+        expect(isProtectedDir(`${home}/${n}`, home, platform)).toBe(true)
+      expect(isProtectedDir(`${home}/Development`, home, platform)).toBe(false)
+      expect(isProtectedDir(`${home}/Documents/app`, home, platform)).toBe(false)
+    }
+  })
+
+  it('Windows schützt keinen Ordner im Home', () => {
+    const winHome = 'C:\\Users\\someone'
+    for (const n of ['Desktop', 'Documents', 'Downloads'])
+      expect(isProtectedDir(`${winHome}\\${n}`, winHome, 'win32')).toBe(false)
   })
 
   it('durchsucht das echte Home nicht', async () => {

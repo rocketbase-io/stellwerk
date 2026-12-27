@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { findTests } from '../src/renderer/src/editor/testLens'
 import { testCommand } from '../src/main/files/tests'
+import { shQuote } from '../src/shared/shell'
 
 const java = `package io.x.y;
 
@@ -76,8 +77,10 @@ describe('Testbefehl je Projekt', () => {
       const file = join(root, 'apps/backend/src/test/java/FooTest.java')
       const c = testCommand(root, file, { className: 'io.x.FooTest', method: 'addsUp' }, q)!
       expect(c.cwd).toBe(join(root, 'apps/backend'))
+      // Pfade schreibt das System, auf dem der Test läuft: unter Windows enthalten sie `\\` und stehen dann in
+      // Anführungszeichen. Geprüft wird hier der Aufbau des Befehls für eine POSIX-Shell.
       expect(c.command).toBe(
-        `${join(root, 'mvnw')} test '-Dtest=FooTest#addsUp' -Dsurefire.failIfNoSpecifiedTests=false`,
+        `${shQuote(join(root, 'mvnw'))} test '-Dtest=FooTest#addsUp' -Dsurefire.failIfNoSpecifiedTests=false`,
       )
       expect(testCommand(root, file, { className: 'x; rm -rf /' }, q)).toBeNull()
 
@@ -86,7 +89,7 @@ describe('Testbefehl je Projekt', () => {
       writeFileSync(join(root, 'pnpm-lock.yaml'), '')
       const v = testCommand(root, join(root, 'web/src/a.test.ts'), { test: 'addiert (x)' }, q)!
       expect(v.cwd).toBe(join(root, 'web'))
-      expect(v.command).toBe("pnpm exec vitest run src/a.test.ts -t 'addiert \\(x\\)'")
+      expect(v.command).toBe(`pnpm exec vitest run ${shQuote(join('src', 'a.test.ts'))} -t 'addiert \\(x\\)'`)
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -25,7 +25,7 @@ import { creatable, quietArgs } from '../src/main/git/handoff'
 import { localPath, shareFolder, sharePath, tabFolder } from '../src/main/sync/doc'
 import { parseMachineGuid } from '../src/main/sync/machine'
 import { CLAUDE_ARGS } from '../src/main/time/summarize'
-import { winNative } from '../src/shared/paths'
+import { toPosix, winNative } from '../src/shared/paths'
 
 // Was sich von Windows ohne Windows prüfen lässt: Befehle, Skripttexte, Pfade.
 
@@ -72,7 +72,8 @@ describe('Befehle für Claudes settings.json unter Windows', () => {
       expect(psCommand(bad)).toBeNull()
   })
   it('wählt je System das passende Skript', () => {
-    expect(hookCommand('/d', 'prompt', 'darwin')).toBe("/bin/sh '/d/group-hook.sh' prompt")
+    // Den Pfad des Hooks schreibt (noch) das System, auf dem der Test läuft; verglichen wird mit `/`.
+    expect(toPosix(hookCommand('/d', 'prompt', 'darwin')!)).toBe("/bin/sh '/d/group-hook.sh' prompt")
     expect(hookCommand('/d', 'prompt', 'win32')).toContain(`${HOOK_SCRIPT_NAME_PS}" prompt`)
     expect(statusLineCommand('/my data', 'linux')).toBe(`/bin/sh '/my data/statusline.sh'`)
     expect(statusLineCommand('/my data', 'win32')).toContain(`-File "/my data/${SCRIPT_NAME_PS}"`)
@@ -100,6 +101,8 @@ describe('PowerShell-Skripte', () => {
     expect(SCRIPT_PS).toContain('[NullString]::Value')
     // Nichts, was ein BOM oder UTF-16 in die Datei schriebe.
     expect(SCRIPT_PS).not.toMatch(/Out-File|Set-Content|Add-Content|>\s*\$/)
+    // Keine Befehle aus Modulen: Windows PowerShell lädt sie nicht sicher, wenn es `PSModulePath` von PowerShell 7 erbt.
+    expect(SCRIPT_PS).not.toMatch(/\b(Join-Path|Split-Path|New-Object|Select-Object|Test-Path|Get-Content)\b/)
   })
 })
 

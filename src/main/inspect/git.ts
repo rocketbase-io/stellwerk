@@ -1,17 +1,20 @@
 import { basename, posix, resolve, win32 } from 'node:path'
 import { toPosix, winNative } from '@shared/paths'
 import { run } from './exec'
+import { sameDir } from '../git/canon'
 import { isBroadRoot } from '../files/guard'
 import type { BlameLine, FileCommit, GitInfo, GitMark } from '@shared/types'
 
 /**
  * Wertet `git rev-parse --abbrev-ref HEAD --git-dir --git-common-dir --show-toplevel` aus.
- * Ein verknüpfter Worktree hat ein anderes git-dir als das gemeinsame.
+ * Ein verknüpfter Worktree hat ein anderes git-dir als das gemeinsame. git nennt die beiden mal absolut, mal relativ
+ * zu `cwd` – unter Windows dann in verschiedener Schreibweise (`cwd` mit Kurznamen, git mit langen), über einen Link
+ * auch sonst. Deshalb zählt der Ordner, nicht der Text (`sameDir`).
  */
 export function parseRevParse(cwd: string, output: string): Pick<GitInfo, 'branch' | 'worktree'> | null {
-  const [head, gitDir, commonDir, toplevel] = output.trim().split('\n')
+  const [head, gitDir, commonDir, toplevel] = output.trim().split(/\r?\n/)
   if (!head || !gitDir || !commonDir) return null
-  const isWorktree = resolve(cwd, gitDir) !== resolve(cwd, commonDir)
+  const isWorktree = !sameDir(resolve(cwd, gitDir), resolve(cwd, commonDir))
   return {
     branch: head === 'HEAD' ? 'detached' : head,
     worktree: isWorktree && toplevel ? basename(toplevel) : null,

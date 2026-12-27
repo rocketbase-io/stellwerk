@@ -418,7 +418,11 @@ describe('PluginService', () => {
     service.add('acme.demo', dir, { source: 'folder', path: dir, repo: null })
     expect(service.file('acme.demo', 'ui/index.html')).toBe(join(dir, 'ui/index.html'))
     expect(() => service.file('acme.demo', '../state.json')).toThrow()
-    symlinkSync('/etc', join(dir, 'ui', 'etc'))
+    // Ein echter Ordner außerhalb (`/etc` gibt es unter Windows nicht); `junction` braucht dort keine Rechte.
+    const outside = tmp()
+    writeFileSync(join(outside, 'hosts'), 'x')
+    symlinkSync(outside, join(dir, 'ui', 'etc'), 'junction')
+    expect(existsSync(join(dir, 'ui', 'etc', 'hosts'))).toBe(true)
     expect(() => service.file('acme.demo', 'ui/etc/hosts')).toThrow()
     service.setEnabled('acme.demo', false)
     expect(service.file('acme.demo', 'ui/index.html')).toBeNull()

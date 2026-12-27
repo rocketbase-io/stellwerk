@@ -47,10 +47,7 @@ suite('Lizenztexte', () => {
     pkg(join(root, 'node_modules/a'), { name: 'a', dependencies: { b: '1' } })
     pkg(join(root, 'node_modules/b'), { name: 'b', dependencies: { a: '1' } })
     pkg(join(root, 'node_modules/d'), { name: 'd' })
-    expect(productionTree(root).map((d) => d.slice(root.length))).toEqual([
-      '/node_modules/a',
-      '/node_modules/b',
-    ])
+    expect(productionTree(root)).toEqual([join(root, 'node_modules/a'), join(root, 'node_modules/b')])
     pkg(root, { name: 'app', dependencies: { fehlt: '1' } })
     expect(() => productionTree(root)).toThrow(/fehlt/)
   })

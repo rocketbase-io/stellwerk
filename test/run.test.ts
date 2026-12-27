@@ -244,6 +244,8 @@ describe('Starten und Stoppen', () => {
       onData: () => undefined,
       onReset: () => undefined,
       onState: (s) => (last = s),
+      // Festgelegt, damit der Test überall dasselbe prüft; das Gegenstück für Windows steht in windows-tabs.test.ts.
+      platform: 'linux',
       ...over,
     })
 

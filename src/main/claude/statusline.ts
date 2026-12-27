@@ -1,5 +1,5 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { psCommand, shQuote, updateSettings } from './settings'
 import { isObj, num, parseJson, type Obj } from './util'
 import type { LimitInfo } from '@shared/types'
@@ -31,51 +31,64 @@ if [ -s "$dir/${NEXT_NAME}" ]; then
 fi
 `
 
+/** Mit dieser Variable in der Umgebung nennt das PowerShell-Skript Fehler und den gewählten Weg auf stderr (Tests). */
+export const DEBUG_ENV = 'STELLWERK_STATUSLINE_DEBUG'
+
 /**
  * Dasselbe für Windows PowerShell 5.1 (nur ASCII, siehe `HOOK_SCRIPT_PS`). Die Daten gehen als Bytes durch – Claude
  * schickt UTF-8, und so kommt es ohne BOM in der Datei und unverändert bei der fremden Statusline an.
  * Die fremde Statusline läuft in der Shell, die Claude Code für sie genommen hätte: Git Bash, wenn es installiert ist
  * (CLAUDE_CODE_GIT_BASH_PATH, sonst neben git), andernfalls PowerShell. Für die hat der Nutzer sie geschrieben.
+ * Nur .NET und fest eingebaute Befehle, keine aus Modulen (`Join-Path`, `New-Object`, `Select-Object` …): startet
+ * Claude aus PowerShell 7, erbt Windows PowerShell dessen `PSModulePath` und lädt diese Module unter Umständen nicht.
  */
 export const SCRIPT_PS = `# ${MARKER}: gibt die Statusline-Daten von Claude Code an stellwerk weiter.
+function Note($e) {
+  if ($env:${DEBUG_ENV}) { [Console]::Error.WriteLine('${MARKER}: ' + [string]$e) }
+}
 $dir = $PSScriptRoot
-$bytes = New-Object byte[] 0
+$bytes = [byte[]]@()
 try {
-  $ms = New-Object IO.MemoryStream
+  $ms = [IO.MemoryStream]::new()
   [Console]::OpenStandardInput().CopyTo($ms)
   $bytes = $ms.ToArray()
-  $file = Join-Path $dir '${LIMITS_NAME}'
+  $file = [IO.Path]::Combine($dir, '${LIMITS_NAME}')
   $tmp = $file + '.' + $PID
   [IO.File]::WriteAllBytes($tmp, $bytes)
   try {
     if ([IO.File]::Exists($file)) { [IO.File]::Replace($tmp, $file, [NullString]::Value) }
     else { [IO.File]::Move($tmp, $file) }
   } catch {
+    Note $_
     if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
   }
-} catch { }
+} catch { Note $_ }
 try {
-  $next = Join-Path $dir '${NEXT_NAME}'
-  if ([IO.File]::Exists($next) -and (New-Object IO.FileInfo $next).Length -gt 0) {
+  $next = [IO.Path]::Combine($dir, '${NEXT_NAME}')
+  if ([IO.File]::Exists($next) -and [IO.FileInfo]::new($next).Length -gt 0) {
     $cands = @($env:CLAUDE_CODE_GIT_BASH_PATH)
-    $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $git = @(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)[0]
     if ($git) {
-      $up = Split-Path (Split-Path $git.Path -Parent) -Parent
-      $cands += (Join-Path $up 'bin\\bash.exe')
-      $cands += (Join-Path (Split-Path $up -Parent) 'bin\\bash.exe')
+      $up = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($git.Path))
+      if ($up) {
+        $cands += [IO.Path]::Combine($up, 'bin\\bash.exe')
+        $top = [IO.Path]::GetDirectoryName($up)
+        if ($top) { $cands += [IO.Path]::Combine($top, 'bin\\bash.exe') }
+      }
     }
-    if ($env:ProgramFiles) { $cands += (Join-Path $env:ProgramFiles 'Git\\bin\\bash.exe') }
-    if ($env:LOCALAPPDATA) { $cands += (Join-Path $env:LOCALAPPDATA 'Programs\\Git\\bin\\bash.exe') }
+    if ($env:ProgramFiles) { $cands += [IO.Path]::Combine($env:ProgramFiles, 'Git\\bin\\bash.exe') }
+    if ($env:LOCALAPPDATA) { $cands += [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs\\Git\\bin\\bash.exe') }
     $bash = $null
     foreach ($c in $cands) { if ($c -and [IO.File]::Exists($c)) { $bash = $c; break } }
-    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi = [Diagnostics.ProcessStartInfo]::new()
     if ($bash) {
       $psi.FileName = $bash
       $psi.Arguments = '"' + $next.Replace('\\', '/') + '"'
     } else {
       $psi.FileName = 'powershell.exe'
-      $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $dir '${NEXT_NAME_PS}') + '"'
+      $psi.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + [IO.Path]::Combine($dir, '${NEXT_NAME_PS}') + '"'
     }
+    Note ('next: ' + $psi.FileName)
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
     $psi.RedirectStandardInput = $true
@@ -86,15 +99,16 @@ try {
     $p.StandardOutput.BaseStream.CopyTo([Console]::OpenStandardOutput())
     $p.WaitForExit()
   }
-} catch { }
+} catch { Note $_ }
 exit 0
 `
 
 /** Befehl für `settings.json`; null, wenn sich der Pfad unter Windows nicht sicher schreiben lässt. */
 export function statusLineCommand(dir: string, platform: string = process.platform): string | null {
+  // Pfad in der Schreibweise des Systems, für das der Befehl gilt – nicht des Systems, auf dem gerade gerechnet wird.
   return platform === 'win32'
-    ? psCommand(join(dir, SCRIPT_NAME_PS))
-    : `/bin/sh ${shQuote(join(dir, SCRIPT_NAME))}`
+    ? psCommand(win32.join(dir, SCRIPT_NAME_PS))
+    : `/bin/sh ${shQuote(posix.join(dir, SCRIPT_NAME))}`
 }
 
 // Beide Formen des Skripts: ein Wechsel ersetzt den alten Eintrag.

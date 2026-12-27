@@ -35,7 +35,9 @@ exit 0
 
 /**
  * Dasselbe für Windows PowerShell 5.1. Nur ASCII (ohne BOM läse PowerShell die Datei in der Codepage des Systems),
- * und der Text geht als Bytes durch: so bleibt er UTF-8, gleich welche Kodierung die Konsole hat.
+ * und der Text geht als Bytes durch: so bleibt er UTF-8, gleich welche Kodierung die Konsole hat. Nur .NET und fest
+ * eingebaute Befehle, keine aus Modulen (`Join-Path`): startet Claude aus PowerShell 7, erbt Windows PowerShell dessen
+ * `PSModulePath` und lädt sie unter Umständen nicht (siehe `statusline.ts`).
  */
 export const HOOK_SCRIPT_PS = `# stellwerk-group-hook: Kontext der Tab-Gruppe an Claude geben.
 param([string]$Mode = '')
@@ -45,9 +47,9 @@ try {
   if (-not $tab) { exit 0 }
   $base = $env:STELLWERK_DATA_DIR
   if (-not $base) { $base = $PSScriptRoot }
-  $dir = Join-Path $base '${CONTEXT_DIR_NAME}'
-  $ctx = Join-Path $dir ($tab + '.txt')
-  $sent = Join-Path $dir ($tab + '.sent')
+  $dir = [IO.Path]::Combine($base, '${CONTEXT_DIR_NAME}')
+  $ctx = [IO.Path]::Combine($dir, $tab + '.txt')
+  $sent = [IO.Path]::Combine($dir, $tab + '.sent')
   $bytes = $null
   if ([IO.File]::Exists($ctx)) { $bytes = [IO.File]::ReadAllBytes($ctx) }
   if ($null -eq $bytes -or $bytes.Length -eq 0) {

@@ -13,6 +13,7 @@ import { parseRgJson } from '../src/main/files/search'
 import { testCommand } from '../src/main/files/tests'
 import { terminalCommand } from '../src/main/plugins/api'
 import { badEntryPath } from '../src/main/plugins/install'
+import { shQuote } from '../src/shared/shell'
 
 // Regeln für Windows, geprüft auf dem System, auf dem die Tests laufen: die Plattform ist überall ein Parameter.
 
@@ -353,9 +354,10 @@ describe('Tests aus dem Editor unter PowerShell', () => {
     expect(cmd('a&calc')).toBe('pnpm exec vitest run src/a.test.ts')
     expect(cmd('100%')).toBe('pnpm exec vitest run src/a.test.ts')
     expect(cmd('x', join(root, 'web/src/a&calc.test.ts'))).toBeUndefined()
-    // Unix bleibt: dort darf der Name alles enthalten.
+    // Unix bleibt: dort darf der Name alles enthalten. Den Pfad schreibt das System, auf dem der Test läuft – unter
+    // Windows mit `\\` und deshalb in Anführungszeichen.
     expect(testCommand(root, file, { test: 'a&calc' }, 'linux')!.command).toBe(
-      "pnpm exec vitest run src/a.test.ts -t 'a&calc'",
+      `pnpm exec vitest run ${shQuote(join('src', 'a.test.ts'))} -t 'a&calc'`,
     )
   })
 
@@ -369,7 +371,7 @@ describe('Tests aus dem Editor unter PowerShell', () => {
       `& '${exe}' tests/test_a.py::TestA::test_x`,
     )
     expect(testCommand(root, file, { test: 'test_x' }, 'linux')!.command).toBe(
-      `${join(root, '.venv', 'bin', 'pytest')} tests/test_a.py::test_x`,
+      `${shQuote(join(root, '.venv', 'bin', 'pytest'))} ${shQuote(`${join('tests', 'test_a.py')}::test_x`)}`,
     )
     rmSync(join(root, '.venv'), { recursive: true })
     expect(testCommand(root, file, { test: 'test_x' }, 'win32')!.command).toBe(

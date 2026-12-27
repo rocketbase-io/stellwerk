@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
 import { t } from '@shared/i18n'
+import { baseName, samePath } from '@shared/paths'
 import { keychainMessage } from '../keychainHint'
 import type { Keychain } from '../remote/RemoteService'
 import {
@@ -21,6 +21,7 @@ import type { SyncedGroup, SyncedTab } from '../TabManager'
 import { createClient, SyncError, type SyncClient } from './client'
 import { decodeCode, encodeCode, syncKeys, type SyncKeys } from './crypto'
 import {
+  lib,
   localPath,
   merge,
   mergeOrder,
@@ -69,6 +70,8 @@ export interface SyncDeps {
   save(change: (s: SyncSettings) => void): void
   keychain: Keychain
   home: string
+  /** Pfadregeln dieses Geräts; fehlt die Angabe, die des laufenden Systems (Tests spielen so beide Seiten durch). */
+  platform?: string
   deviceName(): string
   data(): StoreData
   /** Werte aus dem Briefkasten; ungeprüft. */
@@ -194,6 +197,10 @@ export class SyncService {
   }
 
   constructor(private deps: SyncDeps) {}
+
+  private get platform(): string {
+    return this.deps.platform ?? process.platform
+  }
 
   private now = (): number => (this.deps.now ?? Date.now)()
 
@@ -542,16 +549,16 @@ export class SyncService {
     }
     const open = this.projects(remote).filter(([id]) => !m.groups[id])
     for (const [id, p] of open) {
-      const path = localPath(p.path, this.deps.home)
+      const path = localPath(p.path, this.deps.home, this.platform)
       const g = free.find(
-        (x) => x.cwd === path && (!p.repo || !repos.get(x.id) || repos.get(x.id) === p.repo),
+        (x) => !!path && samePath(x.cwd, path) && (!p.repo || !repos.get(x.id) || repos.get(x.id) === p.repo),
       )
       if (g) take(id, g)
     }
     for (const [id, p] of open) {
       if (m.groups[id] || !p.repo) continue
       const equal = free.filter((x) => repos.get(x.id) === p.repo)
-      const g = equal.length === 1 ? equal[0] : equal.find((x) => basename(x.cwd) === basename(p.path))
+      const g = equal.length === 1 ? equal[0] : equal.find((x) => baseName(x.cwd) === baseName(p.path))
       if (g) take(id, g)
     }
     // Übrig sind Projekte, die es nur hier gibt. Eine gelöschte Kennung nicht wiederverwenden.
@@ -569,7 +576,7 @@ export class SyncService {
       const g = data.groups.find((x) => x.id === groupId)
       const known = parseProject((remote[`p:${id}`] ?? base[`p:${id}`])?.value)
       out[`p:${id}`] = g
-        ? shareProject(g, this.deps.home, await this.deps.repoOf(g.cwd), known)
+        ? shareProject(g, this.deps.home, await this.deps.repoOf(g.cwd), known, this.platform)
         : // Zugeordnet, aber nicht mehr da: hier gelöscht.
           null
     }
@@ -669,7 +676,7 @@ export class SyncService {
     const { groups } = this.memory
     const used = new Set(Object.values(groups))
     const data = this.deps.data()
-    const existing = data.groups.find((g) => g.cwd === dir && !used.has(g.id))
+    const existing = data.groups.find((g) => samePath(g.cwd, dir) && !used.has(g.id))
     const groupId = existing?.id ?? (data.groups.some((g) => g.id === id) ? randomUUID() : id)
     groups[id] = groupId
     this.deps.syncGroup(groupId, dir, groupFields(p))
@@ -677,7 +684,8 @@ export class SyncService {
 
   /** Ordner eines neuen Projekts auf diesem Gerät: gleicher Ort, sonst neben den anderen Projekten. */
   private async findFolder(p: SharedProject): Promise<string | null> {
-    const path = localPath(p.path, this.deps.home)
+    const path = localPath(p.path, this.deps.home, this.platform)
+    const { dirname, join } = lib(this.platform)
     const fits = async (dir: string, strict: boolean): Promise<boolean> => {
       if (!(await this.deps.isFolder(dir))) return false
       const repo = p.repo || strict ? await this.deps.repoOf(dir) : null
@@ -685,7 +693,8 @@ export class SyncService {
     }
     if (path && (await fits(path, false))) return path
     if (!p.repo) return null
-    const names = new Set([basename(p.path), basename(p.repo)])
+    // Der Ort stammt vielleicht von einem anderen System: Name nach beiden Trennern.
+    const names = new Set([baseName(p.path), baseName(p.repo)])
     const parents = new Set(this.deps.data().groups.map((g) => dirname(g.cwd)))
     for (const parent of parents)
       for (const name of names) if (await fits(join(parent, name), true)) return join(parent, name)
@@ -705,7 +714,7 @@ export class SyncService {
         id: x.id,
         project: (g && shared.get(g.id)) ?? null,
         section: x.sectionId,
-        ...shareFolder(x.cwd, g?.cwd ?? null, this.deps.home),
+        ...shareFolder(x.cwd, g?.cwd ?? null, this.deps.home, this.platform),
         name: x.customName,
         session,
         sessionName: session ? (data.sessionNames[session] ?? null) : null,
@@ -1031,7 +1040,7 @@ export class SyncService {
       const groupId = x.project ? (this.memory.groups[x.project] ?? null) : null
       const g = data.groups.find((y) => y.id === groupId)
       if (x.project && !g && this.memory.base[`p:${x.project}`]?.value) continue
-      const wanted = tabFolder(x, g?.cwd ?? null, home)
+      const wanted = tabFolder(x, g?.cwd ?? null, home, this.platform)
       // Im Projektordner gibt es den Unterordner vielleicht (noch) nicht, etwa einen Worktree.
       const cwd =
         wanted && (wanted === g?.cwd || (await this.deps.isFolder(wanted))) ? wanted : (g?.cwd ?? home)

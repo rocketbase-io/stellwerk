@@ -200,7 +200,9 @@ describe('Briefkasten', () => {
       } finally {
         child.kill('SIGTERM')
       }
-      expect(await exit).toBe(0)
+      // Windows kennt keine Signale: `kill` beendet den Prozess sofort, ohne Rückgabewert. Dass dabei nichts
+      // verloren geht, zeigt der zweite Start.
+      expect(await exit).toBe(process.platform === 'win32' ? null : 0)
     }
     base = `http://127.0.0.1:${port}`
     try {
