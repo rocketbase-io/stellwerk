@@ -1,4 +1,4 @@
-# Nur für die CI (release.yml): Developer-ID-Signatur und Notarisierung.
+# Nur für die CI (release.yml): Developer-ID-Signatur und Notarisierung für macOS, Azure Artifact Signing für Windows.
 # Lokale Builds (pnpm build, pnpm install:app) nutzen electron-builder.yml und bleiben ad-hoc signiert.
 # Notarisiert wird, wenn APPLE_API_KEY, APPLE_API_KEY_ID und APPLE_API_ISSUER gesetzt sind.
 extends: electron-builder.yml
@@ -17,6 +17,16 @@ mac:
 dmg:
   artifactName: stellwerk-${version}-${arch}.${ext}
   writeUpdateInfo: false
+win:
+  signtoolOptions:
+    # Jede .exe (App, Helfer, Deinstaller, Installer) geht während des Baus durch dieses Skript: Azure Artifact
+    # Signing mit der Anmeldung aus `azure/login`. So gilt die Prüfsumme in latest.yml für die signierte Datei.
+    sign: ./scripts/sign-windows.mjs
+    # Ein Aufruf je Datei (Standard wären zwei: SHA-1 und SHA-256).
+    signingHashAlgorithms: [sha256]
+    # Landet in app-update.yml: electron-updater spielt nur Updates ein, deren Zertifikat diesen CN trägt.
+    # Muss dem Zertifikat aufs Zeichen entsprechen, sonst lehnt jede installierte App das nächste Update ab.
+    publisherName: CN=rocketbase.io software productions GmbH
 # Schreibt `app-update.yml` in die App (daran erkennt sie, dass sie sich aktualisieren darf) und `latest-mac.yml` nach
 # dist. Hochgeladen wird in release.yml; die Adresse setzt zur Laufzeit der Kanal (src/shared/update.ts).
 publish:

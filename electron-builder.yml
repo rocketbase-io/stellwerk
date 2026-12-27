@@ -88,5 +88,31 @@ deb:
     - libsecret-1-0
     - libasound2t64 | libasound2
 win:
-  target: nsis
+  # Installer für x64; aktualisiert sich selbst (src/main/update/). Signiert wird nur in der CI
+  # (electron-builder.signed.yml), lokale Builds bleiben unsigniert.
+  target:
+    - target: nsis
+      arch: x64
+  # electron-builder macht daraus beim Bauen die .ico.
   icon: resources/icon.png
+  # node-pty bringt fertige Binaries für Windows mit (prebuilds/win32-x64, N-API): gebaut wird hier nichts.
+  # Ein build/Release vom Rechner, auf dem gepackt wird, gehört nicht hinein.
+  files:
+    - out/**
+    - '!out/native/**'
+    - '!out/licenses/**'
+    - package.json
+    - '!node_modules/node-pty/bin/**'
+    - '!node_modules/node-pty/build/**'
+    - '!node_modules/node-pty/prebuilds/darwin-*/**'
+    - '!node_modules/node-pty/prebuilds/linux-*/**'
+    - '!node_modules/node-pty/prebuilds/win32-arm64/**'
+    - '!node_modules/node-pty/prebuilds/**/*.pdb'
+    # Vorlage für den Bau aus den Quellen; die Binaries daraus liegen schon in prebuilds.
+    - '!node_modules/node-pty/third_party/**'
+nsis:
+  # Ein Klick, für den angemeldeten Nutzer nach %LOCALAPPDATA%\Programs – ohne Administratorrechte, also auch die
+  # Updates. Still installieren: `stellwerk-windows-x64.exe /S`.
+  oneClick: true
+  perMachine: false
+  artifactName: stellwerk-${version}-win-${arch}.${ext}

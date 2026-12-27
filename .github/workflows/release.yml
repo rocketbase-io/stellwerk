@@ -1,24 +1,28 @@
-# Baut macOS (DMG) und Linux (AppImage, deb) und veröffentlicht alles als ein GitHub-Release – nur per Hand:
+# Baut macOS (DMG), Linux (AppImage, deb) und Windows (Installer) und veröffentlicht alles als ein GitHub-Release –
+# nur per Hand:
 # GitHub → Actions → Release → „Run workflow“, Branch und Kanal wählen.
 #
 #   develop-latest → Vorabversion „develop-latest“ (wird bei jedem Lauf ersetzt), normalerweise vom Branch develop
 #   latest         → neue Version vX.Y.Z, als „Latest“ markiert, nur vom Branch main.
 #                    Ohne Versionsnummer wird der Patch automatisch hochgezählt.
 #
-# Ablauf: `version` bestimmt die Nummer, `mac` und `linux` (x64 und arm64) bauen parallel, `release` sammelt die
-# Dateien ein und veröffentlicht. Scheitert ein Build, wird nichts veröffentlicht.
+# Ablauf: `version` bestimmt die Nummer, `mac`, `linux` (x64 und arm64) und `windows` (x64) bauen parallel, `release`
+# sammelt die Dateien ein und veröffentlicht. Scheitert ein Build, wird nichts veröffentlicht.
 #
-# Probelauf („Nur Linux bauen“, `dry_run`): baut nur die Linux-Pakete und legt sie als Artefakte ab, ohne macOS und
-# ohne Release. Geht von jedem Branch; die Signier-Secrets für macOS bekommen ohnehin nur main und develop.
+# Probelauf („Nur Linux und Windows bauen“, `dry_run`): baut die Linux-Pakete und den Windows-Installer und legt sie als
+# Artefakte ab, ohne macOS und ohne Release. Geht von jedem Branch; der Windows-Installer bleibt dabei unsigniert,
+# denn das Environment „signing“ bekommen nur main und develop.
 #
 # Feste Download-Links (siehe README; die Website hängt daran, also nicht umbenennen):
 #   releases/latest/download/stellwerk-macos-arm64.dmg
 #   releases/latest/download/stellwerk-linux-x64.AppImage    (ebenso -arm64, und .deb)
+#   releases/latest/download/stellwerk-windows-x64.exe
 #   releases/download/develop-latest/stellwerk-develop-macos-arm64.dmg
 #   releases/download/develop-latest/stellwerk-develop-linux-x64.AppImage    (ebenso -arm64, und .deb)
+#   releases/download/develop-latest/stellwerk-develop-windows-x64.exe
 #
-# Updates der App (src/main/update/): jedes Release enthält latest-mac.yml mit ZIP sowie latest-linux.yml und
-# latest-linux-arm64.yml mit dem AppImage unter seinem Originalnamen. Der Kanal „Vorab“ liest develop-latest, „Stabil“
+# Updates der App (src/main/update/): jedes Release enthält latest-mac.yml mit ZIP, latest-linux.yml und
+# latest-linux-arm64.yml mit dem AppImage sowie latest.yml mit dem Windows-Installer, jeweils unter dem Originalnamen. Der Kanal „Vorab“ liest develop-latest, „Stabil“
 # das neueste vX.Y.Z. Nummern vergibt scripts/release-version.mjs. Die .deb aktualisiert sich nicht selbst.
 #
 # macOS ist mit Developer ID signiert und notarisiert (electron-builder.signed.yml). Die Secrets liegen im
@@ -26,6 +30,12 @@
 #   MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD           – Zertifikat „Developer ID Application“ als .p12 (base64)
 #   APPLE_API_KEY_P8, APPLE_API_KEY_ID, APPLE_API_ISSUER – App-Store-Connect-API-Key für die Notarisierung
 # Linux wird nicht signiert; electron-builder.signed.yml liefert dort nur die Update-Adresse (app-update.yml).
+#
+# Windows ist mit Azure Artifact Signing signiert (docs/windows-signing.md), ohne gespeichertes Secret: der Job meldet
+# sich per OIDC an (`azure/login`), electron-builder signiert jede .exe über scripts/sign-windows.mjs. Im Environment
+# „signing“ liegen dafür nur Kennungen, in den Variablen des Repos das Konto:
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID          – App-Registrierung „stellwerk-signing“
+#   WINDOWS_SIGN_ENDPOINT, WINDOWS_SIGN_ACCOUNT, WINDOWS_SIGN_PROFILE – Variablen (kein Geheimnis)
 name: Release
 
 on:
@@ -53,7 +63,7 @@ on:
           - macos-15
           - macos-latest
       dry_run:
-        description: 'Nur Linux bauen, nichts veröffentlichen (Probelauf, auch von Feature-Branches)'
+        description: 'Nur Linux und Windows bauen (Windows unsigniert), nichts veröffentlichen (Probelauf, auch von Feature-Branches)'
         required: false
         type: boolean
         default: false
@@ -260,9 +270,116 @@ jobs:
           path: upload/*
           retention-days: 30
 
+  windows:
+    name: Windows (x64)
+    needs: version
+    runs-on: windows-2025
+    # Der Probelauf nutzt das Environment nicht: Feature-Branches dürfen es nicht, signiert wird dann nichts.
+    environment: ${{ !inputs.dry_run && 'signing' || '' }}
+    permissions:
+      contents: read
+      id-token: write # Anmeldung bei Azure per OIDC
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CHANNEL: ${{ needs.version.outputs.channel }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # Ohne Install-Skripte: node-pty bringt fertige Binaries für Windows mit, gebaut wird nichts.
+      - name: Abhängigkeiten
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Nur im Probelauf und ohne Folgen für den Bau: zeigt, welche Tests unter Windows anders laufen.
+      - name: Tests (zur Information)
+        if: ${{ inputs.dry_run }}
+        continue-on-error: true
+        run: pnpm test
+
+      - name: Azure-Anmeldung
+        if: ${{ !inputs.dry_run }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Dasselbe Modul in derselben Version wie azure/artifact-signing-action@v2; scripts/sign-windows.mjs ruft es auf.
+      - name: Signier-Modul
+        if: ${{ !inputs.dry_run }}
+        shell: pwsh
+        run: Install-Module -Name ArtifactSigning -RequiredVersion 0.1.8 -Force -Repository PSGallery
+
+      - name: Installer bauen und signieren
+        env:
+          WINDOWS_SIGN_ENDPOINT: ${{ vars.WINDOWS_SIGN_ENDPOINT }}
+          WINDOWS_SIGN_ACCOUNT: ${{ vars.WINDOWS_SIGN_ACCOUNT }}
+          WINDOWS_SIGN_PROFILE: ${{ vars.WINDOWS_SIGN_PROFILE }}
+        run: |
+          pnpm exec electron-vite build
+          pnpm build:plugins
+          pnpm build:licenses
+          unsigned=()
+          [ "$DRY_RUN" = "true" ] && unsigned=(-c.win.signExecutable=false)
+          pnpm exec electron-builder --win --x64 --publish never \
+            --config electron-builder.signed.yml \
+            -c.npmRebuild=false \
+            -c.extraMetadata.version="$VERSION" "${unsigned[@]}"
+
+      # Gültige Signatur der Firma an App und Installer; dazu der Name, an dem die App ihre Updates prüft.
+      - name: Signatur prüfen
+        if: ${{ !inputs.dry_run }}
+        shell: pwsh
+        run: |
+          $publisher = 'CN=rocketbase.io software productions GmbH'
+          foreach ($file in @('dist/win-unpacked/stellwerk.exe', "dist/stellwerk-$env:VERSION-win-x64.exe")) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file
+            $subject = $sig.SignerCertificate.Subject
+            Write-Host "$file`: $($sig.Status), $subject"
+            if ($sig.Status -ne 'Valid' -or -not "$subject".Contains($publisher)) {
+              Write-Error "$file ist nicht gültig mit $publisher signiert"
+              exit 1
+            }
+          }
+          if (-not (Select-String -Path dist/win-unpacked/resources/app-update.yml -SimpleMatch $publisher -Quiet)) {
+            Write-Error 'publisherName fehlt in app-update.yml'
+            exit 1
+          }
+
+      - name: Dateien benennen
+        run: |
+          v=$VERSION
+          mkdir -p upload
+          installer="dist/stellwerk-$v-win-x64.exe"
+          prefix=stellwerk-windows
+          [ "$CHANNEL" = "develop" ] && prefix=stellwerk-develop-windows
+          cp "$installer" "upload/$prefix-x64.exe"
+          # Für die Updates: der Installer unter dem Namen, den latest.yml nennt, und die Prüfsummen der Blöcke.
+          cp "$installer" "$installer.blockmap" dist/latest.yml upload/
+          grep -q "$(basename "$installer")" upload/latest.yml
+          ls -la upload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-x64
+          path: upload/*
+          retention-days: 30
+
   release:
     name: Veröffentlichen
-    needs: [version, mac, linux]
+    needs: [version, mac, linux, windows]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     env:
@@ -279,7 +396,7 @@ jobs:
       - name: Prüfsummen
         run: |
           cd upload
-          sha256sum *.dmg *.zip *.AppImage *.deb > SHA256SUMS.txt
+          sha256sum *.dmg *.zip *.AppImage *.deb *.exe > SHA256SUMS.txt
           ls -la
 
       - name: Release develop-latest
