@@ -1,3 +1,4 @@
+import { HostChip } from './HostChip'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TabGroup, TabSection, TabState } from '@shared/types'
@@ -218,6 +219,7 @@ function GroupSection(p: GroupProps): React.JSX.Element {
           ) : (
             <span className="group-name">{group.name}</span>
           )}
+          {group.host && <HostChip host={group.host} />}
           {asks > 0 && (
             <span className="group-stat asks" title={t('tabList.waiting', { count: asks })}>
               <span className="dot dot-question" />

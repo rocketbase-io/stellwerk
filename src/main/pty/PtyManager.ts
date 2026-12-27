@@ -14,7 +14,15 @@ interface Entry {
 
 export interface PtyEvents {
   onData(id: string, data: string): void
-  onExit(id: string, exitCode: number): void
+  /** `ranMs`: wie lange der Prozess lief. */
+  onExit(id: string, exitCode: number, ranMs: number): void
+}
+
+/** Statt der Login-Shell: Programm, das das Terminal stellt (ssh, docker, wsl für Projekte auf einem Host). */
+export interface PtyLaunch {
+  file: string
+  args: string[]
+  env?: Record<string, string>
 }
 
 /** Windows kennt keine Signale: node-pty wirft dort bei jedem, ohne etwas zu beenden. */
@@ -36,22 +44,33 @@ export class PtyManager {
     cwd: string,
     initialCommand?: string,
     run?: { command: string; env: Record<string, string> },
+    launch?: PtyLaunch,
   ): void {
     // Neustart unter derselben Kennung: Größe des bisherigen Terminals behalten, dessen Ende zählt nicht mehr.
     const old = this.ptys.get(id)
-    const proc = pty.spawn(userShell(), run ? commandArgs(run.command) : tabArgs(), {
+    const started = Date.now()
+    const file = launch?.file ?? userShell()
+    const args = launch?.args ?? (run ? commandArgs(run.command) : tabArgs())
+    const proc = pty.spawn(file, args, {
       name: 'xterm-256color',
       cols: old?.proc.cols ?? INITIAL_PTY_SIZE.cols,
       rows: old?.proc.rows ?? INITIAL_PTY_SIZE.rows,
       cwd,
       // Tab-ID für den Gruppen-Hook (findet darüber seinen Kontext, auch nach Gruppenwechsel).
-      env: { ...shellEnv(), ...run?.env, STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },
+      env: {
+        ...shellEnv(),
+        ...run?.env,
+        ...launch?.env,
+        STELLWERK_TAB_ID: id,
+        STELLWERK_DATA_DIR: this.dataDir,
+      },
     })
     if (old) this.kill(id)
     const entry: Entry = { proc, buffer: '', flushTimer: null, cwd: null }
     this.ptys.set(id, entry)
-    // Nur Windows und nur Tabs: sonst kennt das System den Ordner, und ein Startprofil bleibt, wo es ist.
-    const scanner = process.platform === 'win32' && !run ? new CwdScanner() : null
+    // Nur Windows und nur Tabs dieses Rechners: sonst kennt das System den Ordner, ein Startprofil bleibt, wo es
+    // ist, und auf einem Host meldet ihn der Agent.
+    const scanner = process.platform === 'win32' && !run && !launch ? new CwdScanner() : null
 
     // Startbefehl erst schreiben, wenn die Shell fertig ist: Ausgabe 300 ms ruhig (spätestens nach 4 s).
     let pendingCommand = initialCommand
@@ -91,7 +110,7 @@ export class PtyManager {
       if (this.ptys.get(id) !== entry) return
       if (entry.buffer) this.events.onData(id, entry.buffer)
       this.ptys.delete(id)
-      this.events.onExit(id, exitCode)
+      this.events.onExit(id, exitCode, Date.now() - started)
     })
   }
 

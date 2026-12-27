@@ -1,5 +1,6 @@
 // Rückfragen und Ordnerauswahl: Main fragt, der Renderer zeigt sie im Aussehen der App (`renderer/dialogs/`).
 
+import type { HostRef } from './host'
 import type { MenuItem } from './menu'
 
 export interface DialogButton {
@@ -27,11 +28,29 @@ export interface FolderOptions {
   ok: string
   /** Startet in diesem Ordner; null = mit den Vorschlägen. */
   start: string | null
+  /** Ordner auf diesem Host statt auf diesem Rechner (`shared/host.ts`). */
+  host?: HostRef
+}
+
+/** Hosts, die dieser Rechner schon kennt, als Vorschläge. */
+export interface HostChoices {
+  /** Ziele aus `~/.ssh/config`. */
+  ssh: string[]
+  /** Laufende Container des lokalen Docker. */
+  containers: { name: string; image: string }[]
+  /** WSL-Distributionen (nur Windows). */
+  wsl: string[]
+}
+
+export interface HostPickOptions {
+  title: string
+  choices: HostChoices
 }
 
 export type DialogRequest = { id: number } & (
   | { type: 'ask'; options: AskOptions }
   | { type: 'folder'; options: FolderOptions }
+  | { type: 'host'; options: HostPickOptions }
   | { type: 'menu'; items: MenuItem[] }
 )
 

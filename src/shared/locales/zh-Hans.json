@@ -216,7 +216,8 @@
       "systemOther": "在文件管理器中选择…",
       "cancel": "取消",
       "okNamed": "{{ok}}“{{name}}”",
-      "hint": "↑↓ 选择 · ↩ 确认 · ⇥ 进入文件夹 · ⇧⇥ 上一级"
+      "hint": "↑↓ 选择 · ↩ 确认 · ⇥ 进入文件夹 · ⇧⇥ 上一级",
+      "remotePlaceholder": "输入 {{host}} 上的路径（~/… 或 /…）"
     },
     "image": {
       "title": "选择项目标志",
@@ -322,6 +323,25 @@
       "notes": "新功能",
       "restart": "重新启动",
       "restartTitle": "安装并重新启动，否则将在下次退出时安装"
+    },
+    "hosts": {
+      "placeholder": "输入 SSH 目标，例如 user@machine 或 ~/.ssh/config 中的名称",
+      "ssh": "SSH",
+      "containers": "容器",
+      "wsl": "WSL",
+      "none": "没有找到已知的机器。请在上方输入 SSH 目标。",
+      "connect": "连接",
+      "cancel": "取消",
+      "hint": "↑↓ 选择 · ↩ 连接",
+      "retry": "重新连接",
+      "status": {
+        "connecting": "正在连接…",
+        "installing": "正在准备…",
+        "ready": "已连接",
+        "auth": "需要登录",
+        "no-node": "缺少 Node.js",
+        "error": "未连接"
+      }
     }
   },
   "editor": {
@@ -679,7 +699,8 @@
         "install": "{{name}}：安装失败",
         "crash": "{{name}}：语言服务器崩溃",
         "missing": "{{name}}：未安装语言服务器",
-        "home": "{{name}}：不会在个人文件夹中启动（请将项目设到具体的项目文件夹）"
+        "home": "{{name}}：不会在个人文件夹中启动（请将项目设到具体的项目文件夹）",
+        "remote": "{{name}}：其他机器上的项目暂不支持语言服务器"
       },
       "start": "启动 {{name}} 语言服务器",
       "restart": "重新启动 {{name}} 语言服务器",
@@ -1491,6 +1512,7 @@
       "shell": "Shell",
       "newTab": "新建标签页",
       "newGroup": "打开项目…",
+      "newRemoteGroup": "打开其他机器上的项目…",
       "closeTab": "关闭标签页",
       "renameTab": "重命名标签页",
       "notifications": "通知",
@@ -1657,6 +1679,21 @@
     },
     "about": {
       "version": "版本 {{version}}"
+    },
+    "hosts": {
+      "disconnected": "与 {{host}} 的连接已断开。按 ↩ 重新连接。",
+      "unsupported": "其他机器（{{host}}）上的项目暂不支持此操作。",
+      "pickTitle": "打开其他机器上的项目",
+      "folderTitle": "{{host}} 上的项目文件夹",
+      "offerNode": "{{host}} 上缺少 Node.js",
+      "offerNodeDetail": "stellwerk 的助手需要在那里运行 Node.js。要从 nodejs.org 把 Node {{version}} 下载到 ~/.stellwerk-server 吗？不会改动那台机器的系统。",
+      "offerNodeOk": "下载 Node",
+      "loginNeeded": "{{host}} 需要登录",
+      "loginDetail": "stellwerk 会打开一个终端，你在其中登录（密码、密钥口令或确认主机密钥）。之后会自动继续。",
+      "loginOk": "打开终端",
+      "noNode": "{{host}} 上缺少 Node.js",
+      "noNodeDetail": "stellwerk 需要那里有 Node.js 20 或更高版本。请在那台机器上安装后重试。{{detail}}",
+      "failed": "无法连接到 {{host}}"
     }
   },
   "claude": {

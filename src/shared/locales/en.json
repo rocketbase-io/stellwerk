@@ -222,7 +222,8 @@
       "systemOther": "Choose in file manager…",
       "cancel": "Cancel",
       "okNamed": "{{ok}} “{{name}}”",
-      "hint": "↑↓ select · ↩ confirm · ⇥ into the folder · ⇧⇥ up one level"
+      "hint": "↑↓ select · ↩ confirm · ⇥ into the folder · ⇧⇥ up one level",
+      "remotePlaceholder": "Enter a path on {{host}} (~/… or /…)"
     },
     "image": {
       "title": "Choose the project logo",
@@ -328,6 +329,25 @@
       "notes": "What's new?",
       "restart": "Restart",
       "restartTitle": "Install and restart – otherwise the next time you quit"
+    },
+    "hosts": {
+      "placeholder": "Enter an SSH target, e.g. user@machine or a name from ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Containers",
+      "wsl": "WSL",
+      "none": "No known machines found. Enter an SSH target above.",
+      "connect": "Connect",
+      "cancel": "Cancel",
+      "hint": "↑↓ select · ↩ connect",
+      "retry": "Reconnect",
+      "status": {
+        "connecting": "connecting …",
+        "installing": "setting up …",
+        "ready": "connected",
+        "auth": "sign-in needed",
+        "no-node": "Node.js missing",
+        "error": "not connected"
+      }
     }
   },
   "editor": {
@@ -692,7 +712,8 @@
         "install": "{{name}}: installation failed",
         "crash": "{{name}}: language server crashed",
         "missing": "{{name}}: language server not installed",
-        "home": "{{name}}: doesn’t start in the home folder (put the group in a project folder)"
+        "home": "{{name}}: doesn’t start in the home folder (put the group in a project folder)",
+        "remote": "{{name}}: language servers do not run yet for projects on another machine"
       },
       "start": "Start {{name}} language server",
       "restart": "Restart {{name}} language server",
@@ -1537,6 +1558,7 @@
       "shell": "Shell",
       "newTab": "New tab",
       "newGroup": "Open project…",
+      "newRemoteGroup": "Open Project on Another Machine…",
       "closeTab": "Close tab",
       "renameTab": "Rename tab",
       "notifications": "Notifications",
@@ -1706,6 +1728,21 @@
     },
     "about": {
       "version": "Version {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Connection to {{host}} lost. Press ↩ to reconnect.",
+      "unsupported": "This does not work yet for projects on another machine ({{host}}).",
+      "pickTitle": "Open project on another machine",
+      "folderTitle": "Project folder on {{host}}",
+      "offerNode": "Node.js is missing on {{host}}",
+      "offerNodeDetail": "stellwerk needs Node.js there for its helper. Download Node {{version}} from nodejs.org to ~/.stellwerk-server? This changes nothing in the machine's system.",
+      "offerNodeOk": "Download Node",
+      "loginNeeded": "{{host}} asks you to sign in",
+      "loginDetail": "stellwerk opens a terminal where you sign in (password, passphrase or confirming the host key). After that it continues by itself.",
+      "loginOk": "Open terminal",
+      "noNode": "Node.js is missing on {{host}}",
+      "noNodeDetail": "stellwerk needs Node.js 20 or newer there. Install it on the machine and try again. {{detail}}",
+      "failed": "Could not connect to {{host}}"
     }
   },
   "claude": {

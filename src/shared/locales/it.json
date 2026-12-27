@@ -222,7 +222,8 @@
       "systemOther": "Scegli nel file manager…",
       "cancel": "Annulla",
       "okNamed": "{{ok}} “{{name}}”",
-      "hint": "↑↓ seleziona · ↩ conferma · ⇥ entra nella cartella · ⇧⇥ su di un livello"
+      "hint": "↑↓ seleziona · ↩ conferma · ⇥ entra nella cartella · ⇧⇥ su di un livello",
+      "remotePlaceholder": "Inserisci un percorso su {{host}} (~/… o /…)"
     },
     "image": {
       "title": "Scegli il logo del progetto",
@@ -328,6 +329,25 @@
       "notes": "Novità",
       "restart": "Riavvia",
       "restartTitle": "Installa e riavvia, altrimenti alla prossima chiusura dell'app"
+    },
+    "hosts": {
+      "placeholder": "Inserisci una destinazione SSH, ad es. utente@computer o un nome da ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Container",
+      "wsl": "WSL",
+      "none": "Nessun computer noto trovato. Inserisci sopra una destinazione SSH.",
+      "connect": "Connetti",
+      "cancel": "Annulla",
+      "hint": "↑↓ seleziona · ↩ connetti",
+      "retry": "Riconnetti",
+      "status": {
+        "connecting": "connessione …",
+        "installing": "preparazione …",
+        "ready": "connesso",
+        "auth": "accesso richiesto",
+        "no-node": "Node.js mancante",
+        "error": "non connesso"
+      }
     }
   },
   "editor": {
@@ -692,7 +712,8 @@
         "install": "{{name}}: installazione non riuscita",
         "crash": "{{name}}: arresto anomalo del language server",
         "missing": "{{name}}: language server non installato",
-        "home": "{{name}}: non si avvia nella cartella Home (assegna al gruppo la cartella di un progetto)"
+        "home": "{{name}}: non si avvia nella cartella Home (assegna al gruppo la cartella di un progetto)",
+        "remote": "{{name}}: i server di linguaggio non funzionano ancora con i progetti su un altro computer"
       },
       "start": "Avvia language server {{name}}",
       "restart": "Riavvia language server {{name}}",
@@ -1537,6 +1558,7 @@
       "shell": "Shell",
       "newTab": "Nuova scheda",
       "newGroup": "Apri progetto…",
+      "newRemoteGroup": "Apri progetto su un altro computer…",
       "closeTab": "Chiudi scheda",
       "renameTab": "Rinomina scheda",
       "notifications": "Notifiche",
@@ -1706,6 +1728,21 @@
     },
     "about": {
       "version": "Versione {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Connessione a {{host}} persa. Premi ↩ per riconnetterti.",
+      "unsupported": "Con i progetti su un altro computer ({{host}}) non è ancora possibile.",
+      "pickTitle": "Apri progetto su un altro computer",
+      "folderTitle": "Cartella del progetto su {{host}}",
+      "offerNode": "Su {{host}} manca Node.js",
+      "offerNodeDetail": "stellwerk ha bisogno di Node.js lì per il suo assistente. Scaricare Node {{version}} da nodejs.org in ~/.stellwerk-server? Il sistema del computer non viene modificato.",
+      "offerNodeOk": "Scarica Node",
+      "loginNeeded": "{{host}} richiede l'accesso",
+      "loginDetail": "stellwerk apre un terminale in cui accedi (password, passphrase o conferma della chiave). Poi prosegue da solo.",
+      "loginOk": "Apri terminale",
+      "noNode": "Su {{host}} manca Node.js",
+      "noNodeDetail": "stellwerk ha bisogno lì di Node.js 20 o successivo. Installalo sul computer e riprova. {{detail}}",
+      "failed": "Connessione a {{host}} non riuscita"
     }
   },
   "claude": {

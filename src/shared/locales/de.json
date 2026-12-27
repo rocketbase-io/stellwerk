@@ -222,7 +222,8 @@
       "systemOther": "Im Dateimanager wählen…",
       "cancel": "Abbrechen",
       "okNamed": "„{{name}}“ {{verb}}",
-      "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher"
+      "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher",
+      "remotePlaceholder": "Pfad auf {{host}} eingeben (~/… oder /…)"
     },
     "image": {
       "title": "Logo des Projekts wählen",
@@ -328,6 +329,25 @@
       "notes": "Was ist neu?",
       "restart": "Neu starten",
       "restartTitle": "Einspielen und neu starten – sonst beim nächsten Beenden"
+    },
+    "hosts": {
+      "placeholder": "SSH-Ziel eingeben, z. B. nutzer@rechner oder ein Name aus ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Container",
+      "wsl": "WSL",
+      "none": "Keine bekannten Rechner gefunden. Gib oben ein SSH-Ziel ein.",
+      "connect": "Verbinden",
+      "cancel": "Abbrechen",
+      "hint": "↑↓ auswählen · ↩ verbinden",
+      "retry": "Erneut verbinden",
+      "status": {
+        "connecting": "verbindet …",
+        "installing": "richtet ein …",
+        "ready": "verbunden",
+        "auth": "Anmeldung nötig",
+        "no-node": "Node.js fehlt",
+        "error": "nicht verbunden"
+      }
     }
   },
   "editor": {
@@ -692,7 +712,8 @@
         "install": "{{name}}: Installation fehlgeschlagen",
         "crash": "{{name}}: Sprachserver abgestürzt",
         "missing": "{{name}}: Sprachserver nicht installiert",
-        "home": "{{name}}: startet nicht im Home-Ordner (Gruppe in einen Projektordner legen)"
+        "home": "{{name}}: startet nicht im Home-Ordner (Gruppe in einen Projektordner legen)",
+        "remote": "{{name}}: Sprachserver laufen bei Projekten auf einem anderen Rechner noch nicht"
       },
       "start": "{{name}}-Sprachserver starten",
       "restart": "{{name}}-Sprachserver neu starten",
@@ -1537,6 +1558,7 @@
       "shell": "Shell",
       "newTab": "Neuer Tab",
       "newGroup": "Projekt öffnen…",
+      "newRemoteGroup": "Projekt auf anderem Rechner öffnen…",
       "closeTab": "Tab schließen",
       "renameTab": "Tab umbenennen",
       "notifications": "Benachrichtigungen",
@@ -1706,6 +1728,21 @@
     },
     "about": {
       "version": "Version {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Verbindung zu {{host}} getrennt. ↩ verbindet neu.",
+      "unsupported": "Das geht bei Projekten auf einem anderen Rechner ({{host}}) noch nicht.",
+      "pickTitle": "Projekt auf anderem Rechner öffnen",
+      "folderTitle": "Projektordner auf {{host}}",
+      "offerNode": "Auf {{host}} fehlt Node.js",
+      "offerNodeDetail": "stellwerk braucht dort Node.js für seinen Helfer. Soll es Node {{version}} von nodejs.org nach ~/.stellwerk-server laden? Am System des Rechners ändert das nichts.",
+      "offerNodeOk": "Node laden",
+      "loginNeeded": "{{host}} verlangt eine Anmeldung",
+      "loginDetail": "stellwerk öffnet ein Terminal, in dem du dich anmeldest (Passwort, Passphrase oder Bestätigung des Schlüssels). Danach geht es von selbst weiter.",
+      "loginOk": "Terminal öffnen",
+      "noNode": "Auf {{host}} fehlt Node.js",
+      "noNodeDetail": "stellwerk braucht dort Node.js ab Version 20. Installiere es auf dem Rechner und versuch es erneut. {{detail}}",
+      "failed": "Verbindung zu {{host}} fehlgeschlagen"
     }
   },
   "claude": {

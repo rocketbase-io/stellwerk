@@ -1,0 +1,381 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  commandLine,
+  hostCommand,
+  hostKey,
+  hostLabel,
+  normalizeHost,
+  sameHost,
+  splitSshTarget,
+  sshConfigHosts,
+  terminalScript,
+  type HostRef,
+  type HostState,
+} from '../src/shared/host'
+import { decode, dispatch, encode, Peer, READY_MARK, remoteProxy } from '../src/main/host/rpc'
+import { classifyFailure, HostManager, parseProbe, type HostDeps } from '../src/main/host/HostManager'
+import type { HostEvent } from '../src/main/host/services'
+
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+async function until(check: () => boolean, ms = 8000): Promise<void> {
+  const end = Date.now() + ms
+  while (!check()) {
+    if (Date.now() > end) throw new Error('timeout')
+    await wait(20)
+  }
+}
+
+describe('host description', () => {
+  it('accepts only names that cannot be read as options or shell syntax', () => {
+    expect(normalizeHost({ kind: 'ssh', host: 'rot' })).toEqual({ kind: 'ssh', host: 'rot' })
+    expect(normalizeHost({ kind: 'ssh', host: 'me@10.0.0.2:2222' })).toEqual({
+      kind: 'ssh',
+      host: 'me@10.0.0.2:2222',
+    })
+    expect(normalizeHost({ kind: 'ssh', host: '-oProxyCommand=evil' })).toBeNull()
+    expect(normalizeHost({ kind: 'ssh', host: 'a b' })).toBeNull()
+    expect(normalizeHost({ kind: 'ssh', host: 'a;rm -rf' })).toBeNull()
+    expect(normalizeHost({ kind: 'container', name: 'web-1' })).toEqual({ kind: 'container', name: 'web-1' })
+    expect(normalizeHost({ kind: 'container', name: 'web', via: 'rot' })).toEqual({
+      kind: 'container',
+      name: 'web',
+      via: 'rot',
+    })
+    expect(normalizeHost({ kind: 'container', name: '$(x)' })).toBeNull()
+    expect(normalizeHost({ kind: 'container', name: 'web', via: '-x' })).toBeNull()
+    expect(normalizeHost({ kind: 'wsl', distro: 'Ubuntu-24.04' })).toEqual({
+      kind: 'wsl',
+      distro: 'Ubuntu-24.04',
+    })
+    expect(normalizeHost({ kind: 'wsl', distro: 'a"b' })).toBeNull()
+    expect(normalizeHost({ kind: 'local' })).toBeNull()
+    expect(normalizeHost(null)).toBeNull()
+  })
+
+  it('names and compares hosts', () => {
+    const a: HostRef = { kind: 'container', name: 'web', via: 'rot' }
+    expect(hostKey(a)).toBe('container:rot/web')
+    expect(hostLabel(a)).toBe('web @ rot')
+    expect(hostKey({ kind: 'wsl', distro: 'Ubuntu' })).toBe('wsl:Ubuntu')
+    expect(sameHost(a, { kind: 'container', name: 'web', via: 'rot' })).toBe(true)
+    expect(sameHost(a, { kind: 'container', name: 'web' })).toBe(false)
+    expect(sameHost(null, undefined)).toBe(true)
+  })
+
+  it('splits a port off an ssh target', () => {
+    expect(splitSshTarget('me@host:2222')).toEqual({ dest: 'me@host', port: 2222 })
+    expect(splitSshTarget('host')).toEqual({ dest: 'host', port: null })
+    expect(splitSshTarget('host:99999')).toEqual({ dest: 'host:99999', port: null })
+  })
+
+  it('builds the ssh command with a shared connection and one quoted script', () => {
+    const c = hostCommand({ kind: 'ssh', host: 'me@rot:2222' }, `echo 'hi' "$HOME"`, {
+      tty: false,
+      controlDir: '/tmp/x',
+    })
+    expect(c.file).toBe('ssh')
+    expect(c.args).toContain('BatchMode=yes')
+    expect(c.args).toContain('ControlPath=/tmp/x/%C')
+    expect(c.args.slice(-5)).toEqual(['-p', '2222', '--', 'me@rot', `exec sh -c 'echo '\\''hi'\\'' "$HOME"'`])
+    const tty = hostCommand({ kind: 'ssh', host: 'rot' }, 'true', { tty: true, controlDir: null })
+    expect(tty.args[0]).toBe('-tt')
+    expect(tty.args).not.toContain('BatchMode=yes')
+    expect(tty.args.join(' ')).not.toContain('ControlPath')
+  })
+
+  it('builds container and wsl commands', () => {
+    expect(hostCommand({ kind: 'container', name: 'web' }, 'ls', { tty: true, controlDir: null })).toEqual({
+      file: 'docker',
+      args: ['exec', '-it', 'web', 'sh', '-c', 'ls'],
+    })
+    const via = hostCommand({ kind: 'container', name: 'web', via: 'rot' }, `echo 'a'`, {
+      tty: false,
+      controlDir: null,
+    })
+    expect(via.file).toBe('ssh')
+    // Zweimal gequotet: einmal für die Shell des Hosts, einmal für `docker exec … sh -c`.
+    expect(
+      execFileSync('sh', [
+        '-c',
+        `set -- ${via.args.at(-1)!.replace(/^exec sh -c /, '')}; printf %s "$1"`,
+      ]).toString(),
+    ).toBe(`exec docker exec -i web sh -c 'echo '\\''a'\\'''`)
+    const wsl = hostCommand({ kind: 'wsl', distro: 'Ubuntu' }, `echo "$HOME"`, {
+      tty: false,
+      controlDir: null,
+    })
+    expect(wsl).toEqual({
+      file: 'wsl.exe',
+      args: ['-d', 'Ubuntu', '-e', 'sh', '-c', 'eval "$STELLWERK_SCRIPT"'],
+      env: { STELLWERK_SCRIPT: `echo "$HOME"`, WSLENV: 'STELLWERK_SCRIPT/u' },
+    })
+    expect(commandLine({ file: 'docker', args: ['exec', 'a b'] })).toBe(`docker exec 'a b'`)
+  })
+
+  it('starts a terminal in the folder with the tab id in the environment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sw-term-'))
+    const sub = join(dir, `it's here`)
+    mkdirSync(sub)
+    const script = terminalScript('tab-1', sub).replace(
+      'exec "$s" -l',
+      'pwd; echo "$STELLWERK_TAB_ID $TERM_PROGRAM"',
+    )
+    const out = execFileSync('sh', ['-c', script], { env: { ...process.env, SHELL: '/bin/sh' } }).toString()
+    expect(out.trim().split('\n').at(-1)).toBe('tab-1 stellwerk')
+    expect(out).toContain(`it's here`)
+    rmSync(dir, { recursive: true })
+  })
+
+  it('reads named hosts from an ssh config', () => {
+    expect(
+      sshConfigHosts(
+        `# Kommentar\nHost rot blau\n  HostName 1.2.3.4\nhost *\n  User me\nHost *.intern !x\nHost git # c\n`,
+      ),
+    ).toEqual(['rot', 'blau', 'git'])
+  })
+})
+
+describe('rpc', () => {
+  it('carries bytes, maps and sets', () => {
+    const v = decode(
+      encode({ a: Buffer.from([1, 2, 255]), m: new Map([['x', 1]]), s: new Set(['y']), n: null }),
+    ) as {
+      a: Buffer
+      m: Map<string, number>
+      s: Set<string>
+      n: null
+    }
+    expect([...v.a]).toEqual([1, 2, 255])
+    expect(v.m.get('x')).toBe(1)
+    expect(v.s.has('y')).toBe(true)
+    expect(v.n).toBeNull()
+  })
+
+  it('calls across two peers in both directions and ignores text before the mark', async () => {
+    const events: unknown[] = []
+    const ends: { a?: Peer } = {}
+    const b: Peer = new Peer(
+      (line) => ends.a!.feed(`${line}\n`),
+      (m, args) =>
+        dispatch(
+          { math: { add: (x: number, y: number) => x + y, fail: () => Promise.reject(new Error('nope')) } },
+          m,
+          args,
+        ),
+    )
+    const a = (ends.a = new Peer(
+      (line) => b.feed(`${line}\n`),
+      (m) => (m === 'confirm' ? true : Promise.reject(new Error('unknown'))),
+      true,
+    ))
+    a.onEvent = (n, p) => events.push([n, p])
+    a.feed(`Welcome to host\n{"n":"x","p":1}\n`)
+    a.feed(`motd ${READY_MARK}\n`)
+    const api = remoteProxy<{ math: { add(x: number, y: number): number; fail(): void } }>((m, args) =>
+      a.call(m, args),
+    )
+    expect(await api.math.add(2, 3)).toBe(5)
+    await expect(api.math.fail()).rejects.toThrow('nope')
+    await expect(a.call('math.constructor', [])).rejects.toThrow('unknown method')
+    await expect(a.call('__proto__.toString', [])).rejects.toThrow('unknown method')
+    expect(await b.call('confirm', [])).toBe(true)
+    b.notify('host', { type: 'x' })
+    expect(events).toEqual([['host', { type: 'x' }]])
+    a.close(new Error('gone'))
+    await expect(a.call('math.add', [1, 1])).rejects.toThrow('gone')
+  })
+
+  it('fails waiting calls when the line closes', async () => {
+    const p = new Peer(
+      () => {},
+      () => null,
+    )
+    const call = p.call('x', [])
+    p.close(new Error('closed'))
+    await expect(call).rejects.toThrow('closed')
+  })
+})
+
+describe('host manager', () => {
+  it('tells a missing login from other failures', () => {
+    expect(classifyFailure('me@rot: Permission denied (publickey).')).toBe('auth')
+    expect(classifyFailure('Host key verification failed.')).toBe('auth')
+    expect(classifyFailure('ssh: connect to host rot port 22: Connection refused')).toBe('error')
+    expect(parseProbe('hello\r\nSTELLWERK:node=/usr/bin/node\nSTELLWERK:have=0\n')).toEqual({
+      node: '/usr/bin/node',
+      have: '0',
+    })
+  })
+
+  describe('with a host on this machine', () => {
+    const base = mkdtempSync(join(tmpdir(), 'sw-host-'))
+    const home = join(base, 'home')
+    const project = join(base, 'project')
+    const host: HostRef = { kind: 'ssh', host: 'test' }
+    const states: HostState[][] = []
+    const events: HostEvent[] = []
+    let manager: HostManager
+    let confirmed = 0
+
+    const deps = (over: Partial<HostDeps> = {}): HostDeps => ({
+      agentFile: join(base, 'agent/agent.cjs'),
+      controlDir: null,
+      lang: () => 'de',
+      env: async () => ({ ...process.env, HOME: home }),
+      confirm: async () => {
+        confirmed++
+        return true
+      },
+      offerNode: async () => false,
+      // Statt ssh: dieselben Skripte in einer Shell dieses Rechners, mit eigenem Home.
+      wrap: (_h, script) => ({ file: 'sh', args: ['-c', script] }),
+      onEvent: (_h, e) => events.push(e),
+      onState: (s) => states.push(s),
+      ...over,
+    })
+
+    beforeAll(() => {
+      mkdirSync(home)
+      mkdirSync(join(project, 'src'), { recursive: true })
+      writeFileSync(join(project, 'src/a.txt'), 'eins\n')
+      execFileSync('node', ['scripts/build-agent.mjs', '--out', join(base, 'agent')], { stdio: 'ignore' })
+      manager = new HostManager(deps())
+    }, 120_000)
+
+    afterAll(() => {
+      manager.closeAll()
+      rmSync(base, { recursive: true, force: true })
+    })
+
+    it('installs the agent, starts it and serves files', async () => {
+      const api = manager.api(host)
+      expect(manager.ready(host)).toBeNull()
+      const info = await api.sys.info()
+      expect(info.home).toBe(home)
+      expect(manager.home(host)).toBe(home)
+      expect(states.flat().map((s) => s.status)).toEqual(
+        expect.arrayContaining(['connecting', 'installing', 'ready']),
+      )
+      const dirs = readdirSync(join(home, '.stellwerk-server')).filter((d) => /^[0-9a-f]{16}$/.test(d))
+      expect(dirs).toHaveLength(1)
+      expect(existsSync(join(home, '.stellwerk-server', dirs[0], 'agent.cjs'))).toBe(true)
+
+      expect((await api.files.list(project)).files).toEqual(['src/a.txt'])
+      const read = await api.files.read(project, 'src/a.txt')
+      expect(read.kind === 'text' && read.content).toBe('eins\n')
+      const hash = read.kind === 'text' ? read.hash : ''
+      expect(
+        await api.files.write(project, 'src/a.txt', 'zwei\n', { expectedHash: hash, bom: false }),
+      ).toMatchObject({ ok: true })
+      expect(readFileSync(join(project, 'src/a.txt'), 'utf8')).toBe('zwei\n')
+      await expect(api.files.read(project, '../home/x')).rejects.toThrow()
+      expect(manager.ready(host)).not.toBeNull()
+    })
+
+    it('reports changes, keeps deleted files and lists folders', async () => {
+      const api = manager.api(host)
+      await api.files.watch('g1', project)
+      await wait(200)
+      writeFileSync(join(project, 'src/b.txt'), 'neu')
+      await until(() => events.some((e) => e.type === 'files' && e.change.groupId === 'g1'))
+      await api.files.unwatch('g1')
+      await api.files.trash(project, 'src/b.txt')
+      expect(existsSync(join(project, 'src/b.txt'))).toBe(false)
+      const trash = join(home, '.stellwerk-server/data/trash')
+      expect(readdirSync(trash).flatMap((d) => readdirSync(join(trash, d)))).toEqual(['b.txt'])
+      const listing = await api.browse.dir(base, false)
+      expect(listing.entries.map((e) => e.name)).toEqual(expect.arrayContaining(['home', 'project']))
+    })
+
+    it('writes the group context per tab and removes what is gone', async () => {
+      const api = manager.api(host)
+      const dir = join(home, '.stellwerk-server/data/group-context')
+      await api.claude.context({ 'tab-a': 'A', 'tab-b': 'B', '../x': 'no' })
+      expect(readdirSync(dir).sort()).toEqual(['tab-a.txt', 'tab-b.txt'])
+      await api.claude.context({ 'tab-b': 'B2' })
+      expect(readdirSync(dir)).toEqual(['tab-b.txt'])
+      expect(readFileSync(join(dir, 'tab-b.txt'), 'utf8')).toBe('B2')
+    })
+
+    it('asks stellwerk before git discards something', async () => {
+      execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: project })
+      execFileSync(
+        'git',
+        ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'init', '--allow-empty'],
+        {
+          cwd: project,
+        },
+      )
+      const api = manager.api(host)
+      const snap = { groupId: 'g1', root: project, tabDirs: [], busy: [] }
+      const overview = (await api.git.view(snap, 'overview', [null])) as { workdirs: { path: string }[] }
+      expect(overview.workdirs).toHaveLength(1)
+      const wd = overview.workdirs[0].path
+      const before = confirmed
+      const r = (await api.git.view(snap, 'action', [{ type: 'discard', wd, paths: ['src/a.txt'] }])) as {
+        ok: boolean
+      }
+      expect(confirmed).toBe(before + 1)
+      expect(r.ok).toBe(true)
+      expect(existsSync(join(project, 'src/a.txt'))).toBe(false)
+    })
+
+    it('does not reinstall an agent that is already there and reconnects after the line drops', async () => {
+      manager.closeAll()
+      states.length = 0
+      manager = new HostManager(deps())
+      const api = manager.api(host)
+      await api.sys.info()
+      expect(states.flat().map((s) => s.status)).not.toContain('installing')
+      // Agent von außen beenden: der nächste Aufruf baut die Verbindung neu auf.
+      const pid = (manager as unknown as { conns: Map<string, { child: { pid: number } }> }).conns.get(
+        'ssh:test',
+      )!.child.pid
+      process.kill(pid)
+      await until(() => manager.ready(host) === null)
+      expect((await api.sys.info()).home).toBe(home)
+    })
+
+    it('reports a host without node and one that refuses the login', async () => {
+      const seen: HostState[][] = []
+      const none = new HostManager(
+        deps({
+          onState: (s) => seen.push(s),
+          wrap: (_h, script) => ({
+            file: 'sh',
+            args: [
+              '-c',
+              script.includes('STELLWERK:node=')
+                ? `printf 'STELLWERK:node=\\nSTELLWERK:have=0\\nSTELLWERK:os=Linux\\nSTELLWERK:arch=riscv64\\nSTELLWERK:libc=glibc\\n'`
+                : script,
+            ],
+          }),
+        }),
+      )
+      await expect(none.api(host).sys.info()).rejects.toThrow()
+      expect(seen.at(-1)![0].status).toBe('no-node')
+      // Gleich danach kein neuer Versuch: erst nach der Wartezeit.
+      const count = seen.length
+      await expect(none.api(host).sys.info()).rejects.toThrow()
+      expect(seen.length).toBe(count)
+      none.closeAll()
+
+      const denied = new HostManager(
+        deps({
+          onState: (s) => seen.push(s),
+          wrap: () => ({
+            file: 'sh',
+            args: ['-c', 'echo "me@rot: Permission denied (publickey)." >&2; exit 255'],
+          }),
+        }),
+      )
+      await expect(denied.api(host).sys.info()).rejects.toThrow('Permission denied')
+      expect(seen.at(-1)![0].status).toBe('auth')
+      denied.closeAll()
+    })
+  })
+})

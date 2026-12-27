@@ -1,3 +1,4 @@
+import { setHosts } from './hosts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isPluginView, type PluginViewInfo, type PluginViewKey } from '@shared/plugins'
@@ -122,7 +123,10 @@ interface MenuCtx {
 
 export function App({ initial }: { initial: InitialState }): React.JSX.Element {
   const { t } = useTranslation('shell')
-  const [app, setApp] = useState<AppState>(initial.app)
+  const [app, setApp] = useState<AppState>(() => {
+    setHosts(initial.app.hosts)
+    return initial.app
+  })
   const [account, setAccount] = useState<AccountInfo>(initial.account)
   const [history, setHistory] = useState<ResumeEntry[]>(initial.history)
   const [sidebarWidth, setSidebarWidth] = useState(initial.sidebarWidth)
@@ -461,7 +465,10 @@ export function App({ initial }: { initial: InitialState }): React.JSX.Element {
 
   useEffect(() => {
     const offs = [
-      window.stellwerk.onAppState(setApp),
+      window.stellwerk.onAppState((s) => {
+        setHosts(s.hosts)
+        setApp(s)
+      }),
       window.stellwerk.onAccount(setAccount),
       window.stellwerk.onHistory(setHistory),
       window.stellwerk.onMenu((cmd) => {

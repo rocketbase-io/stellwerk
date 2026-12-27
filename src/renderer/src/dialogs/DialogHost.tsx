@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { AskOptions } from '@shared/dialogs'
 import { AboutDialog } from './AboutDialog'
 import { FolderPicker } from './FolderPicker'
+import { HostPicker } from './HostPicker'
 import { ProjectBarDialog } from './ProjectBarDialog'
 import { ImagePicker } from './ImagePicker'
 import { cancelDialog, setHostMounted, useDialogs, type DialogItem } from './store'
@@ -57,6 +58,8 @@ function Frame({ item }: { item: DialogItem }): React.JSX.Element {
           <Ask options={item.options} onDone={item.resolve} />
         ) : item.type === 'folder' ? (
           <FolderPicker id={item.id} options={item.options} onDone={item.resolve} />
+        ) : item.type === 'host' ? (
+          <HostPicker options={item.options} onDone={item.resolve} />
         ) : item.type === 'projectBar' ? (
           <ProjectBarDialog onDone={() => item.resolve(null)} />
         ) : item.type === 'about' ? (

@@ -222,7 +222,8 @@
       "systemOther": "Elegir en el gestor de archivos…",
       "cancel": "Cancelar",
       "okNamed": "{{ok}} “{{name}}”",
-      "hint": "↑↓ seleccionar · ↩ confirmar · ⇥ entrar en la carpeta · ⇧⇥ subir un nivel"
+      "hint": "↑↓ seleccionar · ↩ confirmar · ⇥ entrar en la carpeta · ⇧⇥ subir un nivel",
+      "remotePlaceholder": "Introduce una ruta en {{host}} (~/… o /…)"
     },
     "image": {
       "title": "Elegir el logo del proyecto",
@@ -328,6 +329,25 @@
       "notes": "Novedades",
       "restart": "Reiniciar",
       "restartTitle": "Instalar y reiniciar; si no, se instalará la próxima vez que salgas"
+    },
+    "hosts": {
+      "placeholder": "Introduce un destino SSH, p. ej. usuario@equipo o un nombre de ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Contenedores",
+      "wsl": "WSL",
+      "none": "No se encontraron equipos conocidos. Introduce arriba un destino SSH.",
+      "connect": "Conectar",
+      "cancel": "Cancelar",
+      "hint": "↑↓ seleccionar · ↩ conectar",
+      "retry": "Reconectar",
+      "status": {
+        "connecting": "conectando …",
+        "installing": "preparando …",
+        "ready": "conectado",
+        "auth": "hay que iniciar sesión",
+        "no-node": "falta Node.js",
+        "error": "sin conexión"
+      }
     }
   },
   "editor": {
@@ -692,7 +712,8 @@
         "install": "{{name}}: error en la instalación",
         "crash": "{{name}}: el servidor de lenguaje falló",
         "missing": "{{name}}: servidor de lenguaje no instalado",
-        "home": "{{name}}: no se inicia en la carpeta de inicio (asigna el grupo a una carpeta de proyecto)"
+        "home": "{{name}}: no se inicia en la carpeta de inicio (asigna el grupo a una carpeta de proyecto)",
+        "remote": "{{name}}: los servidores de lenguaje aún no funcionan con proyectos en otro equipo"
       },
       "start": "Iniciar el servidor de lenguaje de {{name}}",
       "restart": "Reiniciar el servidor de lenguaje de {{name}}",
@@ -1537,6 +1558,7 @@
       "shell": "Shell",
       "newTab": "Nueva pestaña",
       "newGroup": "Abrir proyecto…",
+      "newRemoteGroup": "Abrir proyecto en otro equipo…",
       "closeTab": "Cerrar pestaña",
       "renameTab": "Renombrar pestaña",
       "notifications": "Notificaciones",
@@ -1706,6 +1728,21 @@
     },
     "about": {
       "version": "Versión {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Se perdió la conexión con {{host}}. Pulsa ↩ para reconectar.",
+      "unsupported": "Esto aún no funciona con proyectos en otro equipo ({{host}}).",
+      "pickTitle": "Abrir proyecto en otro equipo",
+      "folderTitle": "Carpeta del proyecto en {{host}}",
+      "offerNode": "Falta Node.js en {{host}}",
+      "offerNodeDetail": "stellwerk necesita Node.js allí para su asistente. ¿Descargar Node {{version}} de nodejs.org en ~/.stellwerk-server? No cambia nada en el sistema del equipo.",
+      "offerNodeOk": "Descargar Node",
+      "loginNeeded": "{{host}} pide iniciar sesión",
+      "loginDetail": "stellwerk abre un terminal en el que inicias sesión (contraseña, frase de paso o confirmación de la clave). Después continúa por sí solo.",
+      "loginOk": "Abrir terminal",
+      "noNode": "Falta Node.js en {{host}}",
+      "noNodeDetail": "stellwerk necesita allí Node.js 20 o posterior. Instálalo en el equipo e inténtalo de nuevo. {{detail}}",
+      "failed": "No se pudo conectar con {{host}}"
     }
   },
   "claude": {

@@ -1,0 +1,286 @@
+// Alles, was stellwerk auf dem Rechner eines Projekts tut: Dateien, git, Prozesse. Dieselben Funktionen laufen im
+// Hauptprozess (Projekt auf diesem Rechner) und im Agent (`src/agent/`, Projekt auf einem Host). Deshalb hier kein
+// Electron, und jeder Aufruf nimmt und liefert nur, was sich als JSON übertragen lässt (dazu Bytes, Map und Set).
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { homedir, hostname, userInfo } from 'node:os'
+import { basename, join } from 'node:path'
+import type {
+  FileWriteOptions,
+  FilesChanged,
+  GitAction,
+  GitDiffSpec,
+  GitLogOptions,
+  SearchOptions,
+  TestRun,
+} from '@shared/types'
+import { isPdfPath } from '@shared/images'
+import { t } from '@shared/i18n'
+import { listFiles } from '../files/list'
+import { createEntry, readTextFile, renameEntry, writeTextFile } from '../files/fs'
+import { MAX_IMAGE_BYTES, readImage, toImage } from '../files/image'
+import { looksLikePdf, MAX_PDF_DIFF_BYTES, readPdf } from '../files/pdf'
+import { isInside, resolveInside } from '../files/guard'
+import { LocalHistory } from '../files/history'
+import { checkProject, stopCheck } from '../files/check'
+import { formatProject } from '../files/format'
+import { editorConfigFor } from '../files/editorconfig'
+import { searchFiles } from '../files/search'
+import { readBuilders } from '../files/builders'
+import { testCommand } from '../files/tests'
+import { ProjectWatcher } from '../files/watch'
+import { browseCreate, browseDir, browseStart } from '../files/browse'
+import {
+  blameFile,
+  fileLog,
+  listBranches,
+  readFileAt,
+  readHeadFile,
+  readRepoFileAt,
+  readStatusMarks,
+} from '../inspect/git'
+import { Inspector, type TabProbe } from '../inspect/Inspector'
+import { GitService } from '../git/repo'
+import { gitBuffer } from '../git/run'
+import { CONTEXT_DIR_NAME, installGroupHook } from '../claude/hooks'
+
+/** Was die Dienste von ihrer Umgebung brauchen. */
+export interface ServiceCtx {
+  /** Daten dieser Seite (lokaler Verlauf, Zwischenstände). */
+  dataDir: string
+  /** In den Papierkorb legen. */
+  trash(abs: string): Promise<void>
+  /** Ereignis an stellwerk. */
+  emit(event: HostEvent): void
+  confirm(o: { message: string; detail: string; ok: string }): Promise<boolean>
+}
+
+export type HostEvent =
+  { type: 'files'; change: FilesChanged } | { type: 'open-terminal'; groupId: string; cwd: string }
+
+/** Stand einer Gruppe, den die Git-Sicht braucht; reist mit jedem Aufruf mit. */
+export interface GitSnapshot {
+  groupId: string
+  root: string
+  tabDirs: string[]
+  /** Tabs, in denen Claude gerade arbeitet. */
+  busy: { cwd: string; name: string }[]
+}
+
+const GIT_VIEW = [
+  'overview',
+  'changes',
+  'listExtras',
+  'hunks',
+  'log',
+  'commitDetail',
+  'diff',
+  'mergePreview',
+  'action',
+] as const
+export type GitViewMethod = (typeof GIT_VIEW)[number]
+
+export function createServices(ctx: ServiceCtx) {
+  const history = new LocalHistory(join(ctx.dataDir, 'history'))
+  void history.prune().catch(() => {})
+  const watcher = new ProjectWatcher((change) => ctx.emit({ type: 'files', change }))
+  const inspector = new Inspector()
+  const snapshots = new Map<string, GitSnapshot>()
+  const snap = (g: string): GitSnapshot => {
+    const s = snapshots.get(g)
+    if (!s) throw new Error(t('app:errors.groupGone'))
+    return s
+  }
+  const gitService = new GitService({
+    groupRoot: (g) => snap(g).root,
+    tabDirs: (g) => snap(g).tabDirs,
+    busyIn: (dir) =>
+      [...snapshots.values()].flatMap((s) => s.busy.filter((b) => isInside(dir, b.cwd)).map((b) => b.name)),
+    confirm: (o) => ctx.confirm(o),
+    openTerminal: (groupId, cwd) => ctx.emit({ type: 'open-terminal', groupId, cwd }),
+  })
+  let contexts = new Map<string, string>()
+  /** Prüft `rel` und liefert den Projektordner zurück. */
+  const checked = (root: string, rel: string): string => {
+    resolveInside(root, rel)
+    return root
+  }
+
+  return {
+    sys: {
+      info: () => ({
+        home: homedir(),
+        platform: process.platform,
+        node: process.version,
+        user: userInfo().username,
+        hostname: hostname(),
+      }),
+    },
+
+    files: {
+      list: (root: string) => listFiles(root),
+      read: (root: string, rel: string) => readTextFile(resolveInside(root, rel)),
+      async image(root: string, rel: string, head: boolean) {
+        const abs = resolveInside(root, rel)
+        if (!head) return readImage(abs)
+        const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_IMAGE_BYTES)
+        return data && toImage(rel, data)
+      },
+      async pdf(root: string, rel: string, head: boolean): Promise<Uint8Array | null> {
+        const abs = resolveInside(root, rel)
+        if (!head) return readPdf(abs)
+        const data = await gitBuffer(root, ['cat-file', 'blob', `HEAD:./${rel}`], MAX_PDF_DIFF_BYTES)
+        return data && isPdfPath(rel) && looksLikePdf(data) ? data : null
+      },
+      /** Rohe Bytes einer Datei (Vorschau, Logo); null, wenn sie fehlt oder größer als `max` ist. */
+      bytes(root: string, rel: string, max: number): Promise<Uint8Array | null> {
+        return readBytes(resolveInside(root, rel), max)
+      },
+      async write(root: string, rel: string, content: string, o: FileWriteOptions) {
+        const abs = resolveInside(root, rel)
+        // Lokaler Verlauf: beim ersten Speichern auch den Stand davor, dann jeden gespeicherten.
+        if (!(await history.list(root, rel)).length) {
+          const before = await readTextFile(abs).catch(() => null)
+          if (before?.kind === 'text') await history.record(root, rel, before.content, 'save', Date.now() - 1)
+        }
+        const r = await writeTextFile(abs, String(content), {
+          expectedHash: typeof o?.expectedHash === 'string' ? o.expectedHash : null,
+          bom: o?.bom === true,
+        })
+        if (r.ok) void history.record(root, rel, String(content), 'save').catch(() => {})
+        return r
+      },
+      create: (root: string, rel: string, kind: 'file' | 'dir') =>
+        createEntry(resolveInside(root, rel), kind === 'dir' ? 'dir' : 'file'),
+      rename(root: string, from: string, to: string) {
+        const src = resolveInside(root, from)
+        if (src === root) throw new Error(t('editor:errors.renameRoot'))
+        return renameEntry(src, resolveInside(root, to))
+      },
+      trash(root: string, rel: string) {
+        const abs = resolveInside(root, rel)
+        if (abs === root) throw new Error(t('editor:errors.deleteRoot'))
+        return ctx.trash(abs)
+      },
+      format: (root: string, rel: string, content: string) =>
+        formatProject(root, resolveInside(root, rel), String(content)),
+      editorConfig: (root: string, rel: string) => editorConfigFor(checked(root, rel), rel),
+      search: (root: string, o: SearchOptions) => searchFiles(root, o),
+      check: (root: string) => checkProject(root, join(ctx.dataDir, 'check')),
+      stopCheck: (root?: string) => stopCheck(root),
+      watch: (groupId: string, root: string) => watcher.watch(groupId, root),
+      unwatch: (groupId: string) => watcher.unwatch(groupId),
+      closeWatchers: () => watcher.closeAll(),
+      historyList: (root: string, rel: string) => history.list(checked(root, rel), rel),
+      historyRead: (root: string, rel: string, id: string) =>
+        history.read(checked(root, rel), rel, String(id)),
+      historyRecord: (root: string, rel: string, content: string, reason: 'save' | 'external' | 'revert') =>
+        history.record(checked(root, rel), rel, String(content), reason),
+    },
+
+    project: {
+      builders: (root: string) => readBuilders(root),
+      /** Befehl für einen Build-Schritt; null, wenn es ihn nicht gibt. */
+      task(root: string, toolId: string, task: string) {
+        const tool = readBuilders(root).find((b) => b.id === toolId)
+        const found = tool?.tasks.find((x) => x.name === task)
+        if (!tool || !found) return null
+        return {
+          cwd: resolveInside(root, tool.dir || '.'),
+          command: found.command,
+          name: `${tool.label} ${found.name}${tool.dir ? ` (${tool.dir})` : ''}`,
+        }
+      },
+      test: (root: string, rel: string, run: TestRun) =>
+        testCommand(root, resolveInside(root, rel), run ?? {}),
+    },
+
+    git: {
+      status: (root: string) => readStatusMarks(root),
+      head: (root: string, rel: string) => readHeadFile(checked(root, rel), rel),
+      blame: (root: string, rel: string) => blameFile(checked(root, rel), rel),
+      fileLog: (root: string, rel: string) => fileLog(checked(root, rel), rel),
+      fileAt: (root: string, rel: string, rev: string, repoPath: string | null) =>
+        repoPath
+          ? readRepoFileAt(checked(root, rel), repoPath, String(rev))
+          : readFileAt(checked(root, rel), rel, String(rev)),
+      branches: (root: string) => listBranches(root),
+      /** Aufruf der Git-Sicht; `snapshot` beschreibt die Gruppe zum Zeitpunkt des Aufrufs. */
+      view(snapshot: GitSnapshot, method: GitViewMethod, args: unknown[]): Promise<unknown> {
+        if (!GIT_VIEW.includes(method)) throw new Error(`unknown method ${String(method)}`)
+        snapshots.set(snapshot.groupId, snapshot)
+        const fn = gitService[method] as (...a: unknown[]) => Promise<unknown>
+        return fn.call(gitService, snapshot.groupId, ...args)
+      },
+    },
+
+    inspect: {
+      tabs: (probes: TabProbe[]) => inspector.tabs(probes),
+      refreshGit: () => inspector.refreshGit(),
+      dirtyIn: (cwd: string) => inspector.dirtyIn(cwd),
+      lastCommitAt: (root: string, file: string) => inspector.lastCommitAt(root, file),
+    },
+
+    claude: {
+      /** Gruppen-Hook in Claudes Einstellungen auf dieser Seite eintragen. */
+      installHook: () => installGroupHook(ctx.dataDir),
+      /** Kontexttexte je Tab schreiben; was diese Verbindung früher schrieb und nun fehlt, verschwindet. */
+      async context(entries: Record<string, string>) {
+        const dir = join(ctx.dataDir, CONTEXT_DIR_NAME)
+        await mkdir(dir, { recursive: true })
+        const next = new Map(Object.entries(entries).filter(([id]) => /^[\w-]{1,64}$/.test(id)))
+        for (const [id, text] of next)
+          if (contexts.get(id) !== text) await writeFile(join(dir, `${id}.txt`), String(text))
+        for (const id of contexts.keys())
+          if (!next.has(id))
+            for (const ext of ['txt', 'sent']) await rm(join(dir, `${id}.${ext}`), { force: true })
+        contexts = next
+      },
+    },
+
+    browse: {
+      start: (open: string[], recent: string[]) => browseStart(open, recent),
+      dir: (path: string, hidden: boolean) => browseDir(String(path), hidden === true),
+      create: (parent: string, name: string) => browseCreate(String(parent), String(name)),
+    },
+  }
+}
+
+export type HostApi = ReturnType<typeof createServices>
+
+// Typen der Git-Sicht für den Aufrufer (die Methoden selbst laufen über `git.view`).
+export type GitViewArgs = {
+  overview: [wd?: string | null]
+  changes: [wd: string]
+  listExtras: [wd: string, want: { modules: boolean; ignored: boolean }]
+  hunks: [wd: string, path: string, staged: boolean]
+  log: [wd: string, opts: GitLogOptions]
+  commitDetail: [wd: string, hash: string]
+  diff: [spec: GitDiffSpec]
+  mergePreview: [wd: string, source: string]
+  action: [a: GitAction]
+}
+
+async function readBytes(abs: string, max: number): Promise<Uint8Array | null> {
+  try {
+    const s = await stat(abs)
+    if (!s.isFile() || s.size > max) return null
+    return await readFile(abs)
+  } catch {
+    return null
+  }
+}
+
+/** Papierkorb des Agents: Gelöschtes wandert in einen Ordner seiner Daten statt zu verschwinden. */
+export function folderTrash(dir: string): (abs: string) => Promise<void> {
+  return async (abs) => {
+    const to = join(dir, `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+    await mkdir(to, { recursive: true })
+    try {
+      await rename(abs, join(to, basename(abs)))
+    } catch (e) {
+      // Anderes Dateisystem: verschieben geht nicht, also wirklich löschen.
+      if ((e as NodeJS.ErrnoException).code !== 'EXDEV') throw e
+      await rm(abs, { recursive: true, force: true })
+    }
+  }
+}

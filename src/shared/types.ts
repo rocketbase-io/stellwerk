@@ -1,6 +1,7 @@
 // Gemeinsame Typen für Main, Preload und Renderer.
 
 import type { BrowseListing, BrowseStart, DialogRequest } from './dialogs'
+import type { HostRef, HostState } from './host'
 import type { ActionRequest, LoadRequest, ViewModel } from './plugin-api'
 import type { PreviewState, RunAction, RunProfile, RunState, RunSuggestion } from './run'
 import type { ProjectBarSettings } from './projectBar'
@@ -83,6 +84,8 @@ export interface TabGroup {
   watermark: boolean
   /** Startprofile (`shared/run.ts`). */
   runs: RunProfile[]
+  /** Rechner, auf dem das Projekt liegt (`shared/host.ts`); fehlt = dieser. Steht nach dem Anlegen fest. */
+  host?: HostRef
 }
 
 /** Unterreiter der Projekt-Sicht. */
@@ -230,6 +233,8 @@ export interface AppState {
   tabs: TabState[]
   groups: TabGroup[]
   activeTabId: string | null
+  /** Verbindungen zu den Hosts entfernter Projekte. */
+  hosts?: HostState[]
 }
 
 export interface LimitInfo {
@@ -259,6 +264,8 @@ export interface ResumeEntry {
   cwd: string
   branch: string | null
   closedAt: number
+  /** Host, auf dem die Session lief; fehlt = dieser Rechner. */
+  host?: HostRef
 }
 
 /**
@@ -619,7 +626,9 @@ export type BuiltinLsp = (typeof LSP_SERVERS)[number]
 export type LspLang = BuiltinLsp | PluginLspKey
 
 /** `home`: Gruppenordner ist das Home oder liegt darüber – dort startet kein Server (er ginge durch alle Ordner). */
-export type LspErrorCode = 'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home'
+/** `remote`: das Projekt liegt auf einem anderen Rechner, dort laufen Sprachserver noch nicht. */
+export type LspErrorCode =
+  'no-java' | 'no-node' | 'download' | 'install' | 'crash' | 'missing' | 'home' | 'remote'
 
 export type LspStartResult =
   | {
@@ -1066,6 +1075,8 @@ export interface StellwerkApi {
   showSectionMenu(groupId: string, sectionId: string): void
   /** Neue Gruppe: Projektordner wählen, darin ein erstes Terminal starten. */
   createGroup(): void
+  /** Projekt auf einem anderen Rechner anlegen (SSH, Container, WSL): fragt nach Host und Ordner. */
+  createRemoteGroup(): void
   renameGroup(id: string, name: string): void
   /** Projekt-Einstellungen speichern. */
   updateGroup(id: string, patch: GroupPatch): void
@@ -1080,7 +1091,9 @@ export interface StellwerkApi {
   onDialog(cb: (r: DialogRequest) => void): () => void
   onDialogClose(cb: (id: number) => void): () => void
   dialogShown(id: number): void
-  dialogDone(id: number, value: string | null): void
+  dialogDone(id: number, value: string | HostRef | null): void
+  /** Verbindung zu einem Host sofort neu versuchen. */
+  hostRetry(host: HostRef): void
   browseStart(id: number): Promise<BrowseStart>
   browseDir(id: number, path: string, hidden: boolean): Promise<BrowseListing>
   /** Neuer Ordner; liefert seinen Pfad, wirft bei ungültigem oder vergebenem Namen. */
@@ -1346,6 +1359,7 @@ export const IPC = {
   renameSection: 'section:rename',
   sectionMenu: 'menu:section',
   createGroup: 'group:create',
+  createRemoteGroup: 'group:create-remote',
   renameGroup: 'group:rename',
   updateGroup: 'group:update',
   projectLogo: 'group:logo',
@@ -1404,6 +1418,7 @@ export const IPC = {
   dialogClose: 'dialog:close',
   dialogShown: 'dialog:shown',
   dialogDone: 'dialog:done',
+  hostRetry: 'host:retry',
   browseStart: 'dialog:browse-start',
   browseDir: 'dialog:browse-dir',
   browseCreate: 'dialog:browse-create',

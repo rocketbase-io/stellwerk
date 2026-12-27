@@ -1,3 +1,4 @@
+import { normalizeHost } from '@shared/host'
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
@@ -232,6 +233,7 @@ export function normalizeStore(raw: unknown): StoreData {
           watermark: g.watermark === true,
           logo: cleanLogoPath(g.logo),
           runs: cleanRuns(g.runs),
+          ...(normalizeHost(g.host) ? { host: normalizeHost(g.host)! } : {}),
         })
     }
   }
@@ -267,6 +269,7 @@ export function normalizeStore(raw: unknown): StoreData {
             title: s(h.title),
             branch: s(h.branch),
             closedAt: typeof h.closedAt === 'number' ? h.closedAt : 0,
+            ...(normalizeHost(h.host) ? { host: normalizeHost(h.host)! } : {}),
           },
         ]
       })

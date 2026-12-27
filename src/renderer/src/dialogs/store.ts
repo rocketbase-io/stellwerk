@@ -1,12 +1,14 @@
 // Offene Dialoge der App – Rückfragen aus dem Renderer und aus Main an einer Stelle, gezeigt von `DialogHost.tsx`.
 import { useSyncExternalStore } from 'react'
-import type { AskOptions, FolderOptions } from '@shared/dialogs'
+import type { AskOptions, FolderOptions, HostPickOptions } from '@shared/dialogs'
+import type { HostRef } from '@shared/host'
 import { showMenu } from '../menu/store'
 
 export type DialogItem = { key: number } & (
   | { type: 'ask'; options: AskOptions; resolve(id: string): void }
   /** `id` = Auswahl in Main; nur damit lassen sich Ordner auflisten. */
   | { type: 'folder'; id: number; options: FolderOptions; resolve(path: string | null): void }
+  | { type: 'host'; options: HostPickOptions; resolve(host: HostRef | null): void }
   | { type: 'image'; groupId: string; resolve(path: string | null): void }
   | { type: 'projectBar'; resolve(v: null): void }
   | { type: 'about'; version: string; resolve(v: null): void }
@@ -79,7 +81,7 @@ window.stellwerk.onDialog((r) => {
   // Ohne Bestätigung nimmt Main nach kurzer Zeit den Systemdialog.
   if (!mounted) return
   window.stellwerk.dialogShown(r.id)
-  const resolve = (v: string | null): void => {
+  const resolve = (v: string | HostRef | null): void => {
     fromMain.delete(r.id)
     window.stellwerk.dialogDone(r.id, v)
   }
@@ -87,7 +89,9 @@ window.stellwerk.onDialog((r) => {
   const key =
     r.type === 'ask'
       ? push({ type: 'ask', options: r.options, resolve })
-      : push({ type: 'folder', id: r.id, options: r.options, resolve })
+      : r.type === 'host'
+        ? push({ type: 'host', options: r.options, resolve })
+        : push({ type: 'folder', id: r.id, options: r.options, resolve })
   fromMain.set(r.id, key)
 })
 window.stellwerk.onDialogClose((id) => {

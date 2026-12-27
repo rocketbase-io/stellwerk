@@ -222,7 +222,8 @@
       "systemOther": "Choisir dans le gestionnaire de fichiers…",
       "cancel": "Annuler",
       "okNamed": "{{ok}} « {{name}} »",
-      "hint": "↑↓ sélectionner · ↩ confirmer · ⇥ entrer dans le dossier · ⇧⇥ niveau supérieur"
+      "hint": "↑↓ sélectionner · ↩ confirmer · ⇥ entrer dans le dossier · ⇧⇥ niveau supérieur",
+      "remotePlaceholder": "Saisis un chemin sur {{host}} (~/… ou /…)"
     },
     "image": {
       "title": "Choisir le logo du projet",
@@ -328,6 +329,25 @@
       "notes": "Nouveautés",
       "restart": "Redémarrer",
       "restartTitle": "Installer et redémarrer – sinon, à la prochaine fermeture de l’app"
+    },
+    "hosts": {
+      "placeholder": "Saisis une cible SSH, p. ex. utilisateur@machine ou un nom de ~/.ssh/config",
+      "ssh": "SSH",
+      "containers": "Conteneurs",
+      "wsl": "WSL",
+      "none": "Aucune machine connue trouvée. Saisis une cible SSH ci-dessus.",
+      "connect": "Se connecter",
+      "cancel": "Annuler",
+      "hint": "↑↓ sélectionner · ↩ se connecter",
+      "retry": "Se reconnecter",
+      "status": {
+        "connecting": "connexion …",
+        "installing": "préparation …",
+        "ready": "connecté",
+        "auth": "connexion requise",
+        "no-node": "Node.js absent",
+        "error": "non connecté"
+      }
     }
   },
   "editor": {
@@ -692,7 +712,8 @@
         "install": "{{name}} : échec de l’installation",
         "crash": "{{name}} : le serveur de langage a planté",
         "missing": "{{name}} : serveur de langage non installé",
-        "home": "{{name}} : ne démarre pas dans le dossier de départ (placez le groupe dans un dossier de projet)"
+        "home": "{{name}} : ne démarre pas dans le dossier de départ (placez le groupe dans un dossier de projet)",
+        "remote": "{{name}} : les serveurs de langage ne fonctionnent pas encore pour les projets sur une autre machine"
       },
       "start": "Démarrer le serveur de langage {{name}}",
       "restart": "Redémarrer le serveur de langage {{name}}",
@@ -1537,6 +1558,7 @@
       "shell": "Shell",
       "newTab": "Nouvel onglet",
       "newGroup": "Ouvrir un projet…",
+      "newRemoteGroup": "Ouvrir un projet sur une autre machine…",
       "closeTab": "Fermer l’onglet",
       "renameTab": "Renommer l’onglet",
       "notifications": "Notifications",
@@ -1706,6 +1728,21 @@
     },
     "about": {
       "version": "Version {{version}}"
+    },
+    "hosts": {
+      "disconnected": "Connexion à {{host}} perdue. Appuie sur ↩ pour te reconnecter.",
+      "unsupported": "Ce n'est pas encore possible pour les projets sur une autre machine ({{host}}).",
+      "pickTitle": "Ouvrir un projet sur une autre machine",
+      "folderTitle": "Dossier du projet sur {{host}}",
+      "offerNode": "Node.js est absent de {{host}}",
+      "offerNodeDetail": "stellwerk a besoin de Node.js là-bas pour son assistant. Télécharger Node {{version}} depuis nodejs.org dans ~/.stellwerk-server ? Le système de la machine reste inchangé.",
+      "offerNodeOk": "Télécharger Node",
+      "loginNeeded": "{{host}} demande une connexion",
+      "loginDetail": "stellwerk ouvre un terminal dans lequel tu te connectes (mot de passe, phrase secrète ou confirmation de la clé). Ensuite, la suite se fait toute seule.",
+      "loginOk": "Ouvrir le terminal",
+      "noNode": "Node.js est absent de {{host}}",
+      "noNodeDetail": "stellwerk a besoin de Node.js 20 ou plus récent là-bas. Installe-le sur la machine et réessaie. {{detail}}",
+      "failed": "Connexion à {{host}} impossible"
     }
   },
   "claude": {
