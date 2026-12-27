@@ -200,7 +200,7 @@
       "track": "Binario {{n}}"
     },
     "folder": {
-      "placeholder": "Cerca progetti o digita un percorso (~/…)",
+      "placeholder": "Cerca progetti o digita un percorso ({{example}})",
       "projects": "Progetti",
       "home": "Home",
       "desktop": "Scrivania",
@@ -208,15 +208,18 @@
       "up": "Su di un livello",
       "into": "Apri cartella",
       "isOpen": "già aperto",
-      "noProjects": "Nessun progetto corrispondente. Digita ~/ o / per sfogliare le cartelle.",
+      "noProjects": "Nessun progetto corrispondente. Digita {{home}} o {{root}} per sfogliare le cartelle.",
       "noFolders": "Nessuna sottocartella",
       "missing": "Questa cartella non esiste.",
       "denied": "macOS non consente a stellwerk di accedere a questa cartella.",
+      "noAccess": "stellwerk non ha il permesso di accedere a questa cartella.",
       "newFolder": "Nuova cartella",
       "newName": "Nome della nuova cartella",
       "create": "Crea",
       "createFailed": "Impossibile creare qui questa cartella.",
       "system": "Scegli nel Finder…",
+      "systemWin": "Scegli in Esplora file…",
+      "systemOther": "Scegli nel file manager…",
       "cancel": "Annulla",
       "okNamed": "{{ok}} “{{name}}”",
       "hint": "↑↓ seleziona · ↩ conferma · ⇥ entra nella cartella · ⇧⇥ su di un livello"
@@ -280,7 +283,7 @@
       "urlPlaceholder": "rilevato o ad es. localhost:3000",
       "env": "Variabili d'ambiente",
       "custom": "Profilo personalizzato",
-      "profilesHint": "Appaiono sotto il progetto nella barra laterale e vengono eseguiti sempre nella cartella del progetto, mai in un worktree. Salvati solo su questo Mac, non crittografati.",
+      "profilesHint": "Appaiono sotto il progetto nella barra laterale e vengono eseguiti sempre nella cartella del progetto, mai in un worktree. Salvati solo su questo dispositivo, non crittografati.",
       "parts": "Singole parti ({{n}})",
       "pages": "Pagine rilevate"
     },
@@ -305,7 +308,7 @@
       "addressPlaceholder": "Indirizzo o ricerca",
       "editAddress": "Cambia indirizzo",
       "startTitle": "Dove vuoi andare?",
-      "startHint": "Invio apre la pagina. Fai ⌘-clic sui link nel terminale per aprirli qui."
+      "startHint": "Invio apre la pagina. Fai {{key}}-clic sui link nel terminale per aprirli qui."
     },
     "pins": {
       "label": "Link fissati",
@@ -401,7 +404,7 @@
     },
     "bottom": {
       "newTerminal": "Nuovo terminale in questo progetto",
-      "closePanel": "Chiudi pannello (⌘J)",
+      "closePanelKey": "Chiudi pannello ({{key}})",
       "problemsTitle": "Errori e avvisi nei file aperti",
       "problems": "Problemi"
     },
@@ -537,7 +540,9 @@
       "searchTimeout": "Ricerca interrotta dopo 15 s: risultati incompleti",
       "searchFailed": "Ricerca non riuscita",
       "exists": "“{{name}}” esiste già",
+      "fileBusy": "“{{name}}” è aperto in un altro programma. Riprova tra un attimo.",
       "gone": "“{{name}}” non esiste più",
+      "writeProtected": "“{{name}}” è di sola lettura.",
       "prettierExit": "Prettier è terminato con il codice {{code}}",
       "renameRoot": "La cartella del progetto non può essere rinominata",
       "deleteRoot": "La cartella del progetto non può essere eliminata",
@@ -560,7 +565,7 @@
       "followTitle": "Segui: apre i file modificati da Claude (o da un altro programma) e salta alla modifica",
       "follow": "Segui",
       "showProblems": "Mostra problemi",
-      "gotoLine": "Vai alla riga (⌃G)",
+      "gotoLineKey": "Vai alla riga ({{key}})",
       "position": "Riga {{line}}, col {{col}}",
       "selected": "({{count}} selezionati)",
       "cursors": "{{count}} cursori",
@@ -632,7 +637,7 @@
       "toggle": "Mostra/nascondi sostituzione",
       "withRegex": "Sostituisci con ($1 = gruppo)",
       "with": "Sostituisci con",
-      "allTitle": "Sostituisci tutti i risultati (⌘↵)",
+      "allTitleKey": "Sostituisci tutti i risultati ({{key}})",
       "confirmCount": "Sostituirne {{count}}?",
       "all": "Tutti",
       "inFile": "Sostituisci in questo file",
@@ -712,7 +717,7 @@
       "rollbackFile": "Git: Ripristina file all'ultimo commit",
       "stage": "Git: Stage del file",
       "nothingToRollback": "La selezione non contiene modifiche rispetto all'ultimo commit.",
-      "rolledBack": "Ripristinato all'ultimo commit, non ancora salvato (⌘Z annulla).",
+      "rolledBackKey": "Ripristinato all'ultimo commit, non ancora salvato ({{key}} annulla).",
       "staged": "Aggiunto allo stage.",
       "annotate": "Annota (Git blame)",
       "annotateOff": "Nascondi annotazioni",
@@ -901,8 +906,8 @@
       "more": "Altre azioni",
       "fileCount_one": "{{count}} file",
       "fileCount_other": "{{count}} file",
-      "commitPlaceholder": "Messaggio di commit per {{name}} (⌘↩)",
-      "commitAndPushTitle": "Commit, poi push (⌘⇧↩)",
+      "commitPlaceholderKey": "Messaggio di commit per {{name}} ({{key}})",
+      "commitAndPushTitleKey": "Commit, poi push ({{key}})",
       "commitAndPush": "e push",
       "openInEditor": "Apri nell'editor",
       "takeOurs": "Usa la tua versione del file",
@@ -1595,7 +1600,8 @@
       "editorSettings": "Impostazioni dell'editor…",
       "projectSettings": "Impostazioni del progetto",
       "licenses": "Licenze",
-      "about": "Informazioni su stellwerk"
+      "about": "Informazioni su stellwerk",
+      "help": "Aiuto"
     },
     "groupMenu": {
       "newTerminal": "Nuovo terminale nel progetto",
@@ -1895,7 +1901,7 @@
     },
     "devices": {
       "title": "Dispositivi sul Wi-Fi",
-      "intro": "Leggi, controlla o prendi in carico le schede di un altro Mac con stellwerk: direttamente da dispositivo a dispositivo nella rete locale, in modo crittografato e senza server.",
+      "intro": "Leggi, controlla o prendi in carico le schede di un altro computer con stellwerk: direttamente da dispositivo a dispositivo nella rete locale, in modo crittografato e senza server.",
       "on": "Attivo",
       "off": "Disattivato",
       "dismiss": "Chiudi",
@@ -1915,7 +1921,7 @@
       "unpairDetail": "Il dispositivo non vedrà più le tue schede. Per riconnetterti dovrai ripetere l'abbinamento.",
       "cancel": "Annulla",
       "found": "Trovati nella rete",
-      "noneFound": "Nessun altro dispositivo trovato. Sull'altro Mac stellwerk deve essere in esecuzione con la funzione attivata.",
+      "noneFound": "Nessun altro dispositivo trovato. Sull'altro computer stellwerk deve essere in esecuzione con la funzione attivata.",
       "pair": "Abbina",
       "manual": "Indirizzo",
       "connect": "Connetti",

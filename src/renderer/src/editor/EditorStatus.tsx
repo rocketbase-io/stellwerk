@@ -1,3 +1,4 @@
+import { IS_MAC } from '../format'
 import { useEffect, useReducer } from 'react'
 import { useTranslation } from 'react-i18next'
 import { monaco } from './monaco'
@@ -76,7 +77,7 @@ export function EditorStatus(p: Props): React.JSX.Element {
       {model && sel && (
         <button
           className="es-item"
-          title={t('status.gotoLine')}
+          title={t('status.gotoLineKey', { key: IS_MAC ? '⌃G' : 'Ctrl+G' })}
           onClick={() => {
             ed?.focus()
             ed?.trigger('status', 'editor.action.gotoLine', null)

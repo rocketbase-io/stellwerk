@@ -200,7 +200,7 @@
       "track": "Gleis {{n}}"
     },
     "folder": {
-      "placeholder": "Projekt suchen oder Pfad eingeben (~/…)",
+      "placeholder": "Projekt suchen oder Pfad eingeben ({{example}})",
       "projects": "Projekte",
       "home": "Home",
       "desktop": "Schreibtisch",
@@ -208,15 +208,18 @@
       "up": "Eine Ebene höher",
       "into": "Ordner öffnen",
       "isOpen": "schon offen",
-      "noProjects": "Kein passendes Projekt gefunden. Mit ~/ oder / blätterst du durch deine Ordner.",
+      "noProjects": "Kein passendes Projekt gefunden. Mit {{home}} oder {{root}} blätterst du durch deine Ordner.",
       "noFolders": "Keine Unterordner",
       "missing": "Diesen Ordner gibt es nicht.",
       "denied": "macOS erlaubt stellwerk den Zugriff auf diesen Ordner nicht.",
+      "noAccess": "stellwerk darf auf diesen Ordner nicht zugreifen.",
       "newFolder": "Neuer Ordner",
       "newName": "Name des neuen Ordners",
       "create": "Anlegen",
       "createFailed": "Diesen Ordner kann ich hier nicht anlegen.",
       "system": "Im Finder wählen…",
+      "systemWin": "Im Explorer wählen…",
+      "systemOther": "Im Dateimanager wählen…",
       "cancel": "Abbrechen",
       "okNamed": "„{{name}}“ {{verb}}",
       "hint": "↑↓ auswählen · ↩ übernehmen · ⇥ in den Ordner · ⇧⇥ eine Ebene höher"
@@ -280,7 +283,7 @@
       "urlPlaceholder": "wird erkannt, sonst z. B. localhost:3000",
       "env": "Umgebungsvariablen",
       "custom": "Eigenes Profil",
-      "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Mac, unverschlüsselt.",
+      "profilesHint": "Erscheinen unter dem Projekt in der Seitenleiste und laufen immer im Projektordner, nie in einem Worktree. Gespeichert wird nur auf diesem Gerät, unverschlüsselt.",
       "parts": "Teile einzeln ({{n}})",
       "pages": "Erkannte Seiten"
     },
@@ -305,7 +308,7 @@
       "addressPlaceholder": "Adresse oder Suchbegriff",
       "editAddress": "Adresse ändern",
       "startTitle": "Wohin soll es gehen?",
-      "startHint": "Enter öffnet die Seite. Links im Terminal öffnest du hier mit ⌘-Klick."
+      "startHint": "Enter öffnet die Seite. Links im Terminal öffnest du hier mit {{key}}-Klick."
     },
     "pins": {
       "label": "Angeheftete Links",
@@ -401,7 +404,7 @@
     },
     "bottom": {
       "newTerminal": "Neues Terminal in der Gruppe",
-      "closePanel": "Panel schließen (⌘J)",
+      "closePanelKey": "Panel schließen ({{key}})",
       "problemsTitle": "Fehler und Warnungen der offenen Dateien",
       "problems": "Probleme"
     },
@@ -537,7 +540,9 @@
       "searchTimeout": "Suche nach 15 s abgebrochen – Ergebnisse unvollständig",
       "searchFailed": "Suche fehlgeschlagen",
       "exists": "„{{name}}“ gibt es schon",
+      "fileBusy": "„{{name}}“ ist gerade von einem anderen Programm geöffnet. Versuch es gleich noch einmal.",
       "gone": "„{{name}}“ gibt es nicht mehr",
+      "writeProtected": "„{{name}}“ ist schreibgeschützt.",
       "prettierExit": "Prettier beendet mit Code {{code}}",
       "renameRoot": "Der Projektordner selbst lässt sich nicht umbenennen",
       "deleteRoot": "Der Projektordner selbst lässt sich nicht löschen",
@@ -560,7 +565,7 @@
       "followTitle": "Folgen: Dateien, die Claude (oder ein anderes Programm) ändert, öffnen und zur Änderung springen",
       "follow": "Folgen",
       "showProblems": "Probleme anzeigen",
-      "gotoLine": "Gehe zu Zeile (⌃G)",
+      "gotoLineKey": "Gehe zu Zeile ({{key}})",
       "position": "Z {{line}}, Sp {{col}}",
       "selected": "({{count}} ausgewählt)",
       "cursors": "{{count}} Cursor",
@@ -632,7 +637,7 @@
       "toggle": "Ersetzen ein/aus",
       "withRegex": "Ersetzen durch ($1 = Gruppe)",
       "with": "Ersetzen durch",
-      "allTitle": "Alle Treffer ersetzen (⌘↵)",
+      "allTitleKey": "Alle Treffer ersetzen ({{key}})",
       "confirmCount": "{{count}} ersetzen?",
       "all": "Alle",
       "inFile": "In dieser Datei ersetzen",
@@ -712,7 +717,7 @@
       "rollbackFile": "Git: Datei auf letzten Commit zurücksetzen",
       "stage": "Git: Datei stagen",
       "nothingToRollback": "In der Auswahl gibt es keine Änderungen gegenüber dem letzten Commit.",
-      "rolledBack": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert (⌘Z macht es rückgängig).",
+      "rolledBackKey": "Auf den letzten Commit zurückgesetzt – noch nicht gespeichert ({{key}} macht es rückgängig).",
       "staged": "Gestaged.",
       "annotate": "Annotieren (Git Blame)",
       "annotateOff": "Annotation ausblenden",
@@ -901,8 +906,8 @@
       "more": "Weitere Aktionen",
       "fileCount_one": "{{count}} Datei",
       "fileCount_other": "{{count}} Dateien",
-      "commitPlaceholder": "Commit-Nachricht für {{name}} (⌘↩)",
-      "commitAndPushTitle": "Committen und danach pushen (⌘⇧↩)",
+      "commitPlaceholderKey": "Commit-Nachricht für {{name}} ({{key}})",
+      "commitAndPushTitleKey": "Committen und danach pushen ({{key}})",
       "commitAndPush": "& Push",
       "openInEditor": "Im Editor öffnen",
       "takeOurs": "Deine Version der Datei übernehmen",
@@ -1595,7 +1600,8 @@
       "editorSettings": "Editor-Einstellungen…",
       "projectSettings": "Projekt-Einstellungen",
       "licenses": "Lizenzen",
-      "about": "Über stellwerk"
+      "about": "Über stellwerk",
+      "help": "Hilfe"
     },
     "groupMenu": {
       "newTerminal": "Neues Terminal in der Gruppe",
@@ -1895,7 +1901,7 @@
     },
     "devices": {
       "title": "Geräte im WLAN",
-      "intro": "Tabs auf einem anderen Mac mit stellwerk lesen, fernsteuern oder übernehmen – direkt von Gerät zu Gerät im lokalen Netz, verschlüsselt und ohne Server.",
+      "intro": "Tabs auf einem anderen Rechner mit stellwerk lesen, fernsteuern oder übernehmen – direkt von Gerät zu Gerät im lokalen Netz, verschlüsselt und ohne Server.",
       "on": "Eingeschaltet",
       "off": "Ausgeschaltet",
       "dismiss": "Schließen",
@@ -1915,7 +1921,7 @@
       "unpairDetail": "Das Gerät sieht deine Tabs danach nicht mehr. Zum erneuten Verbinden musst du wieder koppeln.",
       "cancel": "Abbrechen",
       "found": "Im Netz gefunden",
-      "noneFound": "Kein weiteres Gerät gefunden. Auf dem anderen Mac muss stellwerk laufen und die Funktion eingeschaltet sein.",
+      "noneFound": "Kein weiteres Gerät gefunden. Auf dem anderen Rechner muss stellwerk laufen und die Funktion eingeschaltet sein.",
       "pair": "Koppeln",
       "manual": "Adresse",
       "connect": "Verbinden",

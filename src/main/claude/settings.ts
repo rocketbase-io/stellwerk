@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { toPosix } from '@shared/paths'
 import { claudeDir } from './paths'
 import { isObj, parseJson, type Obj } from './util'
 
@@ -63,3 +64,18 @@ export function updateSettings(
 
 /** Quotet einen Wert für POSIX-Shells. */
 export const shQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
+
+// Windows: Claude Code führt Befehle aus `settings.json` in Git Bash aus, wenn es installiert ist, sonst in PowerShell
+// (https://code.claude.com/docs/en/hooks, …/statusline). Ein Aufruf von powershell.exe mit dem Pfad in doppelten
+// Anführungszeichen und `/` als Trenner liest sich in bash, PowerShell und cmd gleich – solange der Pfad nichts enthält,
+// was eine davon innerhalb der Anführungszeichen auswertet (auch typografische: PowerShell nimmt sie als Anführungszeichen).
+const PS_UNSAFE = /["$`%\u201c-\u201f\p{Cc}]/u
+
+/** Aufruf eines PowerShell-Skripts für Claudes `settings.json`; null, wenn der Pfad sich nicht sicher schreiben lässt. */
+export function psCommand(script: string, arg?: string): string | null {
+  const path = toPosix(script)
+  if (PS_UNSAFE.test(path)) return null
+  // Bypass gilt nur für diesen Aufruf: mit der Voreinstellung des Systems (Restricted) liefe kein Skript.
+  const base = `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${path}"`
+  return arg ? `${base} ${arg}` : base
+}

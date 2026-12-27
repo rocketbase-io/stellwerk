@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { projectsDir } from './paths'
 import { isObj, num, parseJson, str } from './util'
+import { isAbsPath, winNative } from '@shared/paths'
 import type { PeerMessage, TokenStats } from '@shared/types'
 
 interface Usage {
@@ -112,7 +113,10 @@ export class TranscriptState {
     for (const c of msg.content) {
       if (!isObj(c) || c.type !== 'tool_use' || !EDIT_TOOLS.has(String(c.name)) || !isObj(c.input)) continue
       const file = str(c.input.file_path) ?? str(c.input.notebook_path)
-      if (file?.startsWith('/')) this.edited.set(file, Math.max(at, this.edited.get(file) ?? 0))
+      if (!file || !isAbsPath(file)) continue
+      // Windows: dieselbe Form wie die Pfade aus `git status` (`parsePorcelainZ`), sonst fände sich kein Konflikt.
+      const key = winNative(file)
+      this.edited.set(key, Math.max(at, this.edited.get(key) ?? 0))
     }
   }
 

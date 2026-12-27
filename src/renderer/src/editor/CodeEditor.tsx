@@ -32,6 +32,8 @@ import { openHistory } from './History'
 import { requestBranchCompare } from './toolPanes'
 import type { BlameLine } from '@shared/types'
 import { getSettings, onSettings, updateSettings, type EditorSettings } from './settings'
+import { IS_MAC } from '../format'
+import { editorCommand } from './commands'
 
 interface Props {
   g: GroupEditor
@@ -128,20 +130,36 @@ export function CodeEditor({
       contextMenuOrder: 1,
       run: () => sendRef.current(),
     })
-    // Hierarchien wie in IntelliJ: ⌃⌥H Aufrufe, ⌃H Typen.
+    // Hierarchien wie in IntelliJ: ⌃⌥H Aufrufe, ⌃H Typen. `WinCtrl` ist nur auf dem Mac die Control-Taste, sonst
+    // die Windows-Taste – dort gilt Strg+Alt+H für Aufrufe. Strg+H bleibt dort „Ersetzen“ (Monaco, wie in VS Code),
+    // die Typen liegen deshalb auf Alt+Umschalt+H.
+    const CTRL = IS_MAC ? monaco.KeyMod.WinCtrl : monaco.KeyMod.CtrlCmd
+    const TYPE_KEY = IS_MAC
+      ? monaco.KeyMod.WinCtrl | monaco.KeyCode.KeyH
+      : monaco.KeyMod.Alt | monaco.KeyMod.Shift | monaco.KeyCode.KeyH
     const hierarchy = (kind: 'call' | 'type') => async (e: monaco.editor.ICodeEditor) => {
       const model = e.getModel()
       const at = e.getPosition()
       if (model && at && !(await openHierarchy(model, at, kind)))
         notify(groupRef.current, tr('editor:hierarchy.none'))
     }
+    // Das Menü belegt außerhalb von macOS Strg+Umschalt+S (Strg+S gehört im Terminal der Shell). Im Editor soll
+    // Strg+S trotzdem speichern – als Monaco-Befehl gilt es nur, wenn der Editor den Fokus hat.
+    const saveKey = IS_MAC
+      ? null
+      : ed.addAction({
+          id: 'stellwerk.save',
+          label: tr('editor:cmd.save'),
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+          run: () => editorCommand(groupRef.current, 'save'),
+        })
     const hierActions = [
       ed.addAction({
         id: 'stellwerk.callHierarchy',
         label: tr('editor:hierarchy.showCall'),
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 90,
-        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
+        keybindings: [CTRL | monaco.KeyMod.Alt | monaco.KeyCode.KeyH],
         run: hierarchy('call'),
       }),
       ed.addAction({
@@ -149,7 +167,7 @@ export function CodeEditor({
         label: tr('editor:hierarchy.showType'),
         contextMenuGroupId: 'navigation',
         contextMenuOrder: 91,
-        keybindings: [monaco.KeyMod.WinCtrl | monaco.KeyCode.KeyH],
+        keybindings: [TYPE_KEY],
         run: hierarchy('type'),
       }),
     ]
@@ -284,7 +302,7 @@ export function CodeEditor({
           e.pushUndoStop()
           e.executeEdits('git-rollback', [{ range: model.getFullModelRange(), text: base }])
           e.pushUndoStop()
-          notify(groupRef.current, tr('editor:git.rolledBack'))
+          notify(groupRef.current, tr('editor:git.rolledBackKey', { key: IS_MAC ? '⌘Z' : 'Ctrl+Z' }))
         },
       }),
       ed.addAction({
@@ -364,6 +382,7 @@ export function CodeEditor({
       gitActions.forEach((a) => a.dispose())
       blameOff.forEach((d) => d.dispose())
       hierActions.forEach((a) => a.dispose())
+      saveKey?.dispose()
       debugActions.forEach((a) => a.dispose())
       offDebug()
       wrap.dispose()

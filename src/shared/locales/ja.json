@@ -194,7 +194,7 @@
       "track": "{{n}}番線"
     },
     "folder": {
-      "placeholder": "プロジェクトを検索、またはパスを入力（~/…）",
+      "placeholder": "プロジェクトを検索、またはパスを入力（{{example}}）",
       "projects": "プロジェクト",
       "home": "ホーム",
       "desktop": "デスクトップ",
@@ -202,15 +202,18 @@
       "up": "1つ上の階層へ",
       "into": "フォルダを開く",
       "isOpen": "すでに開いています",
-      "noProjects": "一致するプロジェクトがありません。~/または/を入力するとフォルダを参照できます。",
+      "noProjects": "一致するプロジェクトがありません。{{home}}または{{root}}を入力するとフォルダを参照できます。",
       "noFolders": "サブフォルダはありません",
       "missing": "このフォルダは存在しません。",
       "denied": "macOSがstellwerkにこのフォルダへのアクセスを許可していません。",
+      "noAccess": "stellwerkにはこのフォルダへのアクセス権がありません。",
       "newFolder": "新規フォルダ",
       "newName": "新規フォルダの名前",
       "create": "作成",
       "createFailed": "ここにこのフォルダを作成できません。",
       "system": "Finderで選択…",
+      "systemWin": "エクスプローラーで選択…",
+      "systemOther": "ファイルマネージャーで選択…",
       "cancel": "キャンセル",
       "okNamed": "「{{name}}」を{{ok}}",
       "hint": "↑↓ 選択 · ↩ 確定 · ⇥ フォルダの中へ · ⇧⇥ 1つ上の階層へ"
@@ -274,7 +277,7 @@
       "urlPlaceholder": "自動検出、または例: localhost:3000",
       "env": "環境変数",
       "custom": "カスタムプロファイル",
-      "profilesHint": "サイドバーのプロジェクトの下に表示され、常にプロジェクトフォルダで実行されます（ワークツリーでは実行されません）。このMacにのみ、暗号化せずに保存されます。",
+      "profilesHint": "サイドバーのプロジェクトの下に表示され、常にプロジェクトフォルダで実行されます（ワークツリーでは実行されません）。このデバイスにのみ、暗号化せずに保存されます。",
       "parts": "個別のパーツ ({{n}})",
       "pages": "検出されたページ"
     },
@@ -299,7 +302,7 @@
       "addressPlaceholder": "アドレスまたは検索語",
       "editAddress": "アドレスを変更",
       "startTitle": "どこへ移動しますか？",
-      "startHint": "Enterでページを開きます。ターミナルのリンクは⌘クリックでここに開きます。"
+      "startHint": "Enterでページを開きます。ターミナルのリンクは{{key}}クリックでここに開きます。"
     },
     "pins": {
       "label": "固定したリンク",
@@ -395,7 +398,7 @@
     },
     "bottom": {
       "newTerminal": "このプロジェクトに新規ターミナル",
-      "closePanel": "パネルを閉じる（⌘J）",
+      "closePanelKey": "パネルを閉じる（{{key}}）",
       "problemsTitle": "開いているファイルのエラーと警告",
       "problems": "問題"
     },
@@ -525,7 +528,9 @@
       "searchTimeout": "検索を15秒で停止しました。結果は不完全です",
       "searchFailed": "検索に失敗しました",
       "exists": "「{{name}}」はすでに存在します",
+      "fileBusy": "「{{name}}」は別のプログラムで開かれています。少し待ってからもう一度試してください。",
       "gone": "「{{name}}」はもう存在しません",
+      "writeProtected": "「{{name}}」は読み取り専用です。",
       "prettierExit": "Prettierがコード{{code}}で終了しました",
       "renameRoot": "プロジェクトフォルダ自体の名前は変更できません",
       "deleteRoot": "プロジェクトフォルダ自体は削除できません",
@@ -548,7 +553,7 @@
       "followTitle": "追跡: Claude（または別のプログラム）が変更したファイルを開き、変更箇所に移動します",
       "follow": "追跡",
       "showProblems": "問題を表示",
-      "gotoLine": "行へ移動（⌃G）",
+      "gotoLineKey": "行へ移動（{{key}}）",
       "position": "行 {{line}}、列 {{col}}",
       "selected": "（{{count}}文字を選択）",
       "cursors": "{{count}}個のカーソル",
@@ -619,7 +624,7 @@
       "toggle": "置換を切り替え",
       "withRegex": "置換後の文字列（$1 = グループ）",
       "with": "置換後の文字列",
-      "allTitle": "一致する項目をすべて置換（⌘↵）",
+      "allTitleKey": "一致する項目をすべて置換（{{key}}）",
       "confirmCount": "{{count}}件を置換？",
       "all": "すべて",
       "inFile": "このファイル内で置換",
@@ -698,7 +703,7 @@
       "rollbackFile": "Git: ファイルを最後のコミットに戻す",
       "stage": "Git: ファイルをステージ",
       "nothingToRollback": "選択範囲には、最後のコミットからの変更がありません。",
-      "rolledBack": "最後のコミットに戻しました。まだ保存されていません（⌘Zで取り消せます）。",
+      "rolledBackKey": "最後のコミットに戻しました。まだ保存されていません（{{key}}で取り消せます）。",
       "staged": "ステージしました。",
       "annotate": "注釈を表示（Git Blame）",
       "annotateOff": "注釈を隠す",
@@ -883,8 +888,8 @@
       },
       "more": "その他の操作",
       "fileCount_other": "{{count}}個のファイル",
-      "commitPlaceholder": "{{name}}のコミットメッセージ（⌘↩）",
-      "commitAndPushTitle": "コミットしてからプッシュ（⌘⇧↩）",
+      "commitPlaceholderKey": "{{name}}のコミットメッセージ（{{key}}）",
+      "commitAndPushTitleKey": "コミットしてからプッシュ（{{key}}）",
       "commitAndPush": "＋プッシュ",
       "openInEditor": "エディタで開く",
       "takeOurs": "自分の版のファイルを採用",
@@ -1549,7 +1554,8 @@
       "editorSettings": "エディタ設定…",
       "projectSettings": "プロジェクト設定",
       "licenses": "ライセンス",
-      "about": "stellwerkについて"
+      "about": "stellwerkについて",
+      "help": "ヘルプ"
     },
     "groupMenu": {
       "newTerminal": "プロジェクトに新規ターミナル",
@@ -1844,7 +1850,7 @@
     },
     "devices": {
       "title": "Wi-Fi上のデバイス",
-      "intro": "stellwerkが動いている別のMacのタブを閲覧、操作、または引き継ぎます。ローカルネットワーク上でデバイス間を直接、暗号化して接続し、サーバは使いません。",
+      "intro": "stellwerkが動いている別のコンピュータのタブを閲覧、操作、または引き継ぎます。ローカルネットワーク上でデバイス間を直接、暗号化して接続し、サーバは使いません。",
       "on": "オン",
       "off": "オフ",
       "dismiss": "閉じる",
@@ -1864,7 +1870,7 @@
       "unpairDetail": "このデバイスからタブが見えなくなります。再び接続するには、もう一度ペアリングする必要があります。",
       "cancel": "キャンセル",
       "found": "ネットワーク上で検出",
-      "noneFound": "ほかのデバイスが見つかりません。相手のMacでstellwerkが起動し、この機能がオンになっている必要があります。",
+      "noneFound": "ほかのデバイスが見つかりません。相手のコンピュータでstellwerkが起動し、この機能がオンになっている必要があります。",
       "pair": "ペアリング",
       "manual": "アドレス",
       "connect": "接続",

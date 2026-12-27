@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
+import { baseName, toPosix } from '@shared/paths'
 import type { BuildTool } from '@shared/types'
 import type { RunProfile, RunSuggestion } from '@shared/run'
 
@@ -32,7 +33,9 @@ export function suggestRuns(root: string, tools: BuildTool[], have: readonly Run
   const out: RunSuggestion[] = []
   const known = (command: string, dir: string): boolean =>
     [...have, ...out].some((r) => r.command === command && r.dir === dir)
-  const add = (name: string, command: string, dir: string, main = false): void => {
+  const add = (name: string, command: string, folder: string, main = false): void => {
+    // Immer mit `/`: Profile wandern über den Sync auf andere Systeme.
+    const dir = toPosix(folder)
     if (known(command, dir) || out.length >= MAX) return
     const taken = [...have, ...out].some((r) => r.name === name)
     out.push({
@@ -66,7 +69,7 @@ export function suggestRuns(root: string, tools: BuildTool[], have: readonly Run
     }
   for (const tool of tools.filter((t) => t.dir)) {
     const task = start(tool)
-    if (task) add(basename(tool.dir), task.command, tool.dir)
+    if (task) add(baseName(tool.dir), task.command, tool.dir)
   }
   if (COMPOSE.some((f) => existsSync(join(root, f)))) add('Docker', 'docker compose up', '')
   return out

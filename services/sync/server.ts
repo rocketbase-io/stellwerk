@@ -66,7 +66,7 @@ const STATS: Record<string, RegExp> = {
   platform: /^(macos|linux|windows)$/,
   // Betriebssystem mit Hauptversion: `macos-15`, `ubuntu-24`, `arch`, `other`.
   os: /^[a-z]{2,16}(-\d{1,3})?$/,
-  pkg: /^(dmg|appimage|deb|other)$/,
+  pkg: /^(dmg|appimage|deb|nsis|other)$/,
   display: /^(wayland|x11)$/,
   lang: /^[a-z]{2}(-[A-Z][A-Za-z]{1,3})?$/,
   appearance: /^(system|light|dark)$/,

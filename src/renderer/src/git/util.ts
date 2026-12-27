@@ -1,6 +1,7 @@
 import { t } from '@shared/i18n'
 import type { GitAction, GitResult, GitStash, GitWorkdir, TabState } from '@shared/types'
 import { buildTree, compactDir, type TreeDir } from '../editor/tree'
+import { isUnder } from '@shared/paths'
 
 /** Fehlermeldung ohne Electron-Präfix („Error invoking remote method …“). */
 export function errMsg(e: unknown): string {
@@ -8,8 +9,8 @@ export function errMsg(e: unknown): string {
   return m.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 }
 
-export const inside = (dir: string, p: string): boolean =>
-  p === dir || p.startsWith(dir.endsWith('/') ? dir : `${dir}/`)
+/** Liegt `p` in `dir`? Beides absolute Pfade des Systems (unter Windows `C:\x`, Großschreibung egal). */
+export const inside = (dir: string, p: string): boolean => isUnder(dir, p)
 
 /** Tabs (mit Claude), die in diesem Arbeitsordner laufen. */
 export function tabsIn(wd: string, tabs: TabState[]): TabState[] {

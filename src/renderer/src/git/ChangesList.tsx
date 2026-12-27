@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { joinPath } from '@shared/paths'
 import type { GitChange, GitListExtras, GitWorkdir } from '@shared/types'
 import { fileIcon } from '../editor/icons'
 import { MenuIcon } from '../menu/icons'
@@ -246,7 +247,7 @@ export function ChangesList(p: Props): React.JSX.Element {
                     active={p.selected?.path === c.path && p.selected.area === c.area}
                     title={`${c.origPath ? `${c.origPath} → ` : ''}${c.path} · ${kk ? t(`changes.kind.${kk}`) : c.kind}${e.checked === 'mixed' ? ` · ${t('changes.partly')}` : ''}`}
                     onSelect={() => p.onSelect(c)}
-                    onOpen={c.kind === 'D' ? undefined : () => p.onOpenFile(`${wd.path}/${c.path}`)}
+                    onOpen={c.kind === 'D' ? undefined : () => p.onOpenFile(joinPath(wd.path, c.path))}
                     check={checks && check([e], splitPath(row.path).name)}
                     actions={c.area === 'conflict' ? conflictActions(c) : actions([e])}
                   />
@@ -274,7 +275,7 @@ export function ChangesList(p: Props): React.JSX.Element {
                   depth={row.depth}
                   showDir={!view.dir}
                   title={row.path}
-                  onOpen={() => p.onOpenFile(`${wd.path}/${row.path}`)}
+                  onOpen={() => p.onOpenFile(joinPath(wd.path, row.path))}
                 />
               ) : (
                 <FolderRow

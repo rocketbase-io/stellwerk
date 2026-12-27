@@ -1,8 +1,9 @@
 import { isLanguageChoice, type LanguageChoice } from '@shared/i18n'
 import { normalizeProjectBar, type ProjectBarSettings } from '@shared/projectBar'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { isBusyError, replaceFileSync } from './files/replace'
 import { cleanRuns } from '@shared/run'
 import { isUpdateChannel, type UpdateChannel } from '@shared/update'
 import type { PluginRecord, PluginSettings } from '@shared/plugins'
@@ -387,8 +388,17 @@ export class Store {
     try {
       mkdirSync(dirname(this.file), { recursive: true })
       const tmp = `${this.file}.tmp`
-      writeFileSync(tmp, JSON.stringify(this.data, null, 2))
-      renameSync(tmp, this.file)
+      const json = JSON.stringify(this.data, null, 2)
+      writeFileSync(tmp, json)
+      try {
+        replaceFileSync(tmp, this.file)
+      } catch (e) {
+        // Windows: ein anderes Programm (Virenscanner, Sicherung) hält die Datei länger offen und sperrt nur das
+        // Ersetzen. Dann direkt hineinschreiben – nicht atomar, aber der Stand ginge sonst verloren.
+        if (!isBusyError(e)) throw e
+        writeFileSync(this.file, json)
+        rmSync(tmp, { force: true })
+      }
       return true
     } catch (e) {
       console.error('[stellwerk] Speichern fehlgeschlagen', e)

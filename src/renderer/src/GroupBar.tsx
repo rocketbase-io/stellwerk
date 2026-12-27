@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AppState, TabState } from '@shared/types'
 import { groupMessages, hhmm, type GroupMessage } from '@shared/peers'
+import { baseName, relativeTo } from '@shared/paths'
 import { dotState, tabName } from './format'
 
 /** Claude-Status → Schlüssel unter `groupBar.status`. */
@@ -116,8 +117,7 @@ function PeerChip({ t, active, home }: { t: TabState; active: TabState; home: st
       <span className={`dot dot-${dotState(t)}`} />
       {shared.length > 0 && (
         <span className="conflict-mark">
-          ⚠{' '}
-          {shared.length === 1 ? shared[0].split('/').pop() : tr('groupBar.files', { count: shared.length })}
+          ⚠ {shared.length === 1 ? baseName(shared[0]) : tr('groupBar.files', { count: shared.length })}
         </span>
       )}
     </button>
@@ -138,8 +138,7 @@ function MessagesIcon(): React.JSX.Element {
   )
 }
 
-const relPath = (file: string, cwd: string): string =>
-  file.startsWith(`${cwd}/`) ? file.slice(cwd.length + 1) : file
+const relPath = (file: string, cwd: string): string => relativeTo(cwd, file) || file
 
 const firstLine = (text: string): string => text.split('\n')[0]
 

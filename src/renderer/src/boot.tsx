@@ -15,9 +15,12 @@ import './browser/browser.css'
 import { App } from './App'
 import { writeTo } from './terminal/registry'
 import { applyLook } from './appearance'
+import { IS_WIN } from './format'
 
 async function boot(): Promise<void> {
   if (navigator.userAgent.includes('Mac')) document.body.classList.add('mac')
+  // `.win`: dünne Scrollbalken wie der Rest der App (Windows zeichnet sonst breite, helle).
+  if (IS_WIN) document.body.classList.add('win')
   window.stellwerk.onFullScreen((on) => document.body.classList.toggle('fullscreen', on))
   // Stil sofort setzen, sonst blitzt bis zum Anfangszustand der Terminal-Look auf.
   void window.stellwerk.getLook().then(applyLook)

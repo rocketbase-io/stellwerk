@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { PtyManager } from './pty/PtyManager'
 import { resumeCommand } from './pty/env'
-import { descendants, findTool, readProcTable } from './inspect/ProcessTree'
+import { descendants, findTool, readProcTable, winForegroundName } from './inspect/ProcessTree'
 import { readCwds } from './inspect/cwd'
 import { DirtyCache, GitCache, lastCommitAt } from './inspect/git'
 import { findConflicts } from './conflicts'
@@ -12,6 +12,7 @@ import { TranscriptPool } from './claude/transcript'
 import { normalizePins, pruneStore, type Store } from './store'
 import { t as i18nT } from '@shared/i18n'
 import { folderName, tabName } from '@shared/names'
+import { isAbsPath, isUnder, pathKey } from '@shared/paths'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor, pickProjectColor } from '@shared/project'
 import { isProjectMarkKind } from '@shared/types'
 import { cleanRuns } from '@shared/run'
@@ -752,6 +753,17 @@ export class TabManager {
     return existsSync(cwd) ? cwd : homedir()
   }
 
+  /** Von der Shell gemeldeter Ordner, wenn er neu ist und es ihn gibt (die Meldung kann auch ein Programm im Tab schreiben). */
+  private reportedCwd(tab: RuntimeTab): string | null {
+    const cwd = this.pty.reportedCwd(tab.id)
+    if (!cwd || cwd === tab.cwd || !isAbsPath(cwd)) return null
+    try {
+      return statSync(cwd).isDirectory() ? cwd : null
+    } catch {
+      return null
+    }
+  }
+
   private handleExit(id: string): void {
     if (this.quitting) return
     const tab = this.tabs.find((t) => t.id === id)
@@ -882,14 +894,16 @@ export class TabManager {
       if (!table) return
       const sessionPids = await listSessionPids()
       const shellPids = this.tabs.map((t) => this.pty.pid(t.id)).filter((p): p is number => p !== null)
-      const cwds = await readCwds(shellPids)
+      const win = process.platform === 'win32'
+      const cwds = win ? new Map<number, string>() : await readCwds(shellPids)
       let storeDirty = false
 
       for (const tab of [...this.tabs]) {
         const pid = this.pty.pid(tab.id)
         if (pid === null) continue
-        tab.process = this.pty.processName(tab.id)
-        const cwd = cwds.get(pid)
+        // Windows: node-pty nennt dort nur den Terminaltyp, und den Ordner meldet die Shell selbst (`pty/cwdOsc.ts`).
+        tab.process = win ? winForegroundName(table, pid) : this.pty.processName(tab.id)
+        const cwd = win ? this.reportedCwd(tab) : cwds.get(pid)
         if (cwd && cwd !== tab.cwd) {
           tab.cwd = cwd
           storeDirty = true
@@ -975,21 +989,22 @@ export class TabManager {
     for (const s of sessions) perGroup.set(s.groupId, (perGroup.get(s.groupId) ?? 0) + 1)
     const relevant = sessions.filter((s) => (perGroup.get(s.groupId) ?? 0) >= 2)
 
+    // Über `pathKey`: git nennt die Wurzel als `C:/x`, das Transcript die Datei als `C:\x\…` oder `c:\x\…`.
     const dirtyFiles = new Set<string>()
     const roots: string[] = []
     for (const cwd of new Set(relevant.map((s) => this.tabs.find((t) => t.id === s.tabId)!.cwd))) {
       const d = await this.dirty.get(cwd)
       if (!d) continue
       roots.push(d.root)
-      for (const f of d.files) dirtyFiles.add(f)
+      for (const f of d.files) dirtyFiles.add(pathKey(f))
     }
     const rootOf = (file: string): string | undefined =>
-      roots.filter((r) => file.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0]
+      roots.filter((r) => isUnder(r, file)).sort((a, b) => b.length - a.length)[0]
     const found =
       relevant.length >= 2
         ? await findConflicts(
             relevant,
-            (f) => dirtyFiles.has(f),
+            (f) => dirtyFiles.has(pathKey(f)),
             async (f) => {
               const hit = this.commitAt.get(f)
               if (hit && Date.now() - hit.at < 10_000) return hit.value

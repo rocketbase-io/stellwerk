@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { join, relative, sep } from 'node:path'
+import { posix, win32 } from 'node:path'
+import { isAbsPath, isWinPath } from '@shared/paths'
 import { cleanEmoji, cleanInitials, cleanLogoPath, isProjectColor } from '@shared/project'
 import { cleanRuns } from '@shared/run'
 import { isProjectMarkKind, type TabGroup } from '@shared/types'
@@ -76,22 +77,38 @@ export function mergeOrder(shared: readonly string[], local: readonly string[]):
 
 // ---------- Pfade ----------
 
-/** `~/…` unter dem Home, sonst absolut: so passt der Ordner auch bei einem anderen Benutzernamen. */
-export function sharePath(path: string, home: string): string {
-  const rel = relative(home, path)
-  return rel === ''
-    ? '~'
-    : rel.startsWith('..') || rel.startsWith(sep)
-      ? path
-      : `~/${rel.split(sep).join('/')}`
+// Geteilte Pfade sind `~/…` mit `/` oder absolut in der Schreibweise des Geräts, von dem sie stammen. Die Plattform ist
+// überall ein Parameter: so lassen sich Mac und Windows in beide Richtungen auf einem System prüfen.
+const lib = (platform: string): typeof posix => (platform === 'win32' ? win32 : posix)
+
+/** Relativ und darin: weder `..` noch (unter Windows) ein anderes Laufwerk. */
+const within = (rel: string, platform: string): boolean => {
+  const p = lib(platform)
+  return rel !== '..' && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel)
 }
 
-/** Gegenstück; null, wenn der Pfad aus dem Home hinausführt oder keiner ist. */
-export function localPath(shared: string, home: string): string | null {
-  if (shared.includes('\0') || shared.split('/').includes('..')) return null
+/** `..` als Teil des Pfads, gleich mit welchem Trenner (`..\` führt unter Windows genauso hinaus). */
+const climbs = (path: string): boolean => path.split(/[\\/]/).includes('..')
+
+/** `~/…` unter dem Home, sonst absolut: so passt der Ordner auch bei einem anderen Benutzernamen. */
+export function sharePath(path: string, home: string, platform: string = process.platform): string {
+  const p = lib(platform)
+  const rel = p.relative(home, path)
+  return rel === '' ? '~' : within(rel, platform) ? `~/${rel.split(p.sep).join('/')}` : path
+}
+
+/**
+ * Gegenstück; null, wenn der Pfad aus dem Home hinausführt oder hier keiner ist. Ein absoluter Pfad gilt nur in der
+ * Schreibweise dieses Systems: `C:\x` ist auf dem Mac kein Ordner (wäre dort ein relativer Name), `/Users/x` unter
+ * Windows keiner (hieße dort „auf dem aktuellen Laufwerk“). Netzwerkpfade (`\\server\…`) kommen nie zurück: schon die
+ * Prüfung, ob es den Ordner gibt, meldete diesen Rechner bei einem fremden Server an.
+ */
+export function localPath(shared: string, home: string, platform: string = process.platform): string | null {
+  if (shared.includes('\0') || climbs(shared)) return null
   if (shared === '~') return home
-  if (shared.startsWith('~/')) return join(home, shared.slice(2))
-  return shared.startsWith('/') ? shared : null
+  if (shared.startsWith('~/')) return lib(platform).join(home, shared.slice(2))
+  if (platform === 'win32') return /^[A-Za-z]:[\\/]/.test(shared) ? win32.normalize(shared) : null
+  return shared.startsWith('/') && !isWinPath(shared) ? shared : null
 }
 
 // ---------- Projekte ----------
@@ -262,11 +279,15 @@ export function timeBlobs(entries: Entries): string[] {
 }
 
 /** Ordner eines Tabs auf diesem Gerät; null = liegt nirgends sinnvoll. */
-export function tabFolder(t: SharedTab, projectDir: string | null, home: string): string | null {
-  if (!t.inProject) return localPath(t.cwd, home)
-  if (!projectDir || t.cwd.startsWith('/') || t.cwd.includes('\0') || t.cwd.split('/').includes('..'))
-    return null
-  return t.cwd ? join(projectDir, t.cwd) : projectDir
+export function tabFolder(
+  t: SharedTab,
+  projectDir: string | null,
+  home: string,
+  platform: string = process.platform,
+): string | null {
+  if (!t.inProject) return localPath(t.cwd, home, platform)
+  if (!projectDir || isAbsPath(t.cwd) || t.cwd.includes('\0') || climbs(t.cwd)) return null
+  return t.cwd ? lib(platform).join(projectDir, t.cwd) : projectDir
 }
 
 /** Ordner eines Tabs für andere Geräte. */
@@ -274,11 +295,12 @@ export function shareFolder(
   cwd: string,
   projectDir: string | null,
   home: string,
+  platform: string = process.platform,
 ): Pick<SharedTab, 'cwd' | 'inProject'> {
   if (projectDir) {
-    const rel = relative(projectDir, cwd)
-    if (!rel.startsWith('..') && !rel.startsWith(sep))
-      return { cwd: rel.split(sep).join('/'), inProject: true }
+    const p = lib(platform)
+    const rel = p.relative(projectDir, cwd)
+    if (within(rel, platform)) return { cwd: rel.split(p.sep).join('/'), inProject: true }
   }
-  return { cwd: sharePath(cwd, home), inProject: false }
+  return { cwd: sharePath(cwd, home, platform), inProject: false }
 }

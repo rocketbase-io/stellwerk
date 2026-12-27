@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { samePath } from '@shared/paths'
 import type { GitBranch, GitRemoteBranch } from '@shared/types'
 import { relativeTime } from '../format'
 import { branchChoices, checkout, popupChoices, remoteChoices, type ChoiceDeps } from './actions'
@@ -77,9 +78,11 @@ export function BranchPopup({ onClose, ...deps }: ChoiceDeps & { onClose(): void
             <div className="git-pop-title">{t(`dialog.branches.${s.id}`)}</div>
             {s.items.map((b) => {
               const n = ++i
-              const here = !('remote' in b) && !!b.worktree && b.worktree === wd?.path
+              const here = !('remote' in b) && !!b.worktree && !!wd && samePath(b.worktree, wd.path)
               const at =
-                'remote' in b || here ? undefined : overview.workdirs.find((w) => w.path === b.worktree)
+                'remote' in b || here
+                  ? undefined
+                  : overview.workdirs.find((w) => !!b.worktree && samePath(w.path, b.worktree))
               return (
                 <div
                   key={b.name}

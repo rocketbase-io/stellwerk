@@ -87,10 +87,29 @@ async function procListeningPorts(pids: number[]): Promise<number[]> {
   return [...ports].sort((a, b) => a - b)
 }
 
+/**
+ * Ports aus `netstat -ano` (Windows), aufsteigend: `TCP  0.0.0.0:5173  0.0.0.0:0  LISTENING  4711`. Das Wort für den
+ * Zustand ist übersetzt; ein lauschender Socket ist daran zu erkennen, dass die Gegenseite Port 0 hat.
+ */
+export function parseNetstat(out: string, pids: number[]): number[] {
+  const ports = new Set<number>()
+  for (const line of out.split('\n')) {
+    const m = /^\s*TCP\s+\S+:(\d+)\s+\S+:0\s+\S+\s+(\d+)\s*$/.exec(line)
+    if (m && pids.includes(Number(m[2]))) ports.add(Number(m[1]))
+  }
+  return [...ports].sort((a, b) => a - b)
+}
+
 /** Ports, auf denen diese Prozesse lauschen. */
 export function listeningPorts(pids: number[]): Promise<number[]> {
   if (!pids.length) return Promise.resolve([])
   if (process.platform === 'linux') return procListeningPorts(pids)
+  if (process.platform === 'win32')
+    return new Promise((resolve) => {
+      execFile('netstat', ['-ano'], { timeout: 4000, windowsHide: true }, (_e, stdout) =>
+        resolve(parseNetstat(stdout ?? '', pids)),
+      )
+    })
   return new Promise((resolve) => {
     // lsof endet mit Code 1, wenn ein Prozess schon weg ist – die Ausgabe gilt trotzdem.
     execFile(

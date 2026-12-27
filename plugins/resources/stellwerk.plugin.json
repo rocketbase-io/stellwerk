@@ -8,7 +8,7 @@
   "homepage": "https://stellwerkide.app",
   "main": "main.mjs",
   "activation": "startup",
-  "permissions": ["exec:ps", "tabs:read"],
+  "permissions": ["exec:ps", "exec:powershell", "tabs:read"],
   "contributes": {
     "views": [
       {

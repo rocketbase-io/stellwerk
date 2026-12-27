@@ -6,7 +6,11 @@ import { t } from '@shared/i18n'
 import { isRemoteId } from '@shared/remote'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 import { ideScheme, isDark, onSchemeChange, onStyleChange, surfaceBackground, themeMode } from '../appearance'
+import { pastePath } from '@shared/shell'
+import { IS_WIN, PLATFORM } from '../format'
+import { showMenu } from '../menu/store'
 import { findFileLinks } from './fileLinks'
+import { isMenuKey, winClipboardKey } from '@shared/termKeys'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
@@ -131,7 +135,7 @@ export const terminalTheme = (dark = isDark()): ITheme => {
   return { ...base, ...own, background: bg, cursorAccent: bg }
 }
 
-export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, monospace'
+export const FONT_FAMILY = '"JetBrains Mono", "SF Mono", Menlo, "Cascadia Mono", Consolas, monospace'
 const DEFAULT_FONT_SIZE = 13
 
 interface Entry {
@@ -309,6 +313,39 @@ export function pasteText(id: string, text: string): void {
   e.term.paste(text)
 }
 
+/** Ohne bekannte Build-Nummer gilt Windows 10 (22H2): dort bricht xterm Zeilen nicht selbst neu um. */
+const UNKNOWN_BUILD = 19045
+
+/** Rechtsklick unter Windows: Kopieren, Einfügen, Alles markieren, Leeren (wie Windows Terminal). */
+async function termMenu(id: string, term: Terminal): Promise<void> {
+  const what = await showMenu([
+    {
+      id: 'copy',
+      label: t('app:menu.copy'),
+      icon: 'copy',
+      accelerator: 'Ctrl+C',
+      enabled: term.hasSelection(),
+    },
+    {
+      id: 'paste',
+      label: t('app:menu.paste'),
+      icon: 'paste',
+      accelerator: 'Ctrl+V',
+      enabled: !term.options.disableStdin,
+    },
+    { separator: true },
+    { id: 'all', label: t('app:menu.selectAll') },
+    { id: 'clear', label: t('app:menu.clearTerminal') },
+  ])
+  if (what === 'copy') void navigator.clipboard.writeText(term.getSelection())
+  else if (what === 'paste') {
+    const text = await navigator.clipboard.readText().catch(() => '')
+    if (text) pasteText(id, text)
+  } else if (what === 'all') term.selectAll()
+  else if (what === 'clear') term.clear()
+  term.focus()
+}
+
 function create(id: string): Entry {
   const term = new Terminal({
     // Wie die Shell starten (bis zum ersten fit), sonst bleibt zsh' `%` stehen.
@@ -334,6 +371,16 @@ function create(id: string): Entry {
       leave: hideLinkHint,
       allowNonHttpProtocols: false,
     },
+    // ConPTY bricht Zeilen selbst um: ohne die Angabe rechnet xterm beim Ändern der Größe wie unter Unix, und Zeilen
+    // gehen verloren oder stehen doppelt da. Nur für eigene ptys – die Ausgabe eines anderen Geräts kommt von dort.
+    ...(IS_WIN && !isRemoteId(id)
+      ? {
+          windowsPty: {
+            backend: 'conpty' as const,
+            buildNumber: window.stellwerkEnv?.winBuild || UNKNOWN_BUILD,
+          },
+        }
+      : {}),
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
@@ -355,6 +402,21 @@ function create(id: string): Entry {
       if (e.type === 'keydown') term.clear()
       return false
     }
+    // Außerhalb von macOS: Tab-Kürzel des Menüs durchlassen (ohne `preventDefault`, sonst bekäme Electron sie nicht).
+    if (!IS_MAC_TERM && isMenuKey(e)) return false
+    if (IS_WIN) {
+      const clip = winClipboardKey(e, term.hasSelection())
+      // Einfügen übernimmt der Browser: das `paste`-Ereignis landet bei xterm (bracketed paste).
+      if (clip === 'paste') return false
+      if (clip === 'copy') {
+        if (e.type === 'keydown') {
+          void navigator.clipboard.writeText(term.getSelection())
+          term.clearSelection()
+        }
+        e.preventDefault()
+        return false
+      }
+    }
     // Shift+Enter = Zeilenumbruch in Claude (ESC + CR, wie iTerm2)
     if (e.key === 'Enter' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (e.type === 'keydown') {
@@ -367,6 +429,13 @@ function create(id: string): Entry {
   })
   const host = document.createElement('div')
   host.className = 'term-host'
+  if (IS_WIN)
+    host.addEventListener('contextmenu', (e) => {
+      // Programme mit Mausunterstützung (vim, htop) bekommen den Rechtsklick selbst; mit Shift kommt das Menü trotzdem.
+      if (term.modes.mouseTrackingMode !== 'none' && !e.shiftKey) return
+      e.preventDefault()
+      void termMenu(id, term)
+    })
   const entry: Entry = { term, fit, host, opened: false, cols: 0, rows: 0, fixed: null }
   entries.set(id, entry)
   return entry
@@ -477,7 +546,9 @@ export function disposeTerm(id: string): void {
 }
 
 // Wie iTerm: Sonderzeichen mit Backslash escapen. Claude Code erkennt eingefügte Bildpfade und hängt sie an.
-export function shellEscape(path: string): string {
+// Unter Windows wäre `\` der Trenner im Pfad – dort Anführungszeichen (`pastePath`).
+export function shellEscape(path: string, platform: string = PLATFORM): string {
+  if (platform === 'win32') return pastePath(path, platform)
   return path.replace(/[\s!"#$&'()*;<>?[\\\]^`{|}~]/g, '\\$&')
 }
 
@@ -488,7 +559,7 @@ export function pasteFiles(id: string, files: FileList): boolean {
     .filter(Boolean)
   const e = entries.get(id)
   if (!e || !paths.length) return false
-  e.term.paste(paths.map(shellEscape).join(' ') + ' ')
+  e.term.paste(paths.map((p) => shellEscape(p)).join(' ') + ' ')
   e.term.focus()
   return true
 }

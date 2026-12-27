@@ -53,8 +53,19 @@ export function loginPath(): Promise<string> {
   return pathPromise
 }
 
+/**
+ * Setzt PATH in einer Kopie der Umgebung. Unter Windows heißt die Variable meist `Path`: in `process.env` zählt die
+ * Schreibweise nicht, in einer Kopie schon – ein zusätzliches `PATH` ergäbe zwei Einträge, und welcher gilt, hinge an
+ * der Reihenfolge.
+ */
+export function setPath(env: NodeJS.ProcessEnv, value: string, platform: string = process.platform): void {
+  if (platform === 'win32') for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k]
+  env.PATH = value
+}
+
 async function gitEnv(): Promise<NodeJS.ProcessEnv> {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  setPath(env, await loginPath())
   for (const k of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(k)) delete env[k]
   // Nie interaktiv nachfragen: fehlt ein Passwort, soll git mit Fehler enden statt zu hängen.
   env.GIT_TERMINAL_PROMPT = '0'
@@ -86,7 +97,10 @@ async function spawnGit(
   return new Promise((resolve) => {
     let child: ChildProcess
     try {
-      child = spawn('git', args, { cwd, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] })
+      // Windows: `detached` nähme git die Konsole, und jedes Programm, das git startet (ssh, Hooks), öffnete ein
+      // eigenes Fenster. Dort genügt die versteckte Konsole; ein Terminal zum Nachfragen gibt es ohnehin nicht.
+      const detached = process.platform !== 'win32'
+      child = spawn('git', args, { cwd, env, detached, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     } catch {
       resolve({ code: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0), overflow: false })
       return

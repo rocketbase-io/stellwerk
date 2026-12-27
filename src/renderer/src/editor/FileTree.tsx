@@ -30,6 +30,7 @@ import {
 } from './state'
 import { SessionDot, type SessionEdit } from './sessions'
 import { IS_MAC } from '../format'
+import { joinPath } from '@shared/paths'
 import { showMenu } from '../menu/store'
 import { askDialog } from '../dialogs/store'
 
@@ -313,7 +314,7 @@ export function FileTree({
           ]
         : []),
     ])
-    const abs = row ? `${g.root}/${row.path}` : g.root
+    const abs = row ? joinPath(g.root, row.path) : g.root
     switch (choice) {
       case 'new-file':
       case 'new-dir':

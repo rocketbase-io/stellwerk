@@ -164,7 +164,8 @@ describe('Kotlin Language Server', () => {
     expect(kotlinArchive('271.3588.0', 'darwin', 'arm64')).toBe('kotlin-server-271.3588.0-aarch64.sit')
     expect(kotlinArchive('271.3588.0', 'darwin', 'x64')).toBe('kotlin-server-271.3588.0.sit')
     expect(kotlinArchive('271.3588.0', 'linux', 'x64')).toBe('kotlin-server-271.3588.0.tar.gz')
-    expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBeNull()
+    expect(kotlinArchive('271.3588.0', 'win32', 'x64')).toBe('kotlin-server-271.3588.0.win.zip')
+    expect(kotlinArchive('271.3588.0', 'freebsd', 'x64')).toBeNull()
   })
 })
 

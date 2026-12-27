@@ -1,6 +1,6 @@
 // Language Server je Gruppe und Sprache (Java über jdtls, die übrigen aus `servers.ts`). Main reicht JSON-RPC nur
 // durch; das Protokoll (initialize, didOpen …) spricht der Renderer (`editor/lsp/`).
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
@@ -10,8 +10,9 @@ import type { BuiltinLsp, LspLang, LspStartResult, LspStatus } from '@shared/typ
 import { isPluginLspKey } from '@shared/plugins'
 import { loginPath } from '../git/run'
 import { userShell } from '../pty/env'
+import { withPath, findProgram, killTree, spawnProgram } from '../proc/program'
 import { encodeMessage, MessageReader } from './rpc'
-import { findJava, findLombok, installJdtls, installedJdtls, jdtlsArgs } from './jdtls'
+import { findJava, findLombok, installJdtls, installedJdtls, javaBin, jdtlsArgs, jdtlsConfig } from './jdtls'
 import { installed, launch, npmInstall, type NpmLang } from './servers'
 import { installKotlin, installedKotlin } from './kotlin'
 import { installJavaDebug, installedJavaDebug } from './javaDebug'
@@ -185,9 +186,12 @@ export class LspManager {
     await mkdir(data, { recursive: true })
 
     status('starting', { message: `Java ${java.version}` })
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()), JAVA_HOME: java.home }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
-    const arm = process.platform === 'darwin' && existsSync(join(install, 'config_mac_arm')) && isArm()
+    // ARM-Konfiguration nur, wenn das installierte jdtls sie mitbringt (ältere Stände hatten sie nicht).
+    const arm =
+      existsSync(join(install, jdtlsConfig(process.platform, true))) &&
+      (process.platform === 'darwin' ? isArm() : process.arch === 'arm64')
     let args: string[]
     try {
       args = jdtlsArgs({ install, data, lombok: findLombok(), arm })
@@ -196,7 +200,7 @@ export class LspManager {
       status('error', { code: 'download', message })
       return { ok: false, code: 'download', message }
     }
-    this.run(groupId, root, lang, client, join(java.home, 'bin/java'), args, env, status)
+    this.run(groupId, root, lang, client, javaBin(java.home), args, env, status)
     return {
       ok: true,
       rootUri: pathToFileURL(root).href,
@@ -238,15 +242,13 @@ export class LspManager {
       return { ok: false, code: 'missing' }
     }
     const path = await loginPath()
-    const bin = path
-      .split(':')
-      .map((d) => join(d, spec.command))
-      .find((p) => existsSync(p))
+    // Nur ein Name aus PATH (das Manifest lässt nichts anderes zu); unter Windows auch `.cmd`/`.bat`.
+    const bin = /[\\/]/.test(spec.command) ? null : findProgram(spec.command, { path })
     if (!bin) {
       status('error', { code: 'missing', message: spec.command })
       return { ok: false, code: 'missing', message: spec.command }
     }
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    const env: NodeJS.ProcessEnv = { ...withPath(path) }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
     this.run(groupId, root, lang, client, bin, spec.args, env, status)
@@ -289,7 +291,7 @@ export class LspManager {
       status('error', { code: 'missing', message })
       return { ok: false, code: 'missing', message }
     }
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    const env: NodeJS.ProcessEnv = { ...withPath(path) }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
     this.run(groupId, root, lang, client, found.command, found.args, env, status)
@@ -327,10 +329,10 @@ export class LspManager {
         return { ok: false, code: 'download', message }
       }
     }
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()), JAVA_HOME: java.home }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
-    this.run(groupId, root, 'xml', client, join(java.home, 'bin/java'), xmlArgs(dir), env, status)
+    this.run(groupId, root, 'xml', client, javaBin(java.home), xmlArgs(dir), env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
@@ -359,10 +361,10 @@ export class LspManager {
       status('error', { code: 'download', message: 'spring-boot-language-server.jar fehlt' })
       return { ok: false, code: 'download' }
     }
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath(), JAVA_HOME: java.home }
+    const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()), JAVA_HOME: java.home }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
-    this.run(groupId, root, 'spring', client, join(java.home, 'bin/java'), springArgs(jar), env, status)
+    this.run(groupId, root, 'spring', client, javaBin(java.home), springArgs(jar), env, status)
     return { ok: true, rootUri: pathToFileURL(root).href, pid: process.pid }
   }
 
@@ -399,7 +401,7 @@ export class LspManager {
       createHash('sha1').update(root).digest('hex').slice(0, 16),
     )
     await mkdir(system, { recursive: true })
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+    const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()) }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     status('starting')
     this.run(groupId, root, 'kotlin', client, bin, ['--stdio', `--system-path=${system}`], env, status)
@@ -431,7 +433,7 @@ export class LspManager {
         return { ok: false, code, message }
       }
     }
-    const env: NodeJS.ProcessEnv = { ...process.env, PATH: path }
+    const env: NodeJS.ProcessEnv = { ...withPath(path) }
     for (const key of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(key)) delete env[key]
     // Ein Neustart kann zwischen Installation und Start passiert sein.
     if (this.servers.get(this.key(groupId, lang))?.client === client)
@@ -453,7 +455,8 @@ export class LspManager {
     status: (state: LspStatus['state'], extra?: Partial<LspStatus>) => void,
   ): void {
     const k = this.key(groupId, lang)
-    const proc = spawn(command, args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    // Ohne Konsolenfenster; `.cmd`/`.bat` (Starter aus Paketmanagern) laufen unter Windows über cmd.exe.
+    const proc = spawnProgram(command, args, { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] })
     const server: Server = { groupId, root, lang, client, proc }
     this.servers.set(k, server)
     const reader = new MessageReader((msg) => {
@@ -512,9 +515,11 @@ export class LspManager {
   }
 
   private watches(lang: LspLang, path: string): boolean {
-    if (!isPluginLspKey(lang)) return WATCHED[lang].test(path)
+    // Die Muster kennen nur `/`.
+    const p = process.platform === 'win32' ? path.replace(/\\/g, '/') : path
+    if (!isPluginLspKey(lang)) return WATCHED[lang].test(p)
     const ext = this.deps.pluginServer?.(lang)?.extensions ?? []
-    return ext.some((e) => path.endsWith(e))
+    return ext.some((e) => p.endsWith(e))
   }
 
   /** Server einer Gruppe beenden – nur `lang`, ohne alle der Gruppe. */
@@ -537,7 +542,10 @@ export class LspManager {
     }
     const p = s.proc
     setTimeout(() => {
-      if (p.exitCode === null) p.kill()
+      if (p.exitCode !== null) return
+      // Windows: samt Kindern – hinter cmd.exe liefe der Server sonst weiter, ebenso der tsserver unter seinem Starter.
+      if (process.platform === 'win32') killTree(p)
+      else p.kill()
     }, 2000)
     if (!silent) this.deps.status({ groupId: s.groupId, lang: s.lang, state: 'stopped' })
   }
@@ -547,6 +555,7 @@ let arm: boolean | null = null
 /** Apple Silicon – auch wenn dieser Prozess unter Rosetta läuft (Dev). */
 function isArm(): boolean {
   if (arm !== null) return arm
+  if (process.platform !== 'darwin') return (arm = process.arch === 'arm64')
   try {
     arm =
       process.arch === 'arm64' ||

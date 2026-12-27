@@ -46,9 +46,9 @@
   --viz-6: #64718f;
   --viz-7: #b8c4d4;
   --viz-other: #7b8aa6;
-  --font: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  --font: 'JetBrains Mono', 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
   /* Für Code-Stellen (Branches, Hashes, Pfade) – bleibt in jedem Stil Monospace. */
-  --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
+  --font-mono: 'JetBrains Mono', 'SF Mono', Menlo, 'Cascadia Mono', Consolas, monospace;
   /* Akzent = Bedienelemente (Auswahl, Hover, Buttons, Fokus): Gleisblau, fest in allen Stilen.
      Status (idle, ok, hinzugefügt) bleibt --green. */
   --accent: #3f79d6;
@@ -228,7 +228,7 @@
   /* Inaktive Reiter der Hauptleiste: leicht abgedunkelt (wie der aktive dunkler als die Leiste, nur schwächer) */
   --ide-tab-idle: rgb(0 0 0 / 0.14);
   --ide-tab-hover: rgb(0 0 0 / 0.24);
-  --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   /* Blau: Flächen wie bisher im Stil Modern, Akzent und Marken aus dem Erscheinungsbild (Werte wie im Grundblock). */
@@ -648,7 +648,7 @@
   --muted: #9fb0cc;
   --faint: #7b8aa6;
   --scrim: rgba(10, 14, 26, 0.55);
-  --font: Inter, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-display: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
 }
 /* Farbschema Grau (`data-palette='ide'`, Menü Darstellung › Farbschema): Flächen und Text in den Grautönen von
@@ -5372,4 +5372,20 @@ body.resizing-row * {
   border-color: var(--line);
   background: var(--bg-side);
   text-align: center;
+}
+
+/* ---------- Windows und Linux: Fenster mit Rahmen des Systems ---------- */
+
+/* Nur macOS hat keine Titelleiste (hiddenInset) und zieht das Fenster an den Kopfzeilen. Mit Rahmen des Systems finge
+   eine zweite ziehbare Zeile nur Klicks und Doppelklicks ab. */
+body:not(.mac) .sidebar-header,
+body:not(.mac) .content-header {
+  -webkit-app-region: no-drag;
+}
+
+/* Windows zeichnet sonst breite, helle Scrollbalken. `:where` hält die Regel schwach: wer Balken ausblendet
+   (`scrollbar-width: none`), behält das. */
+:where(body.win) * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }

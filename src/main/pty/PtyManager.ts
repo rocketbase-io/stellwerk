@@ -1,17 +1,24 @@
 import * as pty from 'node-pty'
-import { commandArgs, shellArgs, shellEnv, userShell } from './env'
+import { commandArgs, shellEnv, tabArgs, userShell } from './env'
+import { CwdScanner } from './cwdOsc'
+import { killTree } from '../proc/program'
 import { INITIAL_PTY_SIZE } from '@shared/types'
 
 interface Entry {
   proc: pty.IPty
   buffer: string
   flushTimer: NodeJS.Timeout | null
+  /** Windows: Ordner, den die Shell zuletzt gemeldet hat. */
+  cwd: string | null
 }
 
 export interface PtyEvents {
   onData(id: string, data: string): void
   onExit(id: string, exitCode: number): void
 }
+
+/** Windows kennt keine Signale: node-pty wirft dort bei jedem, ohne etwas zu beenden. */
+const signal = (name: string): string | undefined => (process.platform === 'win32' ? undefined : name)
 
 /** Ein node-pty (Login-Shell) pro Tab. Ausgabe wird kurz gesammelt, um IPC zu sparen. */
 export class PtyManager {
@@ -32,7 +39,7 @@ export class PtyManager {
   ): void {
     // Neustart unter derselben Kennung: Größe des bisherigen Terminals behalten, dessen Ende zählt nicht mehr.
     const old = this.ptys.get(id)
-    const proc = pty.spawn(userShell(), run ? commandArgs(run.command) : shellArgs(), {
+    const proc = pty.spawn(userShell(), run ? commandArgs(run.command) : tabArgs(), {
       name: 'xterm-256color',
       cols: old?.proc.cols ?? INITIAL_PTY_SIZE.cols,
       rows: old?.proc.rows ?? INITIAL_PTY_SIZE.rows,
@@ -41,8 +48,10 @@ export class PtyManager {
       env: { ...shellEnv(), ...run?.env, STELLWERK_TAB_ID: id, STELLWERK_DATA_DIR: this.dataDir },
     })
     if (old) this.kill(id)
-    const entry: Entry = { proc, buffer: '', flushTimer: null }
+    const entry: Entry = { proc, buffer: '', flushTimer: null, cwd: null }
     this.ptys.set(id, entry)
+    // Nur Windows und nur Tabs: sonst kennt das System den Ordner, und ein Startprofil bleibt, wo es ist.
+    const scanner = process.platform === 'win32' && !run ? new CwdScanner() : null
 
     // Startbefehl erst schreiben, wenn die Shell fertig ist: Ausgabe 300 ms ruhig (spätestens nach 4 s).
     let pendingCommand = initialCommand
@@ -64,6 +73,7 @@ export class PtyManager {
         if (quiet) clearTimeout(quiet)
         quiet = setTimeout(sendCommand, 300)
       }
+      entry.cwd = scanner?.push(data) ?? entry.cwd
       entry.buffer += data
       if (!entry.flushTimer) {
         entry.flushTimer = setTimeout(() => {
@@ -102,6 +112,11 @@ export class PtyManager {
     return this.ptys.get(id)?.proc.pid ?? null
   }
 
+  /** Windows: von der Shell gemeldeter Ordner (ungeprüft), sonst null. */
+  reportedCwd(id: string): string | null {
+    return this.ptys.get(id)?.cwd ?? null
+  }
+
   processName(id: string): string {
     try {
       return this.ptys.get(id)?.proc.process ?? ''
@@ -114,7 +129,7 @@ export class PtyManager {
     const e = this.ptys.get(id)
     if (!e) return
     try {
-      e.proc.kill('SIGHUP')
+      e.proc.kill(signal('SIGHUP'))
     } catch {
       // schon weg
     }
@@ -124,6 +139,8 @@ export class PtyManager {
    * Beendet alle Shells und wartet, bis node-pty jeden Exit gemeldet hat. Wichtig vor dem Beenden der App:
    * Meldet node-pty einen Exit erst, während Node schon abgebaut wird, wirft das Addon eine C++-Exception
    * und die App stürzt mit SIGABRT ab. Hängende Shells bekommen nach `graceMs` ein SIGKILL.
+   * Windows: `kill()` schließt die Konsole und beendet alles, was an ihr hängt; was dann noch lebt, beendet `taskkill`
+   * samt Kindern.
    */
   killAll(graceMs = 1000, timeoutMs = 3000): Promise<void> {
     if (this.ptys.size === 0) return Promise.resolve()
@@ -133,7 +150,8 @@ export class PtyManager {
     const kill = setTimeout(() => {
       for (const e of this.ptys.values()) {
         try {
-          e.proc.kill('SIGKILL')
+          if (process.platform === 'win32') killTree(e.proc.pid)
+          else e.proc.kill('SIGKILL')
         } catch {
           // schon weg
         }

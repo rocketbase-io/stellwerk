@@ -2,7 +2,7 @@ import { ipcMain, safeStorage } from 'electron'
 import { keychainAvailable } from '../keychain'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { t } from '@shared/i18n'
@@ -11,8 +11,8 @@ import { cleanLocal, type SyncResult, type SyncState } from '@shared/sync'
 import { IPC } from '@shared/types'
 import { exportSession, importSession, sessionStamp } from '../claude/sessionFiles'
 import { isBroadRoot, isProtectedDir } from '../files/guard'
-import { run } from '../inspect/exec'
 import { readRemotes } from '../git/remotes'
+import { machineId } from './machine'
 import { SyncService, type SyncDeps } from './SyncService'
 
 // Verbindet den Sync mit stellwerk: Schlüsselbund, Dateien, git und IPC.
@@ -41,20 +41,6 @@ export type SyncHost = Pick<
   send(channel: string, ...args: unknown[]): void
 }
 
-/** Kennung des Rechners: macOS aus ioreg, Linux aus `/etc/machine-id` (systemd, bei D-Bus als Ausweichdatei). */
-async function machineId(): Promise<string | null> {
-  if (process.platform === 'darwin') {
-    const out = await run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice'])
-    return /"IOPlatformUUID" = "([^"]+)"/.exec(out ?? '')?.[1] ?? null
-  }
-  if (process.platform === 'linux')
-    for (const file of ['/etc/machine-id', '/var/lib/dbus/machine-id']) {
-      const id = (await readFile(file, 'utf8').catch(() => '')).trim()
-      if (id) return id
-    }
-  return null
-}
-
 /** Kennzeichen dieses Rechners, nur als Prüfsumme gemerkt und nie übertragen. */
 async function machine(): Promise<string | null> {
   const id = await machineId()
@@ -72,8 +58,12 @@ export function setupSync(host: SyncHost): Sync {
   const file = join(host.dir, 'sync', 'memory.json')
   const repos = new Map<string, { at: number; key: Promise<string | null> }>()
 
-  /** Liegt der Ordner in einem, für den macOS um Zugriff bittet? */
+  /**
+   * Liegt der Ordner in einem, für den macOS um Zugriff bittet? Unter Windows gibt es diese Abfrage nicht, und Projekte
+   * liegen dort oft gerade in „Dokumente“ – sie fänden sonst nie zu ihrem Ordner.
+   */
   const isProtected = (dir: string): boolean => {
+    if (process.platform === 'win32') return false
     const first = relative(host.home, resolve(dir)).split(sep)[0]
     return !!first && first !== '..' && isProtectedDir(join(host.home, first), host.home)
   }

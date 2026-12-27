@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { watchNativeSlot } from '../plugins/nativeSlot'
+import { IS_MAC } from '../format'
 import { PinIcon } from './PinBar'
 import { CloseIcon, ExternalIcon, FullIcon, SplitIcon } from './icons'
 import { pinTarget, toAddress, type BrowserAction, type BrowserState, type PinnedLink } from '@shared/types'
@@ -171,7 +172,9 @@ export function BrowserView({
           <div className="bv-start">
             <p className="bv-start-title">{t('browser.startTitle')}</p>
             {addressInput(true)}
-            <p className="bv-start-hint">{t('browser.startHint')}</p>
+            <p className="bv-start-hint">
+              {t('browser.startHint', { key: IS_MAC ? '⌘' : t('shortcut.ctrl') })}
+            </p>
           </div>
         ) : failed ? (
           <div className="pl-empty">

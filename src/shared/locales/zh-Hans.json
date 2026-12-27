@@ -194,7 +194,7 @@
       "track": "轨道 {{n}}"
     },
     "folder": {
-      "placeholder": "搜索项目或输入路径（~/…）",
+      "placeholder": "搜索项目或输入路径（{{example}}）",
       "projects": "项目",
       "home": "个人",
       "desktop": "桌面",
@@ -202,15 +202,18 @@
       "up": "上一级",
       "into": "打开文件夹",
       "isOpen": "已打开",
-      "noProjects": "没有匹配的项目。输入 ~/ 或 / 浏览文件夹。",
+      "noProjects": "没有匹配的项目。输入 {{home}} 或 {{root}} 浏览文件夹。",
       "noFolders": "没有子文件夹",
       "missing": "此文件夹不存在。",
       "denied": "macOS 不允许 stellwerk 访问此文件夹。",
+      "noAccess": "stellwerk 无权访问此文件夹。",
       "newFolder": "新建文件夹",
       "newName": "新文件夹的名称",
       "create": "创建",
       "createFailed": "无法在此处创建该文件夹。",
       "system": "在访达中选择…",
+      "systemWin": "在资源管理器中选择…",
+      "systemOther": "在文件管理器中选择…",
       "cancel": "取消",
       "okNamed": "{{ok}}“{{name}}”",
       "hint": "↑↓ 选择 · ↩ 确认 · ⇥ 进入文件夹 · ⇧⇥ 上一级"
@@ -274,7 +277,7 @@
       "urlPlaceholder": "自动检测，或例如 localhost:3000",
       "env": "环境变量",
       "custom": "自定义配置",
-      "profilesHint": "显示在边栏中的项目下方，始终在项目文件夹中运行，不会在 worktree 中运行。仅未加密存储在这台 Mac 上。",
+      "profilesHint": "显示在边栏中的项目下方，始终在项目文件夹中运行，不会在 worktree 中运行。仅未加密存储在这台设备 上。",
       "parts": "单独的部分（{{n}}）",
       "pages": "检测到的页面"
     },
@@ -299,7 +302,7 @@
       "addressPlaceholder": "地址或搜索",
       "editAddress": "更改地址",
       "startTitle": "想去哪里？",
-      "startHint": "按回车键打开页面。在终端中按住 ⌘ 点按链接可在此处打开。"
+      "startHint": "按回车键打开页面。在终端中按住 {{key}} 点按链接可在此处打开。"
     },
     "pins": {
       "label": "固定的链接",
@@ -395,7 +398,7 @@
     },
     "bottom": {
       "newTerminal": "在此项目中新建终端",
-      "closePanel": "关闭面板（⌘J）",
+      "closePanelKey": "关闭面板（{{key}}）",
       "problemsTitle": "已打开文件中的错误和警告",
       "problems": "问题"
     },
@@ -525,7 +528,9 @@
       "searchTimeout": "搜索在 15 秒后停止，结果不完整",
       "searchFailed": "搜索失败",
       "exists": "“{{name}}”已存在",
+      "fileBusy": "“{{name}}”正被其他程序打开，请稍后再试。",
       "gone": "“{{name}}”已不存在",
+      "writeProtected": "“{{name}}”为只读文件。",
       "prettierExit": "Prettier 已退出，代码 {{code}}",
       "renameRoot": "项目文件夹本身无法重命名",
       "deleteRoot": "项目文件夹本身无法删除",
@@ -548,7 +553,7 @@
       "followTitle": "跟随：打开 Claude（或其他程序）更改的文件并跳转到更改处",
       "follow": "跟随",
       "showProblems": "显示问题",
-      "gotoLine": "转到行（⌃G）",
+      "gotoLineKey": "转到行（{{key}}）",
       "position": "行 {{line}}，列 {{col}}",
       "selected": "（已选择 {{count}}）",
       "cursors": "{{count}} 个光标",
@@ -619,7 +624,7 @@
       "toggle": "切换替换",
       "withRegex": "替换为（$1 = 分组）",
       "with": "替换为",
-      "allTitle": "替换所有匹配项（⌘↵）",
+      "allTitleKey": "替换所有匹配项（{{key}}）",
       "confirmCount": "替换 {{count}} 处？",
       "all": "全部",
       "inFile": "在此文件中替换",
@@ -698,7 +703,7 @@
       "rollbackFile": "Git：将文件回滚到上次提交",
       "stage": "Git：暂存文件",
       "nothingToRollback": "所选内容与上次提交相比没有更改。",
-      "rolledBack": "已回滚到上次提交，尚未保存（⌘Z 可撤销）。",
+      "rolledBackKey": "已回滚到上次提交，尚未保存（{{key}} 可撤销）。",
       "staged": "已暂存。",
       "annotate": "注解（Git Blame）",
       "annotateOff": "隐藏注解",
@@ -883,8 +888,8 @@
       },
       "more": "更多操作",
       "fileCount_other": "{{count}} 个文件",
-      "commitPlaceholder": "{{name}} 的提交信息（⌘↩）",
-      "commitAndPushTitle": "提交，然后推送（⌘⇧↩）",
+      "commitPlaceholderKey": "{{name}} 的提交信息（{{key}}）",
+      "commitAndPushTitleKey": "提交，然后推送（{{key}}）",
       "commitAndPush": "并推送",
       "openInEditor": "在编辑器中打开",
       "takeOurs": "采用你的文件版本",
@@ -1549,7 +1554,8 @@
       "editorSettings": "编辑器设置…",
       "projectSettings": "项目设置",
       "licenses": "许可证",
-      "about": "关于 stellwerk"
+      "about": "关于 stellwerk",
+      "help": "帮助"
     },
     "groupMenu": {
       "newTerminal": "在项目中新建终端",
@@ -1844,7 +1850,7 @@
     },
     "devices": {
       "title": "Wi-Fi 上的设备",
-      "intro": "查看、控制或接管另一台运行 stellwerk 的 Mac 上的标签页：在本地网络中设备间直接连接，全程加密，无需服务器。",
+      "intro": "查看、控制或接管另一台运行 stellwerk 的电脑 上的标签页：在本地网络中设备间直接连接，全程加密，无需服务器。",
       "on": "开",
       "off": "关",
       "dismiss": "忽略",
@@ -1864,7 +1870,7 @@
       "unpairDetail": "该设备将无法再看到你的标签页。要再次连接，必须重新配对。",
       "cancel": "取消",
       "found": "在网络中找到",
-      "noneFound": "未找到其他设备。另一台 Mac 上必须正在运行 stellwerk 并已打开此功能。",
+      "noneFound": "未找到其他设备。另一台电脑 上必须正在运行 stellwerk 并已打开此功能。",
       "pair": "配对",
       "manual": "地址",
       "connect": "连接",

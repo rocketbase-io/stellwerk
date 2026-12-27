@@ -200,7 +200,7 @@
       "track": "Vía {{n}}"
     },
     "folder": {
-      "placeholder": "Busca proyectos o escribe una ruta (~/…)",
+      "placeholder": "Busca proyectos o escribe una ruta ({{example}})",
       "projects": "Proyectos",
       "home": "Inicio",
       "desktop": "Escritorio",
@@ -208,15 +208,18 @@
       "up": "Subir un nivel",
       "into": "Abrir carpeta",
       "isOpen": "ya abierto",
-      "noProjects": "Ningún proyecto coincide. Escribe ~/ o / para explorar tus carpetas.",
+      "noProjects": "Ningún proyecto coincide. Escribe {{home}} o {{root}} para explorar tus carpetas.",
       "noFolders": "Sin subcarpetas",
       "missing": "Esta carpeta no existe.",
       "denied": "macOS no permite que stellwerk acceda a esta carpeta.",
+      "noAccess": "stellwerk no tiene permiso para acceder a esta carpeta.",
       "newFolder": "Nueva carpeta",
       "newName": "Nombre de la nueva carpeta",
       "create": "Crear",
       "createFailed": "No se puede crear esta carpeta aquí.",
       "system": "Elegir en el Finder…",
+      "systemWin": "Elegir en el Explorador…",
+      "systemOther": "Elegir en el gestor de archivos…",
       "cancel": "Cancelar",
       "okNamed": "{{ok}} “{{name}}”",
       "hint": "↑↓ seleccionar · ↩ confirmar · ⇥ entrar en la carpeta · ⇧⇥ subir un nivel"
@@ -280,7 +283,7 @@
       "urlPlaceholder": "detectada o, p. ej., localhost:3000",
       "env": "Variables de entorno",
       "custom": "Perfil propio",
-      "profilesHint": "Aparecen bajo el proyecto en la barra lateral y se ejecutan siempre en la carpeta del proyecto, nunca en un worktree. Se guardan solo en este Mac, sin cifrar.",
+      "profilesHint": "Aparecen bajo el proyecto en la barra lateral y se ejecutan siempre en la carpeta del proyecto, nunca en un worktree. Se guardan solo en este dispositivo, sin cifrar.",
       "parts": "Partes por separado ({{n}})",
       "pages": "Páginas detectadas"
     },
@@ -305,7 +308,7 @@
       "addressPlaceholder": "Dirección o búsqueda",
       "editAddress": "Cambiar dirección",
       "startTitle": "¿Adónde vamos?",
-      "startHint": "Intro abre la página. Haz ⌘-clic en los enlaces del terminal para abrirlos aquí."
+      "startHint": "Intro abre la página. Haz {{key}}-clic en los enlaces del terminal para abrirlos aquí."
     },
     "pins": {
       "label": "Enlaces fijados",
@@ -401,7 +404,7 @@
     },
     "bottom": {
       "newTerminal": "Nuevo terminal en este proyecto",
-      "closePanel": "Cerrar panel (⌘J)",
+      "closePanelKey": "Cerrar panel ({{key}})",
       "problemsTitle": "Errores y advertencias en los archivos abiertos",
       "problems": "Problemas"
     },
@@ -537,7 +540,9 @@
       "searchTimeout": "Búsqueda detenida tras 15 s: resultados incompletos",
       "searchFailed": "Error en la búsqueda",
       "exists": "“{{name}}” ya existe",
+      "fileBusy": "“{{name}}” está abierto en otro programa. Inténtalo de nuevo en un momento.",
       "gone": "“{{name}}” ya no existe",
+      "writeProtected": "“{{name}}” es de solo lectura.",
       "prettierExit": "Prettier terminó con el código {{code}}",
       "renameRoot": "La carpeta del proyecto no se puede renombrar",
       "deleteRoot": "La carpeta del proyecto no se puede eliminar",
@@ -560,7 +565,7 @@
       "followTitle": "Seguir: abrir los archivos que modifica Claude (u otro programa) e ir al cambio",
       "follow": "Seguir",
       "showProblems": "Mostrar problemas",
-      "gotoLine": "Ir a la línea (⌃G)",
+      "gotoLineKey": "Ir a la línea ({{key}})",
       "position": "Lín. {{line}}, col. {{col}}",
       "selected": "({{count}} seleccionados)",
       "cursors": "{{count}} cursores",
@@ -632,7 +637,7 @@
       "toggle": "Mostrar/ocultar reemplazar",
       "withRegex": "Reemplazar por ($1 = grupo)",
       "with": "Reemplazar por",
-      "allTitle": "Reemplazar todas las coincidencias (⌘↵)",
+      "allTitleKey": "Reemplazar todas las coincidencias ({{key}})",
       "confirmCount": "¿Reemplazar {{count}}?",
       "all": "Todo",
       "inFile": "Reemplazar en este archivo",
@@ -712,7 +717,7 @@
       "rollbackFile": "Git: Revertir el archivo al último commit",
       "stage": "Git: Añadir archivo al stage",
       "nothingToRollback": "La selección no tiene cambios respecto al último commit.",
-      "rolledBack": "Revertido al último commit; aún sin guardar (⌘Z lo deshace).",
+      "rolledBackKey": "Revertido al último commit; aún sin guardar ({{key}} lo deshace).",
       "staged": "Añadido al stage.",
       "annotate": "Anotar (git blame)",
       "annotateOff": "Ocultar anotaciones",
@@ -901,8 +906,8 @@
       "more": "Más acciones",
       "fileCount_one": "{{count}} archivo",
       "fileCount_other": "{{count}} archivos",
-      "commitPlaceholder": "Mensaje de commit para {{name}} (⌘↩)",
-      "commitAndPushTitle": "Hacer commit y después push (⌘⇧↩)",
+      "commitPlaceholderKey": "Mensaje de commit para {{name}} ({{key}})",
+      "commitAndPushTitleKey": "Hacer commit y después push ({{key}})",
       "commitAndPush": "y push",
       "openInEditor": "Abrir en el editor",
       "takeOurs": "Usar tu versión del archivo",
@@ -1595,7 +1600,8 @@
       "editorSettings": "Ajustes del editor…",
       "projectSettings": "Ajustes del proyecto",
       "licenses": "Licencias",
-      "about": "Acerca de stellwerk"
+      "about": "Acerca de stellwerk",
+      "help": "Ayuda"
     },
     "groupMenu": {
       "newTerminal": "Nuevo terminal en el proyecto",
@@ -1895,7 +1901,7 @@
     },
     "devices": {
       "title": "Dispositivos en la Wi-Fi",
-      "intro": "Lee, controla o trae aquí las pestañas de otro Mac con stellwerk: directamente de un dispositivo a otro en la red local, con cifrado y sin servidor.",
+      "intro": "Lee, controla o trae aquí las pestañas de otro equipo con stellwerk: directamente de un dispositivo a otro en la red local, con cifrado y sin servidor.",
       "on": "Activado",
       "off": "Desactivado",
       "dismiss": "Descartar",
@@ -1915,7 +1921,7 @@
       "unpairDetail": "El dispositivo dejará de ver tus pestañas. Para volver a conectarlo tendrás que enlazarlo de nuevo.",
       "cancel": "Cancelar",
       "found": "Encontrados en la red",
-      "noneFound": "No se encontró ningún otro dispositivo. stellwerk debe estar abierto en el otro Mac con la función activada.",
+      "noneFound": "No se encontró ningún otro dispositivo. stellwerk debe estar abierto en el otro equipo con la función activada.",
       "pair": "Enlazar",
       "manual": "Dirección",
       "connect": "Conectar",

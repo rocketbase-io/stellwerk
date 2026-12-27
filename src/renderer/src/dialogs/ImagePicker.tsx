@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isImagePath } from '@shared/images'
+import { baseName } from '@shared/paths'
+import { systemPickerKey } from './paths'
 
 const MAX_SHOWN = 300
 /** Was wie ein Logo heißt, steht vorn. */
@@ -66,7 +68,7 @@ export function ImagePicker({
           className="dialog-btn plain"
           onClick={() => void window.stellwerk.pickProjectLogo(groupId).then((p) => p && onDone(p))}
         >
-          {t('folder.system')}
+          {t(systemPickerKey())}
         </button>
         <span className="side-spacer" />
         <button className="dialog-btn" onClick={() => onDone(null)}>
@@ -108,8 +110,8 @@ function Tile({
   return (
     <button ref={ref} className="image-tile" title={path} onClick={onPick}>
       <span className="image-thumb">{src && <img src={src} alt="" draggable={false} />}</span>
-      <span className="image-name">{path.slice(path.lastIndexOf('/') + 1)}</span>
-      <span className="image-dir">{path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : ''}</span>
+      <span className="image-name">{baseName(path)}</span>
+      <span className="image-dir">{path.slice(0, Math.max(0, path.length - baseName(path).length - 1))}</span>
     </button>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { locale } from '@shared/i18n'
 import type { TabState } from '@shared/types'
+import { samePath } from '@shared/paths'
 import { dotState, formatTokens, isShell, shortPath, tabName, tabShortcut } from '../format'
 import { Counts } from '../git/Counts'
 import { ToolIcon } from './ToolIcon'
@@ -38,7 +39,7 @@ export function TabItem(p: Props): React.JSX.Element {
   const showProcess = tab.tool === 'none' && !isShell(tab.process)
   // Pfad nur, wenn er etwas sagt: nicht doppelt zum Namen und nicht gleich dem Projektordner der Gruppe.
   const short = shortPath(tab.cwd, home)
-  const path = short !== name && tab.cwd !== p.groupCwd ? short : null
+  const path = short !== name && !(p.groupCwd && samePath(tab.cwd, p.groupCwd)) ? short : null
   const asks = tab.claude?.status === 'waiting' || tab.claude?.status === 'blocked'
 
   // Eine Zeile unter dem Namen: Status zuerst (das Wichtigste), dann Branch, dann Tokens.

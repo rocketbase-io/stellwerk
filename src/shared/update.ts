@@ -7,7 +7,8 @@ export const isUpdateChannel = (v: unknown): v is UpdateChannel => v === 'stable
 const RELEASES = 'https://github.com/rocketbase-io/stellwerk/releases'
 
 /**
- * Feste Ordner mit `latest-mac.yml` und dem ZIP. `latest` löst GitHub selbst auf das neueste stabile Release auf;
+ * Feste Ordner mit der Beschreibung je System (`latest-mac.yml` + ZIP, `latest-linux.yml`/`latest-linux-arm64.yml` +
+ * AppImage, `latest.yml` + Installer für Windows). `latest` löst GitHub selbst auf das neueste stabile Release auf;
  * `develop-latest` ersetzt jeder Vorab-Lauf (`.github/workflows/release.yml`).
  */
 export const FEEDS: Record<UpdateChannel, string> = {
@@ -28,3 +29,13 @@ export interface UpdateState {
   version: string | null
   percent: number
 }
+
+/**
+ * Argumente für `quitAndInstall(isSilent, isForceRunAfter)` beim Einspielen auf Klick. Windows: der Installer (NSIS,
+ * ein Klick, je Nutzer – braucht keine Administratorrechte) läuft still, also ohne sein eigenes Fenster, und startet
+ * die App danach wieder; still allein ließe sie geschlossen, obwohl der Knopf „Neu starten“ heißt. macOS und das
+ * AppImage starten von sich aus neu. Beim gewöhnlichen Beenden (`autoInstallOnAppQuit`) installiert electron-updater
+ * ebenfalls still, startet aber nichts.
+ */
+export const installArgs = (platform: string): [] | [boolean, boolean] =>
+  platform === 'win32' ? [true, true] : []

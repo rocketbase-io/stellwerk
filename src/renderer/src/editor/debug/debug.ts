@@ -7,6 +7,7 @@ import { monaco } from '../monaco'
 import { javaCommand, mainMethods, type MainMethod } from '../lsp/session'
 import { getGroup, modelOwner, revealLine } from '../state'
 import { requestPane } from '../toolPanes'
+import { nativePath, relIn } from '../lsp/paths'
 
 export const DEBUG_PANE = 'debug'
 
@@ -226,8 +227,7 @@ class DebugSession {
   }
 
   private rel(path: unknown): string | null {
-    if (typeof path !== 'string' || !path.startsWith(`${this.root}/`)) return null
-    return path.slice(this.root.length + 1)
+    return typeof path === 'string' ? relIn(this.root, path) : null
   }
 
   private async onStopped(threadId: number, reason: string): Promise<void> {
@@ -301,7 +301,8 @@ class DebugSession {
   async sendBreakpoints(path: string): Promise<void> {
     const lines = breakpointsOf(this.root, path)
     await this.request('setBreakpoints', {
-      source: { path: `${this.root}/${path}`, name: path.split('/').pop() },
+      // Der Debugger vergleicht mit Pfaden des Systems (`C:\proj\src\A.java`).
+      source: { path: nativePath(this.root, path), name: path.split('/').pop() },
       breakpoints: lines.map((line) => ({ line })),
       lines,
     }).catch(() => {})

@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { replaceFileSync } from '../files/replace'
 import { t } from '@shared/i18n'
 import { keychainMessage } from '../keychainHint'
 
@@ -87,6 +88,7 @@ export class PluginStorage {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 })
     const tmp = join(this.dir, `${name}.tmp`)
     writeFileSync(tmp, text, { mode: 0o600 })
-    renameSync(tmp, join(this.dir, name))
+    // Unter Windows hält ein Virenscanner die Datei nach dem letzten Schreiben oft noch kurz offen.
+    replaceFileSync(tmp, join(this.dir, name))
   }
 }

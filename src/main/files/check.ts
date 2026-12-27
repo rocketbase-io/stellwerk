@@ -1,9 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { toPosix } from '@shared/paths'
 import type { CheckProblem, ProjectCheck } from '@shared/types'
-import { isBroadRoot } from './guard'
+import { isBroadRoot, pathOf } from './guard'
 import { listFiles } from './list'
 
 // Fehler im ganzen Projekt: `tsc --noEmit` mit dem TypeScript des Projekts. Der Sprachserver prüft nur offene
@@ -65,8 +66,17 @@ export function findConfigs(root: string, files: readonly string[]): string[] {
   return [...out]
 }
 
-/** `datei(zeile,spalte): error TS1234: Text` samt eingerückter Folgezeilen; Pfade relativ zu `root`. */
-export function parseTsc(out: string, cwd: string, root: string): CheckProblem[] {
+/**
+ * `datei(zeile,spalte): error TS1234: Text` samt eingerückter Folgezeilen; Pfade relativ zu `root` und immer mit `/`
+ * (so kennt sie der Renderer). tsc schreibt unter Windows `src/a.ts` oder `C:/x/src/a.ts`.
+ */
+export function parseTsc(
+  out: string,
+  cwd: string,
+  root: string,
+  platform: string = process.platform,
+): CheckProblem[] {
+  const { isAbsolute, relative, resolve } = pathOf(platform)
   const list: CheckProblem[] = []
   let last: CheckProblem | null = null
   for (const line of out.split(/\r?\n/)) {
@@ -77,7 +87,7 @@ export function parseTsc(out: string, cwd: string, root: string): CheckProblem[]
       // „Verweis nicht gebaut“ ist kein Fehler im Code (wir bauen nichts).
       if (path.startsWith('..') || isAbsolute(path) || m[5] === 'TS6305') continue
       last = {
-        path,
+        path: platform === 'win32' ? toPosix(path) : path,
         line: Number(m[2]),
         col: Number(m[3]),
         severity: m[4] === 'error' ? 'error' : 'warning',
@@ -111,6 +121,7 @@ function exec(root: string, script: string, args: string[], cwd: string): Promis
     const child = spawn(process.execPath, ['--max-old-space-size=4096', script, ...args], {
       cwd,
       env,
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'ignore'],
     })
     const set = running.get(root) ?? new Set()

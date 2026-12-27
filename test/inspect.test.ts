@@ -14,6 +14,14 @@ describe('detectTool', () => {
     ['/usr/bin/python3 /Users/x/.local/bin/aider --model x', 'aider'],
     ['bun /x/opencode.js', 'opencode'],
     ['gemini', 'gemini'],
+    // Windows: Anführungszeichen um Pfade mit Leerzeichen, `\\` als Trenner, Endung .exe
+    ['C:\\Users\\x\\.local\\bin\\claude.exe --resume abc', 'claude'],
+    [
+      '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\x y\\AppData\\Roaming\\npm\\node_modules\\@anthropic-ai\\claude-code\\cli.js"',
+      'claude',
+    ],
+    ['"C:\\Program Files\\nodejs\\node.exe" C:\\tools\\codex.js', 'codex'],
+    ['C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', 'none'],
     ['-zsh', 'none'],
     ['vim claude.md', 'none'],
     ['node server.js', 'none'],
@@ -43,6 +51,12 @@ describe('ProcessTree', () => {
   it('parst Zeilen mit Leerzeichen in den Argumenten', () => {
     expect(table.get(301)?.args).toBe('/bin/sh -c git status')
     expect(table.size).toBe(10)
+  })
+
+  it('liest die Prozessliste von Windows im selben Format', () => {
+    const win = parsePs('4 0 System\r\n812 4 "C:\\Program Files\\nodejs\\node.exe" server.js\r\n')
+    expect(win.get(4)).toEqual({ pid: 4, ppid: 0, args: 'System' })
+    expect(win.get(812)?.args).toBe('"C:\\Program Files\\nodejs\\node.exe" server.js')
   })
 
   it('findet Nachfahren in Breitensuche', () => {

@@ -1,3 +1,4 @@
+import { IS_MAC } from '../format'
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
@@ -179,7 +180,7 @@ export const SearchPanel = forwardRef<SearchPanelHandle, { g: GroupEditor }>(fun
           <button
             className={`pill-btn ${armed === '*' ? 'danger' : ''}`}
             disabled={!result?.hits.length || replacing}
-            title={tr('replace.allTitle')}
+            title={tr('replace.allTitleKey', { key: IS_MAC ? '⌘↵' : 'Ctrl+Enter' })}
             onClick={() => void runReplace([...byFile.keys()], '*')}
           >
             {armed === '*'

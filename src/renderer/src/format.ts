@@ -1,21 +1,41 @@
 import type { AccountInfo, ResumeEntry, TabState } from '@shared/types'
 import { folderName } from '@shared/names'
 import { t } from '@shared/i18n'
+import { isWinPath, pathParts, relativeTo, sepOf } from '@shared/paths'
 
 export { folderName, tabName } from '@shared/names'
 
-const SHELLS = new Set(['zsh', '-zsh', 'bash', '-bash', 'fish', 'sh', 'login', ''])
-export const isShell = (process: string): boolean => SHELLS.has(process)
+const SHELLS = new Set([
+  'zsh',
+  '-zsh',
+  'bash',
+  '-bash',
+  'fish',
+  'sh',
+  'login',
+  'powershell',
+  'pwsh',
+  'cmd',
+  '',
+])
+/** Ruhige Shell ohne laufendes Programm. Unter Windows heißen die Programme `powershell.exe`, `PWSH.EXE` … */
+export const isShell = (process: string): boolean => SHELLS.has(process.toLowerCase().replace(/\.exe$/, ''))
 
-/** Pfad mit ~ und gekürzten Zwischenordnern: ~/w/r/rcktbs-content */
+/** Pfad mit ~ und gekürzten Zwischenordnern: `~/w/r/rcktbs-content`, unter Windows `~\w\r\name` bzw. `C:\d\p\name`. */
 export function shortPath(cwd: string, home: string): string {
-  const p = cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd
-  const parts = p.split('/')
-  if (parts.length <= 3) return p
-  return [
-    ...parts.slice(0, -1).map((s, i) => (i === 0 || s === '' ? s : s[0] === '.' ? s.slice(0, 2) : s[0])),
-    parts.at(-1),
-  ].join('/')
+  const sep = sepOf(cwd)
+  const rel = home ? relativeTo(home, cwd) : null
+  // Erster Teil bleibt ganz: `~`, das Laufwerk, der Server – oder nichts (Wurzel `/`).
+  const parts =
+    rel !== null ? ['~', ...pathParts(rel)] : isWinPath(cwd) ? pathParts(cwd) : ['', ...pathParts(cwd)]
+  if (parts.length <= 3) return rel !== null ? parts.join(sep) : cwd
+  const lead = rel === null && cwd.startsWith('\\\\') ? '\\\\' : ''
+  return (
+    lead +
+    [parts[0], ...parts.slice(1, -1).map((s) => (s[0] === '.' ? s.slice(0, 2) : s[0])), parts.at(-1)].join(
+      sep,
+    )
+  )
 }
 
 export function resumeName(r: ResumeEntry, home: string): string {
@@ -100,7 +120,24 @@ export function dotState(t: TabState): DotState {
   return isShell(t.process) ? 'shell' : 'running'
 }
 
+export type Platform = 'darwin' | 'win32' | 'linux'
+
+/** System aus der Kennung des Browsers (Electron nennt dort das echte System). */
+export function platformOf(userAgent: string, hint = ''): Platform {
+  const s = `${hint} ${userAgent}`
+  return /Windows|Win32|Win64/i.test(s) ? 'win32' : /Mac/i.test(s) ? 'darwin' : 'linux'
+}
+
+/** System, auf dem die App läuft – für alles, was an die Shell der Tabs geht (`quoteArg`, `pastePath`). */
+export const PLATFORM: Platform =
+  typeof navigator === 'undefined'
+    ? 'linux'
+    : platformOf(
+        navigator.userAgent ?? '',
+        (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform ?? '',
+      )
 export const IS_MAC = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
+export const IS_WIN = PLATFORM === 'win32'
 
 /** Anzeige des Tab-Kürzels: ⌘1 auf macOS, Alt+1 sonst. */
 export const tabShortcut = (i: number): string => (i < 9 ? (IS_MAC ? `⌘${i + 1}` : `Alt+${i + 1}`) : '')

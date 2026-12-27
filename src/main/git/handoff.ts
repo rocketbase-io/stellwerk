@@ -3,6 +3,7 @@ import { lstat, mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { toPosix } from '@shared/paths'
 import type { CodeBlock } from '@shared/remote'
 import { isBroadRoot } from '../files/guard'
 import { git, gitBytes } from './run'
@@ -62,7 +63,28 @@ const PATCH_LINK =
  * Beim Anwenden laufen keine Hooks: mit husky & Co. liegt deren Inhalt im Repo – das andere Gerät brächte ihn mit
  * und er liefe schon während des Vorspulens.
  */
-const QUIET = ['-c', 'core.hooksPath=/dev/null']
+const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null']
+
+/**
+ * Windows kennt `/dev/null` nicht: git suchte die Hooks dann in `\dev\null` auf dem aktuellen Laufwerk, und einen
+ * Ordner in der Wurzel eines Laufwerks darf dort jeder Benutzer anlegen. Stattdessen ein leerer Ordner, den nur
+ * dieser Aufruf kennt (`dir` liegt im Temp-Ordner des Benutzers).
+ */
+export function quietArgs(dir: string, platform: string = process.platform): string[] {
+  return platform === 'win32' ? ['-c', `core.hooksPath=${toPosix(dir)}`] : NO_HOOKS
+}
+
+/** Gerätenamen von Windows: gelten in jedem Ordner und mit jeder Endung. */
+const WIN_DEVICE = /^(con|prn|aux|nul|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\.|$)/i
+
+/**
+ * Lässt sich der Pfad auf diesem System als das anlegen, was er nennt? Unter Windows nicht jeder: `a:b` schriebe einen
+ * zweiten Datenstrom an die vorhandene Datei `a`, `x.` und `x ` meinen `x`, und `NUL` oder `COM1` sind Geräte.
+ */
+export function creatable(path: string, platform: string = process.platform): boolean {
+  if (platform !== 'win32') return true
+  return path.split('/').every((x) => !/[<>:"|?*]/.test(x) && !/[. ]$/.test(x) && !WIN_DEVICE.test(x))
+}
 
 /** Links, Submodule oder LFS-Dateien in dem, was mitkäme? Die überträgt ein Bundle nicht vollständig. */
 async function hasSpecial(cwd: string, base: string): Promise<boolean> {
@@ -215,6 +237,8 @@ export async function exportCode(dir: string, base: string): Promise<CodeExport 
       if (!st.isFile()) continue
       size += st.size
       if (size > MAX_CODE_BYTES || untracked.length >= MAX_UNTRACKED) return 'tooLarge'
+      // Windows kennt kein Ausführrecht (dort nie gesetzt). Im Index stünde es auch nicht: die Datei ist neu, und git
+      // selbst nähme sie dort als 100644 auf. Wer sie versioniert, setzt das Recht mit `git update-index --chmod=+x`.
       untracked.push({ path, executable: (st.mode & 0o111) !== 0, data: await readFile(join(root, path)) })
     }
   }
@@ -249,7 +273,7 @@ export async function applyCode(dir: string, code: CodeExport): Promise<CodeBloc
   const targets: { abs: string; path: string; file: UntrackedFile }[] = []
   for (const file of code.untracked) {
     const path = safeRepoPath(file.path)
-    if (!path) return 'failed'
+    if (!path || !creatable(path)) return 'failed'
     const abs = resolve(root, path)
     if (!inside(root, abs)) return 'failed'
     if (!freeSlot(root, path)) return 'conflict'
@@ -262,6 +286,9 @@ export async function applyCode(dir: string, code: CodeExport): Promise<CodeBloc
   if (code.patch && PATCH_LINK.test(code.patch.toString('latin1'))) return 'special'
 
   const tmp = await mkdtemp(join(tmpdir(), 'stellwerk-handoff-'))
+  const hooks = join(tmp, 'hooks')
+  await mkdir(hooks)
+  const QUIET = quietArgs(hooks)
   const ref = `refs/stellwerk/handoff/${randomBytes(8).toString('hex')}`
   try {
     if (code.bundle) {
@@ -350,7 +377,8 @@ export async function applyCode(dir: string, code: CodeExport): Promise<CodeBloc
       await mkdir(dirname(abs), { recursive: true })
       const parent = realpathSync(dirname(abs))
       if (!inside(realRoot, parent)) return changed ? 'partial' : 'failed'
-      // Nie überschreiben, nie einem Link folgen.
+      // Nie überschreiben, nie einem Link folgen. Windows hat kein O_NOFOLLOW (zählt dann als 0); O_EXCL lehnt dort
+      // auch einen vorhandenen Link ab.
       const fh = await open(
         join(parent, path.split('/').pop()!),
         constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,

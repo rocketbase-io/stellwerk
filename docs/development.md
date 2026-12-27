@@ -123,14 +123,15 @@ renderer only names the builder and the task.
 
 ## Releases and CI
 
-[`.github/workflows/release.yml`](../.github/workflows/release.yml) builds the DMG on a macOS runner and an AppImage
-and a `.deb` each for x64 and arm64 on Linux runners, then publishes everything as one GitHub release. The macOS job also
-runs typecheck, lint and tests; the Linux jobs run the tests. If any build fails, nothing is published. It only runs by
+[`.github/workflows/release.yml`](../.github/workflows/release.yml) builds the DMG on a macOS runner, an AppImage
+and a `.deb` each for x64 and arm64 on Linux runners and the installer for x64 on a Windows runner, then publishes
+everything as one GitHub release. The macOS job also runs typecheck, lint and tests; the Linux jobs run the tests. If any build fails, nothing is published. It only runs by
 hand: _Actions › Release › Run workflow_.
 
 - **`develop-latest`** (usually from `develop`) → pre-release `develop-latest`, replaced on every run.
-- **Only build Linux** (`dry_run`, from any branch) → builds the Linux packages and keeps them as run artifacts; no
-  macOS build, no release. For trying out changes to packaging before they reach `develop`.
+- **Only build Linux and Windows** (`dry_run`, from any branch) → builds the Linux packages and an unsigned Windows
+  installer and keeps them as run artifacts; no macOS build, no release. The Windows job also runs the tests there, for
+  information only. For trying out changes to packaging before they reach `develop`.
 - **`latest`** (only from `main`) → new version `vX.Y.Z`; without input the patch number goes up.
 
 **Licenses.** Every build collects the license texts of the packages inside the app into `LICENSES.txt`
@@ -139,15 +140,16 @@ hand: _Actions › Release › Run workflow_.
 
 **Updates.** The app updates itself from these releases (`src/main/update/`, electron-updater): the channel _Stable_
 reads the newest `vX.Y.Z`, _Preview_ reads `develop-latest`. Each release therefore also contains `latest-mac.yml` with
-a ZIP, and `latest-linux.yml` and `latest-linux-arm64.yml` with the AppImage under its original name. Only CI builds
-update themselves, because macOS requires the same signature. On Linux only the AppImage replaces itself; the `.deb` is
-updated by installing the new one. The release assets must be public, so the repository must be too.
+a ZIP, `latest-linux.yml` and `latest-linux-arm64.yml` with the AppImage, and `latest.yml` with the Windows installer,
+each under its original name. Only CI builds update themselves, because macOS requires the same signature and Windows
+the same publisher. On Linux only the AppImage replaces itself; the `.deb` is updated by installing the new one. The release assets must be public, so the repository must be too.
 
 `scripts/release-version.mjs` assigns the numbers. A preview is always newer than the last stable release and older than
 the next one: after `0.1.0` comes `0.1.1-dev.57`. For a new minor version, raise `version` in `package.json`.
 
 Asset names are fixed because download links depend on them: `stellwerk-macos-arm64.dmg`,
-`stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb` and so on, with `stellwerk-develop-…` for previews.
+`stellwerk-linux-x64.AppImage`, `stellwerk-linux-arm64.deb`, `stellwerk-windows-x64.exe` and so on, with
+`stellwerk-develop-…` for previews.
 
 The CI signs with the Developer ID of rocketbase GmbH and notarizes the app: `electron-builder.signed.yml` extends
 `electron-builder.yml` with the identity, the hardened runtime and `resources/entitlements.signed.plist`. The secrets
@@ -191,5 +193,35 @@ KWallet is running, because Electron's fallback without them uses a fixed passwo
 namespaces, as Ubuntu 24.04 does, the AppImage starts without the Chromium sandbox, while the `.deb` installs an
 AppArmor profile and keeps it.
 
-**Windows** (`pnpm build:win`) is prepared but untested. Folder and tool detection is missing because it uses `ps` and
-`lsof`, and releases need a code signing certificate.
+**Windows** (x64): the CI builds an NSIS installer that installs per user, updates itself and is signed with Azure
+Artifact Signing ([windows-signing.md](windows-signing.md)). node-pty ships binaries for Windows, so nothing is compiled.
+Nobody has started the app on a Windows machine yet; the code below is written against documentation.
+
+Tabs run PowerShell: `pwsh` if it is installed, otherwise the `powershell.exe` of the system (`src/main/pty/env.ts`).
+There is no `ps`, so one PowerShell process stays running and answers each poll with the process list
+(`src/main/inspect/winProcs.ts`). Ports come from `netstat -ano`. Windows does not reveal another process's working
+directory, so the shell reports its folder with every prompt as an escape sequence (`src/main/pty/cwdOsc.ts`). The
+group hook and the status line are PowerShell scripts there (`src/main/claude/hooks.ts`, `statusline.ts`).
+
+Four rules keep the code portable:
+
+- Start programs through `src/main/proc/program.ts`. It finds `.exe`, `.cmd` and `.bat`, never opens a console window,
+  runs `.cmd` and `.bat` through `cmd.exe` without `shell: true`, and `killTree` ends a process with its children.
+  Windows has no signals.
+- Compare and split paths with `src/shared/paths.ts`, which also works in the renderer. A path may use `\` or `/` and
+  differ in case.
+- Build a command that is typed into a tab with `shellLine` or `quote` (`src/main/pty/env.ts`), which use `psQuote`
+  on Windows. `shQuote` is for POSIX shells only.
+- Keep the platform a parameter (`platform: string = process.platform`) so that the Windows branch runs in the tests on
+  any machine (`test/windows-*.test.ts`).
+
+At runtime the window keeps its native frame and shows the menu bar. Pressing Alt alone is swallowed, because it would
+move the focus from the terminal to the menu bar. About, licenses and updates are in the Help menu, as on Linux. Menu
+shortcuts are `Ctrl+Shift+<key>`; none uses `Ctrl+Alt`, which is AltGr on most keyboards (`src/main/desktop.ts`).
+Notifications appear at the bottom right above the taskbar, and a question from Claude makes the taskbar button flash.
+When the user logs off or shuts down, Windows ends the app without `before-quit`, so the window's `session-end` saves
+the state. Credentials are encrypted with DPAPI. An update installs silently and restarts the app.
+
+Missing on Windows: dictation, which uses Apple's speech recognition, and the dev hooks below, because there are no
+`SIGUSR1` and `SIGUSR2`. The sync recognises the machine by `MachineGuid` from the registry. Devices on the local
+network are untested.

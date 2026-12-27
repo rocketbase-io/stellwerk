@@ -1,6 +1,10 @@
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { toPosix } from '@shared/paths'
+import { findProgram } from '../proc/program'
 import type { SearchHit, SearchOptions, SearchResult } from '@shared/types'
 import { t } from '@shared/i18n'
 import { expandGlobs } from '@shared/globs'
@@ -49,7 +53,7 @@ function byteToChar(line: string, byte: number): number {
 }
 
 /** Wertet `rg --json` aus. */
-export function parseRgJson(out: string): SearchHit[] {
+export function parseRgJson(out: string, platform: string = process.platform): SearchHit[] {
   const hits: SearchHit[] = []
   for (const raw of out.split('\n')) {
     if (!raw.startsWith('{"type":"match"')) continue
@@ -73,7 +77,9 @@ export function parseRgJson(out: string): SearchHit[] {
     const sm = d.submatches[0]
     const start = byteToChar(line, sm.start)
     const end = byteToChar(line, sm.end)
-    hits.push({ file: file.replace(/^\.\//, ''), line: d.line_number, ...clipLine(line, start, end) })
+    // rg unter Windows schreibt `.\src\a.ts`; der Renderer kennt Pfade nur mit `/`.
+    const rel = platform === 'win32' ? toPosix(file) : file
+    hits.push({ file: rel.replace(/^\.\//, ''), line: d.line_number, ...clipLine(line, start, end) })
     if (hits.length >= MAX_HITS) break
   }
   return hits
@@ -128,7 +134,11 @@ function exec(
     let stopped: ExecOut['stopped'] = null
     let child: ReturnType<typeof spawn>
     try {
-      child = spawn(cmd, args, { cwd, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'] })
+      child = spawn(cmd, args, {
+        cwd,
+        windowsHide: true,
+        stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+      })
     } catch {
       resolve({ out: '', code: null, err: 'start', stopped: null })
       return
@@ -169,19 +179,33 @@ function exec(
 const countRg = (out: string): number => out.split('{"type":"match"').length - 1
 const countLines = (out: string): number => out.split('\n').length - 1
 
-const RG_CANDIDATES = ['/opt/homebrew/bin/rg', '/usr/local/bin/rg', '/usr/bin/rg']
+const RG_DIRS = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
 let rgPath: string | null | undefined
 
 function findRg(): string | null {
   if (rgPath === undefined) {
-    // Feste Orte zuerst (aus dem Finder gestartet fehlt Homebrew im PATH), dann der PATH (Linux: ~/.cargo/bin, snap).
-    const inPath = (process.env.PATH ?? '')
-      .split(delimiter)
-      .filter(Boolean)
-      .map((d) => join(d, 'rg'))
-    rgPath = [...RG_CANDIDATES, ...inPath].find((p) => existsSync(p)) ?? null
+    // Feste Orte zuerst (aus dem Finder gestartet fehlt Homebrew im PATH), dann der PATH (Linux: ~/.cargo/bin, snap;
+    // Windows: `rg.exe` aus winget, scoop oder cargo).
+    rgPath =
+      process.platform === 'win32'
+        ? findProgram('rg')
+        : (findProgram('rg', { path: RG_DIRS.join(':') }) ?? findProgram('rg'))
   }
   return rgPath
+}
+
+/**
+ * Ignore-Datei für rg: unter Unix die Standardeingabe, unter Windows (kein `/dev/stdin`) eine Datei im temporären
+ * Ordner, die `done` wieder löscht.
+ */
+async function ignoreFile(
+  text: string,
+  platform: string = process.platform,
+): Promise<{ file: string; input: string | null; done: () => Promise<void> }> {
+  if (platform !== 'win32') return { file: '/dev/stdin', input: text, done: async () => undefined }
+  const file = join(tmpdir(), `stellwerk-rg-${randomUUID()}.ignore`)
+  await writeFile(file, text)
+  return { file, input: null, done: () => rm(file, { force: true }) }
 }
 
 const CANCELLED: SearchResult = { hits: [], truncated: false, error: null }
@@ -206,10 +230,14 @@ export async function searchFiles(root: string, o: SearchOptions): Promise<Searc
     if (!o.regex) args.push('--fixed-strings')
     for (const x of exclude) args.push('--glob', `!${x}`)
     // Nur bestimmte Dateien: als Ignore-Datei, nicht als --glob – das höbe .gitignore auf (node_modules).
-    if (include.length) args.push('--ignore-file', '/dev/stdin')
+    const only = include.length
+      ? await ignoreFile(['*', '!*/', ...include.map((x) => `!${x}`)].join('\n'))
+      : null
+    if (only) args.push('--ignore-file', only.file)
     args.push('-e', o.query, '--', '.')
-    const only = include.length ? ['*', '!*/', ...include.map((x) => `!${x}`)].join('\n') : null
-    const r = await exec(rg, args, root, (out) => countRg(out) > MAX_HITS, only)
+    const r = await exec(rg, args, root, (out) => countRg(out) > MAX_HITS, only?.input ?? null).finally(() =>
+      only?.done().catch(() => undefined),
+    )
     if (r.stopped === 'cancelled') return CANCELLED
     if (r.code === 0 || r.code === 1 || r.stopped) {
       const hits = parseRgJson(r.out)

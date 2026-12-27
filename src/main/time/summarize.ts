@@ -1,6 +1,7 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { shellArgs, shellEnv, userShell } from '../pty/env'
+import { findProgram, killTree, spawnProgram } from '../proc/program'
 import { language, locale, t } from '@shared/i18n'
 
 // Kurze Titel und Beschreibungen für Zeitblöcke, geschrieben von Claude (`claude -p`, Haiku).
@@ -216,7 +217,34 @@ export function parseSummary(stdout: string): Summary | null {
   }
 }
 
-/** Startet `claude -p` über die Login-Shell (PATH wie im Terminal), ohne Tools, MCP und gespeicherte Session. */
+/** Argumente für `claude -p`: ohne Tools (leere Liste), MCP und gespeicherte Session. */
+export const CLAUDE_ARGS = [
+  '-p',
+  '--model',
+  'haiku',
+  '--output-format',
+  'json',
+  '--no-session-persistence',
+  '--strict-mcp-config',
+  '--tools',
+  '',
+]
+
+/**
+ * Unix: über die Login-Shell (PATH wie im Terminal, lädt nvm & Co.). Windows: direkt – PATH kommt dort aus dem System
+ * und gilt schon für die App; über PowerShell ginge das leere Argument verloren und das Profil des Nutzers liefe mit.
+ * `claude` kann dort `claude.exe` oder `claude.cmd` (npm) sein; `spawnProgram` reicht das leere Argument an beide durch.
+ */
+function startClaude(cwd: string): ChildProcess {
+  const env = shellEnv()
+  const stdio: ['pipe', 'pipe', 'pipe'] = ['pipe', 'pipe', 'pipe']
+  if (process.platform === 'win32')
+    return spawnProgram(findProgram('claude') ?? 'claude', CLAUDE_ARGS, { cwd, env, stdio })
+  const cmd = `claude ${CLAUDE_ARGS.map((a) => a || "''").join(' ')}`
+  return spawn(userShell(), [...shellArgs(), '-c', cmd], { cwd, env, stdio })
+}
+
+/** Startet `claude -p` (PATH wie im Terminal), ohne Tools, MCP und gespeicherte Session. */
 export function runClaude(prompt: string, cwd: string, timeoutMs = 120_000): Promise<string | null> {
   return new Promise((resolve) => {
     try {
@@ -224,14 +252,19 @@ export function runClaude(prompt: string, cwd: string, timeoutMs = 120_000): Pro
     } catch {
       // egal
     }
-    const cmd =
-      "claude -p --model haiku --output-format json --no-session-persistence --strict-mcp-config --tools ''"
-    const child = spawn(userShell(), [...shellArgs(), '-c', cmd], { cwd, env: shellEnv() })
+    let child: ChildProcess
+    try {
+      child = startClaude(cwd)
+    } catch {
+      resolve(null)
+      return
+    }
     let out = ''
     let err = ''
-    const timer = setTimeout(() => child.kill('SIGTERM'), timeoutMs)
-    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')))
-    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')))
+    // Windows: `kill` träfe nur cmd.exe vor einem `claude.cmd`, nicht Claude selbst.
+    const timer = setTimeout(() => killTree(child), timeoutMs)
+    child.stdout?.on('data', (d: Buffer) => (out += d.toString('utf8')))
+    child.stderr?.on('data', (d: Buffer) => (err += d.toString('utf8')))
     child.on('error', () => {
       clearTimeout(timer)
       resolve(null)
@@ -242,7 +275,9 @@ export function runClaude(prompt: string, cwd: string, timeoutMs = 120_000): Pro
         console.error('[stellwerk] Zusammenfassung: claude -p fehlgeschlagen', code, (err || out).slice(-400))
       resolve(code === 0 ? out : null)
     })
-    child.stdin.end(prompt)
+    child.stdin?.on('error', () => undefined)
+    // Immer UTF-8, gleich welche Codepage die Konsole hätte.
+    child.stdin?.end(prompt, 'utf8')
   })
 }
 

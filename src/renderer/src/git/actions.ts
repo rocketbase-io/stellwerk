@@ -1,5 +1,6 @@
 import { t } from '@shared/i18n'
 import type { GitBranch, GitOverview, GitRemoteBranch, GitStash, GitTag, GitWorkdir } from '@shared/types'
+import { samePath } from '@shared/paths'
 import type { MenuIcon, MenuItem } from '@shared/menu'
 import type { Act } from './util'
 import { showMenu } from '../menu/store'
@@ -32,7 +33,8 @@ export const localName = (r: GitRemoteBranch): string => r.name.slice(r.remote.l
 /** Der Arbeitsordner, in dem der (lokale) Branch schon ausgecheckt ist. */
 function workdirOf(name: string, d: ChoiceDeps): GitWorkdir | undefined {
   const b = d.overview.branches.find((x) => x.name === name)
-  return b?.worktree ? d.overview.workdirs.find((w) => w.path === b.worktree) : undefined
+  const at = b?.worktree
+  return at ? d.overview.workdirs.find((w) => samePath(w.path, at)) : undefined
 }
 
 /** Branch auschecken – oder in den Arbeitsordner wechseln, in dem er es schon ist. */
@@ -48,7 +50,7 @@ export function branchChoices(b: GitBranch, d: ChoiceDeps): GitChoice[] {
   const { overview, wd, act } = d
   const out: GitChoice[] = []
   const repo = overview.repo
-  const checkedOut = overview.workdirs.find((w) => w.path === b.worktree)
+  const checkedOut = overview.workdirs.find((w) => !!b.worktree && samePath(w.path, b.worktree))
   const here = !!checkedOut && checkedOut.path === wd?.path
   const target = wd?.branch ?? null
   const hasRemote = overview.remotes.length > 0

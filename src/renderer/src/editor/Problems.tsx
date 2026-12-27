@@ -5,6 +5,7 @@ import { monaco } from './monaco'
 import { fileIcon } from './icons'
 import { baseName, dirName } from './tree'
 import { diagnosticsUnder, onDiagnostics } from './lsp/session'
+import { relOfUriPath } from './lsp/paths'
 import { runCheck, useCheck } from './projectCheck'
 import { revealLine, type GroupEditor } from './state'
 
@@ -25,16 +26,16 @@ export function useProblems(groupId: string, root: string, g: GroupEditor | unde
   const [open, setOpen] = useState<Problem[]>([])
   const [closed, setClosed] = useState<Problem[]>([])
   const check = useCheck(groupId)
-  const pre = monaco.Uri.file(root).path + '/'
   const modelsVersion = g?.modelsVersion ?? 0
   useEffect(() => {
     const read = (): void => {
       const out: Problem[] = []
       for (const m of monaco.editor.getModelMarkers({})) {
-        if (!m.resource.path.startsWith(pre)) continue
+        const path = relOfUriPath(root, m.resource.path)
+        if (!path) continue
         if (m.severity < monaco.MarkerSeverity.Info) continue
         out.push({
-          path: m.resource.path.slice(pre.length),
+          path,
           line: m.startLineNumber,
           col: m.startColumn,
           message: m.message,
@@ -52,12 +53,12 @@ export function useProblems(groupId: string, root: string, g: GroupEditor | unde
     read()
     const sub = monaco.editor.onDidChangeMarkers(read)
     return () => sub.dispose()
-  }, [pre, modelsVersion])
+  }, [root, modelsVersion])
   useEffect(() => {
     let timer = 0
     const read = (): void =>
       setClosed(
-        diagnosticsUnder(pre.slice(0, -1)).flatMap(({ path, source, list }) =>
+        diagnosticsUnder(root).flatMap(({ path, source, list }) =>
           list
             .filter((d) => (d.severity ?? 1) === 1)
             .map((d) => ({
@@ -80,7 +81,7 @@ export function useProblems(groupId: string, root: string, g: GroupEditor | unde
       window.clearTimeout(timer)
       off()
     }
-  }, [pre])
+  }, [root])
   const files = g?.files
   const tabs = g?.open
   return useMemo(() => {

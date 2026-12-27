@@ -8,6 +8,8 @@ import type { TabManager } from './TabManager'
  *  SIGUSR2 → Screenshot des Fensters nach <ordner>/shot-<n>.png
  *  SIGUSR1 → Inhalt von <ordner>/input.txt in den aktiven Tab schreiben (\n → Enter);
  *            beginnt er mit `js:`, wird der Rest im Renderer ausgeführt
+ * Windows kennt beide Signale nicht: die Hörer lassen sich anmelden, feuern aber nie (nur die Konsole des Renderers
+ * kommt dort ins Log).
  */
 export function installDevHooks(
   getWin: () => BrowserWindow | null,

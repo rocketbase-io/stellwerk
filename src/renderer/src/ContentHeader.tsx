@@ -153,7 +153,9 @@ export function ContentHeader({
     },
     {
       key: 'git',
-      title: group ? t('header.gitTitle', { key: IS_MAC ? '⌘⇧G' : `${t('shortcut.ctrlAlt')}G` }) : undefined,
+      title: group
+        ? t('header.gitTitle', { key: IS_MAC ? '⌘⇧G' : `${t('shortcut.ctrlShift')}H` })
+        : undefined,
       disabled: !group,
       content: (
         <>

@@ -1,8 +1,14 @@
 // Datei:Zeile-Verweise in Terminal-Ausgaben erkennen und auf Projektdateien abbilden (rein, ohne DOM).
 
-/** Pfade wie `src/a.ts`, `./x/y.tsx:12`, `/abs/pfad.md:3:7`, `a.ts#L12` (Claude) oder `a.ts(12,3)` (tsc). */
+import { isAbsPath, pathParts, relativeTo } from '@shared/paths'
+
+/**
+ * Pfade wie `src/a.ts`, `./x/y.tsx:12`, `/abs/pfad.md:3:7`, `a.ts#L12` (Claude) oder `a.ts(12,3)` (tsc), unter Windows
+ * auch `src\a.ts`, `.\x\y.tsx:12`, `C:\proj\a.ts:3:7` und `C:/proj/a.ts`. Immer mit Dateiendung – `DOM\user` oder
+ * ein `\n` in der Ausgabe sind kein Pfad; ob es die Datei gibt, prüft `resolveLinkPath`.
+ */
 const PATH_RE =
-  /(?:^|[\s'"`([{<=:])((?:\.{1,2}\/|~?\/)?[\w@.+-]+(?:\/[\w@.+-]+)*\.[\w]+)(?:(?::(\d+)(?::(\d+))?)|#L(\d+)(?:-L?\d+)?|\((\d+),(\d+)\))?/g
+  /(?:^|[\s'"`([{<=:])((?:\.{1,2}[\\/]|~?[\\/]|[A-Za-z]:[\\/])?[\w@.+-]+(?:[\\/][\w@.+-]+)*\.[\w]+)(?:(?::(\d+)(?::(\d+))?)|#L(\d+)(?:-L?\d+)?|\((\d+),(\d+)\))?/g
 
 export function findFileLinks(
   text: string,
@@ -22,15 +28,16 @@ export function findFileLinks(
   return out
 }
 
-/** Pfad ohne `.`/`..`-Teile (POSIX). */
+/** Absoluter Pfad ohne `.`/`..`-Teile, immer mit `/`: `/a/b` bzw. `C:/a/b`. */
 export function normalizePath(p: string): string {
+  const drive = /^[A-Za-z]:/.exec(p)?.[0] ?? ''
   const out: string[] = []
-  for (const part of p.split('/')) {
-    if (!part || part === '.') continue
+  for (const part of pathParts(p.slice(drive.length))) {
+    if (part === '.') continue
     if (part === '..') out.pop()
     else out.push(part)
   }
-  return `/${out.join('/')}`
+  return `${drive}/${out.join('/')}`
 }
 
 /**
@@ -41,17 +48,17 @@ export function resolveLinkPath(
   raw: string,
   ctx: { cwd: string; root: string; home: string; files: Set<string> },
 ): string | null {
-  const root = ctx.root.replace(/\/$/, '')
-  const candidates = raw.startsWith('/')
-    ? [raw]
-    : raw.startsWith('~/')
-      ? [`${ctx.home}/${raw.slice(2)}`]
-      : [`${ctx.cwd}/${raw}`, `${root}/${raw}`]
+  // UNC-Pfade (`\\server\…`) liegen nie im Projekt.
+  const candidates = raw.startsWith('\\\\')
+    ? []
+    : isAbsPath(raw)
+      ? [raw]
+      : /^~[\\/]/.test(raw)
+        ? [`${ctx.home}/${raw.slice(2)}`]
+        : [`${ctx.cwd}/${raw}`, `${ctx.root}/${raw}`]
   for (const c of candidates) {
-    const abs = normalizePath(c)
-    if (!abs.startsWith(`${root}/`)) continue
-    const rel = abs.slice(root.length + 1)
-    if (ctx.files.has(rel)) return rel
+    const rel = relativeTo(ctx.root, normalizePath(c))
+    if (rel && ctx.files.has(rel)) return rel
   }
   return null
 }

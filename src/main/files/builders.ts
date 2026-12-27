@@ -4,6 +4,8 @@
 import { existsSync, readdirSync, readFileSync, type Dirent } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import type { BuildTool, BuildTask } from '@shared/types'
+import { toPosix } from '@shared/paths'
+import { commandLine } from '@shared/shell'
 import { isBroadRoot, isProtectedDir } from './guard'
 import { detectManager, parseScripts } from './scripts'
 
@@ -52,13 +54,36 @@ function tool(
   label: string,
   tasks: BuildTask[],
 ): BuildTool {
-  const rel = relative(root, dir)
+  // Immer mit `/`: der Ordner landet in Startprofilen, die zwischen Geräten abgeglichen werden.
+  const rel = toPosix(relative(root, dir))
   return { id: `${kind}:${rel || '.'}`, kind, label, dir: rel, tasks }
 }
 
-function buildersIn(root: string, dir: string, q: (s: string) => string): BuildTool[] {
+/**
+ * Wrapper eines Build-Werkzeugs (`mvnw`, `gradlew`) als Programm für die Befehlszeile, von `dir` aus gesehen; null =
+ * keiner. Windows führt nur `mvnw.cmd`/`gradlew.bat` aus – liegt allein das Unix-Skript im Projekt, gilt das als
+ * kein Wrapper. Im selben Ordner `./mvnw` bzw. `.\mvnw.cmd` (ohne Ordner suchte die Shell in PATH).
+ */
+export function wrapperProgram(
+  root: string,
+  dir: string,
+  name: 'mvnw' | 'gradlew',
+  platform: string,
+): string | null {
+  const win = platform === 'win32'
+  const file = win ? (name === 'mvnw' ? 'mvnw.cmd' : 'gradlew.bat') : name
+  const at = upward(root, dir, file)
+  if (!at) return null
+  const rel = join(relative(dir, at) || '.', file)
+  return win ? rel.replace(/\//g, '\\').replace(/^(?!\.)/, '.\\') : toPosix(rel).replace(/^(?!\.)/, './')
+}
+
+function buildersIn(root: string, dir: string, platform: string): BuildTool[] {
   const out: BuildTool[] = []
   const has = (f: string): boolean => existsSync(join(dir, f))
+  // Befehle sind Text für die Shell der Tabs: unter PowerShell wäre ein gequotetes Programm am Zeilenanfang ein
+  // Ausdruck, `commandLine` setzt dort `&` davor.
+  const line = (program: string, ...args: string[]): string => commandLine(program, args, platform)
 
   const pkgText = read(join(dir, 'package.json'))
   if (pkgText) {
@@ -76,15 +101,14 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
     const tasks = parseScripts(pkg).map((s) => ({
       name: s.name,
       detail: s.command,
-      command: `${manager} run ${q(s.name)}`,
+      command: line(manager, 'run', s.name),
     }))
     out.push(tool(root, dir, 'npm', manager, tasks))
   }
 
   const pom = read(join(dir, 'pom.xml'))
   if (pom !== null) {
-    const wrapper = upward(root, dir, 'mvnw')
-    const mvn = wrapper ? (wrapper === dir ? './mvnw' : q(join(relative(dir, wrapper), 'mvnw'))) : 'mvn'
+    const wrapper = wrapperProgram(root, dir, 'mvnw', platform)
     const goals = ['clean', 'compile', 'test', 'package', 'verify', 'install']
     if (/spring-boot-maven-plugin|spring-boot-starter/.test(pom)) goals.push('spring-boot:run')
     if (/quarkus-maven-plugin/.test(pom)) goals.push('quarkus:dev')
@@ -95,7 +119,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
         dir,
         'maven',
         wrapper ? 'mvnw' : 'Maven',
-        goals.map((g) => ({ name: g, command: `${mvn} ${g}` })),
+        goals.map((g) => ({ name: g, command: line(wrapper ?? 'mvn', g) })),
       ),
     )
   }
@@ -103,12 +127,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
   const gradleFile = ['build.gradle.kts', 'build.gradle'].find(has)
   if (gradleFile) {
     const text = read(join(dir, gradleFile)) ?? ''
-    const wrapper = upward(root, dir, 'gradlew')
-    const base = wrapper
-      ? wrapper === dir
-        ? './gradlew'
-        : q(join(relative(dir, wrapper), 'gradlew'))
-      : 'gradle'
+    const wrapper = wrapperProgram(root, dir, 'gradlew', platform)
     const tasks = ['build', 'test', 'clean', 'assemble', 'check']
     if (/org\.springframework\.boot/.test(text)) tasks.push('bootRun')
     if (/\bapplication\b/.test(text)) tasks.push('run')
@@ -119,7 +138,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
         dir,
         'gradle',
         wrapper ? 'gradlew' : 'Gradle',
-        tasks.map((t) => ({ name: t, command: `${base} ${t}` })),
+        tasks.map((t) => ({ name: t, command: line(wrapper ?? 'gradle', t) })),
       ),
     )
   }
@@ -134,7 +153,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
           dir,
           'make',
           'make',
-          targets.map((t) => ({ name: t, command: `make ${q(t)}` })),
+          targets.map((t) => ({ name: t, command: line('make', t) })),
         ),
       )
   }
@@ -149,7 +168,7 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
           dir,
           'just',
           'just',
-          recipes.map((r) => ({ name: r, command: `just ${q(r)}` })),
+          recipes.map((r) => ({ name: r, command: line('just', r) })),
         ),
       )
   }
@@ -161,17 +180,20 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
         dir,
         'cargo',
         'cargo',
-        ['build', 'run', 'test', 'check', 'clippy', 'fmt'].map((t) => ({ name: t, command: `cargo ${t}` })),
+        ['build', 'run', 'test', 'check', 'clippy', 'fmt'].map((t) => ({
+          name: t,
+          command: line('cargo', t),
+        })),
       ),
     )
 
   if (has('go.mod'))
     out.push(
       tool(root, dir, 'go', 'go', [
-        { name: 'build', command: 'go build ./...' },
-        { name: 'test', command: 'go test ./...' },
-        { name: 'run', command: 'go run .' },
-        { name: 'vet', command: 'go vet ./...' },
+        { name: 'build', command: line('go', 'build', './...') },
+        { name: 'test', command: line('go', 'test', './...') },
+        { name: 'run', command: line('go', 'run', '.') },
+        { name: 'vet', command: line('go', 'vet', './...') },
       ]),
     )
 
@@ -187,19 +209,23 @@ function buildersIn(root: string, dir: string, q: (s: string) => string): BuildT
     out.push(
       tool(root, dir, 'composer', 'composer', [
         { name: 'install', command: 'composer install' },
-        ...scripts.map((s) => ({ name: s, command: `composer run-script ${q(s)}` })),
+        ...scripts.map((s) => ({ name: s, command: line('composer', 'run-script', s) })),
       ]),
     )
   }
   return out
 }
 
-/** Alle Builder im Projekt (Wurzel zuerst, dann Unterordner bis `depth` Ebenen). */
-export function readBuilders(root: string, q: (s: string) => string, depth = 2): BuildTool[] {
+/**
+ * Alle Builder im Projekt (Wurzel zuerst, dann Unterordner bis `depth` Ebenen). `platform` bestimmt die Shell, für
+ * die die Befehle gelten (PowerShell unter `win32`, sonst POSIX). Früher stand hier eine Quote-Funktion; wer noch
+ * eine übergibt, bekommt die Befehle für das laufende System.
+ */
+export function readBuilders(root: string, platform: string = process.platform, depth = 2): BuildTool[] {
   const out: BuildTool[] = []
   if (isBroadRoot(root)) return out
   const walk = (dir: string, level: number): void => {
-    out.push(...buildersIn(root, dir, q))
+    out.push(...buildersIn(root, dir, platform))
     if (level >= depth || out.length > 40) return
     let entries: Dirent[]
     try {

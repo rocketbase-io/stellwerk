@@ -1,20 +1,25 @@
-import { spawn } from 'node:child_process'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { loginPath } from '../git/run'
+import { withPath, findProgram, killTree, spawnPiped, withExt } from '../proc/program'
 import { isInside } from './guard'
 import { t } from '@shared/i18n'
+
+/**
+ * Starter eines Pakets unter `node_modules/.bin` in `dir`. Unter Windows liegt dort neben `<name>.cmd` ein
+ * Shell-Skript ohne Endung, das sich nicht starten lässt – deshalb nie nur auf den bloßen Namen prüfen.
+ */
+export const localBin = (
+  dir: string,
+  name: string,
+  o: { platform?: string; exists?: (file: string) => boolean } = {},
+): string | null => withExt(join(dir, 'node_modules', '.bin', name), o)
 
 /** `node_modules/.bin/prettier` vom Ordner der Datei aufwärts bis zum Projektordner. */
 export async function findPrettier(root: string, abs: string): Promise<string | null> {
   for (let dir = dirname(abs); isInside(root, dir); dir = dirname(dir)) {
-    const bin = join(dir, 'node_modules', '.bin', 'prettier')
-    try {
-      await access(bin)
-      return bin
-    } catch {
-      // weiter oben suchen
-    }
+    const bin = localBin(dir, 'prettier')
+    if (bin) return bin
     if (dir === root) break
   }
   return null
@@ -27,13 +32,14 @@ export async function findPrettier(root: string, abs: string): Promise<string | 
 export async function formatWithPrettier(root: string, abs: string, content: string): Promise<string | null> {
   const bin = await findPrettier(root, abs)
   if (!bin) return null
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+  const env: NodeJS.ProcessEnv = { ...withPath(await loginPath()) }
   for (const k of Object.keys(env)) if (/^(ELECTRON_|VITE_)/.test(k)) delete env[k]
   return new Promise((resolve, reject) => {
-    const child = spawn(bin, ['--stdin-filepath', abs], { cwd: root, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnPiped(bin, ['--stdin-filepath', abs], { cwd: root, env })
     const out: Buffer[] = []
     const err: Buffer[] = []
-    const timer = setTimeout(() => child.kill('SIGKILL'), 15_000)
+    // Unter Windows läuft Prettier als Kind von cmd.exe: nur der ganze Baum beendet es.
+    const timer = setTimeout(() => killTree(child, 'SIGKILL'), 15_000)
     child.stdout.on('data', (d: Buffer) => out.push(d))
     child.stderr.on('data', (d: Buffer) => err.push(d))
     child.on('error', (e) => {
@@ -88,7 +94,7 @@ export interface ProjectFormatter {
  */
 export async function detectFormatter(root: string, abs: string): Promise<ProjectFormatter | null> {
   const env = async (): Promise<NodeJS.ProcessEnv> => {
-    const e: NodeJS.ProcessEnv = { ...process.env, PATH: await loginPath() }
+    const e: NodeJS.ProcessEnv = { ...withPath(await loginPath()) }
     for (const k of Object.keys(e)) if (/^(ELECTRON_|VITE_)/.test(k)) delete e[k]
     return e
   }
@@ -106,8 +112,7 @@ export async function detectFormatter(root: string, abs: string): Promise<Projec
         // IDE-Hook: Inhalt über stdin, Ergebnis über stdout – die Datei auf der Platte bleibt unberührt.
         run: async (content) => {
           const e = await env()
-          const wrapper = join(dir, maven ? 'mvnw' : 'gradlew')
-          const cmd = (await exists(wrapper)) ? wrapper : maven ? 'mvn' : 'gradle'
+          const cmd = buildProgram(dir, maven, e.PATH)
           const p = maven ? '-D' : '-P'
           const args = [
             ...(maven ? ['-q', 'spotless:apply'] : ['--quiet', 'spotlessApply']),
@@ -128,14 +133,15 @@ export async function detectFormatter(root: string, abs: string): Promise<Projec
     async (d) => (await exists(join(d, 'biome.json'))) || (await exists(join(d, 'biome.jsonc'))),
   )
   if (biomeDir) {
-    const bin = await upwards(root, abs, (d) => exists(join(d, 'node_modules', '.bin', 'biome')))
+    const binDir = await upwards(root, abs, async (d) => !!localBin(d, 'biome'))
+    const bin = binDir && localBin(binDir, 'biome')
     if (bin)
       return {
         name: 'Biome',
         run: async (content) =>
           (
             await runFormatter(
-              join(bin, 'node_modules', '.bin', 'biome'),
+              bin,
               ['format', `--stdin-file-path=${abs}`],
               root,
               await env(),
@@ -151,6 +157,22 @@ export async function detectFormatter(root: string, abs: string): Promise<Projec
       run: async (content) => (await formatWithPrettier(root, abs, content)) ?? content,
     }
   return null
+}
+
+/**
+ * Maven bzw. Gradle für den Ordner `dir`: der Wrapper des Projekts (unter Windows `mvnw.cmd`/`gradlew.bat`), sonst
+ * das Programm aus PATH. Findet sich keins, bleibt der Name – der Start meldet dann, dass es fehlt.
+ */
+export function buildProgram(
+  dir: string,
+  maven: boolean,
+  path: string | undefined,
+  o: { platform?: string; exists?: (file: string) => boolean } = {},
+): string {
+  const win = (o.platform ?? process.platform) === 'win32'
+  const wrapper = join(dir, maven ? (win ? 'mvnw.cmd' : 'mvnw') : win ? 'gradlew.bat' : 'gradlew')
+  const name = maven ? 'mvn' : 'gradle'
+  return withExt(wrapper, o) ?? findProgram(name, { ...o, path }) ?? name
 }
 
 /** Formatiert mit dem Formatierer des Projekts; null = das Projekt hat für diese Datei keinen. */
@@ -173,10 +195,11 @@ function runFormatter(
   timeoutMs: number,
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    const child = spawnPiped(cmd, args, { cwd, env })
     const out: Buffer[] = []
     const err: Buffer[] = []
-    const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs)
+    // Baum beenden: unter Windows liefe Java unter cmd.exe (mvnw.cmd, gradlew.bat) sonst weiter.
+    const timer = setTimeout(() => killTree(child, 'SIGKILL'), timeoutMs)
     child.stdout.on('data', (d: Buffer) => out.push(d))
     child.stderr.on('data', (d: Buffer) => err.push(d))
     child.on('error', (e) => {
