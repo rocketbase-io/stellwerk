@@ -231,6 +231,36 @@ export function parseWorkspace(raw: unknown): Workspace | null {
   }
 }
 
+// ---------- Zeiten ----------
+
+/** Schlüssel der Zeiten eines Geräts: `t:<gerät>`. */
+export const TIME = 't:'
+
+/** Zeiten eines Geräts im Briefkasten: je Teil (Monat oder `edits`) die Blöcke in der Reihenfolge des Inhalts. */
+export interface SharedTime {
+  name: string
+  parts: Record<string, string[]>
+}
+
+const TIME_PART_RE = /^(\d{4}-(0[1-9]|1[0-2])|edits)$/
+
+export function parseTime(raw: unknown): SharedTime | null {
+  if (!isObj(raw) || !isObj(raw.parts)) return null
+  const parts: SharedTime['parts'] = {}
+  for (const [name, ids] of Object.entries(raw.parts).slice(0, 2000)) {
+    const list = blobIds(ids)
+    if (TIME_PART_RE.test(name) && list?.length) parts[name] = list
+  }
+  return { name: str(raw.name, 60) ?? '?', parts }
+}
+
+/** Alle Blöcke, die irgendein Gerät für seine Zeiten nennt. */
+export function timeBlobs(entries: Entries): string[] {
+  return Object.entries(entries).flatMap(([k, e]) =>
+    k.startsWith(TIME) ? Object.values(parseTime(e.value)?.parts ?? {}).flat() : [],
+  )
+}
+
 /** Ordner eines Tabs auf diesem Gerät; null = liegt nirgends sinnvoll. */
 export function tabFolder(t: SharedTab, projectDir: string | null, home: string): string | null {
   if (!t.inProject) return localPath(t.cwd, home)

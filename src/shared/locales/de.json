@@ -1365,6 +1365,8 @@
       "commits": "Commits",
       "openSession": "Session öffnen",
       "noTranscript": "Claude hat den Verlauf dieser Session gelöscht, fortsetzen lässt sie sich deshalb nicht mehr. Die Zeiten bleiben. Länger aufbewahren: Menü Shell › „{{menu}}“.",
+      "device": "Gerät",
+      "otherDevice": "Diese Session lief auf „{{device}}“, ihr Verlauf liegt auf diesem Gerät nicht. Mit „Hier weitermachen“ im Sync kommt er mit.",
       "delete": "Löschen"
     },
     "draft": {
@@ -2001,8 +2003,8 @@
     },
     "what": {
       "title": "Was mitkommt",
-      "included": "Alle Projekte mit Farbe, Symbol, Untergruppen und Startprofilen samt Umgebungsvariablen, alle Einstellungen, dazu vom aktiven Gerät die offenen Tabs und ihre Claude-Sessions.",
-      "excluded": "Nicht dabei: deine Dateien und Commits (dafür ist Git da), Terminal-Ausgabe, laufende Programme, Passwörter, Anmeldungen, installierte Plugins und Zeiten.",
+      "included": "Alle Projekte mit Farbe, Symbol, Untergruppen und Startprofilen samt Umgebungsvariablen, alle Einstellungen, dazu vom aktiven Gerät die offenen Tabs und ihre Claude-Sessions. Die erfassten Zeiten jedes Geräts erscheinen auf allen.",
+      "excluded": "Nicht dabei: deine Dateien und Commits (dafür ist Git da), Terminal-Ausgabe, laufende Programme, Passwörter, Anmeldungen und installierte Plugins.",
       "encrypted": "Alles wird auf deinem Gerät verschlüsselt. Der Dienst sieht nur Größe und Zeitpunkt, den Schlüssel haben allein deine Geräte."
     },
     "create": {

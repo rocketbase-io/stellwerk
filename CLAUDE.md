@@ -259,6 +259,14 @@ Electron-Terminal mit vertikalen Tabs, spezialisiert auf Claude Code. Plan und H
   (`Memory.groups`). Terminals, in denen etwas läuft (`idleTabs`), schließt oder ersetzt `TabManager.takeTabs` nie. Gemerkt wird immer erst
   nach `store.flush()` (`remember`), und ein angemeldeter Wechsel steht bis zum Öffnen der Tabs als `pending` fest. Testen: zwei
   Instanzen mit `STELLWERK_USER_DATA` + `CLAUDE_CONFIG_DIR` und `--use-mock-keychain` gegen einen lokalen Dienst.
+  Zeiten gehen von jedem Gerät mit, auch vom nicht aktiven (`SyncService.syncTime`, Eintrag `t:<gerät>`): der Sync
+  reicht nur Teile durch (`timeOut`/`timeIn`), den Inhalt kennt allein die Zeiterfassung (`time/journal.ts`). Ein Gerät
+  veröffentlicht seine eigenen fertigen Blöcke je Monat (UTC), Änderungen an fremden Blöcken als Teil `edits`; je Block
+  gewinnt die jüngste Änderung (`at`), der Eigentümer veröffentlicht das Ergebnis. Unveränderte Monate müssen Byte für
+  Byte gleich bleiben (sonst lädt der Sync sie neu hoch) – deshalb liegt das Veröffentlichte unter `time/journal/<box>/`
+  und nur der laufende und der vorige Monat sowie Berührtes (`touch`, `touchId`) werden neu gerechnet. Zeiten anderer
+  Geräte liegen in `time/remote.json`; ein anderer Briefkasten verwirft beides. Beim Aufräumen der Blöcke zählen die
+  Zeiten aller Geräte als benutzt (`timeBlobs`).
 - Anonyme Nutzungsdaten (`shared/stats.ts`, Store `stats`, aus bis zur Zustimmung, Menü Shell): höchstens wöchentlich an
   `/v1/stats` des Sync-Dienstes, nur Bereiche, Schalter, mitgelieferte Plugins und das System (`systemInfo`: Plattform,
   Betriebssystem mit Hauptversion, Paketart, unter Linux Wayland/X11; unbekannte Distributionen heißen `other`), nie

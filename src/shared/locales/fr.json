@@ -1365,6 +1365,8 @@
       "commits": "Commits",
       "openSession": "Ouvrir la session",
       "noTranscript": "Claude a supprimé la transcription de cette session, elle ne peut donc plus être reprise. Les temps restent. Pour les conserver plus longtemps : menu Shell › « {{menu}} ».",
+      "device": "Appareil",
+      "otherDevice": "Cette session a tourné sur « {{device}} » et sa transcription n’est pas sur cet appareil. « Continuer ici » dans Sync l’apporte.",
       "delete": "Supprimer"
     },
     "draft": {
@@ -2001,8 +2003,8 @@
     },
     "what": {
       "title": "Ce qui est synchronisé",
-      "included": "Tous les projets avec couleur, icône, sous-groupes et profils de lancement, variables d’environnement comprises, tous les réglages et, depuis l’appareil actif, les onglets ouverts et leurs sessions Claude.",
-      "excluded": "Non compris : vos fichiers et commits (Git est là pour ça), la sortie du terminal, les programmes en cours, les mots de passe, les connexions, les plugins installés et les temps.",
+      "included": "Tous les projets avec couleur, icône, sous-groupes et profils de lancement, variables d’environnement comprises, tous les réglages et, depuis l’appareil actif, les onglets ouverts et leurs sessions Claude. Les temps enregistrés sur chaque appareil apparaissent sur tous.",
+      "excluded": "Non compris : vos fichiers et commits (Git est là pour ça), la sortie du terminal, les programmes en cours, les mots de passe, les connexions et les plugins installés.",
       "encrypted": "Tout est chiffré sur votre appareil. Le service ne voit que la taille et l’heure ; seuls vos appareils ont la clé."
     },
     "create": {

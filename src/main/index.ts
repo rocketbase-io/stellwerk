@@ -297,6 +297,8 @@ const sync = setupSync({
           !keep?.includes(r.profileId),
       ),
   flushStore: () => store.flush(),
+  timeOut: (box) => timeTracker.journal(box),
+  timeIn: (box, device, name, parts) => timeTracker.applyRemote(box, device, name, parts),
   pickFolder: (title) => dialogs.folder({ title, ok: t('app:dialog.choose'), start: null }),
   send,
 })
@@ -530,6 +532,11 @@ const timeTracker = new TimeTracker(
   () => tabs.groupList(),
   () => send(IPC.timeChanged),
 )
+
+timeTracker.setShared({
+  project: (groupId) => sync.service.projectOf(groupId),
+  group: (project) => sync.service.groupOf(project),
+})
 
 /** Zeiten des gezeigten Zeitraums als Datei in einen gewählten Ordner; überschreibt nie. */
 async function exportTimes(q: TimeExportQuery): Promise<string | null> {

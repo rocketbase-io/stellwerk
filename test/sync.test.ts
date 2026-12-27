@@ -54,6 +54,9 @@ class Device {
   blocked = new Set<string>()
   machineId: string | null = 'mac'
   local: SyncLocal = {}
+  /** Zeiten: was dieses Gerät veröffentlicht und was es von anderen bekam (Gerät → Teil → Inhalt). */
+  times: Record<string, string> = {}
+  timesGot: Record<string, Record<string, string | null>> = {}
   state: SyncState | null = null
   sync: SyncService
 
@@ -119,9 +122,16 @@ class Device {
       readMemory: () => (this.memory ? (JSON.parse(this.memory) as Memory) : null),
       writeMemory: (m) => (this.memory = m && JSON.stringify(m)),
       onState: (s) => (this.state = s),
+      timeOut: async () =>
+        Object.fromEntries(Object.entries(this.times).map(([k, v]) => [k, Buffer.from(v)])),
+      timeIn: async (_box, device, name, parts) => {
+        const got = (this.timesGot[`${device}/${name}`] ??= {})
+        for (const [k, v] of Object.entries(parts)) got[k] = v && v.toString()
+      },
       now: () => (clock += 10),
       pollMs: Infinity,
       sessionEveryMs: 0,
+      timeEveryMs: 0,
     })
   }
 
@@ -487,6 +497,70 @@ describe('Zwei Geräte', () => {
     await call(`/blob/${now[0]}`, 'DELETE')
     await a.restart()
     expect(await blobs()).toEqual(now)
+  })
+
+  it('Zeiten jedes Geräts kommen bei den anderen an, Geändertes ersetzt, Entferntes verschwindet', async () => {
+    const a = new Device('A', '/Users/a')
+    const b = new Device('B', '/Users/b')
+    a.times = { '2026-11': 'november', '2026-12': 'dezember' }
+    await pair(a, b)
+    await a.sync.run()
+    await b.sync.run()
+    const fromA = `${a.data.sync.deviceId}/A`
+    expect(b.timesGot[fromA]).toEqual({ '2026-11': 'november', '2026-12': 'dezember' })
+    expect(a.timesGot).toEqual({})
+
+    b.times = { edits: 'geändert' }
+    a.times = { '2026-12': 'dezember, länger' }
+    await b.sync.run()
+    await a.sync.run()
+    await b.sync.run()
+    expect(a.timesGot[`${b.data.sync.deviceId}/B`]).toEqual({ edits: 'geändert' })
+    expect(b.timesGot[fromA]).toEqual({ '2026-11': null, '2026-12': 'dezember, länger' })
+
+    // Nichts Neues: kein Teil wird noch einmal geholt.
+    b.timesGot = {}
+    await a.sync.run()
+    await b.sync.run()
+    expect(b.timesGot).toEqual({})
+  })
+
+  it('Zeiten überstehen das Aufräumen der Session-Blöcke und kommen wieder, wenn sie im Briefkasten fehlen', async () => {
+    const a = new Device('A', '/Users/a')
+    const b = new Device('B', '/Users/b')
+    const s = randomUUID()
+    a.sessions.set(s, 'eins\n')
+    a.open(null, s)
+    b.times = { '2026-12': 'von b' }
+    await pair(a, b)
+    await b.sync.run()
+    const keys = syncKeys(decodeCode((await a.sync.code())!)!.key)
+    const call = async (path: string, method = 'GET'): Promise<Response> =>
+      fetch(`${url}/v1/box/${keys.box}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${keys.token}` },
+      })
+    const blobs = async (): Promise<string[]> => (await (await call('/blobs')).json()) as string[]
+    const time = keys.blobId(Buffer.from('von b'))
+    expect(await blobs()).toContain(time)
+
+    // Das aktive Gerät lädt eine gewachsene Session hoch und räumt dabei auf.
+    a.sessions.set(s, 'eins\nzwei\n')
+    await a.sync.run()
+    await a.sync.run()
+    expect(await blobs()).toContain(time)
+    expect(a.timesGot[`${b.data.sync.deviceId}/B`]).toEqual({ '2026-12': 'von b' })
+
+    // Ein älteres stellwerk hätte den Block gelöscht: nach dem Neustart liegt er wieder da.
+    await call(`/blob/${time}`, 'DELETE')
+    await b.restart()
+    expect(await blobs()).toContain(time)
+
+    // Der eigene abgelöste Block geht gleich mit weg.
+    b.times = { '2026-12': 'von b, neuer' }
+    await b.sync.run()
+    expect(await blobs()).not.toContain(time)
+    expect(await blobs()).toContain(keys.blobId(Buffer.from('von b, neuer')))
   })
 
   it('ein Absturz gleich nach dem Abgleich löscht nirgends ein Projekt', async () => {

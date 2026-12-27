@@ -31,6 +31,8 @@ export type SyncHost = Pick<
   | 'idleTabs'
   | 'isBusy'
   | 'flushStore'
+  | 'timeOut'
+  | 'timeIn'
 > & {
   /** App-Daten; dort liegt, was sich der Sync merkt. */
   dir: string
