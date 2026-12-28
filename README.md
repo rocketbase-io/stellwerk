@@ -41,6 +41,10 @@ your sessions:
 - **Keep going:** editor, Git view, time tracking and your 5-hour and weekly limits live in the same window. After a
   restart, every session continues with `claude --resume`.
 
+- **On a server:** open a project over SSH, in a container, a dev container or WSL. The window stays with you;
+  files, Git, language servers and Claude Code run where the project is. If the server has `python3`, Claude keeps
+  working when you close the laptop, and the tab reattaches afterwards. Beta, in the preview build.
+  [How it works](docs/remote-projects.md).
 - **On your other Mac:** pair two Macs in the same network once, then read a session running on the other one,
   control it from here or take it over, with its code state when that is safe. Directly between the two devices,
   end-to-end encrypted, no cloud; off until you turn it on. [Protocol](docs/remote-protocol.md).
@@ -50,6 +54,8 @@ your sessions:
 
 stellwerk needs no setup in Claude Code. It reads what Claude stores locally anyway, and none of it leaves your Mac
 unless you pair a second device of yours, turn on sync or agree to send anonymous usage data (off by default).
+For a project on a server, stellwerk copies a small helper to `~/.stellwerk-server` there and talks to it over your
+own SSH connection, `docker exec` or `wsl.exe`; it opens no port and uses no service in between.
 stellwerk looks for updates on GitHub and fetches the Git remotes of your open projects, so the branch shows how many
 commits are waiting. You can turn off both. Beyond that, only plugins talk to other services, for
 example the GitHub plugin when you open its view.
