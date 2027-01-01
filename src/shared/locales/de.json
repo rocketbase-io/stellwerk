@@ -323,6 +323,14 @@
       "unpin": "Lösen",
       "heading": "Angeheftet"
     },
+    "termSearch": {
+      "placeholder": "Suchen",
+      "none": "Keine Treffer",
+      "previous": "Voriger Treffer (Enter)",
+      "next": "Nächster Treffer (⇧Enter)",
+      "matchCase": "Groß-/Kleinschreibung beachten",
+      "close": "Schließen (Esc)"
+    },
     "linkHint": {
       "web": "Klick: Standardbrowser · {{key}}Klick: daneben in stellwerk öffnen",
       "file": "{{key}}Klick: im Editor öffnen"
@@ -1588,6 +1596,7 @@
       "paste": "Einsetzen",
       "selectAll": "Alles auswählen",
       "clearTerminal": "Terminal leeren",
+      "findInTerminal": "Im Terminal suchen",
       "dictate": "Diktieren …",
       "editor": "Editor",
       "toggleEditor": "Terminal / Editor umschalten",

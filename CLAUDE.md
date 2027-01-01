@@ -326,6 +326,12 @@ infinity` und einer Gruppe mit `host` in `state.json`, SSH gegen einen Container
 - „Über stellwerk“ ist ein eigener Dialog (`dialogs/AboutDialog.tsx`), nicht `role: 'about'`: das Fenster von macOS kann
   keine Links. Den zweiten Vollbild-Eintrag, den macOS selbst ergänzt, schaltet `NSFullScreenMenuItemEverywhere` ab.
 - xterm gibt seinem Wurzelelement selbst die Klasse `terminal` – eigene CSS-Klassen nie `.terminal` nennen.
+- WebGL im Terminal: Chromium hält je Fenster nur rund 16 Kontexte. Nur gezeigte Terminals bekommen einen, die acht
+  zuletzt gezeigten behalten ihn (`giveWebgl` in `terminal/registry.ts`); ohne ihn zeichnet xterm Blockzeichen mit Lücken
+  zwischen den Zeilen. Wer ein Terminal zeigt, ruft `attach`/`attachOnly` (verdeckte Tabs `attach(…, false)`).
+- Suche im Terminal (⌘F, `terminal/search.ts`): Leiste als DOM am Host des Terminals, zieht mit ihm um. Das Menü zeigt
+  das Kürzel nur an (⌘F gehört sonst Monaco und der PDF-Ansicht); außerhalb von macOS ohne Kürzel.
+- Toasts laufen nicht ab: sie bleiben bis Klick, ×, Öffnen des Tabs oder beantworteter Nachfrage (`notify/Notifier.ts`).
 - Claude-Status in `sessions/<pid>.json`: `busy`, `idle`, `waiting` (+ `waitingFor: "permission prompt"`), `blocked`.
 - Testen ohne Bildschirmaufnahme-Recht: Dev-Hooks (`STELLWERK_DEV_DIR`, siehe README).
 - Limits live: `claude/statusline.ts` trägt beim Start ein Skript als `statusLine` in Claudes `settings.json` ein

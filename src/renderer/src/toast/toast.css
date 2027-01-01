@@ -270,34 +270,10 @@ body,
   background: var(--t-hover);
 }
 
-/* Restlaufzeit als dünne Linie unten */
-.timer {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 2px;
-  width: 100%;
-  background: var(--accent);
-  opacity: 0.5;
-  transform-origin: left;
-  animation: shrink 7s linear forwards;
-}
-.question .timer {
-  animation-duration: 20s;
-}
-.toast:hover .timer {
-  animation-play-state: paused;
-}
-
 @keyframes slide-in {
   from {
     transform: translateX(24px);
     opacity: 0;
-  }
-}
-@keyframes shrink {
-  to {
-    transform: scaleX(0);
   }
 }
 @keyframes pulse {

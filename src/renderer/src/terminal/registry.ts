@@ -11,6 +11,7 @@ import { IS_WIN, PLATFORM } from '../format'
 import { showMenu } from '../menu/store'
 import { findFileLinks } from './fileLinks'
 import { isMenuKey, winClipboardKey } from '@shared/termKeys'
+import { disposeSearch, openSearch } from './search'
 
 // xterm-Instanzen leben außerhalb von React: Tabs werden versteckt, nicht zerstört.
 
@@ -191,6 +192,15 @@ const isClearKey = (e: KeyboardEvent): boolean =>
   !e.altKey &&
   (navigator.platform.startsWith('Mac') ? e.metaKey && !e.ctrlKey && !e.shiftKey : e.ctrlKey && e.shiftKey)
 
+/** ⌘F = Ausgabe durchsuchen. Außerhalb von macOS nur über das Menü: Ctrl+F gehört der Shell, Ctrl+Shift+F der Projektsuche. */
+const isFindKey = (e: KeyboardEvent): boolean =>
+  navigator.platform.startsWith('Mac') &&
+  e.key.toLowerCase() === 'f' &&
+  e.metaKey &&
+  !e.ctrlKey &&
+  !e.altKey &&
+  !e.shiftKey
+
 // ---------- Web-Links ----------
 
 /** Öffnet einen Link im eingebauten Browser des Tabs (gesetzt von App). */
@@ -334,6 +344,7 @@ async function termMenu(id: string, term: Terminal): Promise<void> {
       enabled: !term.options.disableStdin,
     },
     { separator: true },
+    { id: 'find', label: t('app:menu.findInTerminal') },
     { id: 'all', label: t('app:menu.selectAll') },
     { id: 'clear', label: t('app:menu.clearTerminal') },
   ])
@@ -343,6 +354,7 @@ async function termMenu(id: string, term: Terminal): Promise<void> {
     if (text) pasteText(id, text)
   } else if (what === 'all') term.selectAll()
   else if (what === 'clear') term.clear()
+  else if (what === 'find') return searchTerm(id)
   term.focus()
 }
 
@@ -402,6 +414,11 @@ function create(id: string): Entry {
       if (e.type === 'keydown') term.clear()
       return false
     }
+    if (isFindKey(e)) {
+      if (e.type === 'keydown') searchTerm(id)
+      e.preventDefault()
+      return false
+    }
     // Außerhalb von macOS: Tab-Kürzel des Menüs durchlassen (ohne `preventDefault`, sonst bekäme Electron sie nicht).
     if (!IS_MAC_TERM && isMenuKey(e)) return false
     if (IS_WIN) {
@@ -449,21 +466,81 @@ export function writeTo(id: string, data: string): void {
   getEntry(id).term.write(data)
 }
 
-/** Hängt das Terminal in den Container ein; öffnet es beim ersten Mal. */
-export function attach(id: string, container: HTMLElement): void {
+// ---------- WebGL ----------
+
+/**
+ * Chromium hält je Fenster nur rund 16 WebGL-Kontexte und nimmt beim nächsten dem ältesten seinen weg. Das Terminal
+ * fiel dann auf den DOM-Renderer zurück, und der zeichnet Blockzeichen als Schrift: zwischen den Zeilen bleibt die
+ * Lücke der Zeilenhöhe stehen (Claudes Logo, Rahmen). Deshalb bekommen nur gezeigte Terminals einen Kontext, die
+ * zuletzt gezeigten behalten ihn.
+ */
+const MAX_WEBGL = 8
+/** In der Reihenfolge, in der die Terminals zuletzt gezeigt wurden. */
+const webgls = new Map<string, WebglAddon>()
+const lostAt = new Map<string, number>()
+
+function dropWebgl(id: string, addon = webgls.get(id)): void {
+  if (!addon || webgls.get(id) !== addon) return
+  webgls.delete(id)
+  // Den Kontext gleich freigeben: sonst zählt er bei Chromium mit, bis der Canvas aufgeräumt ist.
+  for (const c of entries.get(id)?.host.querySelectorAll('canvas') ?? [])
+    c.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+  try {
+    addon.dispose()
+  } catch {
+    // schon entfernt
+  }
+}
+
+function giveWebgl(id: string, e: Entry): void {
+  const have = webgls.get(id)
+  if (have) {
+    webgls.delete(id)
+    webgls.set(id, have)
+    return
+  }
+  for (const old of [...webgls.keys()]) {
+    if (webgls.size < MAX_WEBGL) break
+    dropWebgl(old)
+  }
+  try {
+    const webgl = new WebglAddon()
+    webgl.onContextLoss(() => {
+      if (webgls.get(id) !== webgl) return
+      dropWebgl(id, webgl)
+      // Ist das Terminal gerade zu sehen, gleich einen neuen holen – höchstens alle 5 s, falls die Grafik ganz streikt.
+      const now = Date.now()
+      if (now - (lostAt.get(id) ?? 0) < 5000 || !e.host.checkVisibility({ visibilityProperty: true })) return
+      lostAt.set(id, now)
+      window.setTimeout(() => {
+        if (entries.get(id) === e && e.host.checkVisibility({ visibilityProperty: true })) giveWebgl(id, e)
+      }, 100)
+    })
+    e.term.loadAddon(webgl)
+    webgls.set(id, webgl)
+  } catch {
+    // ohne WebGL weiter mit dem DOM-Renderer
+  }
+}
+
+/**
+ * Hängt das Terminal in den Container ein; öffnet es beim ersten Mal. `shown: false` für Terminals, die nur
+ * bereitstehen (verdeckte Tabs): sie zeichnen erst mit WebGL, wenn sie gezeigt werden.
+ */
+export function attach(id: string, container: HTMLElement, shown = true): void {
   const e = getEntry(id)
   if (e.host.parentElement !== container) container.appendChild(e.host)
   if (!e.opened) {
     e.term.open(e.host)
     e.opened = true
-    try {
-      const webgl = new WebglAddon()
-      webgl.onContextLoss(() => webgl.dispose())
-      e.term.loadAddon(webgl)
-    } catch {
-      // ohne WebGL weiter mit dem DOM-Renderer
-    }
   }
+  if (shown) giveWebgl(id, e)
+}
+
+/** Suchleiste des Terminals öffnen (⌘F, Menü). */
+export function searchTerm(id: string): void {
+  const e = entries.get(id)
+  if (e?.opened) openSearch(id, e.term, e.host)
 }
 
 /** Wie `attach`, entfernt aber andere Terminals aus dem Container (Panel zeigt immer nur eines). */
@@ -540,6 +617,9 @@ export function focusTerm(id: string): void {
 export function disposeTerm(id: string): void {
   const e = entries.get(id)
   if (!e) return
+  dropWebgl(id)
+  lostAt.delete(id)
+  disposeSearch(id)
   e.term.dispose()
   e.host.remove()
   entries.delete(id)

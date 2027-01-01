@@ -54,7 +54,6 @@ function Toasts(): React.JSX.Element {
           >
             ×
           </button>
-          <div className="timer" />
         </div>
       ))}
     </div>

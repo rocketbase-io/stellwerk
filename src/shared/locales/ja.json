@@ -317,6 +317,14 @@
       "unpin": "固定を解除",
       "heading": "固定済み"
     },
+    "termSearch": {
+      "placeholder": "検索",
+      "none": "一致なし",
+      "previous": "前の一致 (Enter)",
+      "next": "次の一致 (⇧Enter)",
+      "matchCase": "大文字と小文字を区別",
+      "close": "閉じる (Esc)"
+    },
     "linkHint": {
       "web": "クリック: デフォルトのブラウザで開く · {{key}}クリック: ターミナルの横に開く",
       "file": "{{key}}クリック: エディタで開く"
@@ -1542,6 +1550,7 @@
       "paste": "ペースト",
       "selectAll": "すべてを選択",
       "clearTerminal": "ターミナルを消去",
+      "findInTerminal": "ターミナル内を検索",
       "dictate": "音声入力…",
       "editor": "エディタ",
       "toggleEditor": "ターミナル/エディタを切り替え",

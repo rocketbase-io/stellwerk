@@ -10,7 +10,7 @@ export function TerminalView({ id, active }: { id: string; active: boolean }): R
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    attach(id, el)
+    attach(id, el, false)
     let frame = 0
     const ro = new ResizeObserver(() => {
       cancelAnimationFrame(frame)
