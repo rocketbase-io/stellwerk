@@ -323,6 +323,14 @@
       "unpin": "Désépingler",
       "heading": "Épinglés"
     },
+    "termSearch": {
+      "placeholder": "Rechercher",
+      "none": "Aucun résultat",
+      "previous": "Résultat précédent (Entrée)",
+      "next": "Résultat suivant (⇧Entrée)",
+      "matchCase": "Respecter la casse",
+      "close": "Fermer (Échap)"
+    },
     "linkHint": {
       "web": "Clic : navigateur par défaut · {{key}}clic : ouvrir à côté du terminal",
       "file": "{{key}}clic : ouvrir dans l’éditeur"
@@ -1588,6 +1596,7 @@
       "paste": "Coller",
       "selectAll": "Tout sélectionner",
       "clearTerminal": "Effacer le terminal",
+      "findInTerminal": "Rechercher dans le terminal",
       "dictate": "Dicter…",
       "editor": "Éditeur",
       "toggleEditor": "Basculer terminal / éditeur",

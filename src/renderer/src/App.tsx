@@ -54,6 +54,7 @@ import { monaco } from './editor/monaco'
 import {
   changeFontSize,
   clearTerm,
+  searchTerm,
   disposeTerm,
   focusTerm,
   selectAll,
@@ -911,6 +912,9 @@ function handleMenu(cmd: MenuCommand, ctx: MenuCtx): void {
       return
     case 'clear':
       if ((view === 'terminal' || ctx.remote) && shownTerm) clearTerm(shownTerm)
+      return
+    case 'find':
+      if ((view === 'terminal' || ctx.remote) && shownTerm) searchTerm(shownTerm)
       return
     case 'dictate':
       // Nie blind in den verdeckten eigenen Tab diktieren.

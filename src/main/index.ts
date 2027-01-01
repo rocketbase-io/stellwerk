@@ -2046,6 +2046,12 @@ function buildMenu(): void {
           registerAccelerator: false,
           click: menuCmd({ type: 'clear' }),
         },
+        // Nur angezeigt: ⌘F gehört im Editor Monaco und der PDF-Ansicht, das Terminal fängt es selbst ab.
+        {
+          label: t('app:menu.findInTerminal'),
+          ...(isMac ? { accelerator: 'Cmd+F', registerAccelerator: false } : {}),
+          click: menuCmd({ type: 'find' }),
+        },
         // Diktat nur auf macOS (Apples Spracherkennung).
         ...(isMac
           ? [

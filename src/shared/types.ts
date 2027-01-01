@@ -397,6 +397,7 @@ export type MenuCommand =
   | { type: 'copy' }
   | { type: 'select-all' }
   | { type: 'clear' }
+  | { type: 'find' }
   | { type: 'font-size'; delta: number }
   | { type: 'close' }
   | { type: 'toggle-view' }

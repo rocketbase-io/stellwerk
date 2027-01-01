@@ -323,6 +323,14 @@
       "unpin": "Dejar de fijar",
       "heading": "Fijados"
     },
+    "termSearch": {
+      "placeholder": "Buscar",
+      "none": "Sin resultados",
+      "previous": "Resultado anterior (Enter)",
+      "next": "Resultado siguiente (⇧Enter)",
+      "matchCase": "Distinguir mayúsculas y minúsculas",
+      "close": "Cerrar (Esc)"
+    },
     "linkHint": {
       "web": "Clic: navegador predeterminado · {{key}}clic: abrir junto al terminal",
       "file": "{{key}}clic: abrir en el editor"
@@ -1588,6 +1596,7 @@
       "paste": "Pegar",
       "selectAll": "Seleccionar todo",
       "clearTerminal": "Limpiar terminal",
+      "findInTerminal": "Buscar en el terminal",
       "dictate": "Dictar…",
       "editor": "Editor",
       "toggleEditor": "Alternar terminal / editor",

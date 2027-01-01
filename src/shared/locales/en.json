@@ -323,6 +323,14 @@
       "unpin": "Unpin",
       "heading": "Pinned"
     },
+    "termSearch": {
+      "placeholder": "Find",
+      "none": "No results",
+      "previous": "Previous match (Enter)",
+      "next": "Next match (⇧Enter)",
+      "matchCase": "Match case",
+      "close": "Close (Esc)"
+    },
     "linkHint": {
       "web": "Click: default browser · {{key}}click: open beside the terminal",
       "file": "{{key}}click: open in editor"
@@ -1588,6 +1596,7 @@
       "paste": "Paste",
       "selectAll": "Select all",
       "clearTerminal": "Clear terminal",
+      "findInTerminal": "Find in terminal",
       "dictate": "Dictate …",
       "editor": "Editor",
       "toggleEditor": "Toggle terminal / editor",
