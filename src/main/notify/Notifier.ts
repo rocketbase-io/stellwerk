@@ -8,18 +8,18 @@ import { isWayland } from './wayland'
 const WIDTH = TOAST_WIDTH
 const CARD_H = TOAST_CARD_H
 const MAX_TOASTS = 4
-const LIFETIME: Record<ToastKind, number> = { done: 7000, question: 20000 }
 
 /**
  * Eigene, kleine Toasts rechts im Arbeitsbereich (macOS und Linux oben, Windows unten über der Taskleiste, `place.ts`):
- * grün = fertig, blau = Nachfrage. Klick springt zur Session. Unter Wayland stattdessen Benachrichtigungen des
- * Systems (`wayland.ts`): gleiche Meldungen, gleiche Dauer, Klick ebenso.
+ * grün = fertig, blau = Nachfrage. Klick springt zur Session. Eine Meldung bleibt stehen, bis man auf sie reagiert:
+ * Klick, ×, den Tab öffnen, die Nachfrage beantworten. Von selbst weicht sie nur einer neueren desselben Tabs oder der
+ * fünften (`MAX_TOASTS`). Unter Wayland stattdessen Benachrichtigungen des Systems (`wayland.ts`): gleiche Meldungen,
+ * Klick ebenso.
  */
 export class Notifier {
   private win: BrowserWindow | null = null
   private ready = false
   private toasts: Toast[] = []
-  private timers = new Map<string, NodeJS.Timeout>()
   /** Erst beim ersten Gebrauch: vor `app.ready` weiß Electron es noch nicht. */
   private systemMode: boolean | null = null
   private native = new Map<string, Notification>()
@@ -48,10 +48,6 @@ export class Notifier {
     for (const old of [toast, ...this.toasts].slice(MAX_TOASTS)) this.remove(old.id, false)
     this.toasts = [toast, ...this.toasts]
     if (this.system) this.notify(toast)
-    this.timers.set(
-      toast.id,
-      setTimeout(() => this.remove(toast.id), LIFETIME[kind]),
-    )
     this.render()
     if (kind === 'question' && process.platform === 'darwin') app.dock?.bounce('informational')
     if (kind === 'question' && process.platform === 'win32') this.flash()
@@ -103,9 +99,6 @@ export class Notifier {
   }
 
   remove(id: string, render = true): void {
-    const timer = this.timers.get(id)
-    if (timer) clearTimeout(timer)
-    this.timers.delete(id)
     this.toasts = this.toasts.filter((t) => t.id !== id)
     const n = this.native.get(id)
     this.native.delete(id)
@@ -124,7 +117,6 @@ export class Notifier {
   }
 
   destroy(): void {
-    for (const t of this.timers.values()) clearTimeout(t)
     for (const n of this.native.values()) n.close()
     this.native.clear()
     this.win?.destroy()
@@ -171,7 +163,7 @@ export class Notifier {
     return win
   }
 
-  /** Benachrichtigung des Systems; die Dauer bestimmt weiter der eigene Timer (`remove` schließt sie). */
+  /** Benachrichtigung des Systems; sie bleibt, bis `remove` sie schließt oder der Nutzer sie wegklickt. */
   private notify(toast: Toast): void {
     const n = new Notification({
       title: toast.title,
